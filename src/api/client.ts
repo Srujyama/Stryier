@@ -1,12 +1,17 @@
+import { auth as firebaseAuth } from '../lib/firebase';
+
 const BASE = '/api';
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('agentflow_token');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> || {}),
   };
-  if (token) {
+
+  // Get Firebase token
+  const fbUser = firebaseAuth.currentUser;
+  if (fbUser) {
+    const token = await fbUser.getIdToken();
     headers['Authorization'] = `Bearer ${token}`;
   }
 
@@ -20,33 +25,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json();
 }
 
-// ── Auth ──
+// ── Auth (Firebase handles auth, these are just types) ──
 export interface UserOut {
   id: string;
   email: string;
   name: string;
 }
-
-export interface AuthResponse {
-  token: string;
-  user: UserOut;
-}
-
-export const auth = {
-  register: (email: string, password: string, name: string) =>
-    request<AuthResponse>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ email, password, name }),
-    }),
-  login: (email: string, password: string) =>
-    request<AuthResponse>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
-  guest: () =>
-    request<AuthResponse>('/auth/guest', { method: 'POST' }),
-  me: () => request<UserOut>('/auth/me'),
-};
 
 // ── Workflows ──
 export interface WorkflowOut {

@@ -1,0 +1,11 @@
+node_modules
+dist
+backend/venv
+backend/__pycache__
+backend/*.pyc
+backend/*.db
+backend/.env
+.git
+.idea
+.vscode
+*.md

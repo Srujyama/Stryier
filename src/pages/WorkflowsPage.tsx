@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GitBranch, Plus, Play, Shield, DollarSign, Trash2, Clock, Bot, Zap, ArrowRight } from 'lucide-react';
-import { useWorkflowStore } from '../stores/workflowStore';
-import { workflows as wfApi } from '../api/client';
+import { useApi } from '../api/useApi';
+import type { WorkflowOut } from '../api/client';
 import clsx from 'clsx';
 
 export default function WorkflowsPage() {
-  const { items, loading, fetchAll, deleteWorkflow, createWorkflow } = useWorkflowStore();
+  const [items, setItems] = useState<WorkflowOut[]>([]);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const api = useApi();
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  const fetchAll = () => {
+    setLoading(true);
+    api.workflows.list().then(setItems).finally(() => setLoading(false));
+  };
+
+  useEffect(() => { fetchAll(); }, []);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
-    const wf = await createWorkflow({
+    const wf = await api.workflows.create({
       name: newName,
       description: newDesc,
       canvas_data: { nodes: [], edges: [] },
@@ -30,11 +37,16 @@ export default function WorkflowsPage() {
   const handleRun = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      await wfApi.run(id);
+      await api.workflows.run(id);
       fetchAll();
     } catch (err) {
       alert((err as Error).message);
     }
+  };
+
+  const deleteWorkflow = async (id: string) => {
+    await api.workflows.delete(id);
+    fetchAll();
   };
 
   return (

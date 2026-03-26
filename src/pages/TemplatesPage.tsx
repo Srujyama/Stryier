@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookTemplate, GitBranch, Shield, DollarSign, Copy, Bot, Sparkles } from 'lucide-react';
-import { templates as tmplApi, type TemplateOut } from '../api/client';
+import { useApi } from '../api/useApi';
+import type { TemplateOut } from '../api/client';
 import clsx from 'clsx';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -18,8 +19,10 @@ export default function TemplatesPage() {
   const [cloning, setCloning] = useState<string | null>(null);
   const navigate = useNavigate();
 
+  const api = useApi();
+
   useEffect(() => {
-    Promise.all([tmplApi.list(), tmplApi.categories()])
+    Promise.all([api.templates.list(), api.templates.categories()])
       .then(([t, c]) => { setItems(t); setCategories(c); })
       .finally(() => setLoading(false));
   }, []);
@@ -29,7 +32,7 @@ export default function TemplatesPage() {
   const handleClone = async (id: string) => {
     setCloning(id);
     try {
-      const wf = await tmplApi.clone(id);
+      const wf = await api.templates.clone(id);
       navigate(`/workflows/${wf.id}`);
     } finally { setCloning(null); }
   };

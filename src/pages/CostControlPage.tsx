@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DollarSign, AlertTriangle, TrendingUp, Settings, BarChart3 } from 'lucide-react';
-import { budget as budgetApi, type SpendSummary, type BudgetConfigOut } from '../api/client';
+import { useApi } from '../api/useApi';
+import type { SpendSummary, BudgetConfigOut } from '../api/client';
 import clsx from 'clsx';
 
 export default function CostControlPage() {
@@ -11,17 +12,19 @@ export default function CostControlPage() {
   const [newBudget, setNewBudget] = useState(100);
   const [newThreshold, setNewThreshold] = useState(80);
 
+  const api = useApi();
+
   useEffect(() => {
-    Promise.all([budgetApi.spend(), budgetApi.get()])
+    Promise.all([api.budget.spend(), api.budget.get()])
       .then(([s, c]) => { setSpend(s); setConfig(c); setNewBudget(c.global_monthly_budget); setNewThreshold(c.alert_threshold_pct); })
       .finally(() => setLoading(false));
   }, []);
 
   const saveBudget = async () => {
-    const updated = await budgetApi.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
+    const updated = await api.budget.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
     setConfig(updated);
     setEditBudget(false);
-    const s = await budgetApi.spend();
+    const s = await api.budget.spend();
     setSpend(s);
   };
 

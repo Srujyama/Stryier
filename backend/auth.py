@@ -88,7 +88,7 @@ async def get_current_user(
         # Auto-create on first API call (user was synced via /auth/sync or this is first time)
         user = User(
             id=uid,
-            email=claims.get("email") or f"anon-{uid[:8]}@agentflow.app",
+            email=claims.get("email") or f"anon-{uid[:8]}@stryda.app",
             hashed_password="firebase-managed",
             name=claims.get("name") or "User",
         )

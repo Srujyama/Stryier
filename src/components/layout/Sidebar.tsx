@@ -12,32 +12,29 @@ const navItems = [
 ];
 
 export default function Sidebar() {
-  const logout = useAuthStore((s) => s.logout);
-  const user = useAuthStore((s) => s.user);
+  const { logout, user } = useAuthStore();
   const navigate = useNavigate();
-  const isGuest = user?.email?.includes('@agentflow.demo');
+  const isGuest = user?.isGuest;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/');
   };
 
   return (
     <aside className="w-64 bg-[#0c0c14] text-white flex flex-col min-h-screen border-r border-white/5">
-      {/* Logo */}
       <div className="p-5 pb-4">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-violet-600/20">
             <Zap size={16} className="text-white" />
           </div>
           <div>
-            <h1 className="text-base font-bold tracking-tight">AgentFlow</h1>
+            <h1 className="text-base font-bold tracking-tight">Stryda</h1>
             <p className="text-[10px] text-zinc-600 tracking-wider uppercase">AI Workflow Platform</p>
           </div>
         </div>
       </div>
 
-      {/* Guest banner */}
       {isGuest && (
         <div className="mx-3 mb-2 bg-violet-500/10 border border-violet-500/20 rounded-xl p-3">
           <p className="text-[11px] text-violet-300 font-medium mb-1">Demo Mode</p>
@@ -47,7 +44,6 @@ export default function Sidebar() {
         </div>
       )}
 
-      {/* Nav */}
       <nav className="flex-1 px-3 py-2 space-y-0.5">
         <p className="text-[10px] text-zinc-600 uppercase tracking-widest font-semibold px-3 py-2">Navigation</p>
         {navItems.map(({ to, icon: Icon, label, badge }) => (
@@ -66,33 +62,36 @@ export default function Sidebar() {
             <Icon size={16} />
             <span className="flex-1">{label}</span>
             {badge && (
-              <span className="text-[9px] bg-violet-500/20 text-violet-300 px-1.5 py-0.5 rounded-full font-semibold">
-                {badge}
-              </span>
+              <span className="text-[9px] bg-violet-500/20 text-violet-300 px-1.5 py-0.5 rounded-full font-semibold">{badge}</span>
             )}
           </NavLink>
         ))}
       </nav>
 
-      {/* Upgrade card */}
       {isGuest && (
         <div className="mx-3 mb-3">
           <div className="bg-gradient-to-br from-violet-600/20 to-indigo-600/20 border border-violet-500/20 rounded-xl p-4">
             <p className="text-sm font-semibold text-white mb-1">Upgrade to Pro</p>
-            <p className="text-[11px] text-zinc-400 mb-3 leading-relaxed">Unlimited workflows, 25k runs, full analytics</p>
-            <button className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-xs font-semibold py-2 rounded-lg hover:shadow-lg hover:shadow-violet-600/25 transition-all flex items-center justify-center gap-1">
-              Get started — $29/mo <ExternalLink size={10} />
+            <p className="text-[11px] text-zinc-400 mb-3 leading-relaxed">Unlimited workflows, 10k runs, managed AI tokens</p>
+            <button
+              onClick={() => navigate('/login')}
+              className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-xs font-semibold py-2 rounded-lg hover:shadow-lg hover:shadow-violet-600/25 transition-all flex items-center justify-center gap-1"
+            >
+              Sign up free <ExternalLink size={10} />
             </button>
           </div>
         </div>
       )}
 
-      {/* User */}
       <div className="p-3 border-t border-white/5">
         <div className="flex items-center gap-3 px-2 py-2">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs font-bold shrink-0">
-            {(user?.name || user?.email || 'G')[0].toUpperCase()}
-          </div>
+          {user?.photoURL ? (
+            <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full shrink-0" />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs font-bold shrink-0">
+              {(user?.name || user?.email || 'G')[0].toUpperCase()}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-zinc-200 truncate">{user?.name || 'Guest'}</p>
             <p className="text-[10px] text-zinc-600 truncate">{isGuest ? 'Demo account' : user?.email}</p>

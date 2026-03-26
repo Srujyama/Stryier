@@ -51,7 +51,7 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
         return {"status": "updated", "uid": uid}
 
     # Create new user
-    email = req.email or f"anon-{uid[:8]}@agentflow.app"
+    email = req.email or f"anon-{uid[:8]}@stryda.app"
     name = req.name or "User"
 
     user = User(id=uid, email=email, hashed_password="firebase", name=name)

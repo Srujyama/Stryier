@@ -1,35 +1,37 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play, Settings, Zap } from 'lucide-react';
-import { useWorkflowStore } from '../stores/workflowStore';
-import { workflows as wfApi, type CanvasNode, type CanvasEdge } from '../api/client';
+import { useApi } from '../api/useApi';
+import type { WorkflowOut, CanvasNode, CanvasEdge } from '../api/client';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
 
 export default function WorkflowEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { current, fetchOne, updateWorkflow } = useWorkflowStore();
+  const api = useApi();
+  const [current, setCurrent] = useState<WorkflowOut | null>(null);
   const [saving, setSaving] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [name, setName] = useState('');
   const [monthlyBudget, setMonthlyBudget] = useState(50);
   const [runStatus, setRunStatus] = useState<string | null>(null);
 
-  useEffect(() => { if (id) fetchOne(id); }, [id, fetchOne]);
+  useEffect(() => { if (id) api.workflows.get(id).then(setCurrent); }, [id]);
   useEffect(() => { if (current) { setName(current.name); setMonthlyBudget(current.monthly_budget); } }, [current]);
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
     if (!id) return;
     setSaving(true);
     try {
-      await updateWorkflow(id, { canvas_data: { nodes, edges }, budget_limit_per_run: budgetLimit, name, monthly_budget: monthlyBudget });
+      const updated = await api.workflows.update(id, { canvas_data: { nodes, edges }, budget_limit_per_run: budgetLimit, name, monthly_budget: monthlyBudget });
+      setCurrent(updated);
     } finally { setSaving(false); }
   };
 
   const handleRun = async () => {
     if (!id) return;
     try {
-      const run = await wfApi.run(id);
+      const run = await api.workflows.run(id);
       setRunStatus(run.status);
       setTimeout(() => setRunStatus(null), 3000);
     } catch (err) { alert((err as Error).message); }

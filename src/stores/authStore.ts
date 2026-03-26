@@ -1,77 +1,178 @@
 import { create } from 'zustand';
-import { auth, type UserOut } from '../api/client';
+import {
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signInAnonymously,
+  signOut,
+  onAuthStateChanged,
+  updateProfile,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import { auth, googleProvider } from '../lib/firebase';
 
-interface AuthState {
-  user: UserOut | null;
-  token: string | null;
-  loading: boolean;
-  error: string | null;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, name: string) => Promise<void>;
-  guestLogin: () => Promise<void>;
-  logout: () => void;
-  checkAuth: () => Promise<void>;
+// ── Debug logger ──
+const log = (tag: string, ...args: unknown[]) => {
+  const ts = new Date().toISOString().slice(11, 23);
+  console.log(`%c[AUTH ${ts}] ${tag}`, 'color: #a78bfa; font-weight: bold;', ...args);
+};
+
+export interface AppUser {
+  uid: string;
+  email: string | null;
+  name: string | null;
+  photoURL: string | null;
+  isGuest: boolean;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+interface AuthState {
+  user: AppUser | null;
+  firebaseUser: FirebaseUser | null;
+  loading: boolean;
+  initializing: boolean;
+  error: string | null;
+  loginWithGoogle: () => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (email: string, password: string, name: string) => Promise<void>;
+  guestLogin: () => Promise<void>;
+  logout: () => Promise<void>;
+  init: () => () => void;
+  clearError: () => void;
+}
+
+function toAppUser(u: FirebaseUser): AppUser {
+  return {
+    uid: u.uid,
+    email: u.email,
+    name: u.displayName,
+    photoURL: u.photoURL,
+    isGuest: u.isAnonymous,
+  };
+}
+
+// Track if listener is already registered (module-level, survives HMR better)
+let listenerRegistered = false;
+let unsubscribe: (() => void) | null = null;
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
-  token: localStorage.getItem('agentflow_token'),
+  firebaseUser: null,
   loading: false,
+  initializing: true,
   error: null,
 
-  login: async (email, password) => {
+  init: () => {
+    if (listenerRegistered) {
+      log('init', 'Already registered, skipping');
+      return () => {};
+    }
+    listenerRegistered = true;
+    log('init', 'Registering onAuthStateChanged listener');
+
+    unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser) {
+        log('onAuthStateChanged', 'USER SIGNED IN', {
+          uid: fbUser.uid,
+          email: fbUser.email,
+          isAnonymous: fbUser.isAnonymous,
+          displayName: fbUser.displayName,
+        });
+        const appUser = toAppUser(fbUser);
+        set({ user: appUser, firebaseUser: fbUser, initializing: false, loading: false });
+        log('onAuthStateChanged', 'State set:', { user: appUser.uid, initializing: false, loading: false });
+
+        // Background backend sync — fire and forget
+        fbUser.getIdToken().then((token) => {
+          log('backendSync', 'Sending sync request for', fbUser.uid);
+          fetch('/api/auth/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              uid: fbUser.uid,
+              email: fbUser.email,
+              name: fbUser.displayName || 'User',
+              is_guest: fbUser.isAnonymous,
+            }),
+          })
+          .then(r => log('backendSync', 'Response:', r.status))
+          .catch(e => log('backendSync', 'Failed (OK for demo):', e.message));
+        }).catch(e => log('backendSync', 'Token error:', e.message));
+      } else {
+        log('onAuthStateChanged', 'NO USER (signed out)');
+        set({ user: null, firebaseUser: null, initializing: false, loading: false });
+      }
+    });
+
+    return () => {
+      if (unsubscribe) {
+        log('cleanup', 'Unsubscribing listener');
+        unsubscribe();
+        listenerRegistered = false;
+        unsubscribe = null;
+      }
+    };
+  },
+
+  loginWithGoogle: async () => {
+    log('loginWithGoogle', 'Starting...');
     set({ loading: true, error: null });
     try {
-      const res = await auth.login(email, password);
-      localStorage.setItem('agentflow_token', res.token);
-      set({ user: res.user, token: res.token, loading: false });
+      const result = await signInWithPopup(auth, googleProvider);
+      log('loginWithGoogle', 'Success:', result.user.uid);
     } catch (e: unknown) {
-      set({ error: (e as Error).message, loading: false });
-      throw e;
+      const msg = (e as Error).message;
+      log('loginWithGoogle', 'ERROR:', msg);
+      set({ error: msg, loading: false });
     }
   },
 
-  register: async (email, password, name) => {
+  loginWithEmail: async (email, password) => {
+    log('loginWithEmail', 'Starting for', email);
     set({ loading: true, error: null });
     try {
-      const res = await auth.register(email, password, name);
-      localStorage.setItem('agentflow_token', res.token);
-      set({ user: res.user, token: res.token, loading: false });
+      const result = await signInWithEmailAndPassword(auth, email, password);
+      log('loginWithEmail', 'Success:', result.user.uid);
     } catch (e: unknown) {
-      set({ error: (e as Error).message, loading: false });
-      throw e;
+      const msg = (e as Error).message;
+      log('loginWithEmail', 'ERROR:', msg);
+      set({ error: msg, loading: false });
+    }
+  },
+
+  registerWithEmail: async (email, password, name) => {
+    log('registerWithEmail', 'Starting for', email);
+    set({ loading: true, error: null });
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: name });
+      log('registerWithEmail', 'Success:', cred.user.uid);
+    } catch (e: unknown) {
+      const msg = (e as Error).message;
+      log('registerWithEmail', 'ERROR:', msg);
+      set({ error: msg, loading: false });
     }
   },
 
   guestLogin: async () => {
+    log('guestLogin', 'Starting anonymous sign-in...');
     set({ loading: true, error: null });
     try {
-      const res = await auth.guest();
-      localStorage.setItem('agentflow_token', res.token);
-      set({ user: res.user, token: res.token, loading: false });
+      const result = await signInAnonymously(auth);
+      log('guestLogin', 'signInAnonymously returned:', result.user.uid, 'isAnonymous:', result.user.isAnonymous);
+      // Don't set user here — onAuthStateChanged will handle it
     } catch (e: unknown) {
-      set({ error: (e as Error).message, loading: false });
-      throw e;
+      const msg = (e as Error).message;
+      log('guestLogin', 'ERROR:', msg, e);
+      set({ error: msg, loading: false });
     }
   },
 
-  logout: () => {
-    localStorage.removeItem('agentflow_token');
-    set({ user: null, token: null });
+  logout: async () => {
+    log('logout', 'Signing out...');
+    await signOut(auth);
+    set({ user: null, firebaseUser: null });
+    log('logout', 'Done');
   },
 
-  checkAuth: async () => {
-    const token = localStorage.getItem('agentflow_token');
-    if (!token) {
-      set({ user: null, token: null });
-      return;
-    }
-    try {
-      const user = await auth.me();
-      set({ user, token });
-    } catch {
-      localStorage.removeItem('agentflow_token');
-      set({ user: null, token: null });
-    }
-  },
+  clearError: () => set({ error: null }),
 }));

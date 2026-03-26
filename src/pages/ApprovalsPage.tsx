@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Shield, CheckCircle, XCircle, Clock, DollarSign } from 'lucide-react';
-import { approvals as approvalsApi, type ApprovalOut } from '../api/client';
+import { useApi } from '../api/useApi';
+import type { ApprovalOut } from '../api/client';
 import clsx from 'clsx';
 
 export default function ApprovalsPage() {
@@ -9,10 +10,12 @@ export default function ApprovalsPage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'pending' | 'history'>('pending');
 
+  const api = useApi();
+
   const load = async () => {
     setLoading(true);
     try {
-      const [p, all] = await Promise.all([approvalsApi.listPending(), approvalsApi.listAll()]);
+      const [p, all] = await Promise.all([api.approvals.listPending(), api.approvals.listAll()]);
       setPending(p);
       setHistory(all.filter((a) => a.status !== 'pending'));
     } finally { setLoading(false); }
@@ -21,7 +24,7 @@ export default function ApprovalsPage() {
   useEffect(() => { load(); }, []);
 
   const handleDecision = async (id: string, action: 'approve' | 'reject') => {
-    await approvalsApi.decide(id, action);
+    await api.approvals.decide(id, action);
     load();
   };
 

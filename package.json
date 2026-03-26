@@ -13,6 +13,7 @@
     "@tailwindcss/vite": "^4.2.2",
     "@xyflow/react": "^12.10.1",
     "clsx": "^2.1.1",
+    "firebase": "^12.11.0",
     "lucide-react": "^1.7.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
