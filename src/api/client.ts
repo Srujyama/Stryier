@@ -43,6 +43,8 @@ export const auth = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
+  guest: () =>
+    request<AuthResponse>('/auth/guest', { method: 'POST' }),
   me: () => request<UserOut>('/auth/me'),
 };
 

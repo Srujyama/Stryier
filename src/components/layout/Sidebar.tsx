@@ -1,64 +1,108 @@
-import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut, Zap, ExternalLink } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import clsx from 'clsx';
 
 const navItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/workflows', icon: GitBranch, label: 'Workflows' },
-  { to: '/approvals', icon: Shield, label: 'Approvals' },
-  { to: '/costs', icon: DollarSign, label: 'Cost Control' },
-  { to: '/templates', icon: BookTemplate, label: 'Templates' },
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: '' },
+  { to: '/workflows', icon: GitBranch, label: 'Workflows', badge: '' },
+  { to: '/approvals', icon: Shield, label: 'Approvals', badge: '' },
+  { to: '/costs', icon: DollarSign, label: 'Cost Control', badge: '' },
+  { to: '/templates', icon: BookTemplate, label: 'Templates', badge: 'New' },
 ];
 
 export default function Sidebar() {
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
+  const isGuest = user?.email?.includes('@agentflow.demo');
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
 
   return (
-    <aside className="w-64 bg-slate-900 text-white flex flex-col min-h-screen">
+    <aside className="w-64 bg-[#0c0c14] text-white flex flex-col min-h-screen border-r border-white/5">
       {/* Logo */}
-      <div className="p-6 border-b border-slate-700">
-        <h1 className="text-xl font-bold tracking-tight">
-          <span className="text-indigo-400">Agent</span>Flow
-        </h1>
-        <p className="text-xs text-slate-400 mt-1">AI Workflow Platform</p>
+      <div className="p-5 pb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-violet-600/20">
+            <Zap size={16} className="text-white" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold tracking-tight">AgentFlow</h1>
+            <p className="text-[10px] text-zinc-600 tracking-wider uppercase">AI Workflow Platform</p>
+          </div>
+        </div>
       </div>
 
+      {/* Guest banner */}
+      {isGuest && (
+        <div className="mx-3 mb-2 bg-violet-500/10 border border-violet-500/20 rounded-xl p-3">
+          <p className="text-[11px] text-violet-300 font-medium mb-1">Demo Mode</p>
+          <p className="text-[10px] text-violet-400/60 leading-relaxed">
+            Explore with pre-loaded data. Sign up to save your work.
+          </p>
+        </div>
+      )}
+
       {/* Nav */}
-      <nav className="flex-1 p-4 space-y-1">
-        {navItems.map(({ to, icon: Icon, label }) => (
+      <nav className="flex-1 px-3 py-2 space-y-0.5">
+        <p className="text-[10px] text-zinc-600 uppercase tracking-widest font-semibold px-3 py-2">Navigation</p>
+        {navItems.map(({ to, icon: Icon, label, badge }) => (
           <NavLink
             key={to}
             to={to}
             className={({ isActive }) =>
               clsx(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-200',
                 isActive
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 text-white border border-violet-500/20 shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.03]'
               )
             }
           >
-            <Icon size={18} />
-            {label}
+            <Icon size={16} />
+            <span className="flex-1">{label}</span>
+            {badge && (
+              <span className="text-[9px] bg-violet-500/20 text-violet-300 px-1.5 py-0.5 rounded-full font-semibold">
+                {badge}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>
 
+      {/* Upgrade card */}
+      {isGuest && (
+        <div className="mx-3 mb-3">
+          <div className="bg-gradient-to-br from-violet-600/20 to-indigo-600/20 border border-violet-500/20 rounded-xl p-4">
+            <p className="text-sm font-semibold text-white mb-1">Upgrade to Pro</p>
+            <p className="text-[11px] text-zinc-400 mb-3 leading-relaxed">Unlimited workflows, 25k runs, full analytics</p>
+            <button className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-xs font-semibold py-2 rounded-lg hover:shadow-lg hover:shadow-violet-600/25 transition-all flex items-center justify-center gap-1">
+              Get started — $29/mo <ExternalLink size={10} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* User */}
-      <div className="p-4 border-t border-slate-700">
-        <div className="flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="text-sm font-medium truncate">{user?.name || user?.email}</p>
-            <p className="text-xs text-slate-400 truncate">{user?.email}</p>
+      <div className="p-3 border-t border-white/5">
+        <div className="flex items-center gap-3 px-2 py-2">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs font-bold shrink-0">
+            {(user?.name || user?.email || 'G')[0].toUpperCase()}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-zinc-200 truncate">{user?.name || 'Guest'}</p>
+            <p className="text-[10px] text-zinc-600 truncate">{isGuest ? 'Demo account' : user?.email}</p>
           </div>
           <button
-            onClick={logout}
-            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
-            title="Sign out"
+            onClick={handleLogout}
+            className="p-1.5 text-zinc-600 hover:text-white rounded-lg hover:bg-white/5 transition-all"
+            title={isGuest ? 'Exit demo' : 'Sign out'}
           >
-            <LogOut size={16} />
+            <LogOut size={14} />
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GitBranch, Plus, Play, Shield, DollarSign, Trash2, Clock } from 'lucide-react';
+import { GitBranch, Plus, Play, Shield, DollarSign, Trash2, Clock, Bot, Zap, ArrowRight } from 'lucide-react';
 import { useWorkflowStore } from '../stores/workflowStore';
 import { workflows as wfApi } from '../api/client';
 import clsx from 'clsx';
@@ -12,9 +12,7 @@ export default function WorkflowsPage() {
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
 
-  useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+  useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
@@ -33,7 +31,6 @@ export default function WorkflowsPage() {
     e.stopPropagation();
     try {
       await wfApi.run(id);
-      // Refresh the list
       fetchAll();
     } catch (err) {
       alert((err as Error).message);
@@ -41,21 +38,21 @@ export default function WorkflowsPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-8 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-indigo-100 rounded-lg">
-            <GitBranch size={20} className="text-indigo-600" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Workflows</h1>
-            <p className="text-sm text-slate-500">Build, deploy, and manage your AI agent workflows</p>
-          </div>
+      <div className="flex items-center justify-between mb-8 animate-fade-in">
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-3">
+            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-600/20">
+              <GitBranch size={16} className="text-white" />
+            </div>
+            Workflows
+          </h1>
+          <p className="text-sm text-zinc-500 mt-1 ml-12">Build, deploy, and manage your AI agent workflows</p>
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+          className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all"
         >
           <Plus size={16} />
           New Workflow
@@ -64,42 +61,36 @@ export default function WorkflowsPage() {
 
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">Create New Workflow</h2>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in">
+          <div className="bg-zinc-900 border border-white/10 rounded-2xl p-6 w-full max-w-md shadow-2xl animate-scale-in">
+            <h2 className="text-lg font-bold text-white mb-4">Create New Workflow</h2>
             <div className="space-y-3">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Name</label>
+                <label className="block text-sm font-medium text-zinc-400 mb-1.5">Name</label>
                 <input
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full px-4 py-2.5 bg-zinc-800/50 border border-white/10 rounded-xl text-white placeholder-zinc-600 focus:ring-2 focus:ring-violet-500 outline-none"
                   placeholder="e.g., Customer Refund Agent"
                   autoFocus
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                <label className="block text-sm font-medium text-zinc-400 mb-1.5">Description</label>
                 <textarea
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
+                  className="w-full px-4 py-2.5 bg-zinc-800/50 border border-white/10 rounded-xl text-white placeholder-zinc-600 focus:ring-2 focus:ring-violet-500 outline-none resize-none"
                   rows={2}
                   placeholder="What does this workflow do?"
                 />
               </div>
             </div>
-            <div className="flex gap-2 mt-4">
-              <button
-                onClick={handleCreate}
-                className="flex-1 bg-indigo-600 text-white py-2 rounded-lg font-medium hover:bg-indigo-700"
-              >
+            <div className="flex gap-2 mt-5">
+              <button onClick={handleCreate} className="flex-1 bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all">
                 Create
               </button>
-              <button
-                onClick={() => setShowCreate(false)}
-                className="flex-1 bg-slate-100 text-slate-700 py-2 rounded-lg font-medium hover:bg-slate-200"
-              >
+              <button onClick={() => setShowCreate(false)} className="flex-1 bg-zinc-800 text-zinc-300 py-2.5 rounded-xl font-medium hover:bg-zinc-700 transition-colors">
                 Cancel
               </button>
             </div>
@@ -107,72 +98,75 @@ export default function WorkflowsPage() {
         </div>
       )}
 
-      {/* Loading */}
       {loading && (
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full" />
+          <div className="w-10 h-10 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
         </div>
       )}
 
-      {/* Workflow list */}
       {!loading && items.length === 0 ? (
-        <div className="text-center py-16">
-          <GitBranch size={48} className="text-slate-300 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-slate-700 mb-2">No workflows yet</h3>
-          <p className="text-sm text-slate-500 mb-6">Create your first workflow or start from a template</p>
+        <div className="text-center py-20 animate-fade-in">
+          <div className="w-16 h-16 bg-zinc-800 rounded-2xl flex items-center justify-center mx-auto mb-6">
+            <GitBranch size={28} className="text-zinc-600" />
+          </div>
+          <h3 className="text-lg font-semibold text-white mb-2">No workflows yet</h3>
+          <p className="text-sm text-zinc-500 mb-8 max-w-md mx-auto">
+            Create your first AI agent workflow or start from a battle-tested template
+          </p>
           <div className="flex gap-3 justify-center">
-            <button
-              onClick={() => setShowCreate(true)}
-              className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700"
-            >
-              Create Workflow
+            <button onClick={() => setShowCreate(true)} className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all">
+              <Plus size={16} /> Create Workflow
             </button>
-            <button
-              onClick={() => navigate('/templates')}
-              className="bg-slate-100 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-200"
-            >
-              Browse Templates
+            <button onClick={() => navigate('/templates')} className="flex items-center gap-2 bg-zinc-800 text-zinc-300 px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-zinc-700 border border-white/5 transition-colors">
+              Browse Templates <ArrowRight size={14} />
             </button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {items.map((wf) => {
+          {items.map((wf, i) => {
             const nodeCount = wf.canvas_data?.nodes?.length || 0;
             const hitlCount = wf.canvas_data?.nodes?.filter((n) => n.data.requiresApproval).length || 0;
+            const aiCount = wf.canvas_data?.nodes?.filter((n) => ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length || 0;
             return (
               <div
                 key={wf.id}
                 onClick={() => navigate(`/workflows/${wf.id}`)}
-                className="bg-white rounded-xl border border-slate-200 p-5 hover:shadow-md hover:border-indigo-200 transition-all cursor-pointer group"
+                className="group bg-zinc-900/50 border border-white/5 rounded-2xl p-5 hover:border-violet-500/20 hover:shadow-lg hover:shadow-violet-600/5 transition-all cursor-pointer animate-fade-in-up"
+                style={{ animationDelay: `${i * 60}ms` }}
               >
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <h3 className="font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-white group-hover:text-violet-300 transition-colors truncate">
                       {wf.name}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{wf.description || 'No description'}</p>
+                    <p className="text-xs text-zinc-600 mt-1 line-clamp-2">{wf.description || 'No description'}</p>
                   </div>
                   <span className={clsx(
-                    'text-xs px-2 py-1 rounded-full font-medium',
-                    wf.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                    'text-[10px] px-2 py-1 rounded-full font-semibold border shrink-0 ml-2',
+                    wf.is_active ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-zinc-800 text-zinc-500 border-zinc-700'
                   )}>
                     {wf.is_active ? 'Active' : 'Draft'}
                   </span>
                 </div>
 
                 {/* Stats */}
-                <div className="flex items-center gap-4 text-xs text-slate-500 mb-4">
+                <div className="flex items-center gap-3 text-[11px] text-zinc-500 mb-4">
                   <span className="flex items-center gap-1">
-                    <GitBranch size={12} /> {nodeCount} nodes
+                    <GitBranch size={11} /> {nodeCount} nodes
                   </span>
+                  {aiCount > 0 && (
+                    <span className="flex items-center gap-1 text-indigo-400">
+                      <Bot size={11} /> {aiCount} AI
+                    </span>
+                  )}
                   {hitlCount > 0 && (
-                    <span className="flex items-center gap-1 text-amber-600">
-                      <Shield size={12} /> {hitlCount} approvals
+                    <span className="flex items-center gap-1 text-amber-400">
+                      <Shield size={11} /> {hitlCount}
                     </span>
                   )}
                   <span className="flex items-center gap-1">
-                    <DollarSign size={12} /> ${wf.budget_limit_per_run.toFixed(2)}/run
+                    <DollarSign size={11} /> ${wf.budget_limit_per_run.toFixed(2)}
                   </span>
                 </div>
 
@@ -180,12 +174,12 @@ export default function WorkflowsPage() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={(e) => handleRun(wf.id, e)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 text-emerald-700 text-xs rounded-lg hover:bg-emerald-200 font-medium"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs rounded-lg hover:bg-emerald-500/20 font-medium transition-colors"
                   >
-                    <Play size={12} /> Run
+                    <Play size={11} /> Run
                   </button>
-                  <span className="flex items-center gap-1 text-xs text-slate-400 ml-auto">
-                    <Clock size={12} />
+                  <span className="flex items-center gap-1 text-[10px] text-zinc-600 ml-auto">
+                    <Clock size={10} />
                     {new Date(wf.updated_at).toLocaleDateString()}
                   </span>
                   <button
@@ -193,9 +187,9 @@ export default function WorkflowsPage() {
                       e.stopPropagation();
                       if (confirm('Delete this workflow?')) deleteWorkflow(wf.id);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
+                    className="p-1.5 text-zinc-700 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={13} />
                   </button>
                 </div>
               </div>

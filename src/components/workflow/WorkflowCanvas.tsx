@@ -146,7 +146,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           fitView
           deleteKeyCode={['Backspace', 'Delete']}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#e2e8f0" />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1e1e2e" />
           <Controls />
         </ReactFlow>
 
@@ -162,7 +162,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           <button
             onClick={handleSave}
             disabled={saving}
-            className="bg-indigo-600 text-white px-6 py-2.5 rounded-lg font-medium shadow-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+            className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white px-8 py-3 rounded-xl font-semibold shadow-xl shadow-violet-600/25 hover:shadow-2xl hover:shadow-violet-600/30 disabled:opacity-50 transition-all"
           >
             {saving ? 'Saving...' : 'Save Workflow'}
           </button>

@@ -8,6 +8,7 @@ interface AuthState {
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name: string) => Promise<void>;
+  guestLogin: () => Promise<void>;
   logout: () => void;
   checkAuth: () => Promise<void>;
 }
@@ -34,6 +35,18 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ loading: true, error: null });
     try {
       const res = await auth.register(email, password, name);
+      localStorage.setItem('agentflow_token', res.token);
+      set({ user: res.user, token: res.token, loading: false });
+    } catch (e: unknown) {
+      set({ error: (e as Error).message, loading: false });
+      throw e;
+    }
+  },
+
+  guestLogin: async () => {
+    set({ loading: true, error: null });
+    try {
+      const res = await auth.guest();
       localStorage.setItem('agentflow_token', res.token);
       set({ user: res.user, token: res.token, loading: false });
     } catch (e: unknown) {

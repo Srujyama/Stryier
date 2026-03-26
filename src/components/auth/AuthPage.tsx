@@ -1,12 +1,15 @@
 import { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
+import { Zap, ArrowLeft, Play } from 'lucide-react';
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const { login, register, loading, error } = useAuthStore();
+  const navigate = useNavigate();
+  const { login, register, guestLogin, loading, error } = useAuthStore();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -16,32 +19,68 @@ export default function AuthPage() {
       } else {
         await register(email, password, name);
       }
-    } catch {
-      // error is shown via store
-    }
+      navigate('/dashboard');
+    } catch { /* error shown via store */ }
+  };
+
+  const handleGuest = async () => {
+    try {
+      await guestLogin();
+      navigate('/dashboard');
+    } catch { /* error shown via store */ }
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center p-4 relative overflow-hidden">
+      {/* Gradient orbs */}
+      <div className="absolute top-1/4 left-1/3 w-[500px] h-[500px] bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/3 w-[400px] h-[400px] bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="relative z-10 w-full max-w-md animate-fade-in">
+        {/* Back link */}
+        <Link to="/" className="inline-flex items-center gap-2 text-sm text-zinc-500 hover:text-white transition-colors mb-8">
+          <ArrowLeft size={14} />
+          Back to home
+        </Link>
+
         {/* Logo */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white">
-            <span className="text-indigo-400">Agent</span>Flow
-          </h1>
-          <p className="text-slate-400 mt-2">
-            Workflow + Human-in-Loop + Cost Control
-          </p>
+        <div className="flex items-center gap-3 mb-8">
+          <div className="w-10 h-10 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-xl flex items-center justify-center">
+            <Zap size={20} className="text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white">AgentFlow</h1>
+            <p className="text-xs text-zinc-500">AI Workflow Platform</p>
+          </div>
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded-xl shadow-xl p-8">
-          <h2 className="text-xl font-semibold text-slate-900 mb-6">
-            {isLogin ? 'Sign in to your account' : 'Create your account'}
+        <div className="bg-zinc-900/50 border border-white/10 rounded-2xl p-8 backdrop-blur-sm">
+          <h2 className="text-xl font-bold text-white mb-1">
+            {isLogin ? 'Welcome back' : 'Create your account'}
           </h2>
+          <p className="text-sm text-zinc-500 mb-6">
+            {isLogin ? 'Sign in to manage your AI agents' : 'Start building controlled AI workflows'}
+          </p>
+
+          {/* Guest button — prominent */}
+          <button
+            onClick={handleGuest}
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-3 rounded-xl font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all disabled:opacity-50 mb-4"
+          >
+            <Play size={16} />
+            {loading ? 'Setting up demo...' : 'Try as Guest — instant demo'}
+          </button>
+
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex-1 h-px bg-white/10" />
+            <span className="text-xs text-zinc-600">or sign in with email</span>
+            <div className="flex-1 h-px bg-white/10" />
+          </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">
+            <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl mb-4 text-sm">
               {error}
             </div>
           )}
@@ -49,36 +88,36 @@ export default function AuthPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Name</label>
+                <label className="block text-sm font-medium text-zinc-400 mb-1.5">Name</label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                  className="w-full px-4 py-2.5 bg-zinc-800/50 border border-white/10 rounded-xl text-white placeholder-zinc-600 focus:ring-2 focus:ring-violet-500 focus:border-violet-500 outline-none transition-all"
                   placeholder="Your name"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Email</label>
+              <label className="block text-sm font-medium text-zinc-400 mb-1.5">Email</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                className="w-full px-4 py-2.5 bg-zinc-800/50 border border-white/10 rounded-xl text-white placeholder-zinc-600 focus:ring-2 focus:ring-violet-500 focus:border-violet-500 outline-none transition-all"
                 placeholder="you@company.com"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
+              <label className="block text-sm font-medium text-zinc-400 mb-1.5">Password</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                className="w-full px-4 py-2.5 bg-zinc-800/50 border border-white/10 rounded-xl text-white placeholder-zinc-600 focus:ring-2 focus:ring-violet-500 focus:border-violet-500 outline-none transition-all"
                 placeholder="••••••••"
                 required
                 minLength={6}
@@ -88,7 +127,7 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-indigo-600 text-white py-2.5 rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+              className="w-full bg-white text-black py-2.5 rounded-xl font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors"
             >
               {loading ? 'Loading...' : isLogin ? 'Sign In' : 'Create Account'}
             </button>
@@ -97,25 +136,11 @@ export default function AuthPage() {
           <div className="mt-6 text-center">
             <button
               onClick={() => setIsLogin(!isLogin)}
-              className="text-sm text-indigo-600 hover:text-indigo-700"
+              className="text-sm text-zinc-500 hover:text-violet-400 transition-colors"
             >
               {isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
             </button>
           </div>
-        </div>
-
-        {/* Features */}
-        <div className="mt-8 grid grid-cols-3 gap-4 text-center">
-          {[
-            { title: 'Visual Builder', desc: 'No-code workflows' },
-            { title: 'Human-in-Loop', desc: 'Approval gates' },
-            { title: 'Cost Control', desc: 'Budget & alerts' },
-          ].map((f) => (
-            <div key={f.title} className="bg-slate-800 rounded-lg p-3">
-              <p className="text-white text-sm font-medium">{f.title}</p>
-              <p className="text-slate-400 text-xs mt-1">{f.desc}</p>
-            </div>
-          ))}
         </div>
       </div>
     </div>
