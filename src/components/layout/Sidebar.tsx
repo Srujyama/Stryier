@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut, Zap, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut, Zap, ExternalLink, Database, Plug, Settings } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import clsx from 'clsx';
 
@@ -8,7 +8,10 @@ const navItems = [
   { to: '/workflows', icon: GitBranch, label: 'Workflows', badge: '' },
   { to: '/approvals', icon: Shield, label: 'Approvals', badge: '' },
   { to: '/costs', icon: DollarSign, label: 'Cost Control', badge: '' },
-  { to: '/templates', icon: BookTemplate, label: 'Templates', badge: 'New' },
+  { to: '/memory', icon: Database, label: 'Memory', badge: 'New' },
+  { to: '/templates', icon: BookTemplate, label: 'Templates', badge: '' },
+  { to: '/connections', icon: Plug, label: 'Connections', badge: '' },
+  { to: '/settings', icon: Settings, label: 'Settings', badge: '' },
 ];
 
 export default function Sidebar() {

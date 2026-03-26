@@ -13,6 +13,9 @@ import WorkflowEditorPage from './pages/WorkflowEditorPage';
 import ApprovalsPage from './pages/ApprovalsPage';
 import CostControlPage from './pages/CostControlPage';
 import TemplatesPage from './pages/TemplatesPage';
+import MemoryPage from './pages/MemoryPage';
+import SettingsPage from './pages/SettingsPage';
+import ConnectionsPage from './pages/ConnectionsPage';
 import DocsLayout from './pages/docs/DocsLayout';
 import GettingStarted from './pages/docs/GettingStarted';
 import WorkflowBuilder from './pages/docs/WorkflowBuilder';
@@ -76,6 +79,9 @@ export default function App() {
             <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="costs" element={<CostControlPage />} />
             <Route path="templates" element={<TemplatesPage />} />
+            <Route path="memory" element={<MemoryPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="connections" element={<ConnectionsPage />} />
           </Route>
 
           <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
