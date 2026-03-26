@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 import AppLayout from './components/layout/AppLayout';
 import AuthPage from './components/auth/AuthPage';
@@ -13,19 +13,19 @@ import WorkflowEditorPage from './pages/WorkflowEditorPage';
 import ApprovalsPage from './pages/ApprovalsPage';
 import CostControlPage from './pages/CostControlPage';
 import TemplatesPage from './pages/TemplatesPage';
-
-const log = (tag: string, ...args: unknown[]) => {
-  const ts = new Date().toISOString().slice(11, 23);
-  console.log(`%c[ROUTE ${ts}] ${tag}`, 'color: #60a5fa; font-weight: bold;', ...args);
-};
+import DocsLayout from './pages/docs/DocsLayout';
+import GettingStarted from './pages/docs/GettingStarted';
+import WorkflowBuilder from './pages/docs/WorkflowBuilder';
+import HumanInTheLoop from './pages/docs/HumanInTheLoop';
+import CostControlDocs from './pages/docs/CostControl';
+import APIReference from './pages/docs/APIReference';
+import IntegrationsDocs from './pages/docs/Integrations';
+import TemplatesDocs from './pages/docs/Templates';
 
 function Spinner() {
   return (
-    <div className="flex items-center justify-center h-screen bg-[#0a0a0f]">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-10 h-10 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-zinc-500">Loading...</p>
-      </div>
+    <div className="flex items-center justify-center h-screen bg-white">
+      <div className="w-8 h-8 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
     </div>
   );
 }
@@ -33,28 +33,16 @@ function Spinner() {
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const initializing = useAuthStore((s) => s.initializing);
-  const location = useLocation();
-  log('ProtectedRoute', location.pathname, { initializing, hasUser: !!user, uid: user?.uid });
-
   if (initializing) return <Spinner />;
-  if (!user) {
-    log('ProtectedRoute', 'No user, redirecting to /');
-    return <Navigate to="/" replace />;
-  }
+  if (!user) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const initializing = useAuthStore((s) => s.initializing);
-  const location = useLocation();
-  log('PublicRoute', location.pathname, { initializing, hasUser: !!user, uid: user?.uid });
-
   if (initializing) return <Spinner />;
-  if (user) {
-    log('PublicRoute', 'User exists, redirecting to /dashboard');
-    return <Navigate to="/dashboard" replace />;
-  }
+  if (user) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -62,7 +50,6 @@ function AppInit({ children }: { children: React.ReactNode }) {
   const init = useAuthStore((s) => s.init);
 
   useEffect(() => {
-    log('AppInit', 'Calling init()');
     const cleanup = init();
     return cleanup;
   }, []); // Empty deps — init is module-level guarded, only runs once
@@ -92,6 +79,17 @@ export default function App() {
           </Route>
 
           <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
+          {/* Documentation pages (public, no auth required) */}
+          <Route path="/docs" element={<DocsLayout />}>
+            <Route index element={<GettingStarted />} />
+            <Route path="workflow-builder" element={<WorkflowBuilder />} />
+            <Route path="human-in-the-loop" element={<HumanInTheLoop />} />
+            <Route path="cost-control" element={<CostControlDocs />} />
+            <Route path="api" element={<APIReference />} />
+            <Route path="integrations" element={<IntegrationsDocs />} />
+            <Route path="templates" element={<TemplatesDocs />} />
+          </Route>
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppInit>
