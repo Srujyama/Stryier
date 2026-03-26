@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Stryda API",
-    description="AI Agent Workflow Platform — Workflow + HITL + Cost Control",
+    description="Stryda — Workflow + HITL + Cost Control for AI Agents",
     version="0.1.0",
     lifespan=lifespan,
 )

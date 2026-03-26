@@ -106,6 +106,13 @@ TEMPLATES = [
 async def seed_templates():
     """Seed the database with starter templates if they don't exist."""
     async with async_session() as db:
+        # Ensure system user exists for template ownership
+        from models import User
+        result = await db.execute(select(User).where(User.id == "system"))
+        if not result.scalar_one_or_none():
+            db.add(User(id="system", email="system@stryda.app", hashed_password="none", name="System"))
+            await db.flush()
+
         for tmpl in TEMPLATES:
             result = await db.execute(
                 select(Workflow).where(Workflow.name == tmpl["name"], Workflow.is_template == True)

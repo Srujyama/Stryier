@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, BudgetConfig, Workflow, WorkflowRun, Approval, CostLog
-from auth import get_current_user, verify_firebase_token, get_token_from_request
+from auth import get_current_user, verify_firebase_token_sync, get_token_from_request
 from schemas import UserOut
 from seed import TEMPLATES
 from pydantic import BaseModel
@@ -29,7 +29,7 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
     # Verify the token matches the uid
     token = get_token_from_request(request)
     try:
-        claims = await verify_firebase_token(token)
+        claims = verify_firebase_token_sync(token)
     except ValueError as e:
         raise HTTPException(status_code=401, detail=str(e))
 

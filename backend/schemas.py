@@ -1,25 +1,9 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from datetime import datetime
 from typing import Any
 
 
 # ── Auth ──
-class RegisterRequest(BaseModel):
-    email: str
-    password: str
-    name: str = ""
-
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
-class AuthResponse(BaseModel):
-    token: str
-    user: "UserOut"
-
-
 class UserOut(BaseModel):
     id: str
     email: str
@@ -94,7 +78,7 @@ class ApprovalOut(BaseModel):
 
 
 class ApprovalDecision(BaseModel):
-    action: str  # "approve" or "reject"
+    action: str
 
 
 # ── Budget ──
