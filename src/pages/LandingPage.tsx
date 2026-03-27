@@ -262,8 +262,123 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── Who uses it ── */}
+      {/* ── What competitors get wrong — and how Stryda fixes it ── */}
       <section className="py-24 px-6">
+        <div className="max-w-5xl mx-auto">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-center mb-4">What people hate about every other tool</h2>
+          <p className="text-slate-500 text-center mb-12 max-w-2xl mx-auto">We studied every G2, Capterra, and Reddit review. Here's what's broken — and how Stryda fixes each one.</p>
+          <div className="space-y-6">
+            {[
+              { competitor: 'Zapier', tag: 'no-code', tagColor: 'bg-amber-100 text-amber-700', complaints: [
+                { problem: 'Very expensive at scale — task-based pricing burns through budgets fast', fix: 'Flat $29/mo. No per-task fees. Run 10,000 times, same price.' },
+                { problem: 'Free plan is nearly useless — 100 tasks/month vanish in days', fix: 'Free tier with real capacity. No silent deactivation.' },
+                { problem: 'No version control for Zaps, limited error handling', fix: 'Workflow versioning, auto-retry, and detailed error traces per node.' },
+                { problem: 'Debugging complex multi-branch workflows is confusing', fix: 'Step-by-step execution trace. See exactly what every node did, what it cost, and where it stopped.' },
+                { problem: 'Controversial billing — users report hidden charges, poor refunds', fix: 'Transparent pricing. See your spend in real time. Budget caps prevent surprise bills.' },
+              ]},
+              { competitor: 'n8n', tag: 'developer-first', tagColor: 'bg-emerald-100 text-emerald-700', complaints: [
+                { problem: 'Steep learning curve — not beginner-friendly for non-developers', fix: 'Built for the business person, not the engineer. Drag, drop, deploy. 10 minutes.' },
+                { problem: 'Self-hosting requires real technical skills', fix: 'Fully managed. No servers, no Docker, no updates. We handle infrastructure.' },
+                { problem: 'Far fewer integrations than Zapier', fix: 'HTTP Request node connects to any API. Plus native Slack, Gmail, HubSpot, and more.' },
+                { problem: 'Documentation sparse for edge cases', fix: '7 documentation sections with real examples, API reference, and code samples.' },
+                { problem: 'Multi-user and version control still maturing', fix: 'Team workspaces, role-based access, and workflow versioning from day one.' },
+              ]},
+              { competitor: 'Mem0', tag: 'infrastructure', tagColor: 'bg-purple-100 text-purple-700', complaints: [
+                { problem: 'Not an end-user product — you still have to build the full experience around it', fix: 'Memory is built into the workflow builder. No separate infra to set up.' },
+                { problem: 'Free tier allows only 100 memories/month', fix: 'Memory included in every plan. No separate memory billing.' },
+                { problem: 'Self-hosting requires owning infrastructure and ops work', fix: 'Memory is managed. Store, search, and recall — all inside the canvas.' },
+                { problem: 'Retrieval quality depends on how well you configure embeddings', fix: 'Automatic embedding and retrieval. Works out of the box without ML expertise.' },
+              ]},
+            ].map(comp => (
+              <div key={comp.competitor} className="border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="bg-slate-50 px-6 py-4 flex items-center gap-3 border-b border-slate-200">
+                  <span className="font-bold text-lg">{comp.competitor}</span>
+                  <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${comp.tagColor}`}>{comp.tag}</span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {comp.complaints.map((c, i) => (
+                    <div key={i} className="grid grid-cols-2 gap-6 px-6 py-4">
+                      <div className="flex items-start gap-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0" />
+                        <p className="text-sm text-slate-600">{c.problem}</p>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0" />
+                        <p className="text-sm text-slate-700 font-medium">{c.fix}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── The HTTP-first advantage ── */}
+      <section className="py-20 px-6 bg-slate-50">
+        <div className="max-w-4xl mx-auto">
+          <div className="bg-white border border-slate-200 rounded-2xl p-8">
+            <h3 className="text-xl font-bold mb-4">"But Zapier has 8,500 integrations"</h3>
+            <p className="text-slate-500 mb-4 leading-relaxed">
+              Zapier maintains 8,500+ connectors. That's an enormous engineering team keeping them alive every time Gmail or Salesforce changes their API.
+              Most of them break. Users complain constantly about connectors going stale.
+            </p>
+            <p className="text-slate-500 mb-4 leading-relaxed">
+              Stryda takes a different approach: <strong className="text-slate-900">one HTTP Request node that connects to anything with an API</strong> — which is everything.
+              Plus native integrations for the apps that matter most: Slack, Gmail, HubSpot, Salesforce, Notion, and more.
+            </p>
+            <p className="text-slate-700 font-medium">
+              Less to maintain. Fewer things that break. And the HTTP node means you're never waiting for us to add an integration — you can connect to any API today.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Honest take ── */}
+      <section className="py-20 px-6">
+        <div className="max-w-4xl mx-auto">
+          <h2 className="text-3xl font-bold tracking-tight text-center mb-12">The honest picture</h2>
+          <div className="grid grid-cols-2 gap-6">
+            <div className="border border-emerald-200 bg-emerald-50/50 rounded-2xl p-6">
+              <h3 className="font-bold text-emerald-700 mb-4">Where Stryda is strong today</h3>
+              <ul className="space-y-3">
+                {[
+                  'Visual builder + HITL + cost control bundled at $29/mo — nobody else does this',
+                  'AI-native from the ground up (not bolted on like Zapier)',
+                  'Memory and knowledge base built into the workflow canvas',
+                  'Flat pricing that doesn\'t punish you for running more workflows',
+                  'Real-time cost tracking before, during, and after execution',
+                  'Free tier you can actually try with zero risk',
+                ].map(s => (
+                  <li key={s} className="flex items-start gap-2 text-sm text-emerald-800">
+                    <Check size={14} className="text-emerald-500 shrink-0 mt-0.5" /> {s}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="border border-slate-200 rounded-2xl p-6">
+              <h3 className="font-bold text-slate-700 mb-4">Where we're still growing</h3>
+              <ul className="space-y-3">
+                {[
+                  'Fewer native integrations than Zapier (HTTP node covers the gap)',
+                  'Newer product — rapidly shipping but still building battle-tested reliability',
+                  'Smaller template library (growing every week as users publish workflows)',
+                  'Community is early — not yet the ecosystem of Zapier or n8n',
+                ].map(s => (
+                  <li key={s} className="flex items-start gap-2 text-sm text-slate-600">
+                    <ArrowRight size={14} className="text-slate-400 shrink-0 mt-0.5" /> {s}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-400 mt-4">We'd rather be honest than overpromise. Every startup SaaS tool starts here — Notion, Linear, Airtable all did. The question is whether the core bundle is worth it at $29/mo. Try it and decide.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Who uses it ── */}
+      <section className="py-24 px-6 bg-slate-50">
         <div className="max-w-5xl mx-auto">
           <h2 className="text-3xl font-bold text-center mb-12">Built for real work</h2>
           <div className="grid grid-cols-3 gap-5">
@@ -275,7 +390,7 @@ export default function LandingPage() {
               { title: 'Content teams', desc: 'AI moderates user content. Stryda flags borderline cases for human review. 100% sensitive content reviewed.' },
               { title: 'Finance teams', desc: 'AI processes expenses and reconciliations. Stryda tracks every API call cost and pauses on anomalies.' },
             ].map(u => (
-              <div key={u.title} className="border border-slate-200 rounded-xl p-5">
+              <div key={u.title} className="bg-white border border-slate-200 rounded-xl p-5">
                 <h3 className="font-bold mb-2">{u.title}</h3>
                 <p className="text-sm text-slate-500 leading-relaxed">{u.desc}</p>
               </div>
