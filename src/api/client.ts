@@ -63,18 +63,28 @@ export interface NodeData {
   type: string;
   label: string;
   description?: string;
+  // AI node fields
   prompt?: string;
   model?: string;
   systemPrompt?: string;
   maxTokens?: number;
+  // HITL approval gate
   requiresApproval?: boolean;
   approvalMessage?: string;
+  timeoutMinutes?: number;
+  timeoutAction?: 'approve' | 'reject' | 'skip';
+  // Condition fields
   conditionField?: string;
   conditionOp?: string;
   conditionValue?: string;
-  message?: string;
+  // Webhook fields
   url?: string;
+  method?: string;
+  headers?: Record<string, string>;
+  // Delay fields
   seconds?: number;
+  // Output fields
+  message?: string;
   [key: string]: unknown;
 }
 
@@ -198,4 +208,73 @@ export const templates = {
   clone: (id: string) =>
     request<WorkflowOut>(`/templates/${id}/clone`, { method: 'POST' }),
   categories: () => request<string[]>('/templates/categories'),
+};
+
+// ── Memory ──
+export interface MemoryOut {
+  id: string;
+  type: 'user' | 'agent' | 'system';
+  content: string;
+  tags: string[];
+  workflow_id: string | null;
+  workflow_name: string;
+  relevance: number;
+  created_at: string;
+}
+
+export interface MemoryCreate {
+  content: string;
+  type?: string;
+  tags?: string[];
+  workflow_id?: string | null;
+  workflow_name?: string;
+}
+
+export interface MemoryStats {
+  total: number;
+  user: number;
+  agent: number;
+  system: number;
+}
+
+export const memory = {
+  list: (params?: { type?: string; search?: string; workflow_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.type && params.type !== 'all') qs.set('type', params.type);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.workflow_id) qs.set('workflow_id', params.workflow_id);
+    const query = qs.toString();
+    return request<MemoryOut[]>(`/memory${query ? `?${query}` : ''}`);
+  },
+  create: (data: MemoryCreate) =>
+    request<MemoryOut>('/memory', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) =>
+    request<{ message: string }>(`/memory/${id}`, { method: 'DELETE' }),
+  stats: () => request<MemoryStats>('/memory/stats'),
+};
+
+// ── Settings / Provider Keys ──
+export interface ProviderKeyOut {
+  id: string;
+  provider: string;
+  key_prefix: string;
+  is_valid: boolean;
+  last_tested_at: string | null;
+  created_at: string;
+}
+
+export const settings = {
+  updateProfile: (data: { name?: string; email?: string }) =>
+    request<UserOut>('/auth/me', { method: 'PUT', body: JSON.stringify(data) }),
+  setProviderKey: (provider: string, api_key: string) =>
+    request<ProviderKeyOut>('/auth/provider-keys', {
+      method: 'POST',
+      body: JSON.stringify({ provider, api_key }),
+    }),
+  testProviderKey: (provider: string) =>
+    request<{ valid: boolean; error?: string }>(`/auth/provider-keys/${provider}/test`, { method: 'POST' }),
+  getProviderKeys: () => request<ProviderKeyOut[]>('/auth/provider-keys'),
+  exportData: () => request<Record<string, unknown>>('/auth/export'),
+  deleteAccount: () =>
+    request<{ message: string }>('/auth/me', { method: 'DELETE' }),
 };

@@ -1,11 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Plug, Check, Plus, Copy, ExternalLink, Webhook, Key,
   MessageSquare, Mail, Table, FileText, Building2, BarChart3,
   GitBranch, Music2, Phone, CreditCard, LayoutGrid, Bug,
-  Trash2, RefreshCw, ChevronRight,
+  Trash2, RefreshCw, ChevronRight, AlertCircle,
 } from 'lucide-react';
-import { useAuthStore } from '../stores/authStore';
 import clsx from 'clsx';
 
 interface Integration {
@@ -50,7 +50,6 @@ const INITIAL_WEBHOOKS: WebhookEntry[] = [
 ];
 
 export default function ConnectionsPage() {
-  const user = useAuthStore((s) => s.user);
   const [integrations, setIntegrations] = useState<Integration[]>(INITIAL_INTEGRATIONS);
   const [webhooks, setWebhooks] = useState<WebhookEntry[]>(INITIAL_WEBHOOKS);
   const [newWebhookName, setNewWebhookName] = useState('');
@@ -61,7 +60,15 @@ export default function ConnectionsPage() {
   const connectedApps = integrations.filter((i) => i.connected);
   const availableApps = integrations.filter((i) => !i.connected);
 
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 3000);
+  };
+
   const demoApiKey = 'stryda_live_k9x2m4v7p1q8r3w6t0y5';
+
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
 
   const handleConnect = (id: string) => {
     setIntegrations((prev) =>
@@ -69,18 +76,51 @@ export default function ConnectionsPage() {
         i.id === id ? { ...i, connected: true, connectedAt: new Date().toISOString().slice(0, 10) } : i,
       ),
     );
+    const app = integrations.find(i => i.id === id);
+    showToast('success', `${app?.name || 'Integration'} connected`);
   };
 
   const handleDisconnect = (id: string) => {
+    const app = integrations.find(i => i.id === id);
     setIntegrations((prev) =>
       prev.map((i) => (i.id === id ? { ...i, connected: false, connectedAt: undefined } : i)),
     );
+    showToast('success', `${app?.name || 'Integration'} disconnected`);
+  };
+
+  const handleRefreshConnection = async (id: string) => {
+    setRefreshingId(id);
+    // Simulate a connection status check
+    await new Promise(r => setTimeout(r, 1000));
+    setRefreshingId(null);
+    const app = integrations.find(i => i.id === id);
+    showToast('success', `${app?.name || 'Integration'} connection verified`);
   };
 
   const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopiedId(id);
+        setTimeout(() => setCopiedId(null), 2000);
+      },
+      () => {
+        // Fallback for insecure contexts
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.opacity = '0';
+        document.body.appendChild(textArea);
+        textArea.select();
+        try {
+          document.execCommand('copy');
+          setCopiedId(id);
+          setTimeout(() => setCopiedId(null), 2000);
+        } catch {
+          showToast('error', 'Failed to copy to clipboard');
+        }
+        document.body.removeChild(textArea);
+      },
+    );
   };
 
   const handleCreateWebhook = () => {
@@ -95,10 +135,13 @@ export default function ConnectionsPage() {
     };
     setWebhooks([newHook, ...webhooks]);
     setNewWebhookName('');
+    showToast('success', `Webhook "${newWebhookName}" created`);
   };
 
   const handleDeleteWebhook = (id: string) => {
+    const wh = webhooks.find(w => w.id === id);
     setWebhooks(webhooks.filter((w) => w.id !== id));
+    showToast('success', `Webhook "${wh?.name || ''}" deleted`);
   };
 
   const curlExample = `curl -X POST https://api.stryda.ai/v1/workflows/run \\
@@ -108,6 +151,17 @@ export default function ConnectionsPage() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
+      {/* Toast */}
+      {toast && (
+        <div className={clsx(
+          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium shadow-lg animate-fade-in',
+          toast.type === 'success' ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border border-red-500/20 text-red-400',
+        )}>
+          {toast.type === 'success' ? <Check size={14} /> : <AlertCircle size={14} />}
+          {toast.message}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-8 animate-fade-in">
         <div className="flex items-center gap-3">
@@ -155,8 +209,12 @@ export default function ConnectionsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="p-2 text-zinc-600 hover:text-zinc-300 hover:bg-white/[0.03] rounded-lg transition-all">
-                    <RefreshCw size={14} />
+                  <button
+                    onClick={() => handleRefreshConnection(app.id)}
+                    disabled={refreshingId === app.id}
+                    className="p-2 text-zinc-600 hover:text-zinc-300 hover:bg-white/[0.03] rounded-lg transition-all disabled:opacity-50"
+                  >
+                    <RefreshCw size={14} className={refreshingId === app.id ? 'animate-spin' : ''} />
                   </button>
                   <button
                     onClick={() => handleDisconnect(app.id)}
@@ -299,7 +357,7 @@ export default function ConnectionsPage() {
               </code>
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(demoApiKey).catch(() => {});
+                  handleCopy(demoApiKey, 'api-key');
                   setApiKeyCopied(true);
                   setTimeout(() => setApiKeyCopied(false), 2000);
                 }}
@@ -316,7 +374,7 @@ export default function ConnectionsPage() {
               <label className="text-sm font-medium text-zinc-400">Example Request</label>
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(curlExample).catch(() => {});
+                  handleCopy(curlExample, 'curl');
                   setCurlCopied(true);
                   setTimeout(() => setCurlCopied(false), 2000);
                 }}
@@ -330,12 +388,12 @@ export default function ConnectionsPage() {
             </pre>
           </div>
 
-          <a
-            href="#"
+          <Link
+            to="/docs/api-reference"
             className="inline-flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 transition-colors mt-4"
           >
             View full API documentation <ExternalLink size={10} />
-          </a>
+          </Link>
         </div>
       </div>
     </div>

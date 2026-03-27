@@ -1,11 +1,48 @@
+import logging
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
+# Detect production environment (Fly.io, Railway, Render, or explicit flag)
+IS_PRODUCTION = bool(
+    os.getenv("FLY_APP_NAME")
+    or os.getenv("RAILWAY_ENVIRONMENT")
+    or os.getenv("RENDER")
+    or os.getenv("PRODUCTION")
+)
+
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-in-production")
+
+_jwt_secret = os.getenv("JWT_SECRET", "")
+if not _jwt_secret and IS_PRODUCTION:
+    raise RuntimeError("JWT_SECRET environment variable must be set in production")
+if not _jwt_secret:
+    logger.warning("JWT_SECRET not set — using random dev-only key (tokens will not survive restarts)")
+JWT_SECRET = _jwt_secret or "dev-only-insecure-key-" + os.urandom(16).hex()
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
+
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./stryda.db")
+
+# CORS — restrict in production
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8000").split(",")
+
+# Encryption key for storing user API keys at rest (Fernet)
+ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
+
+# SMTP for notifications (optional)
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "noreply@stryda.ai")
+
+# Slack webhook for notifications (optional)
+SLACK_WEBHOOK_URL = os.getenv("SLACK_WEBHOOK_URL", "")
+
+# Rate limiting
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))

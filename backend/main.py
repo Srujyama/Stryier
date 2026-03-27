@@ -5,6 +5,8 @@ Serves both the API and the built React frontend.
 """
 
 import os
+import asyncio
+import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
@@ -18,17 +20,50 @@ from routes_approvals import router as approvals_router
 from routes_budget import router as budget_router
 from routes_dashboard import router as dashboard_router
 from routes_templates import router as templates_router
+from routes_memory import router as memory_router
 from seed import seed_templates
+
+logger = logging.getLogger(__name__)
 
 # Static files directory — built React app
 STATIC_DIR = Path(__file__).parent.parent / "dist"
+
+
+async def _approval_expiry_loop():
+    """Background loop that checks for expired approvals every 60 seconds."""
+    from database import async_session
+    from engine import check_expired_approvals
+
+    while True:
+        try:
+            await asyncio.sleep(60)
+            async with async_session() as db:
+                await check_expired_approvals(db)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.error(f"Approval expiry check failed: {e}", exc_info=True)
+            await asyncio.sleep(10)  # Back off on error
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     await seed_templates()
+
+    # Start background approval expiry checker
+    expiry_task = asyncio.create_task(_approval_expiry_loop())
+    logger.info("Started approval expiry background checker")
+
     yield
+
+    # Shutdown: cancel background task
+    expiry_task.cancel()
+    try:
+        await expiry_task
+    except asyncio.CancelledError:
+        pass
+    logger.info("Stopped approval expiry background checker")
 
 
 app = FastAPI(
@@ -53,6 +88,7 @@ app.include_router(approvals_router)
 app.include_router(budget_router)
 app.include_router(dashboard_router)
 app.include_router(templates_router)
+app.include_router(memory_router)
 
 
 @app.get("/api/health")

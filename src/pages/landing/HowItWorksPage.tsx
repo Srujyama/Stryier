@@ -31,7 +31,7 @@ export default function HowItWorksPage() {
       </section>
 
       <section className="max-w-3xl mx-auto px-6 pb-20">
-        {steps.map((s, i) => (
+        {steps.map((s) => (
           <div key={s.num} className="flex gap-6 items-start py-10">
             <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm font-bold shrink-0">{s.num}</div>
             <div>

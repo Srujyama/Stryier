@@ -1,8 +1,15 @@
-"""AI service — wraps Anthropic Claude (primary) and OpenAI (fallback)."""
+"""AI service — wraps Anthropic Claude (primary) and OpenAI (fallback).
 
+Supports BYOK (Bring Your Own Key): if a user_api_key is provided,
+it's used instead of the platform's default key.
+"""
+
+import logging
 import anthropic
 import openai
 from config import ANTHROPIC_API_KEY, OPENAI_API_KEY
+
+logger = logging.getLogger(__name__)
 
 # Pricing per 1M tokens (as of 2024-2025, approximate)
 PRICING = {
@@ -36,12 +43,17 @@ async def call_claude(
     user_message: str,
     model: str = DEFAULT_MODEL,
     max_tokens: int = 2048,
+    user_api_key: str | None = None,
 ) -> dict:
     """Call Anthropic Claude API. Returns dict with response text, token counts, cost."""
-    if not ANTHROPIC_API_KEY:
-        raise ValueError("ANTHROPIC_API_KEY not set. Add it to backend/.env")
+    api_key = user_api_key or ANTHROPIC_API_KEY
+    if not api_key:
+        raise ValueError(
+            "No Anthropic API key available. "
+            "Set ANTHROPIC_API_KEY in backend/.env or save your key in Settings > API Keys."
+        )
 
-    client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
+    client = anthropic.AsyncAnthropic(api_key=api_key)
     response = await client.messages.create(
         model=model,
         max_tokens=max_tokens,
@@ -61,6 +73,7 @@ async def call_claude(
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cost": cost,
+        "used_user_key": bool(user_api_key),
     }
 
 
@@ -69,12 +82,17 @@ async def call_openai(
     user_message: str,
     model: str = "gpt-4o-mini",
     max_tokens: int = 2048,
+    user_api_key: str | None = None,
 ) -> dict:
     """Call OpenAI API. Returns dict with response text, token counts, cost."""
-    if not OPENAI_API_KEY:
-        raise ValueError("OPENAI_API_KEY not set. Add it to backend/.env")
+    api_key = user_api_key or OPENAI_API_KEY
+    if not api_key:
+        raise ValueError(
+            "No OpenAI API key available. "
+            "Set OPENAI_API_KEY in backend/.env or save your key in Settings > API Keys."
+        )
 
-    client = openai.AsyncOpenAI(api_key=OPENAI_API_KEY)
+    client = openai.AsyncOpenAI(api_key=api_key)
     response = await client.chat.completions.create(
         model=model,
         max_tokens=max_tokens,
@@ -97,6 +115,7 @@ async def call_openai(
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cost": cost,
+        "used_user_key": bool(user_api_key),
     }
 
 
@@ -105,12 +124,16 @@ async def call_ai(
     user_message: str,
     model: str = DEFAULT_MODEL,
     max_tokens: int = 2048,
+    user_api_key: str | None = None,
 ) -> dict:
-    """Unified AI call. Routes to the correct provider based on model name."""
+    """Unified AI call. Routes to the correct provider based on model name.
+
+    If user_api_key is provided, it's used instead of the platform default.
+    """
     if model.startswith("claude") or model.startswith("anthropic"):
-        return await call_claude(system_prompt, user_message, model, max_tokens)
+        return await call_claude(system_prompt, user_message, model, max_tokens, user_api_key)
     elif model.startswith("gpt"):
-        return await call_openai(system_prompt, user_message, model, max_tokens)
+        return await call_openai(system_prompt, user_message, model, max_tokens, user_api_key)
     else:
         # Default to Claude
-        return await call_claude(system_prompt, user_message, model, max_tokens)
+        return await call_claude(system_prompt, user_message, model, max_tokens, user_api_key)

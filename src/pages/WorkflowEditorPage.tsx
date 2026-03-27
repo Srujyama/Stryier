@@ -1,9 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Settings, Zap } from 'lucide-react';
+import {
+  ArrowLeft, Play, Settings, Zap, AlertCircle, Check,
+  Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
+  Activity, List,
+} from 'lucide-react';
 import { useApi } from '../api/useApi';
-import type { WorkflowOut, CanvasNode, CanvasEdge } from '../api/client';
+import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
+import clsx from 'clsx';
+
+const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Check }> = {
+  running: { label: 'Running', color: 'text-blue-400 bg-blue-500/10 border-blue-500/20', icon: Activity },
+  completed: { label: 'Completed', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', icon: CheckCircle2 },
+  failed: { label: 'Failed', color: 'text-red-400 bg-red-500/10 border-red-500/20', icon: XCircle },
+  cancelled: { label: 'Cancelled', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: XCircle },
+  paused_hitl: { label: 'Awaiting Approval', color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', icon: Pause },
+  paused_budget: { label: 'Budget Exceeded', color: 'text-orange-400 bg-orange-500/10 border-orange-500/20', icon: DollarSign },
+};
 
 export default function WorkflowEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -12,12 +26,41 @@ export default function WorkflowEditorPage() {
   const [current, setCurrent] = useState<WorkflowOut | null>(null);
   const [saving, setSaving] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showRuns, setShowRuns] = useState(false);
   const [name, setName] = useState('');
   const [monthlyBudget, setMonthlyBudget] = useState(50);
   const [runStatus, setRunStatus] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [runs, setRuns] = useState<RunOut[]>([]);
+  const [runsLoading, setRunsLoading] = useState(false);
+  const [selectedRun, setSelectedRun] = useState<RunOut | null>(null);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (id) api.workflows.get(id).then(setCurrent); }, [id]);
   useEffect(() => { if (current) { setName(current.name); setMonthlyBudget(current.monthly_budget); } }, [current]);
+
+  const fetchRuns = useCallback(async () => {
+    if (!id) return;
+    setRunsLoading(true);
+    try {
+      const items = await api.workflows.listRuns(id);
+      setRuns(items);
+    } catch {
+      // silently fail for demo mode
+    } finally {
+      setRunsLoading(false);
+    }
+  }, [id, api.workflows]);
+
+  // Auto-refresh runs when panel is open and there's an active run
+  useEffect(() => {
+    if (!showRuns) return;
+    fetchRuns();
+    const hasActive = runs.some(r => r.status === 'running' || r.status === 'paused_hitl' || r.status === 'paused_budget');
+    if (!hasActive) return;
+    const interval = setInterval(fetchRuns, 3000);
+    return () => clearInterval(interval);
+  }, [showRuns, fetchRuns, runs]);
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
     if (!id) return;
@@ -34,7 +77,22 @@ export default function WorkflowEditorPage() {
       const run = await api.workflows.run(id);
       setRunStatus(run.status);
       setTimeout(() => setRunStatus(null), 3000);
-    } catch (err) { alert((err as Error).message); }
+      // Open runs panel and refresh
+      setShowRuns(true);
+      setTimeout(fetchRuns, 500);
+    } catch (err) {
+      setToast({ type: 'error', message: (err as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    }
+  };
+
+  const formatDuration = (start: string, end: string | null) => {
+    const s = new Date(start).getTime();
+    const e = end ? new Date(end).getTime() : Date.now();
+    const diff = Math.max(0, e - s);
+    if (diff < 1000) return '<1s';
+    if (diff < 60000) return `${Math.round(diff / 1000)}s`;
+    return `${Math.round(diff / 60000)}m ${Math.round((diff % 60000) / 1000)}s`;
   };
 
   if (!current) {
@@ -79,10 +137,33 @@ export default function WorkflowEditorPage() {
           </div>
         )}
 
+        {/* Error toast */}
+        {toast && (
+          <div className={clsx(
+            'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right',
+            toast.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400',
+          )}>
+            {toast.type === 'error' ? <AlertCircle size={12} /> : <Check size={12} />}
+            {toast.message}
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           <button
+            onClick={() => { setShowRuns(!showRuns); if (!showRuns) fetchRuns(); }}
+            className={clsx(
+              'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
+              showRuns ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
+            )}
+          >
+            <List size={13} /> Runs
+          </button>
+          <button
             onClick={() => setShowSettings(!showSettings)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs text-zinc-500 hover:text-zinc-200 hover:bg-white/5 rounded-lg transition-colors"
+            className={clsx(
+              'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
+              showSettings ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
+            )}
           >
             <Settings size={13} /> Settings
           </button>
@@ -108,6 +189,13 @@ export default function WorkflowEditorPage() {
               </div>
             </div>
             <div>
+              <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Per-Run Limit</label>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-zinc-400">$</span>
+                <span className="text-sm text-zinc-300 font-mono">{current.budget_limit_per_run.toFixed(2)}</span>
+              </div>
+            </div>
+            <div>
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Status</label>
               <span className={`text-sm font-medium ${current.is_active ? 'text-emerald-400' : 'text-zinc-500'}`}>
                 {current.is_active ? 'Active' : 'Draft'}
@@ -121,15 +209,158 @@ export default function WorkflowEditorPage() {
         </div>
       )}
 
-      {/* Canvas */}
-      <div className="flex-1">
-        <WorkflowCanvas
-          initialNodes={current.canvas_data?.nodes || []}
-          initialEdges={current.canvas_data?.edges || []}
-          budgetLimit={current.budget_limit_per_run}
-          onSave={handleSave}
-          saving={saving}
-        />
+      {/* Main content */}
+      <div className="flex-1 flex">
+        {/* Canvas */}
+        <div className="flex-1">
+          <WorkflowCanvas
+            initialNodes={current.canvas_data?.nodes || []}
+            initialEdges={current.canvas_data?.edges || []}
+            budgetLimit={current.budget_limit_per_run}
+            onSave={handleSave}
+            saving={saving}
+          />
+        </div>
+
+        {/* Runs panel */}
+        {showRuns && (
+          <div className="w-80 bg-[#0c0c14] border-l border-white/5 flex flex-col animate-slide-in-right overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-white/5">
+              <h3 className="text-sm font-semibold text-white">Run History</h3>
+              <button onClick={() => { setShowRuns(false); setSelectedRun(null); }} className="p-1 hover:bg-white/5 rounded-lg text-zinc-500 hover:text-white transition-colors">
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Run detail view */}
+            {selectedRun ? (
+              <div className="flex-1 overflow-y-auto">
+                <button onClick={() => setSelectedRun(null)} className="flex items-center gap-1 px-4 py-2 text-xs text-violet-400 hover:text-violet-300">
+                  <ArrowLeft size={10} /> Back to list
+                </button>
+                <div className="px-4 pb-4 space-y-4">
+                  {/* Status */}
+                  {(() => {
+                    const cfg = STATUS_CONFIG[selectedRun.status] || STATUS_CONFIG.running;
+                    const StatusIcon = cfg.icon;
+                    return (
+                      <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium ${cfg.color}`}>
+                        <StatusIcon size={14} />
+                        {cfg.label}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Stats */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                      <p className="text-[10px] text-zinc-600">Cost</p>
+                      <p className="text-sm font-mono text-white">${selectedRun.total_cost.toFixed(4)}</p>
+                    </div>
+                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                      <p className="text-[10px] text-zinc-600">Duration</p>
+                      <p className="text-sm font-mono text-white">{formatDuration(selectedRun.started_at, selectedRun.completed_at)}</p>
+                    </div>
+                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                      <p className="text-[10px] text-zinc-600">Input Tokens</p>
+                      <p className="text-sm font-mono text-white">{selectedRun.total_input_tokens.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                      <p className="text-[10px] text-zinc-600">Output Tokens</p>
+                      <p className="text-sm font-mono text-white">{selectedRun.total_output_tokens.toLocaleString()}</p>
+                    </div>
+                  </div>
+
+                  {/* Current node */}
+                  {selectedRun.current_node_id && (
+                    <div>
+                      <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1">Current Node</p>
+                      <p className="text-xs text-zinc-300 font-mono">{selectedRun.current_node_id}</p>
+                    </div>
+                  )}
+
+                  {/* Node results */}
+                  {selectedRun.node_results && Object.keys(selectedRun.node_results).length > 0 && (
+                    <div>
+                      <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-2">Node Results</p>
+                      <div className="space-y-1.5">
+                        {Object.entries(selectedRun.node_results).map(([nodeId, result]) => {
+                          const r = result as { status?: string; result?: { text?: string; cost?: number } };
+                          return (
+                            <div key={nodeId} className="bg-zinc-900/50 rounded-lg p-2.5">
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="text-[11px] font-mono text-zinc-300">{nodeId}</span>
+                                <span className={clsx('text-[10px] font-medium',
+                                  r.status === 'completed' ? 'text-emerald-400' : r.status === 'failed' ? 'text-red-400' : 'text-zinc-500'
+                                )}>{r.status}</span>
+                              </div>
+                              {r.result?.text && (
+                                <p className="text-[10px] text-zinc-500 line-clamp-3 leading-relaxed">{r.result.text}</p>
+                              )}
+                              {r.result?.cost != null && (
+                                <p className="text-[10px] text-zinc-600 mt-1 font-mono">${r.result.cost.toFixed(4)}</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Output data */}
+                  {selectedRun.output_data && Object.keys(selectedRun.output_data).length > 0 && (
+                    <div>
+                      <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1">Output</p>
+                      <pre className="text-[10px] text-zinc-400 bg-black/30 rounded-lg p-2.5 overflow-x-auto max-h-48 overflow-y-auto font-mono whitespace-pre-wrap">
+                        {JSON.stringify(selectedRun.output_data, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* Runs list */
+              <div className="flex-1 overflow-y-auto">
+                {runsLoading && runs.length === 0 && (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
+                  </div>
+                )}
+                {!runsLoading && runs.length === 0 && (
+                  <div className="text-center py-12 px-4">
+                    <Activity size={24} className="text-zinc-700 mx-auto mb-3" />
+                    <p className="text-xs text-zinc-500">No runs yet</p>
+                    <p className="text-[10px] text-zinc-600 mt-1">Click Run to execute this workflow</p>
+                  </div>
+                )}
+                {runs.map((run) => {
+                  const cfg = STATUS_CONFIG[run.status] || STATUS_CONFIG.running;
+                  const StatusIcon = cfg.icon;
+                  return (
+                    <button
+                      key={run.id}
+                      onClick={() => setSelectedRun(run)}
+                      className="w-full p-4 border-b border-white/5 hover:bg-white/[0.02] transition-colors text-left group"
+                    >
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className={`flex items-center gap-1.5 text-[11px] font-medium border px-2 py-0.5 rounded-full ${cfg.color}`}>
+                          <StatusIcon size={10} />
+                          {cfg.label}
+                        </div>
+                        <ChevronRight size={12} className="text-zinc-700 group-hover:text-zinc-500" />
+                      </div>
+                      <div className="flex items-center gap-3 text-[10px] text-zinc-600">
+                        <span className="flex items-center gap-1"><Clock size={9} /> {formatDuration(run.started_at, run.completed_at)}</span>
+                        <span className="flex items-center gap-1"><DollarSign size={9} /> ${run.total_cost.toFixed(4)}</span>
+                      </div>
+                      <p className="text-[10px] text-zinc-700 mt-1">{new Date(run.started_at).toLocaleString()}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

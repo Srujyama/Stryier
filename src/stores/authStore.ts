@@ -11,8 +11,10 @@ import {
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
 
-// ── Debug logger ──
+// ── Debug logger (dev only) ──
+const isDev = import.meta.env.DEV;
 const log = (tag: string, ...args: unknown[]) => {
+  if (!isDev) return;
   const ts = new Date().toISOString().slice(11, 23);
   console.log(`%c[AUTH ${ts}] ${tag}`, 'color: #a78bfa; font-weight: bold;', ...args);
 };
@@ -54,7 +56,7 @@ function toAppUser(u: FirebaseUser): AppUser {
 let listenerRegistered = false;
 let unsubscribe: (() => void) | null = null;
 
-export const useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   firebaseUser: null,
   loading: false,

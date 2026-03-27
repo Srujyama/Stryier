@@ -1,4 +1,4 @@
-import { GitBranch, Shield, DollarSign, Check, Bot, Zap, Clock, Webhook, Layers, ArrowRight } from 'lucide-react';
+import { GitBranch, Shield, DollarSign, Check, Bot, Zap, ArrowRight } from 'lucide-react';
 import LandingNav from './LandingNav';
 
 export default function FeaturesPage() {

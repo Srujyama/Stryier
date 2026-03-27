@@ -5,11 +5,12 @@
 
 import {
   DEMO_DASHBOARD, DEMO_WORKFLOWS, DEMO_RUNS, DEMO_APPROVALS,
-  DEMO_SPEND, DEMO_BUDGET, DEMO_TEMPLATES,
+  DEMO_SPEND, DEMO_BUDGET, DEMO_TEMPLATES, DEMO_MEMORIES,
 } from '../stores/demoData';
 import type {
   DashboardStats, WorkflowOut, RunOut, ApprovalOut,
-  SpendSummary, BudgetConfigOut, TemplateOut,
+  SpendSummary, BudgetConfigOut, TemplateOut, MemoryOut,
+  MemoryCreate, MemoryStats,
 } from './client';
 
 const delay = (ms = 300) => new Promise(r => setTimeout(r, ms));
@@ -66,6 +67,12 @@ export const demoWorkflows = {
     await delay(150);
     return DEMO_RUNS.filter(r => r.workflow_id === id);
   },
+  getRun: async (wfId: string, runId: string): Promise<RunOut> => {
+    await delay(100);
+    const run = DEMO_RUNS.find(r => r.id === runId && r.workflow_id === wfId);
+    if (!run) throw new Error('Run not found');
+    return { ...run };
+  },
 };
 
 export const demoApprovals = {
@@ -120,4 +127,47 @@ export const demoTemplates = {
     return wf;
   },
   categories: async (): Promise<string[]> => { await delay(50); return ['refund', 'moderation', 'leads']; },
+};
+
+export const demoMemory = {
+  list: async (params?: { type?: string; search?: string }): Promise<MemoryOut[]> => {
+    await delay(200);
+    let items = [...DEMO_MEMORIES];
+    if (params?.type && params.type !== 'all') {
+      items = items.filter(m => m.type === params.type);
+    }
+    if (params?.search) {
+      const q = params.search.toLowerCase();
+      items = items.filter(m =>
+        m.content.toLowerCase().includes(q) || m.tags.some(t => t.includes(q)),
+      );
+    }
+    return items;
+  },
+  create: async (data: MemoryCreate): Promise<MemoryOut> => {
+    await delay(200);
+    const entry: MemoryOut = {
+      id: `m-${Date.now()}`, type: (data.type as MemoryOut['type']) || 'user',
+      content: data.content, tags: data.tags || [],
+      workflow_id: data.workflow_id || null, workflow_name: data.workflow_name || 'Manual',
+      relevance: 1.0, created_at: new Date().toISOString(),
+    };
+    DEMO_MEMORIES.unshift(entry);
+    return entry;
+  },
+  delete: async (id: string): Promise<{ message: string }> => {
+    await delay(100);
+    const idx = DEMO_MEMORIES.findIndex(m => m.id === id);
+    if (idx !== -1) DEMO_MEMORIES.splice(idx, 1);
+    return { message: 'Deleted' };
+  },
+  stats: async (): Promise<MemoryStats> => {
+    await delay(100);
+    return {
+      total: DEMO_MEMORIES.length,
+      user: DEMO_MEMORIES.filter(m => m.type === 'user').length,
+      agent: DEMO_MEMORIES.filter(m => m.type === 'agent').length,
+      system: DEMO_MEMORIES.filter(m => m.type === 'system').length,
+    };
+  },
 };

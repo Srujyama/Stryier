@@ -8,6 +8,13 @@ class UserOut(BaseModel):
     id: str
     email: str
     name: str
+    avatar_url: str = ""
+
+
+class ProfileUpdate(BaseModel):
+    name: str | None = None
+    email: str | None = None
+    avatar_url: str | None = None
 
 
 # ── Workflow ──
@@ -16,7 +23,10 @@ class WorkflowCreate(BaseModel):
     description: str = ""
     canvas_data: dict[str, Any] = {}
     budget_limit_per_run: float = 1.0
+    daily_budget: float = 10.0
     monthly_budget: float = 50.0
+    trigger_type: str = "manual"
+    cron_expression: str = ""
 
 
 class WorkflowUpdate(BaseModel):
@@ -24,10 +34,13 @@ class WorkflowUpdate(BaseModel):
     description: str | None = None
     canvas_data: dict[str, Any] | None = None
     budget_limit_per_run: float | None = None
+    daily_budget: float | None = None
     monthly_budget: float | None = None
     is_active: bool | None = None
     is_template: bool | None = None
     template_category: str | None = None
+    trigger_type: str | None = None
+    cron_expression: str | None = None
 
 
 class WorkflowOut(BaseModel):
@@ -36,10 +49,13 @@ class WorkflowOut(BaseModel):
     description: str
     canvas_data: dict[str, Any]
     budget_limit_per_run: float
+    daily_budget: float
     monthly_budget: float
     is_active: bool
     is_template: bool
     template_category: str
+    trigger_type: str
+    cron_expression: str
     created_at: datetime
     updated_at: datetime
 
@@ -56,6 +72,7 @@ class RunOut(BaseModel):
     total_cost: float
     total_input_tokens: int
     total_output_tokens: int
+    triggered_by: str = "manual"
     started_at: datetime
     completed_at: datetime | None
 
@@ -74,22 +91,29 @@ class ApprovalOut(BaseModel):
     status: str
     decided_by: str | None
     decided_at: datetime | None
+    timeout_minutes: int = 0
+    timeout_action: str = "reject"
+    assigned_to: str | None = None
+    edited_output: dict[str, Any] | None = None
     created_at: datetime
 
 
 class ApprovalDecision(BaseModel):
-    action: str
+    action: str  # approve, reject
+    edited_output: dict[str, Any] | None = None  # Optional: edited AI output
 
 
 # ── Budget ──
 class BudgetConfigUpdate(BaseModel):
     global_monthly_budget: float | None = None
+    global_daily_budget: float | None = None
     alert_threshold_pct: int | None = None
 
 
 class BudgetConfigOut(BaseModel):
     id: str
     global_monthly_budget: float
+    global_daily_budget: float
     alert_threshold_pct: int
     current_month_spend: float
 
@@ -127,4 +151,131 @@ class TemplateOut(BaseModel):
     description: str
     canvas_data: dict[str, Any]
     template_category: str
+    created_at: datetime
+
+
+# ── Memory ──
+class MemoryCreate(BaseModel):
+    content: str
+    type: str = "user"  # user, agent, system
+    tags: list[str] = []
+    workflow_id: str | None = None
+    workflow_name: str = ""
+
+
+class MemoryOut(BaseModel):
+    id: str
+    type: str
+    content: str
+    tags: list[str]
+    workflow_id: str | None
+    workflow_name: str
+    relevance: float
+    created_at: datetime
+
+
+# ── Integrations / Connections ──
+class IntegrationOut(BaseModel):
+    id: str
+    provider: str
+    status: str
+    scopes: str
+    metadata: dict[str, Any]
+    connected_at: datetime
+
+
+class IntegrationConnect(BaseModel):
+    provider: str
+    access_token: str = ""
+    refresh_token: str = ""
+    scopes: str = ""
+    metadata: dict[str, Any] = {}
+
+
+# ── Webhooks ──
+class WebhookCreate(BaseModel):
+    name: str
+
+
+class WebhookOut(BaseModel):
+    id: str
+    name: str
+    slug: str
+    url: str = ""
+    is_active: bool
+    events_count: int
+    last_triggered_at: datetime | None
+    created_at: datetime
+
+
+# ── Platform API Keys ──
+class ApiKeyCreate(BaseModel):
+    name: str = "Default"
+
+
+class ApiKeyOut(BaseModel):
+    id: str
+    name: str
+    key_prefix: str
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class ApiKeyCreated(ApiKeyOut):
+    """Returned only on creation — includes the raw key (shown once)."""
+    raw_key: str
+
+
+# ── User Provider Keys (BYOK) ──
+class ProviderKeySet(BaseModel):
+    provider: str  # anthropic, openai
+    api_key: str
+
+
+class ProviderKeyOut(BaseModel):
+    id: str
+    provider: str
+    key_prefix: str
+    is_valid: bool
+    last_tested_at: datetime | None
+    created_at: datetime
+
+
+# ── Team ──
+class TeamMemberOut(BaseModel):
+    id: str
+    user_id: str
+    name: str = ""
+    email: str = ""
+    role: str
+    joined_at: datetime
+
+
+class TeamInvite(BaseModel):
+    email: str
+    role: str = "editor"
+
+
+# ── Secrets ──
+class SecretCreate(BaseModel):
+    name: str
+    value: str
+
+
+class SecretOut(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+    updated_at: datetime
+
+
+# ── Notifications ──
+class NotificationOut(BaseModel):
+    id: str
+    type: str
+    title: str
+    body: str
+    link: str
+    is_read: bool
+    metadata: dict[str, Any]
     created_at: datetime

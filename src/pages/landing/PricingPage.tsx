@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import LandingNav from './LandingNav';
 import clsx from 'clsx';
@@ -48,9 +47,15 @@ export default function PricingPage() {
                 <h3 className="text-lg font-bold mb-0.5">{plan.name}</h3>
                 <p className="text-sm text-slate-500 mb-4">{plan.desc}</p>
                 <div className="mb-5">{price ? <><span className="text-3xl font-bold">${price}</span><span className="text-slate-500 text-sm">/mo</span></> : <span className="text-3xl font-bold">Custom</span>}</div>
-                <button onClick={() => guestLogin()} className={clsx('w-full py-2.5 rounded-lg font-medium text-sm mb-5 transition-colors', plan.highlight ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
-                  {plan.monthly ? 'Start free trial' : 'Contact sales'}
-                </button>
+                {plan.monthly ? (
+                  <button onClick={() => guestLogin()} className={clsx('w-full py-2.5 rounded-lg font-medium text-sm mb-5 transition-colors', plan.highlight ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
+                    Start free trial
+                  </button>
+                ) : (
+                  <a href="mailto:sales@stryda.ai?subject=Enterprise%20Plan%20Inquiry" className={clsx('block w-full py-2.5 rounded-lg font-medium text-sm mb-5 transition-colors text-center', 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
+                    Contact sales
+                  </a>
+                )}
                 <ul className="space-y-2">{plan.features.map(f => <li key={f} className="flex items-center gap-2 text-xs text-slate-600"><Check size={12} className="text-emerald-500 shrink-0" />{f}</li>)}</ul>
               </div>
             );

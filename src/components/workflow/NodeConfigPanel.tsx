@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
-import { X, Shield, Bot, DollarSign } from 'lucide-react';
+import { useState } from 'react';
+import { X, Shield, Bot, DollarSign, Trash2, Globe, Clock, GitBranch, ArrowRight } from 'lucide-react';
 import type { NodeData } from '../../api/client';
+import clsx from 'clsx';
 
 interface Props {
   nodeId: string;
   data: NodeData;
   onUpdate: (nodeId: string, data: Partial<NodeData>) => void;
+  onDelete: (nodeId: string) => void;
   onClose: () => void;
 }
 
@@ -16,7 +18,28 @@ const MODELS = [
   { value: 'gpt-4o-mini', label: 'GPT-4o Mini', cost: '~$0.001/call' },
 ];
 
-export default function NodeConfigPanel({ nodeId, data, onUpdate, onClose }: Props) {
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+const CONDITION_OPS = [
+  { value: 'equals', label: 'equals' },
+  { value: 'not_equals', label: 'does not equal' },
+  { value: 'contains', label: 'contains' },
+  { value: 'not_contains', label: 'does not contain' },
+  { value: 'greater_than', label: 'greater than' },
+  { value: 'less_than', label: 'less than' },
+  { value: 'is_empty', label: 'is empty' },
+  { value: 'is_not_empty', label: 'is not empty' },
+];
+
+/**
+ * Wrapper that uses `key` to remount the form when the selected node changes,
+ * avoiding the need for setState-in-effect to sync form state.
+ */
+export default function NodeConfigPanel(props: Props) {
+  return <NodeConfigForm key={props.nodeId} {...props} />;
+}
+
+function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   const [label, setLabel] = useState(data.label || '');
   const [description, setDescription] = useState(data.description || '');
   const [prompt, setPrompt] = useState(data.prompt || '');
@@ -26,29 +49,87 @@ export default function NodeConfigPanel({ nodeId, data, onUpdate, onClose }: Pro
   const [requiresApproval, setRequiresApproval] = useState(data.requiresApproval || false);
   const [approvalMessage, setApprovalMessage] = useState(data.approvalMessage || '');
 
-  const isAINode = ['ai_action', 'ai_decision', 'ai_transform'].includes(data.type);
+  // Condition fields
+  const [conditionField, setConditionField] = useState(data.conditionField || '');
+  const [conditionOp, setConditionOp] = useState(data.conditionOp || 'equals');
+  const [conditionValue, setConditionValue] = useState(data.conditionValue || '');
 
-  useEffect(() => {
-    setLabel(data.label || ''); setDescription(data.description || ''); setPrompt(data.prompt || '');
-    setSystemPrompt(data.systemPrompt || ''); setModel(data.model || 'claude-sonnet-4-20250514');
-    setMaxTokens(data.maxTokens || 2048); setRequiresApproval(data.requiresApproval || false);
-    setApprovalMessage(data.approvalMessage || '');
-  }, [nodeId, data]);
+  // Webhook fields
+  const [url, setUrl] = useState(data.url || '');
+  const [method, setMethod] = useState(data.method || 'POST');
+
+  // Delay fields
+  const [seconds, setSeconds] = useState(data.seconds || 30);
+
+  // Output fields
+  const [message, setMessage] = useState(data.message || 'Workflow completed');
+
+  // Approval timeout fields
+  const [timeoutMinutes, setTimeoutMinutes] = useState(data.timeoutMinutes || 0);
+  const [timeoutAction, setTimeoutAction] = useState<'approve' | 'reject' | 'skip'>(data.timeoutAction || 'reject');
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const nodeType = data.type;
+  const isAINode = ['ai_action', 'ai_decision', 'ai_transform'].includes(nodeType);
 
   const save = () => {
-    onUpdate(nodeId, { label, description, prompt, systemPrompt, model, maxTokens, requiresApproval, approvalMessage });
+    const updates: Partial<NodeData> = { label, description, requiresApproval, approvalMessage, timeoutMinutes, timeoutAction };
+
+    if (isAINode) {
+      Object.assign(updates, { prompt, systemPrompt, model, maxTokens });
+    }
+    if (nodeType === 'condition') {
+      Object.assign(updates, { conditionField, conditionOp, conditionValue });
+    }
+    if (nodeType === 'webhook') {
+      Object.assign(updates, { url, method });
+    }
+    if (nodeType === 'delay') {
+      Object.assign(updates, { seconds });
+    }
+    if (nodeType === 'output') {
+      Object.assign(updates, { message });
+    }
+
+    onUpdate(nodeId, updates);
+  };
+
+  const handleDelete = () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      setTimeout(() => setConfirmDelete(false), 3000);
+      return;
+    }
+    onDelete(nodeId);
+  };
+
+  const NODE_TYPE_LABELS: Record<string, string> = {
+    trigger: 'Trigger',
+    ai_action: 'AI Action',
+    ai_decision: 'AI Decision',
+    ai_transform: 'AI Transform',
+    condition: 'Condition',
+    output: 'Output',
+    webhook: 'Webhook',
+    delay: 'Delay',
   };
 
   return (
     <div className="w-80 bg-[#0c0c14] border-l border-white/5 overflow-y-auto flex flex-col animate-slide-in-right">
+      {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-white/5">
-        <h3 className="font-semibold text-white text-sm">Configure Node</h3>
+        <div>
+          <h3 className="font-semibold text-white text-sm">Configure Node</h3>
+          <p className="text-[10px] text-zinc-600 mt-0.5">{NODE_TYPE_LABELS[nodeType] || nodeType}</p>
+        </div>
         <button onClick={onClose} className="p-1 hover:bg-white/5 rounded-lg text-zinc-500 hover:text-white transition-colors">
           <X size={14} />
         </button>
       </div>
 
       <div className="flex-1 p-4 space-y-4">
+        {/* Common: Label + Description */}
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Label</label>
           <input value={label} onChange={(e) => setLabel(e.target.value)}
@@ -58,9 +139,11 @@ export default function NodeConfigPanel({ nodeId, data, onUpdate, onClose }: Pro
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Description</label>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2}
-            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none" />
+            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none"
+            placeholder="What does this step do?" />
         </div>
 
+        {/* ── AI Node Fields ── */}
         {isAINode && (
           <>
             <div>
@@ -84,7 +167,8 @@ export default function NodeConfigPanel({ nodeId, data, onUpdate, onClose }: Pro
               <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Prompt</label>
               <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
                 className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none"
-                placeholder="What should this AI step do?" />
+                placeholder="What should this AI step do? Use {{nodeId}} to reference previous outputs." />
+              <p className="text-[10px] text-zinc-600 mt-1">Context from previous nodes is automatically injected.</p>
             </div>
 
             <div>
@@ -97,7 +181,105 @@ export default function NodeConfigPanel({ nodeId, data, onUpdate, onClose }: Pro
           </>
         )}
 
-        {data.type !== 'trigger' && (
+        {/* ── Condition Fields ── */}
+        {nodeType === 'condition' && (
+          <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-400">
+              <GitBranch size={12} /> Condition Logic
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Field / Variable</label>
+              <input value={conditionField} onChange={(e) => setConditionField(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none font-mono"
+                placeholder="e.g. ai-1.text, trigger-1.amount" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Operator</label>
+              <select value={conditionOp} onChange={(e) => setConditionOp(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none">
+                {CONDITION_OPS.map(op => <option key={op.value} value={op.value}>{op.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Value</label>
+              <input value={conditionValue} onChange={(e) => setConditionValue(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none"
+                placeholder="Expected value to compare against" />
+            </div>
+            <p className="text-[9px] text-orange-500/50">If true, continues to the next connected node. If false, the branch is skipped.</p>
+          </div>
+        )}
+
+        {/* ── Webhook Fields ── */}
+        {nodeType === 'webhook' && (
+          <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400">
+              <Globe size={12} /> HTTP Request
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">URL</label>
+              <input value={url} onChange={(e) => setUrl(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+                placeholder="https://api.example.com/endpoint" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Method</label>
+              <div className="flex gap-1">
+                {HTTP_METHODS.map(m => (
+                  <button key={m} onClick={() => setMethod(m)}
+                    className={clsx('px-2 py-1 text-[10px] font-mono rounded-lg border transition-colors',
+                      method === m ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[9px] text-blue-500/50">Request body is automatically populated with context from previous nodes.</p>
+          </div>
+        )}
+
+        {/* ── Delay Fields ── */}
+        {nodeType === 'delay' && (
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
+              <Clock size={12} /> Wait Duration
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Seconds</label>
+              <input type="number" value={seconds} onChange={(e) => setSeconds(Math.max(1, Number(e.target.value)))} min={1} max={300}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+            </div>
+            <div className="flex gap-1.5">
+              {[5, 15, 30, 60, 120, 300].map(s => (
+                <button key={s} onClick={() => setSeconds(s)}
+                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors',
+                    seconds === s ? 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-600 border-zinc-700 hover:text-zinc-400')}>
+                  {s < 60 ? `${s}s` : `${s / 60}m`}
+                </button>
+              ))}
+            </div>
+            <p className="text-[9px] text-zinc-500/50">Maximum 300 seconds (5 minutes). Longer delays should use a webhook callback pattern.</p>
+          </div>
+        )}
+
+        {/* ── Output Fields ── */}
+        {nodeType === 'output' && (
+          <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+              <ArrowRight size={12} /> Output Configuration
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Completion Message</label>
+              <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-emerald-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                placeholder="Workflow completed successfully" />
+            </div>
+            <p className="text-[9px] text-emerald-500/50">All accumulated context from previous nodes will be included in the output.</p>
+          </div>
+        )}
+
+        {/* ── HITL Approval Gate ── */}
+        {nodeType !== 'trigger' && (
           <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={requiresApproval} onChange={(e) => setRequiresApproval(e.target.checked)}
@@ -106,24 +288,69 @@ export default function NodeConfigPanel({ nodeId, data, onUpdate, onClose }: Pro
               <span className="text-xs font-semibold text-amber-300">Require Human Approval</span>
             </label>
             <p className="text-[10px] text-amber-500/60 mt-1.5 ml-7">
-              Pauses here and waits for approval before continuing
+              Pauses execution and waits for approval before continuing. Creates an approval request with full context.
             </p>
             {requiresApproval && (
-              <div className="mt-3">
-                <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Message</label>
-                <input value={approvalMessage} onChange={(e) => setApprovalMessage(e.target.value)}
-                  className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-amber-200 focus:ring-2 focus:ring-amber-500 outline-none"
-                  placeholder="Review before proceeding..." />
+              <div className="mt-3 space-y-3">
+                <div>
+                  <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Review Message</label>
+                  <input value={approvalMessage} onChange={(e) => setApprovalMessage(e.target.value)}
+                    className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-amber-200 focus:ring-2 focus:ring-amber-500 outline-none"
+                    placeholder="Review before proceeding..." />
+                </div>
+
+                {/* Timeout configuration */}
+                <div className="bg-zinc-800/30 rounded-lg p-2.5 space-y-2">
+                  <label className="block text-[10px] font-medium text-amber-400/60">
+                    Auto-expire after (0 = never)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input type="number" value={timeoutMinutes} onChange={(e) => setTimeoutMinutes(Math.max(0, Number(e.target.value)))} min={0}
+                      className="w-20 px-2 py-1 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-amber-500 outline-none" />
+                    <span className="text-[10px] text-zinc-500">minutes</span>
+                  </div>
+                  {timeoutMinutes > 0 && (
+                    <div>
+                      <label className="block text-[10px] font-medium text-amber-400/60 mb-1">On timeout</label>
+                      <div className="flex gap-1">
+                        {(['reject', 'approve', 'skip'] as const).map(action => (
+                          <button key={action} onClick={() => setTimeoutAction(action)}
+                            className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize',
+                              timeoutAction === action
+                                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                            {action === 'skip' ? 'Skip step' : `Auto-${action}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-[9px] text-amber-500/40">
+                  The reviewer will see all context accumulated up to this point, including AI outputs and costs.
+                </p>
               </div>
             )}
           </div>
         )}
       </div>
 
-      <div className="p-4 border-t border-white/5">
+      {/* Footer: Save + Delete */}
+      <div className="p-4 border-t border-white/5 space-y-2">
         <button onClick={save}
           className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all">
           Save Changes
+        </button>
+        <button onClick={handleDelete}
+          className={clsx(
+            'w-full flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-medium transition-all',
+            confirmDelete
+              ? 'bg-red-600 text-white'
+              : 'text-zinc-600 hover:text-red-400 hover:bg-red-500/10',
+          )}>
+          <Trash2 size={12} />
+          {confirmDelete ? 'Click again to confirm delete' : 'Delete Node'}
         </button>
       </div>
     </div>

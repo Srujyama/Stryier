@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GitBranch, Plus, Play, Shield, DollarSign, Trash2, Clock, Bot, Zap, ArrowRight } from 'lucide-react';
+import { GitBranch, Plus, Play, Shield, DollarSign, Trash2, Clock, Bot, ArrowRight, AlertCircle, Check } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut } from '../api/client';
 import clsx from 'clsx';
@@ -12,13 +12,20 @@ export default function WorkflowsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const api = useApi();
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   const fetchAll = () => {
     setLoading(true);
     api.workflows.list().then(setItems).finally(() => setLoading(false));
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchAll(); }, []);
 
   const handleCreate = async () => {
@@ -38,9 +45,10 @@ export default function WorkflowsPage() {
     e.stopPropagation();
     try {
       await api.workflows.run(id);
+      showToast('success', 'Workflow run started');
       fetchAll();
     } catch (err) {
-      alert((err as Error).message);
+      showToast('error', (err as Error).message);
     }
   };
 
@@ -51,6 +59,17 @@ export default function WorkflowsPage() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
+      {/* Toast */}
+      {toast && (
+        <div className={clsx(
+          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium shadow-lg animate-fade-in',
+          toast.type === 'success' ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border border-red-500/20 text-red-400',
+        )}>
+          {toast.type === 'success' ? <Check size={14} /> : <AlertCircle size={14} />}
+          {toast.message}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-8 animate-fade-in">
         <div>

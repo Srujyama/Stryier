@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import {
   Zap, GitBranch, Shield, DollarSign, ArrowRight, ArrowLeft, X,
-  CheckCircle, Play, LayoutDashboard, BookTemplate, Sparkles,
+  CheckCircle, LayoutDashboard, BookTemplate,
 } from 'lucide-react';
 
 interface TourStep {
@@ -56,27 +56,20 @@ const TOUR_STEPS: TourStep[] = [
 export default function DemoTour() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
-  const location = useLocation();
   const [step, setStep] = useState(0);
-  const [visible, setVisible] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => !!sessionStorage.getItem('tour_dismissed'));
 
-  useEffect(() => {
-    // Show tour for guest users who haven't dismissed it
-    if (user?.isGuest && !dismissed && !sessionStorage.getItem('tour_dismissed')) {
-      setVisible(true);
-    }
-  }, [user, dismissed]);
+  // Derive visibility from state rather than setting it in an effect
+  const visible = !!(user?.isGuest && !dismissed);
 
   // Navigate to the step's route when step changes
   useEffect(() => {
     if (visible && TOUR_STEPS[step]) {
       navigate(TOUR_STEPS[step].route);
     }
-  }, [step, visible]);
+  }, [step, visible, navigate]);
 
   const dismiss = () => {
-    setVisible(false);
     setDismissed(true);
     sessionStorage.setItem('tour_dismissed', '1');
   };

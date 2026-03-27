@@ -1,432 +1,550 @@
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import {
-  ArrowRight, Play, Check, X, GitBranch, Shield, DollarSign,
-  Bot, Zap, Clock, Webhook, Layers, Brain, Database,
-  BookOpen, ChevronRight, Sparkles, Globe,
+  ArrowRight, Play, GitBranch, Shield, DollarSign,
+  Database, Brain, Sparkles, ChevronDown, Check, X,
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-function Logo({ size = 24 }: { size?: number }) {
+/* ═══════════════════════════════════════════════════════════════════
+   STRYDA — Landing Page
+   Cinematic dark-mode. Ferrari-level editorial. Saki-level spacing.
+   ═══════════════════════════════════════════════════════════════════ */
+
+function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <rect x="22" y="4" width="20" height="16" rx="4" fill="#2D8CFF"/>
-      <path d="M32 20L32 30" stroke="#1a1a2e" strokeWidth="3.5" strokeLinecap="round"/>
-      <path d="M14 30L50 30" stroke="#1a1a2e" strokeWidth="3.5" strokeLinecap="round"/>
-      <path d="M14 30L14 40" stroke="#1a1a2e" strokeWidth="3.5" strokeLinecap="round"/>
-      <path d="M50 30L50 40" stroke="#1a1a2e" strokeWidth="3.5" strokeLinecap="round"/>
-      <rect x="4" y="40" width="20" height="16" rx="4" fill="#34C759"/>
-      <rect x="40" y="40" width="20" height="16" rx="4" fill="#7B61FF"/>
+      <rect x="22" y="4" width="20" height="16" rx="4" fill="#7c3aed" />
+      <path d="M32 20L32 30" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M14 30L50 30" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M14 30L14 40" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M50 30L50 40" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <rect x="4" y="40" width="20" height="16" rx="4" fill="#06b6d4" />
+      <rect x="40" y="40" width="20" height="16" rx="4" fill="#7c3aed" />
     </svg>
+  );
+}
+
+/* Intersection Observer reveal hook */
+function useReveal() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([e]) => { if (e.isIntersecting) { setVisible(true); obs.disconnect(); } },
+      { threshold: 0.15 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  return { ref, visible };
+}
+
+function Reveal({ children, className = '', delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
+  const { ref, visible } = useReveal();
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'translateY(0)' : 'translateY(40px)',
+        transition: `opacity 0.8s cubic-bezier(0.16,1,0.3,1) ${delay}ms, transform 0.8s cubic-bezier(0.16,1,0.3,1) ${delay}ms`,
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
 export default function LandingPage() {
   const { guestLogin, loading, error } = useAuthStore();
+  const [scrollY, setScrollY] = useState(0);
+
+  useEffect(() => {
+    const handler = () => setScrollY(window.scrollY);
+    window.addEventListener('scroll', handler, { passive: true });
+    return () => window.removeEventListener('scroll', handler);
+  }, []);
+
+  const heroParallax = Math.min(scrollY * 0.3, 200);
+  const heroOpacity = Math.max(1 - scrollY / 600, 0);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      {/* ── Nav ── */}
-      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-slate-100">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <Logo size={28} />
-            <span className="text-lg font-bold tracking-tight">Stryda</span>
+    <div className="landing-root">
+      {/* ─────── GLOBAL STYLES ─────── */}
+      <style>{`
+        .landing-root {
+          background: #050508;
+          color: #e4e4e7;
+          font-family: 'Inter', system-ui, -apple-system, sans-serif;
+          overflow-x: hidden;
+        }
+        .landing-root ::selection {
+          background: rgba(124,58,237,0.4);
+          color: white;
+        }
+
+        /* Grain overlay */
+        .grain {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          z-index: 9999;
+          opacity: 0.03;
+          background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        }
+
+        /* Ambient glow */
+        .hero-glow {
+          position: absolute;
+          width: 800px; height: 800px;
+          border-radius: 50%;
+          filter: blur(120px);
+          opacity: 0.12;
+          pointer-events: none;
+        }
+
+        /* Line separator */
+        .divider-line {
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(124,58,237,0.3), transparent);
+        }
+
+        /* Feature card hover */
+        .feature-card {
+          position: relative;
+          overflow: hidden;
+          transition: transform 0.4s cubic-bezier(0.16,1,0.3,1), border-color 0.4s;
+        }
+        .feature-card:hover {
+          transform: translateY(-4px);
+          border-color: rgba(124,58,237,0.3);
+        }
+        .feature-card::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(124,58,237,0.06), transparent 40%);
+          pointer-events: none;
+        }
+
+        /* Scroll indicator */
+        @keyframes scrollBounce {
+          0%, 100% { transform: translateY(0); opacity: 0.5; }
+          50% { transform: translateY(8px); opacity: 1; }
+        }
+
+        /* Counter animation */
+        @keyframes countUp {
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Horizontal rule glow */
+        .glow-hr {
+          height: 1px;
+          border: none;
+          background: linear-gradient(90deg, transparent, rgba(124,58,237,0.5), rgba(6,182,212,0.3), transparent);
+        }
+
+        /* Table styling */
+        .comp-table th, .comp-table td {
+          padding: 1rem 1.25rem;
+          text-align: center;
+          border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+        .comp-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(255,255,255,0.3); font-weight: 500; }
+        .comp-table td:first-child { text-align: left; }
+        .comp-table th:first-child { text-align: left; }
+      `}</style>
+
+      {/* Grain */}
+      <div className="grain" />
+
+      {/* ─────── NAV ─────── */}
+      <nav
+        className="fixed top-0 left-0 right-0 z-50 transition-all duration-500"
+        style={{
+          background: scrollY > 80 ? 'rgba(5,5,8,0.85)' : 'transparent',
+          backdropFilter: scrollY > 80 ? 'blur(20px) saturate(1.4)' : 'none',
+          borderBottom: scrollY > 80 ? '1px solid rgba(255,255,255,0.05)' : '1px solid transparent',
+        }}
+      >
+        <div className="max-w-7xl mx-auto px-8 h-20 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-3 group">
+            <Logo size={30} />
+            <span className="text-lg font-semibold tracking-tight text-white">Stryda</span>
           </Link>
-          <div className="hidden md:flex items-center gap-8 text-sm text-slate-600">
-            <Link to="/features" className="hover:text-slate-900 transition-colors">Features</Link>
-            <Link to="/pricing" className="hover:text-slate-900 transition-colors">Pricing</Link>
-            <Link to="/docs" className="hover:text-slate-900 transition-colors">Docs</Link>
+          <div className="hidden md:flex items-center gap-10 text-sm text-zinc-500">
+            <Link to="/features" className="hover:text-white transition-colors duration-300">Features</Link>
+            <Link to="/pricing" className="hover:text-white transition-colors duration-300">Pricing</Link>
+            <Link to="/how-it-works" className="hover:text-white transition-colors duration-300">How It Works</Link>
+            <Link to="/docs" className="hover:text-white transition-colors duration-300">Docs</Link>
           </div>
-          <div className="flex items-center gap-3">
-            <Link to="/login" className="text-sm text-slate-600 hover:text-slate-900 px-3 py-2">Log in</Link>
-            <Link to="/login" className="text-sm bg-slate-900 text-white font-medium px-4 py-2 rounded-lg hover:bg-slate-800 transition-colors">Start free</Link>
+          <div className="flex items-center gap-4">
+            <Link to="/login" className="text-sm text-zinc-400 hover:text-white transition-colors duration-300 hidden sm:block">Log in</Link>
+            <Link to="/login" className="text-sm bg-white text-black font-medium px-5 py-2.5 rounded-full hover:bg-zinc-200 transition-colors duration-300">
+              Start Free
+            </Link>
           </div>
         </div>
       </nav>
 
-      {/* ── Hero ── */}
-      <section className="pt-24 pb-20 px-6">
-        <div className="max-w-4xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 bg-violet-50 text-violet-700 text-sm font-medium px-4 py-1.5 rounded-full mb-8">
-            <Sparkles size={14} /> Builder + HITL + Cost + Memory + Brain
+      {/* ─────── HERO ─────── */}
+      <section className="relative min-h-screen flex flex-col items-center justify-center px-6 overflow-hidden">
+        {/* Ambient glows */}
+        <div className="hero-glow" style={{ top: '-200px', left: '20%', background: 'radial-gradient(circle, #7c3aed, transparent)' }} />
+        <div className="hero-glow" style={{ top: '100px', right: '10%', background: 'radial-gradient(circle, #06b6d4, transparent)', opacity: 0.08 }} />
+
+        <div
+          className="relative z-10 text-center max-w-5xl mx-auto"
+          style={{ transform: `translateY(${heroParallax}px)`, opacity: heroOpacity }}
+        >
+          <div className="inline-flex items-center gap-2 border border-white/10 text-zinc-400 text-xs font-medium px-5 py-2 rounded-full mb-10 tracking-wider uppercase">
+            <Sparkles size={12} className="text-violet-400" />
+            Build &middot; Control &middot; Afford &middot; Remember &middot; Know
           </div>
-          <h1 className="text-5xl md:text-7xl font-bold tracking-tight leading-[1.05] mb-6">
-            Stryda builds AI agents.<br />
-            <span className="text-violet-600">AI agents use Stryda.</span>
+
+          <h1 className="text-[clamp(2.5rem,7vw,6rem)] font-bold leading-[1.05] tracking-tight mb-8">
+            <span className="block text-white">The AI agent platform</span>
+            <span className="block bg-gradient-to-r from-violet-400 via-purple-400 to-cyan-400 bg-clip-text text-transparent">you actually control.</span>
           </h1>
-          <p className="text-xl text-slate-500 leading-relaxed mb-10 max-w-2xl mx-auto">
-            The all-in-one platform to build, control, budget, remember, and reason with AI agent workflows.
-            No code. $29/month flat. Every feature your competitors charge extra for.
+
+          <p className="text-lg md:text-xl text-zinc-400 leading-relaxed max-w-2xl mx-auto mb-12" style={{ fontWeight: 300 }}>
+            Visual workflows. Human approval gates. Real-time cost tracking.
+            Agent memory. Company knowledge. One platform. $29/month.
           </p>
 
           {error && (
-            <div className="max-w-md mx-auto mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>
+            <div className="max-w-md mx-auto mb-8 bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl text-sm">{error}</div>
           )}
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-4">
-            <Link to="/login" className="flex items-center gap-2 bg-slate-900 text-white font-medium px-7 py-3.5 rounded-lg hover:bg-slate-800 transition-colors text-base">
-              Start building free <ArrowRight size={16} />
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
+            <Link
+              to="/login"
+              className="group flex items-center gap-2 bg-white text-black font-semibold px-8 py-4 rounded-full text-base hover:bg-zinc-100 transition-all duration-300 hover:shadow-[0_0_40px_rgba(124,58,237,0.15)]"
+            >
+              Start building free
+              <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
             </Link>
-            <button onClick={() => guestLogin()} disabled={loading}
-              className="flex items-center gap-2 bg-white text-slate-700 font-medium px-7 py-3.5 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-colors text-base disabled:opacity-50">
-              <Play size={16} /> {loading ? 'Loading...' : 'Try live demo'}
+            <button
+              onClick={() => guestLogin()}
+              disabled={loading}
+              className="group flex items-center gap-2 text-zinc-300 font-medium px-8 py-4 rounded-full border border-white/10 hover:border-white/20 hover:bg-white/[0.03] transition-all duration-300 text-base disabled:opacity-50"
+            >
+              <Play size={16} className="text-violet-400" />
+              {loading ? 'Loading...' : 'Try live demo'}
             </button>
           </div>
-          <p className="text-sm text-slate-400">No credit card. Free tier available.</p>
+          <p className="text-xs text-zinc-600 tracking-wider">NO CREDIT CARD &middot; FREE TIER AVAILABLE</p>
+        </div>
+
+        {/* Scroll indicator */}
+        <div
+          className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-10"
+          style={{ animation: 'scrollBounce 2.5s ease-in-out infinite' }}
+        >
+          <ChevronDown size={20} className="text-zinc-600" />
         </div>
       </section>
 
-      {/* ── Product Canvas Showcase ── */}
-      <section className="px-6 pb-24">
-        <div className="max-w-5xl mx-auto">
-          <p className="text-center text-xs text-slate-400 uppercase tracking-widest font-semibold mb-4">PRODUCT</p>
-          <h2 className="text-center text-2xl md:text-3xl font-bold mb-3">The Canvas — built for the person who runs the business</h2>
-          <p className="text-center text-slate-500 mb-8">Customer Support Agent — a real workflow walkthrough</p>
+      {/* ─────── EDITORIAL: THE PRODUCT ─────── */}
+      <div className="glow-hr mx-auto max-w-4xl" />
 
-          <div className="bg-slate-900 rounded-2xl overflow-hidden shadow-xl">
-            <div className="flex items-center gap-2 px-5 py-3 border-b border-white/10">
-              <div className="flex gap-1.5">
-                <div className="w-3 h-3 rounded-full bg-red-500/80" />
-                <div className="w-3 h-3 rounded-full bg-amber-500/80" />
-                <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
-              </div>
-              <span className="text-sm text-white/60 flex-1 text-center">Customer Support Triage Agent</span>
-              <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-medium">Active</span>
-            </div>
-            <div className="p-8">
-              <div className="flex items-center justify-between gap-3 overflow-x-auto pb-4">
-                {[
-                  { icon: Webhook, label: 'Webhook', sub: 'Email arrives', tag: 'Build', tagColor: 'text-violet-400' },
-                  { icon: Database, label: 'Recall Memory', sub: 'Load history', tag: 'Remember', tagColor: 'text-blue-400' },
-                  { icon: Globe, label: 'Company Brain', sub: 'Search docs', tag: 'Know', tagColor: 'text-cyan-400' },
-                  { icon: Bot, label: 'Claude AI', sub: 'Classify & draft', tag: 'Afford', tagColor: 'text-emerald-400' },
-                  { icon: Shield, label: 'Human Gate', sub: 'If refund >$150', tag: 'Control', tagColor: 'text-amber-400', highlighted: true },
-                  { icon: Zap, label: 'Send Gmail', sub: 'On approval', tag: '', tagColor: '' },
-                  { icon: Layers, label: 'Update HubSpot', sub: 'Annotate record', tag: '', tagColor: '' },
-                ].map((n, i) => (
-                  <div key={i} className="flex items-center gap-3 shrink-0">
-                    <div className={`bg-white/5 border rounded-xl px-4 py-3 min-w-[130px] ${n.highlighted ? 'border-violet-500/50 bg-violet-500/5' : 'border-white/10'}`}>
-                      <div className="flex items-center gap-2 mb-1">
-                        <n.icon size={14} className="text-white/70" />
-                        <span className="text-sm font-semibold text-white">{n.label}</span>
-                      </div>
-                      <p className="text-xs text-white/40">{n.sub}</p>
-                      {n.tag && <p className={`text-xs font-medium mt-1 ${n.tagColor}`}>→ {n.tag}</p>}
-                    </div>
-                    {i < 6 && <span className="text-white/20 shrink-0">→</span>}
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center justify-between mt-4 pt-4 border-t border-white/5 text-sm">
-                <span className="text-white/40">Est. cost: <span className="text-white font-semibold">$0.06/run</span></span>
-                <span className="text-white/40">Budget cap: <span className="text-violet-400 font-semibold">$0.50/run</span></span>
-              </div>
-            </div>
-          </div>
-
-          {/* Stats row */}
-          <div className="grid grid-cols-4 gap-4 mt-6">
-            {[
-              { value: '$0.06', label: 'Cost per run', color: 'text-emerald-600' },
-              { value: '~80%', label: 'Auto-handled', color: 'text-blue-600' },
-              { value: '100%', label: 'Sensitive reviewed', color: 'text-slate-900' },
-              { value: '<15min', label: 'Setup time', color: 'text-white', bg: 'bg-violet-500' },
-            ].map(s => (
-              <div key={s.label} className={`rounded-xl p-5 text-center ${s.bg || 'bg-slate-50'}`}>
-                <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
-                <p className={`text-sm ${s.bg ? 'text-white/80' : 'text-slate-500'}`}>{s.label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Five Pillars ── */}
-      <section className="py-24 px-6 bg-slate-50">
+      <section className="py-32 px-6">
         <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">Five systems. One platform.</h2>
-            <p className="text-lg text-slate-500 max-w-2xl mx-auto">Every competitor has one or two. Stryda has all five.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
+          <Reveal>
+            <p className="text-xs text-violet-400 uppercase tracking-[0.25em] font-medium mb-6">The Platform</p>
+            <h2 className="text-4xl md:text-6xl font-bold tracking-tight leading-[1.1] mb-6 text-white max-w-4xl">
+              Five systems that every AI-powered business needs. <span className="text-zinc-500">In one place.</span>
+            </h2>
+            <p className="text-lg text-zinc-500 max-w-2xl mb-20" style={{ fontWeight: 300 }}>
+              Every competitor has one or two. We built all five into a single canvas.
+            </p>
+          </Reveal>
+
+          {/* Feature grid — large editorial cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {[
-              { icon: GitBranch, title: 'Builder', desc: 'Visual drag-and-drop workflow canvas. 10+ node types. No code.', color: 'bg-blue-100 text-blue-600' },
-              { icon: Shield, title: 'HITL', desc: 'One-click approval gates on any step. Full context for reviewers.', color: 'bg-violet-100 text-violet-600' },
-              { icon: DollarSign, title: 'Cost', desc: 'Live cost estimates. Per-run budgets. Auto-pause on overspend.', color: 'bg-emerald-100 text-emerald-600' },
-              { icon: Database, title: 'Memory', desc: 'Agents remember past interactions. Customer history. Preferences.', color: 'bg-blue-100 text-blue-600' },
-              { icon: Brain, title: 'Brain', desc: 'Company knowledge base. Agents search your docs before acting.', color: 'bg-purple-100 text-purple-600' },
-            ].map(f => (
-              <div key={f.title} className="bg-white rounded-2xl p-6 border border-slate-200 text-center">
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-4 ${f.color}`}><f.icon size={20} /></div>
-                <h3 className="font-bold mb-2">{f.title}</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">{f.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Competition Table (from your pitch deck) ── */}
-      <section className="py-24 px-6">
-        <div className="max-w-5xl mx-auto">
-          <p className="text-xs text-violet-600 uppercase tracking-widest font-semibold mb-3">COMPETITION</p>
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-3">Every competitor has one or two pieces. We have all five.</h2>
-          <p className="text-slate-500 mb-10">The two largest competitors are permanently trapped.</p>
-
-          <div className="border border-slate-200 rounded-2xl overflow-hidden mb-10">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50">
-                  <th className="text-left p-4 font-medium text-slate-500">Platform</th>
-                  <th className="p-4 text-center font-medium text-slate-500">Builder</th>
-                  <th className="p-4 text-center font-medium text-slate-500">HITL</th>
-                  <th className="p-4 text-center font-medium text-slate-500">Cost</th>
-                  <th className="p-4 text-center font-medium text-slate-500">Memory</th>
-                  <th className="p-4 text-center font-medium text-slate-500">Brain</th>
-                  <th className="p-4 text-center font-medium text-slate-500">Price</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  { name: 'Zapier', builder: true, hitl: false, cost: false, memory: false, brain: false, price: '$29.99+ per-task' },
-                  { name: 'n8n', builder: true, hitl: 'partial', cost: false, memory: false, brain: false, price: '$60+' },
-                  { name: 'Relay.app', builder: true, hitl: true, cost: false, memory: false, brain: false, price: '$138' },
-                  { name: 'Make.com', builder: true, hitl: false, cost: false, memory: false, brain: false, price: '$9+ credits' },
-                ].map(r => (
-                  <tr key={r.name} className="border-t border-slate-100">
-                    <td className="p-4 font-medium">{r.name}</td>
-                    {[r.builder, r.hitl, r.cost, r.memory, r.brain].map((v, i) => (
-                      <td key={i} className="p-4 text-center">
-                        {v === true ? <Check size={18} className="text-emerald-500 mx-auto" /> :
-                         v === false ? <X size={18} className="text-red-400 mx-auto" /> :
-                         <span className="text-amber-500 text-xs font-medium">~</span>}
-                      </td>
-                    ))}
-                    <td className="p-4 text-center text-slate-500">{r.price}</td>
-                  </tr>
-                ))}
-                <tr className="border-t-2 border-violet-200 bg-violet-50/50">
-                  <td className="p-4 font-bold flex items-center gap-2">
-                    Stryda <span className="text-xs bg-violet-600 text-white px-2 py-0.5 rounded-full">Us</span>
-                  </td>
-                  {[true, true, true, true, true].map((_, i) => (
-                    <td key={i} className="p-4 text-center"><Check size={18} className="text-emerald-500 mx-auto" /></td>
-                  ))}
-                  <td className="p-4 text-center font-bold">From $29</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* Competitor callout cards */}
-          <div className="grid grid-cols-3 gap-5">
-            {[
-              { name: 'Zapier', color: 'border-red-200', titleColor: 'text-red-600', title: 'permanently trapped', desc: 'Polling infra costs $15-25/customer/month. $310M revenue on per-task billing they can\'t destroy. Real cost for AI agents: $150-400/mo.' },
-              { name: 'n8n', color: 'border-amber-200', titleColor: 'text-amber-600', title: 'going upmarket', desc: '$180M Series C at $2.5B. Going upmarket to Fortune 500. The non-technical user is abandoned. That customer is ours.' },
-              { name: 'Relay', color: 'border-violet-200', titleColor: 'text-violet-600', title: 'beatable with speed', desc: 'Has builder + HITL but zero cost control, memory, or brain. 500 customers with templates before they respond.' },
-            ].map(c => (
-              <div key={c.name} className={`border rounded-xl p-5 ${c.color}`}>
-                <h3 className="font-bold mb-2"><span className={c.titleColor}>{c.name} — {c.title}</span></h3>
-                <p className="text-sm text-slate-600 leading-relaxed">{c.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── The Three Problems ── */}
-      <section className="py-24 px-6 bg-slate-50">
-        <div className="max-w-4xl mx-auto">
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-center mb-16">Three problems every company with AI agents has</h2>
-          <div className="space-y-10">
-            {[
-              { num: '1', title: 'Nobody knows what the agent is doing', desc: 'You turn on your AI agent and it starts doing stuff. But how do you build what it does step by step? Most companies write complicated code or use tools that require an engineer.', solution: 'The Workflow Builder', solutionDesc: 'Imagine a whiteboard. Drag boxes onto it. Each box is a step. Connect with arrows. Deploy. No code. 10 minutes.' },
-              { num: '2', title: 'The agent does things it shouldn\'t', desc: 'AI agents make mistakes. Wrong emails, wrong deletions, expensive actions nobody catches in time. Companies find out after the damage is done.', solution: 'Human-in-the-Loop', solutionDesc: 'Toggle approval on any step. Agent stops, sends context, waits. You click Approve or Reject. The important stuff still goes through you.' },
-              { num: '3', title: 'The bill is a surprise every month', desc: 'AI agents call ChatGPT or Claude every time they run. 1,000 runs a day = costs add up fast. Most companies have no idea what they\'re spending until the bill arrives.', solution: 'Cost Control', solutionDesc: 'See cost estimates while you build. Set budget caps. If a run gets expensive, it auto-pauses. Dashboard shows every dollar by workflow, day, and model.' },
-            ].map(p => (
-              <div key={p.num} className="bg-white rounded-2xl p-8 border border-slate-200">
-                <div className="flex gap-5">
-                  <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-sm font-bold shrink-0">{p.num}</div>
-                  <div className="flex-1">
-                    <h3 className="text-xl font-bold mb-2">{p.title}</h3>
-                    <p className="text-slate-500 mb-4">{p.desc}</p>
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
-                      <p className="text-sm font-bold text-emerald-700 mb-1">Stryda's answer: {p.solution}</p>
-                      <p className="text-sm text-emerald-600">{p.solutionDesc}</p>
+              {
+                icon: GitBranch, title: 'Workflow Builder', kicker: '01', color: '#7c3aed',
+                desc: 'Drag nodes onto a canvas. Connect with edges. Each node is a step: AI call, webhook, condition, approval gate. Deploy in minutes. No code.',
+                detail: '10+ node types \u00B7 Visual canvas \u00B7 Snap-to-grid',
+              },
+              {
+                icon: Shield, title: 'Human-in-the-Loop', kicker: '02', color: '#f59e0b',
+                desc: 'Toggle approval on any step. The agent pauses, serializes state to the database, and waits. You review the full context and click Approve or Reject.',
+                detail: 'Full state serialization \u00B7 Timeout policies \u00B7 Concurrent-safe',
+              },
+              {
+                icon: DollarSign, title: 'Cost Control', kicker: '03', color: '#10b981',
+                desc: 'See cost estimates while you build. Set per-run, daily, and monthly budgets. When a run exceeds the limit, it auto-pauses and asks you before spending more.',
+                detail: 'Per-run \u00B7 Daily \u00B7 Monthly budgets \u00B7 Real-time tracking',
+              },
+              {
+                icon: Database, title: 'Agent Memory', kicker: '04', color: '#3b82f6',
+                desc: 'Agents remember past interactions, customer preferences, and learned patterns. Memory is stored, tagged, and recalled automatically in future workflow runs.',
+                detail: 'User \u00B7 Agent \u00B7 System memory types \u00B7 Auto-recall',
+              },
+            ].map((f, i) => (
+              <Reveal key={f.title} delay={i * 100}>
+                <div
+                  className="feature-card bg-white/[0.02] border border-white/[0.06] rounded-3xl p-10 h-full"
+                  onMouseMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    e.currentTarget.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+                    e.currentTarget.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+                  }}
+                >
+                  <div className="flex items-center gap-4 mb-6">
+                    <div
+                      className="w-12 h-12 rounded-2xl flex items-center justify-center"
+                      style={{ background: `${f.color}15`, border: `1px solid ${f.color}30` }}
+                    >
+                      <f.icon size={20} style={{ color: f.color }} />
                     </div>
+                    <span className="text-xs text-zinc-600 font-mono tracking-wider">{f.kicker}</span>
                   </div>
+                  <h3 className="text-2xl font-bold text-white mb-3">{f.title}</h3>
+                  <p className="text-zinc-400 leading-relaxed mb-6" style={{ fontWeight: 300 }}>{f.desc}</p>
+                  <p className="text-xs text-zinc-600 font-mono tracking-wider">{f.detail}</p>
                 </div>
-              </div>
+              </Reveal>
             ))}
           </div>
+
+          {/* Fifth pillar — full width */}
+          <Reveal delay={400} className="mt-6">
+            <div
+              className="feature-card bg-white/[0.02] border border-white/[0.06] rounded-3xl p-10"
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                e.currentTarget.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+                e.currentTarget.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+              }}
+            >
+              <div className="flex items-center gap-4 mb-6">
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: '#a855f715', border: '1px solid #a855f730' }}>
+                  <Brain size={20} style={{ color: '#a855f7' }} />
+                </div>
+                <span className="text-xs text-zinc-600 font-mono tracking-wider">05</span>
+              </div>
+              <div className="md:flex items-start gap-12">
+                <div className="flex-1">
+                  <h3 className="text-2xl font-bold text-white mb-3">Company Brain</h3>
+                  <p className="text-zinc-400 leading-relaxed" style={{ fontWeight: 300 }}>
+                    Your agents search your documentation, knowledge base, and company policies before they act.
+                    RAG-powered retrieval means agents always have the right context. No hallucination. No guessing.
+                  </p>
+                </div>
+                <p className="text-xs text-zinc-600 font-mono tracking-wider mt-4 md:mt-0 whitespace-nowrap">
+                  RAG retrieval &middot; Auto-embedding &middot; Policy enforcement
+                </p>
+              </div>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* ── What competitors get wrong — and how Stryda fixes it ── */}
-      <section className="py-24 px-6">
+      {/* ─────── EDITORIAL: PAUSE & RESUME ─────── */}
+      <section className="py-32 px-6 relative">
+        <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse 80% 50% at 50% 0%, rgba(124,58,237,0.05), transparent)' }} />
+        <div className="max-w-5xl mx-auto relative z-10">
+          <Reveal>
+            <p className="text-xs text-amber-400 uppercase tracking-[0.25em] font-medium mb-6">The Hard Problem</p>
+            <h2 className="text-4xl md:text-6xl font-bold tracking-tight leading-[1.1] mb-8 text-white max-w-4xl">
+              Pause. Wait. Resume. <span className="text-zinc-500">Exactly where it left off.</span>
+            </h2>
+          </Reveal>
+
+          <Reveal delay={150}>
+            <div className="grid md:grid-cols-3 gap-8 mt-16">
+              {[
+                {
+                  step: '01', title: 'Serialize',
+                  desc: 'When the agent hits an approval gate, we capture the complete execution state — every variable, every output, every token count — and write it to the database. The process is killed.',
+                },
+                {
+                  step: '02', title: 'Notify',
+                  desc: 'A notification fires with the full context: what the agent was doing, what it wants to do next, how much it has spent so far. Slack, email, in-app. The human decides.',
+                },
+                {
+                  step: '03', title: 'Resume',
+                  desc: 'On approval, the state is reconstructed from the database. Execution continues from precisely the next step. If two people approve simultaneously, only one resume fires. Idempotent.',
+                },
+              ].map((s, i) => (
+                <Reveal key={s.step} delay={i * 120} className="h-full">
+                  <div className="bg-white/[0.02] border border-white/[0.06] rounded-2xl p-8 h-full">
+                    <span className="text-4xl font-bold text-white/[0.06] block mb-4">{s.step}</span>
+                    <h3 className="text-xl font-bold text-white mb-3">{s.title}</h3>
+                    <p className="text-zinc-500 leading-relaxed text-sm" style={{ fontWeight: 300 }}>{s.desc}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ─────── COMPETITION TABLE ─────── */}
+      <div className="glow-hr mx-auto max-w-4xl" />
+
+      <section className="py-32 px-6">
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-center mb-4">What people hate about every other tool</h2>
-          <p className="text-slate-500 text-center mb-12 max-w-2xl mx-auto">We studied every G2, Capterra, and Reddit review. Here's what's broken — and how Stryda fixes each one.</p>
-          <div className="space-y-6">
-            {[
-              { competitor: 'Zapier', tag: 'no-code', tagColor: 'bg-amber-100 text-amber-700', complaints: [
-                { problem: 'Very expensive at scale — task-based pricing burns through budgets fast', fix: 'Flat $29/mo. No per-task fees. Run 10,000 times, same price.' },
-                { problem: 'Free plan is nearly useless — 100 tasks/month vanish in days', fix: 'Free tier with real capacity. No silent deactivation.' },
-                { problem: 'No version control for Zaps, limited error handling', fix: 'Workflow versioning, auto-retry, and detailed error traces per node.' },
-                { problem: 'Debugging complex multi-branch workflows is confusing', fix: 'Step-by-step execution trace. See exactly what every node did, what it cost, and where it stopped.' },
-                { problem: 'Controversial billing — users report hidden charges, poor refunds', fix: 'Transparent pricing. See your spend in real time. Budget caps prevent surprise bills.' },
-              ]},
-              { competitor: 'n8n', tag: 'developer-first', tagColor: 'bg-emerald-100 text-emerald-700', complaints: [
-                { problem: 'Steep learning curve — not beginner-friendly for non-developers', fix: 'Built for the business person, not the engineer. Drag, drop, deploy. 10 minutes.' },
-                { problem: 'Self-hosting requires real technical skills', fix: 'Fully managed. No servers, no Docker, no updates. We handle infrastructure.' },
-                { problem: 'Far fewer integrations than Zapier', fix: 'HTTP Request node connects to any API. Plus native Slack, Gmail, HubSpot, and more.' },
-                { problem: 'Documentation sparse for edge cases', fix: '7 documentation sections with real examples, API reference, and code samples.' },
-                { problem: 'Multi-user and version control still maturing', fix: 'Team workspaces, role-based access, and workflow versioning from day one.' },
-              ]},
-              { competitor: 'Mem0', tag: 'infrastructure', tagColor: 'bg-purple-100 text-purple-700', complaints: [
-                { problem: 'Not an end-user product — you still have to build the full experience around it', fix: 'Memory is built into the workflow builder. No separate infra to set up.' },
-                { problem: 'Free tier allows only 100 memories/month', fix: 'Memory included in every plan. No separate memory billing.' },
-                { problem: 'Self-hosting requires owning infrastructure and ops work', fix: 'Memory is managed. Store, search, and recall — all inside the canvas.' },
-                { problem: 'Retrieval quality depends on how well you configure embeddings', fix: 'Automatic embedding and retrieval. Works out of the box without ML expertise.' },
-              ]},
-            ].map(comp => (
-              <div key={comp.competitor} className="border border-slate-200 rounded-2xl overflow-hidden">
-                <div className="bg-slate-50 px-6 py-4 flex items-center gap-3 border-b border-slate-200">
-                  <span className="font-bold text-lg">{comp.competitor}</span>
-                  <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${comp.tagColor}`}>{comp.tag}</span>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {comp.complaints.map((c, i) => (
-                    <div key={i} className="grid grid-cols-2 gap-6 px-6 py-4">
-                      <div className="flex items-start gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-red-400 mt-2 shrink-0" />
-                        <p className="text-sm text-slate-600">{c.problem}</p>
-                      </div>
-                      <div className="flex items-start gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0" />
-                        <p className="text-sm text-slate-700 font-medium">{c.fix}</p>
-                      </div>
-                    </div>
+          <Reveal>
+            <p className="text-xs text-violet-400 uppercase tracking-[0.25em] font-medium mb-6">Competition</p>
+            <h2 className="text-4xl md:text-5xl font-bold tracking-tight leading-[1.1] mb-4 text-white">
+              Every competitor is missing pieces.
+            </h2>
+            <p className="text-zinc-500 mb-16 text-lg" style={{ fontWeight: 300 }}>We built the complete stack.</p>
+          </Reveal>
+
+          <Reveal delay={200}>
+            <div className="border border-white/[0.06] rounded-2xl overflow-hidden">
+              <table className="comp-table w-full text-sm">
+                <thead>
+                  <tr className="bg-white/[0.02]">
+                    <th className="text-left">Platform</th>
+                    <th>Builder</th>
+                    <th>HITL</th>
+                    <th>Cost</th>
+                    <th>Memory</th>
+                    <th>Brain</th>
+                    <th>Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    { name: 'Zapier', builder: true, hitl: false, cost: false, memory: false, brain: false, price: '$29.99+ per-task' },
+                    { name: 'n8n', builder: true, hitl: 'partial', cost: false, memory: false, brain: false, price: '$60+' },
+                    { name: 'Relay.app', builder: true, hitl: true, cost: false, memory: false, brain: false, price: '$138' },
+                    { name: 'Make.com', builder: true, hitl: false, cost: false, memory: false, brain: false, price: '$9+ credits' },
+                  ].map(r => (
+                    <tr key={r.name}>
+                      <td className="text-zinc-300 font-medium">{r.name}</td>
+                      {[r.builder, r.hitl, r.cost, r.memory, r.brain].map((v, i) => (
+                        <td key={i}>
+                          {v === true ? <Check size={16} className="text-emerald-500 mx-auto" /> :
+                           v === false ? <X size={16} className="text-zinc-700 mx-auto" /> :
+                           <span className="text-amber-500 text-xs font-medium">~</span>}
+                        </td>
+                      ))}
+                      <td className="text-zinc-500 text-xs">{r.price}</td>
+                    </tr>
                   ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── The HTTP-first advantage ── */}
-      <section className="py-20 px-6 bg-slate-50">
-        <div className="max-w-4xl mx-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl p-8">
-            <h3 className="text-xl font-bold mb-4">"But Zapier has 8,500 integrations"</h3>
-            <p className="text-slate-500 mb-4 leading-relaxed">
-              Zapier maintains 8,500+ connectors. That's an enormous engineering team keeping them alive every time Gmail or Salesforce changes their API.
-              Most of them break. Users complain constantly about connectors going stale.
-            </p>
-            <p className="text-slate-500 mb-4 leading-relaxed">
-              Stryda takes a different approach: <strong className="text-slate-900">one HTTP Request node that connects to anything with an API</strong> — which is everything.
-              Plus native integrations for the apps that matter most: Slack, Gmail, HubSpot, Salesforce, Notion, and more.
-            </p>
-            <p className="text-slate-700 font-medium">
-              Less to maintain. Fewer things that break. And the HTTP node means you're never waiting for us to add an integration — you can connect to any API today.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Honest take ── */}
-      <section className="py-20 px-6">
-        <div className="max-w-4xl mx-auto">
-          <h2 className="text-3xl font-bold tracking-tight text-center mb-12">The honest picture</h2>
-          <div className="grid grid-cols-2 gap-6">
-            <div className="border border-emerald-200 bg-emerald-50/50 rounded-2xl p-6">
-              <h3 className="font-bold text-emerald-700 mb-4">Where Stryda is strong today</h3>
-              <ul className="space-y-3">
-                {[
-                  'Visual builder + HITL + cost control bundled at $29/mo — nobody else does this',
-                  'AI-native from the ground up (not bolted on like Zapier)',
-                  'Memory and knowledge base built into the workflow canvas',
-                  'Flat pricing that doesn\'t punish you for running more workflows',
-                  'Real-time cost tracking before, during, and after execution',
-                  'Free tier you can actually try with zero risk',
-                ].map(s => (
-                  <li key={s} className="flex items-start gap-2 text-sm text-emerald-800">
-                    <Check size={14} className="text-emerald-500 shrink-0 mt-0.5" /> {s}
-                  </li>
-                ))}
-              </ul>
+                  <tr style={{ borderTop: '2px solid rgba(124,58,237,0.3)' }} className="bg-violet-500/[0.04]">
+                    <td className="text-white font-bold flex items-center gap-2">
+                      Stryda <span className="text-[10px] bg-violet-600 text-white px-2 py-0.5 rounded-full font-medium">YOU ARE HERE</span>
+                    </td>
+                    {[1, 2, 3, 4, 5].map(i => (
+                      <td key={i}><Check size={16} className="text-emerald-400 mx-auto" /></td>
+                    ))}
+                    <td className="text-white font-bold text-xs">From $29</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-            <div className="border border-slate-200 rounded-2xl p-6">
-              <h3 className="font-bold text-slate-700 mb-4">Where we're still growing</h3>
-              <ul className="space-y-3">
-                {[
-                  'Fewer native integrations than Zapier (HTTP node covers the gap)',
-                  'Newer product — rapidly shipping but still building battle-tested reliability',
-                  'Smaller template library (growing every week as users publish workflows)',
-                  'Community is early — not yet the ecosystem of Zapier or n8n',
-                ].map(s => (
-                  <li key={s} className="flex items-start gap-2 text-sm text-slate-600">
-                    <ArrowRight size={14} className="text-slate-400 shrink-0 mt-0.5" /> {s}
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-slate-400 mt-4">We'd rather be honest than overpromise. Every startup SaaS tool starts here — Notion, Linear, Airtable all did. The question is whether the core bundle is worth it at $29/mo. Try it and decide.</p>
-            </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* ── Who uses it ── */}
-      <section className="py-24 px-6 bg-slate-50">
+      {/* ─────── STATS BAND ─────── */}
+      <section className="py-24 px-6" style={{ background: 'linear-gradient(180deg, rgba(124,58,237,0.04) 0%, transparent 100%)' }}>
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-3xl font-bold text-center mb-12">Built for real work</h2>
-          <div className="grid grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
-              { title: 'Marketing agencies', desc: 'AI writes and sends client reports. Stryda makes sure the AI asks before sending anything to a client.' },
-              { title: 'Sales startups', desc: 'AI qualifies leads automatically. Stryda caps how much it spends and shows which leads it\'s working on.' },
-              { title: 'Operations teams', desc: 'AI processes invoices. Stryda makes sure a human approves any payment above $500.' },
-              { title: 'Support teams', desc: 'AI triages tickets and drafts responses. Stryda remembers past interactions so agents don\'t repeat questions.' },
-              { title: 'Content teams', desc: 'AI moderates user content. Stryda flags borderline cases for human review. 100% sensitive content reviewed.' },
-              { title: 'Finance teams', desc: 'AI processes expenses and reconciliations. Stryda tracks every API call cost and pauses on anomalies.' },
-            ].map(u => (
-              <div key={u.title} className="bg-white border border-slate-200 rounded-xl p-5">
-                <h3 className="font-bold mb-2">{u.title}</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">{u.desc}</p>
-              </div>
+              { value: '$0.06', label: 'Average cost per run' },
+              { value: '~80%', label: 'Auto-handled by agents' },
+              { value: '100%', label: 'Sensitive actions reviewed' },
+              { value: '<10min', label: 'Time to first workflow' },
+            ].map((s, i) => (
+              <Reveal key={s.label} delay={i * 100} className="text-center">
+                <p className="text-4xl md:text-5xl font-bold text-white mb-2 tracking-tight">{s.value}</p>
+                <p className="text-sm text-zinc-500" style={{ fontWeight: 300 }}>{s.label}</p>
+              </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── CTA ── */}
-      <section className="py-24 px-6 bg-slate-900 text-white">
-        <div className="max-w-3xl mx-auto text-center">
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">Stop losing money on uncontrolled AI agents</h2>
-          <p className="text-lg text-slate-400 mb-3">Stryda is the simple, cheap tool that lets any company build AI agent workflows visually, stay in control of what the agents do, and never get surprised by the bill.</p>
-          <p className="text-sm text-slate-500 mb-8">$29/month flat. No per-task fees. All five systems included.</p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Link to="/login" className="flex items-center gap-2 bg-white text-slate-900 font-medium px-7 py-3.5 rounded-lg hover:bg-slate-100 transition-colors text-base">
-              Start building free <ArrowRight size={16} />
-            </Link>
-            <Link to="/docs" className="flex items-center gap-2 text-slate-400 hover:text-white font-medium px-6 py-3.5 rounded-lg border border-slate-700 hover:border-slate-600 transition-colors">
-              <BookOpen size={16} /> Read the docs
-            </Link>
+      {/* ─────── USE CASES ─────── */}
+      <div className="glow-hr mx-auto max-w-4xl" />
+
+      <section className="py-32 px-6">
+        <div className="max-w-6xl mx-auto">
+          <Reveal>
+            <p className="text-xs text-cyan-400 uppercase tracking-[0.25em] font-medium mb-6">Use Cases</p>
+            <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-16 text-white">Built for real work.</h2>
+          </Reveal>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              { title: 'Customer Support', desc: 'AI triages tickets, drafts responses, and remembers past interactions. Sensitive cases go to a human. Every API call tracked.' },
+              { title: 'Sales Operations', desc: 'AI qualifies leads automatically. Budget caps prevent runaway spend. The team reviews high-value prospects before outreach.' },
+              { title: 'Content Moderation', desc: 'AI classifies content at scale. Borderline cases are flagged for human review. 100% of sensitive content gets a second look.' },
+              { title: 'Financial Ops', desc: 'AI processes invoices and reconciliations. Anything above a threshold pauses for approval. Full audit trail on every decision.' },
+              { title: 'Marketing Agencies', desc: 'AI writes and sends client deliverables. Stryda ensures the AI asks before sending anything external. Costs tracked per client.' },
+              { title: 'DevOps & Engineering', desc: 'AI monitors alerts, triages incidents, and drafts runbooks. Human gates on production changes. Webhook integration to any tool.' },
+            ].map((u, i) => (
+              <Reveal key={u.title} delay={i * 80}>
+                <div className="bg-white/[0.02] border border-white/[0.06] rounded-2xl p-8 h-full hover:border-white/[0.12] transition-colors duration-500">
+                  <h3 className="text-lg font-bold text-white mb-3">{u.title}</h3>
+                  <p className="text-sm text-zinc-500 leading-relaxed" style={{ fontWeight: 300 }}>{u.desc}</p>
+                </div>
+              </Reveal>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ── Footer ── */}
-      <footer className="py-12 px-6 border-t border-slate-100">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8">
-          <div className="flex items-center gap-2.5"><Logo size={22} /><span className="font-bold">Stryda</span></div>
-          <div className="flex items-center gap-8 text-sm text-slate-500">
-            <Link to="/features" className="hover:text-slate-900 transition-colors">Features</Link>
-            <Link to="/pricing" className="hover:text-slate-900 transition-colors">Pricing</Link>
-            <Link to="/docs" className="hover:text-slate-900 transition-colors">Docs</Link>
-            <Link to="/how-it-works" className="hover:text-slate-900 transition-colors">How It Works</Link>
+      {/* ─────── CTA ─────── */}
+      <section className="py-40 px-6 relative overflow-hidden">
+        <div className="hero-glow" style={{ bottom: '-200px', left: '30%', background: 'radial-gradient(circle, #7c3aed, transparent)' }} />
+        <div className="hero-glow" style={{ bottom: '-100px', right: '20%', background: 'radial-gradient(circle, #06b6d4, transparent)', opacity: 0.06 }} />
+
+        <Reveal className="max-w-3xl mx-auto text-center relative z-10">
+          <h2 className="text-4xl md:text-6xl font-bold tracking-tight mb-6 text-white leading-[1.1]">
+            Stop losing money on uncontrolled AI agents.
+          </h2>
+          <p className="text-lg text-zinc-400 mb-4" style={{ fontWeight: 300 }}>
+            The simple, powerful platform that lets any company build AI workflows, stay in control, and never get surprised by the bill.
+          </p>
+          <p className="text-xs text-zinc-600 tracking-wider uppercase mb-10">$29/month flat &middot; No per-task fees &middot; All five systems included</p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link
+              to="/login"
+              className="group flex items-center gap-2 bg-white text-black font-semibold px-8 py-4 rounded-full text-base hover:bg-zinc-100 transition-all duration-300 hover:shadow-[0_0_60px_rgba(124,58,237,0.2)]"
+            >
+              Start building free
+              <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+            </Link>
+            <Link
+              to="/pricing"
+              className="text-zinc-400 hover:text-white font-medium px-8 py-4 rounded-full border border-white/10 hover:border-white/20 transition-all duration-300"
+            >
+              View pricing
+            </Link>
           </div>
-          <p className="text-sm text-slate-400">&copy; 2025 Stryda Inc.</p>
+        </Reveal>
+      </section>
+
+      {/* ─────── FOOTER ─────── */}
+      <footer className="border-t border-white/[0.04] py-16 px-6">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8">
+          <div className="flex items-center gap-3">
+            <Logo size={22} />
+            <span className="font-semibold text-white">Stryda</span>
+          </div>
+          <div className="flex items-center gap-10 text-sm text-zinc-600">
+            <Link to="/features" className="hover:text-white transition-colors duration-300">Features</Link>
+            <Link to="/pricing" className="hover:text-white transition-colors duration-300">Pricing</Link>
+            <Link to="/how-it-works" className="hover:text-white transition-colors duration-300">How It Works</Link>
+            <Link to="/docs" className="hover:text-white transition-colors duration-300">Docs</Link>
+          </div>
+          <p className="text-xs text-zinc-700">&copy; 2025 Stryda Inc.</p>
         </div>
       </footer>
     </div>

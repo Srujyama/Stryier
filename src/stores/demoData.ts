@@ -3,9 +3,8 @@
  * No backend calls needed — everything renders from this.
  */
 
-import type { WorkflowOut, RunOut, ApprovalOut, DashboardStats, SpendSummary, BudgetConfigOut, TemplateOut } from '../api/client';
+import type { WorkflowOut, RunOut, ApprovalOut, DashboardStats, SpendSummary, BudgetConfigOut, TemplateOut, MemoryOut } from '../api/client';
 
-const now = new Date().toISOString();
 const ago = (hours: number) => new Date(Date.now() - hours * 3600000).toISOString();
 
 export const DEMO_WORKFLOWS: WorkflowOut[] = [
@@ -87,6 +86,12 @@ export const DEMO_DASHBOARD: DashboardStats = {
   pending_approval_items: DEMO_APPROVALS.filter(a => a.status === 'pending'),
 };
 
+// Generate dynamic daily spend data relative to today
+const dailySpend = Array.from({ length: 7 }, (_, i) => {
+  const d = new Date(Date.now() - (6 - i) * 86400000);
+  return { date: d.toISOString().slice(0, 10), spend: +(3 + Math.random() * 7).toFixed(2) };
+});
+
 export const DEMO_SPEND: SpendSummary = {
   total_month_spend: 47.23, budget_limit: 100.0, budget_remaining: 52.77, utilization_pct: 47.2, alert_triggered: false,
   per_workflow: [
@@ -98,12 +103,7 @@ export const DEMO_SPEND: SpendSummary = {
     { provider: 'anthropic', model: 'claude-sonnet-4-20250514', spend: 34.12, input_tokens: 285000, output_tokens: 142000 },
     { provider: 'anthropic', model: 'claude-3-haiku-20240307', spend: 13.11, input_tokens: 520000, output_tokens: 310000 },
   ],
-  daily_spend: [
-    { date: '2026-03-20', spend: 5.12 }, { date: '2026-03-21', spend: 7.84 },
-    { date: '2026-03-22', spend: 6.23 }, { date: '2026-03-23', spend: 8.91 },
-    { date: '2026-03-24', spend: 9.44 }, { date: '2026-03-25', spend: 6.18 },
-    { date: '2026-03-26', spend: 3.51 },
-  ],
+  daily_spend: dailySpend,
 };
 
 export const DEMO_BUDGET: BudgetConfigOut = {
@@ -115,3 +115,12 @@ export const DEMO_TEMPLATES: TemplateOut[] = DEMO_WORKFLOWS.map(w => ({
   canvas_data: w.canvas_data, template_category: w.id.replace('wf-', ''),
   created_at: w.created_at,
 }));
+
+export const DEMO_MEMORIES: MemoryOut[] = [
+  { id: 'm1', type: 'user', content: 'Acme Corp prefers email over Slack for refund notifications. Contact: sarah@acme.com', tags: ['customer-pref', 'acme-corp'], workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', created_at: ago(2), relevance: 0.95 },
+  { id: 'm2', type: 'agent', content: 'Order #4821 was flagged for manual review due to amount exceeding $200. Approved by ops team.', tags: ['refund', 'high-value'], workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', created_at: ago(5), relevance: 0.88 },
+  { id: 'm3', type: 'system', content: 'Claude Haiku performs 23% faster than Sonnet for classification tasks in the moderation pipeline with no accuracy loss.', tags: ['performance', 'model-selection'], workflow_id: 'wf-moderation', workflow_name: 'Content Moderation', created_at: ago(24), relevance: 0.82 },
+  { id: 'm4', type: 'user', content: "BetaCorp's lead scoring threshold should be 70+ (not 80+). They have a lower conversion bar for enterprise deals.", tags: ['lead-scoring', 'betacorp'], workflow_id: 'wf-leads', workflow_name: 'Lead Qualification', created_at: ago(48), relevance: 0.79 },
+  { id: 'm5', type: 'agent', content: 'Support tickets from *.edu domains are 3x more likely to be feature requests vs bug reports. Route accordingly.', tags: ['pattern', 'routing'], workflow_id: 'wf-refund', workflow_name: 'Customer Support Triage', created_at: ago(72), relevance: 0.75 },
+  { id: 'm6', type: 'system', content: 'Average cost per refund workflow run dropped from $0.08 to $0.03 after switching classification step to Haiku.', tags: ['cost', 'optimization'], workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', created_at: ago(120), relevance: 0.71 },
+];

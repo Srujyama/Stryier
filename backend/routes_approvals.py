@@ -1,13 +1,18 @@
+"""Approval routes — list, decide (approve/reject), with idempotent concurrency handling."""
+
 import asyncio
+import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Workflow, WorkflowRun, Approval
 from auth import get_current_user
 from schemas import ApprovalOut, ApprovalDecision
 from engine import execute_workflow
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
 
@@ -51,7 +56,12 @@ async def decide_approval(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Approve or reject a pending approval."""
+    """Approve or reject a pending approval.
+
+    Idempotent: if two users click approve simultaneously, only the first one
+    takes effect. The second gets a 400 "already decided" error rather than
+    triggering a duplicate resume.
+    """
     # Verify the approval belongs to user's workflow
     result = await db.execute(
         select(Approval)
@@ -64,35 +74,68 @@ async def decide_approval(
         raise HTTPException(status_code=404, detail="Approval not found")
 
     if approval.status != "pending":
-        raise HTTPException(status_code=400, detail=f"Approval already {approval.status}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Approval already {approval.status} by {approval.decided_by or 'unknown'}"
+        )
 
     if decision.action not in ("approve", "reject"):
         raise HTTPException(status_code=400, detail="Action must be 'approve' or 'reject'")
 
-    approval.status = "approved" if decision.action == "approve" else "rejected"
-    approval.decided_by = user.email
-    approval.decided_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    new_status = "approved" if decision.action == "approve" else "rejected"
+
+    # Atomic status update: only update if still pending (prevents race condition)
+    # This is the idempotency guard: concurrent requests race to set status,
+    # only one wins, and we check the result to see if we were the winner.
+    update_result = await db.execute(
+        update(Approval)
+        .where(Approval.id == approval_id, Approval.status == "pending")
+        .values(
+            status=new_status,
+            decided_by=user.email,
+            decided_at=now,
+            edited_output=decision.edited_output,
+        )
+    )
     await db.commit()
+
+    # Check if our update actually changed anything (idempotency check)
+    if update_result.rowcount == 0:
+        # Someone else got there first
+        await db.refresh(approval)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Approval was already {approval.status} (concurrent decision)"
+        )
+
+    # Refresh to get updated state
     await db.refresh(approval)
 
     # If approved, resume the workflow execution
     if approval.status == "approved":
+        logger.info(f"Approval {approval_id} approved by {user.email}, resuming run {approval.run_id}")
         asyncio.create_task(_resume_run(approval.run_id))
 
     # If rejected, mark the run as cancelled
     if approval.status == "rejected":
+        logger.info(f"Approval {approval_id} rejected by {user.email}, cancelling run {approval.run_id}")
         run_result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == approval.run_id))
         run = run_result.scalar_one_or_none()
-        if run:
+        if run and run.status in ("paused_hitl", "paused_budget"):
             run.status = "cancelled"
-            run.completed_at = datetime.now(timezone.utc)
+            run.output_data = {
+                "message": f"Rejected by {user.email} at node {approval.node_id}",
+                "rejected_at": approval.node_id,
+            }
+            run.completed_at = now
             await db.commit()
 
     return ApprovalOut.model_validate(approval, from_attributes=True)
 
 
 async def _resume_run(run_id: str):
-    """Resume a paused workflow run."""
+    """Resume a paused workflow run in a fresh DB session."""
     from database import async_session
     async with async_session() as db:
         await execute_workflow(run_id, db)

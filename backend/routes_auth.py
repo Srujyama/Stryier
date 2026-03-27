@@ -1,17 +1,23 @@
 """Auth routes — Firebase-based. Sync endpoint + guest demo data seeding."""
 
+import json
+import logging
 import uuid
 import random
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, Request, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, BudgetConfig, Workflow, WorkflowRun, Approval, CostLog
+from models import User, BudgetConfig, Workflow, WorkflowRun, Approval, CostLog, UserProviderKey, Memory
 from auth import get_current_user, verify_firebase_token_sync, get_token_from_request
-from schemas import UserOut
+from schemas import UserOut, ProfileUpdate, ProviderKeySet, ProviderKeyOut
+from encryption import encrypt_value, decrypt_value
 from seed import TEMPLATES
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -78,6 +84,229 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
 @router.get("/me", response_model=UserOut)
 async def get_me(user: User = Depends(get_current_user)):
     return UserOut(id=user.id, email=user.email, name=user.name)
+
+
+@router.put("/me", response_model=UserOut)
+async def update_profile(
+    req: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update user profile (name, email)."""
+    if req.name is not None:
+        user.name = req.name
+    if req.email is not None:
+        user.email = req.email
+    if req.avatar_url is not None:
+        user.avatar_url = req.avatar_url
+    await db.commit()
+    await db.refresh(user)
+    return UserOut(id=user.id, email=user.email, name=user.name)
+
+
+@router.delete("/me")
+async def delete_account(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Permanently delete user account and all associated data."""
+    await db.delete(user)
+    await db.commit()
+    return {"message": "Account deleted"}
+
+
+@router.get("/export")
+async def export_data(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export all user data as JSON."""
+    # Workflows
+    wf_result = await db.execute(select(Workflow).where(Workflow.user_id == user.id))
+    workflows = wf_result.scalars().all()
+
+    # Runs
+    workflow_ids = [w.id for w in workflows]
+    runs = []
+    if workflow_ids:
+        from sqlalchemy import or_
+        run_result = await db.execute(
+            select(WorkflowRun).where(WorkflowRun.workflow_id.in_(workflow_ids))
+        )
+        runs = run_result.scalars().all()
+
+    # Memories
+    mem_result = await db.execute(select(Memory).where(Memory.user_id == user.id))
+    memories = mem_result.scalars().all()
+
+    # Budget
+    budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
+    budget = budget_result.scalar_one_or_none()
+
+    export = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "user": {"id": user.id, "email": user.email, "name": user.name},
+        "workflows": [
+            {
+                "id": w.id, "name": w.name, "description": w.description,
+                "canvas_data": w.canvas_data, "budget_limit_per_run": w.budget_limit_per_run,
+                "monthly_budget": w.monthly_budget, "is_active": w.is_active,
+                "created_at": w.created_at.isoformat(), "updated_at": w.updated_at.isoformat(),
+            }
+            for w in workflows
+        ],
+        "runs": [
+            {
+                "id": r.id, "workflow_id": r.workflow_id, "status": r.status,
+                "total_cost": r.total_cost, "total_input_tokens": r.total_input_tokens,
+                "total_output_tokens": r.total_output_tokens,
+                "started_at": r.started_at.isoformat() if r.started_at else None,
+                "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            }
+            for r in runs
+        ],
+        "memories": [
+            {
+                "id": m.id, "type": m.type, "content": m.content,
+                "tags": m.tags, "workflow_name": m.workflow_name,
+                "created_at": m.created_at.isoformat(),
+            }
+            for m in memories
+        ],
+        "budget": {
+            "global_monthly_budget": budget.global_monthly_budget,
+            "alert_threshold_pct": budget.alert_threshold_pct,
+            "current_month_spend": budget.current_month_spend,
+        } if budget else None,
+    }
+    return export
+
+
+# ── Provider Keys (BYOK) ──
+
+@router.get("/provider-keys", response_model=list[ProviderKeyOut])
+async def list_provider_keys(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List user's saved provider API keys (prefixes only)."""
+    result = await db.execute(
+        select(UserProviderKey).where(UserProviderKey.user_id == user.id)
+    )
+    keys = result.scalars().all()
+    return [
+        ProviderKeyOut(
+            id=k.id, provider=k.provider, key_prefix=k.key_prefix,
+            is_valid=k.is_valid, last_tested_at=k.last_tested_at,
+            created_at=k.created_at,
+        )
+        for k in keys
+    ]
+
+
+@router.post("/provider-keys", response_model=ProviderKeyOut)
+async def set_provider_key(
+    req: ProviderKeySet,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Save or update a provider API key (encrypted at rest)."""
+    if req.provider not in ("anthropic", "openai"):
+        raise HTTPException(status_code=400, detail="Provider must be 'anthropic' or 'openai'")
+
+    encrypted = encrypt_value(req.api_key)
+    prefix = req.api_key[:10] + "..." + req.api_key[-4:]
+
+    # Upsert
+    result = await db.execute(
+        select(UserProviderKey).where(
+            UserProviderKey.user_id == user.id,
+            UserProviderKey.provider == req.provider,
+        )
+    )
+    existing = result.scalar_one_or_none()
+    if existing:
+        existing.encrypted_key = encrypted
+        existing.key_prefix = prefix
+        existing.is_valid = False  # Reset until tested
+        existing.last_tested_at = None
+        key = existing
+    else:
+        key = UserProviderKey(
+            user_id=user.id, provider=req.provider,
+            encrypted_key=encrypted, key_prefix=prefix,
+        )
+        db.add(key)
+
+    await db.commit()
+    await db.refresh(key)
+    return ProviderKeyOut(
+        id=key.id, provider=key.provider, key_prefix=key.key_prefix,
+        is_valid=key.is_valid, last_tested_at=key.last_tested_at,
+        created_at=key.created_at,
+    )
+
+
+@router.post("/provider-keys/{provider}/test")
+async def test_provider_key(
+    provider: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Test a saved provider API key by making a minimal API call."""
+    if provider not in ("anthropic", "openai"):
+        raise HTTPException(status_code=400, detail="Invalid provider")
+
+    result = await db.execute(
+        select(UserProviderKey).where(
+            UserProviderKey.user_id == user.id,
+            UserProviderKey.provider == provider,
+        )
+    )
+    key_record = result.scalar_one_or_none()
+    if not key_record:
+        raise HTTPException(status_code=404, detail="No key saved for this provider")
+
+    api_key = decrypt_value(key_record.encrypted_key)
+    is_valid = False
+    error_msg = ""
+
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=15) as client:
+            if provider == "anthropic":
+                resp = await client.post(
+                    "https://api.anthropic.com/v1/messages",
+                    headers={
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json={
+                        "model": "claude-3-haiku-20240307",
+                        "max_tokens": 1,
+                        "messages": [{"role": "user", "content": "hi"}],
+                    },
+                )
+                is_valid = resp.status_code == 200
+                if not is_valid:
+                    error_msg = f"API returned {resp.status_code}"
+            else:  # openai
+                resp = await client.get(
+                    "https://api.openai.com/v1/models",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                )
+                is_valid = resp.status_code == 200
+                if not is_valid:
+                    error_msg = f"API returned {resp.status_code}"
+    except Exception as e:
+        error_msg = str(e)
+
+    key_record.is_valid = is_valid
+    key_record.last_tested_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    return {"valid": is_valid, "error": error_msg or None}
 
 
 async def _seed_guest_data(user_id: str, db: AsyncSession):

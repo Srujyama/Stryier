@@ -116,8 +116,15 @@ html { scroll-behavior: smooth; }
 /* ReactFlow custom overrides */
 .react-flow__node { transition: box-shadow 0.2s, transform 0.2s; }
 .react-flow__node.selected { z-index: 10; }
-.react-flow__edge-path { transition: stroke 0.2s; }
+.react-flow__edge-path { transition: stroke 0.2s, stroke-width 0.2s; cursor: pointer; }
+.react-flow__edge:hover .react-flow__edge-path { stroke: #a78bfa !important; stroke-width: 3px !important; }
+.react-flow__edge.selected .react-flow__edge-path { stroke: #f87171 !important; stroke-width: 3px !important; stroke-dasharray: 6 3; }
+.react-flow__edge-interaction { stroke-width: 20px; } /* Wider click target for edges */
 .react-flow__controls { background: transparent !important; border: none !important; box-shadow: none !important; }
 .react-flow__controls-button { background: rgba(15, 23, 42, 0.8) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: white !important; border-radius: 8px !important; }
 .react-flow__controls-button:hover { background: rgba(30, 41, 59, 0.9) !important; }
 .react-flow__controls-button svg { fill: white !important; }
+.react-flow__handle { transition: background-color 0.2s, transform 0.15s; }
+.react-flow__handle:hover { transform: scale(1.3); }
+.react-flow__connection-line { stroke: #8b5cf6 !important; stroke-width: 2; }
+.react-flow__minimap { border-radius: 12px; overflow: hidden; }

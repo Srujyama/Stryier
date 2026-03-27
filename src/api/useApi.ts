@@ -5,8 +5,8 @@
  */
 
 import { useAuthStore } from '../stores/authStore';
-import { dashboard, workflows, approvals, budget, templates } from './client';
-import { demoDashboard, demoWorkflows, demoApprovals, demoBudget, demoTemplates } from './demoApi';
+import { dashboard, workflows, approvals, budget, templates, memory, settings } from './client';
+import { demoDashboard, demoWorkflows, demoApprovals, demoBudget, demoTemplates, demoMemory } from './demoApi';
 
 export function useApi() {
   const isGuest = useAuthStore((s) => s.user?.isGuest);
@@ -18,8 +18,10 @@ export function useApi() {
       approvals: demoApprovals,
       budget: demoBudget,
       templates: demoTemplates,
+      memory: demoMemory,
+      settings,
     };
   }
 
-  return { dashboard, workflows, approvals, budget, templates };
+  return { dashboard, workflows, approvals, budget, templates, memory, settings };
 }
