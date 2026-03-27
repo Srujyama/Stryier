@@ -17,7 +17,7 @@ const nodeTypes = [
   {
     name: 'Trigger',
     icon: Zap,
-    color: 'bg-amber-50 text-amber-600',
+    color: 'bg-amber-500/10 text-amber-400',
     description:
       'The entry point of every workflow. A trigger defines how the workflow is invoked.',
     details:
@@ -26,7 +26,7 @@ const nodeTypes = [
   {
     name: 'AI Action',
     icon: Brain,
-    color: 'bg-violet-50 text-violet-600',
+    color: 'bg-violet-500/10 text-violet-400',
     description:
       'Sends a prompt to an LLM and returns the raw response text.',
     details:
@@ -35,7 +35,7 @@ const nodeTypes = [
   {
     name: 'AI Decision',
     icon: GitBranch,
-    color: 'bg-emerald-50 text-emerald-600',
+    color: 'bg-emerald-500/10 text-emerald-400',
     description:
       'Uses an LLM to choose between two or more branches based on input data.',
     details:
@@ -44,7 +44,7 @@ const nodeTypes = [
   {
     name: 'AI Transform',
     icon: ArrowRightLeft,
-    color: 'bg-blue-50 text-blue-600',
+    color: 'bg-blue-500/10 text-blue-400',
     description:
       'Transforms input data using an LLM — summarize, extract, translate, or reformat.',
     details:
@@ -53,7 +53,7 @@ const nodeTypes = [
   {
     name: 'Condition',
     icon: Filter,
-    color: 'bg-orange-50 text-orange-600',
+    color: 'bg-orange-500/10 text-orange-400',
     description:
       'Deterministic if/else branching without calling an LLM.',
     details:
@@ -62,7 +62,7 @@ const nodeTypes = [
   {
     name: 'Output',
     icon: Send,
-    color: 'bg-pink-50 text-pink-600',
+    color: 'bg-pink-500/10 text-pink-400',
     description:
       'The terminal node that defines what the workflow returns.',
     details:
@@ -71,7 +71,7 @@ const nodeTypes = [
   {
     name: 'Webhook',
     icon: Webhook,
-    color: 'bg-cyan-50 text-cyan-600',
+    color: 'bg-cyan-500/10 text-cyan-400',
     description:
       'Makes an HTTP request to an external service mid-workflow.',
     details:
@@ -80,7 +80,7 @@ const nodeTypes = [
   {
     name: 'Delay',
     icon: Clock,
-    color: 'bg-slate-100 text-slate-600',
+    color: 'bg-white/[0.06] text-zinc-400',
     description:
       'Pauses execution for a fixed duration or until a specific time.',
     details:
@@ -90,11 +90,11 @@ const nodeTypes = [
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
   return (
-    <div className="relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-100/50">
-        <span className="text-xs font-medium text-slate-500 uppercase">{language}</span>
+    <div className="relative rounded-xl border border-white/[0.06] bg-white/[0.03] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.04]">
+        <span className="text-xs font-medium text-zinc-500 uppercase">{language}</span>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-slate-700">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -106,10 +106,10 @@ export default function WorkflowBuilder() {
     <div className="space-y-12">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-3xl font-bold text-white tracking-tight">
           Workflow Builder
         </h1>
-        <p className="mt-3 text-lg text-slate-500 leading-relaxed max-w-2xl">
+        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
           The visual drag-and-drop editor is the core of Stryda. Compose AI-powered
           workflows by placing nodes on a canvas and connecting them with edges.
         </p>
@@ -117,8 +117,8 @@ export default function WorkflowBuilder() {
 
       {/* Canvas overview */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Canvas Overview</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Canvas Overview</h2>
+        <p className="text-zinc-400 leading-relaxed">
           The workflow editor is built on a node-graph canvas. You interact with it using
           standard gestures:
         </p>
@@ -128,13 +128,13 @@ export default function WorkflowBuilder() {
             { icon: GripVertical, text: 'Drag a node to reposition it on the canvas. The layout auto-saves.' },
             { icon: ArrowRight, text: 'Drag from a node\'s output port to another node\'s input port to create an edge.' },
           ].map((item, i) => (
-            <li key={i} className="flex items-start gap-3 text-sm text-slate-600">
-              <item.icon size={16} className="text-slate-400 mt-0.5 shrink-0" />
+            <li key={i} className="flex items-start gap-3 text-sm text-zinc-400">
+              <item.icon size={16} className="text-zinc-600 mt-0.5 shrink-0" />
               {item.text}
             </li>
           ))}
         </ul>
-        <p className="text-slate-600 leading-relaxed">
+        <p className="text-zinc-400 leading-relaxed">
           The canvas supports zoom (scroll wheel), pan (click-drag on background), and
           multi-select (shift-click or selection rectangle). All changes are saved in real
           time.
@@ -143,8 +143,8 @@ export default function WorkflowBuilder() {
 
       {/* Node types */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-semibold text-slate-900">Node Types</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Node Types</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Stryda provides 8 node types. Every workflow starts with a Trigger and ends with
           one or more Output nodes. The nodes in between define your logic.
         </p>
@@ -153,7 +153,7 @@ export default function WorkflowBuilder() {
           {nodeTypes.map((node) => (
             <div
               key={node.name}
-              className="border border-slate-200 rounded-xl p-5 space-y-3"
+              className="border border-white/10 rounded-xl p-5 space-y-3"
             >
               <div className="flex items-center gap-3">
                 <div
@@ -161,10 +161,10 @@ export default function WorkflowBuilder() {
                 >
                   <node.icon size={18} />
                 </div>
-                <h3 className="text-base font-semibold text-slate-900">{node.name}</h3>
+                <h3 className="text-base font-semibold text-white">{node.name}</h3>
               </div>
-              <p className="text-sm text-slate-700 font-medium">{node.description}</p>
-              <p className="text-sm text-slate-500 leading-relaxed">{node.details}</p>
+              <p className="text-sm text-zinc-300 font-medium">{node.description}</p>
+              <p className="text-sm text-zinc-500 leading-relaxed">{node.details}</p>
             </div>
           ))}
         </div>
@@ -172,8 +172,8 @@ export default function WorkflowBuilder() {
 
       {/* Model configuration */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Model Configuration</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Model Configuration</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Each AI node (AI Action, AI Decision, AI Transform) can use a different model.
           This lets you optimize for cost and quality within a single workflow — use GPT-3.5
           Turbo for cheap classification and Claude 3.5 Sonnet for complex reasoning.
@@ -182,49 +182,49 @@ export default function WorkflowBuilder() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200">
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Model</th>
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Provider</th>
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Input Cost</th>
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Output Cost</th>
-                <th className="text-left py-3 font-semibold text-slate-900">Best For</th>
+              <tr className="border-b border-white/10">
+                <th className="text-left py-3 pr-4 font-semibold text-white">Model</th>
+                <th className="text-left py-3 pr-4 font-semibold text-white">Provider</th>
+                <th className="text-left py-3 pr-4 font-semibold text-white">Input Cost</th>
+                <th className="text-left py-3 pr-4 font-semibold text-white">Output Cost</th>
+                <th className="text-left py-3 font-semibold text-white">Best For</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/[0.06]">
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Claude 3.5 Sonnet</td>
-                <td className="py-3 pr-4 text-slate-600">Anthropic</td>
-                <td className="py-3 pr-4 text-slate-600">$3.00 / 1M tokens</td>
-                <td className="py-3 pr-4 text-slate-600">$15.00 / 1M tokens</td>
-                <td className="py-3 text-slate-600">Complex reasoning, long-form content</td>
+                <td className="py-3 pr-4 font-medium text-zinc-300">Claude 3.5 Sonnet</td>
+                <td className="py-3 pr-4 text-zinc-400">Anthropic</td>
+                <td className="py-3 pr-4 text-zinc-400">$3.00 / 1M tokens</td>
+                <td className="py-3 pr-4 text-zinc-400">$15.00 / 1M tokens</td>
+                <td className="py-3 text-zinc-400">Complex reasoning, long-form content</td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Claude 3 Opus</td>
-                <td className="py-3 pr-4 text-slate-600">Anthropic</td>
-                <td className="py-3 pr-4 text-slate-600">$15.00 / 1M tokens</td>
-                <td className="py-3 pr-4 text-slate-600">$75.00 / 1M tokens</td>
-                <td className="py-3 text-slate-600">Highest accuracy tasks</td>
+                <td className="py-3 pr-4 font-medium text-zinc-300">Claude 3 Opus</td>
+                <td className="py-3 pr-4 text-zinc-400">Anthropic</td>
+                <td className="py-3 pr-4 text-zinc-400">$15.00 / 1M tokens</td>
+                <td className="py-3 pr-4 text-zinc-400">$75.00 / 1M tokens</td>
+                <td className="py-3 text-zinc-400">Highest accuracy tasks</td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">GPT-4o</td>
-                <td className="py-3 pr-4 text-slate-600">OpenAI</td>
-                <td className="py-3 pr-4 text-slate-600">$2.50 / 1M tokens</td>
-                <td className="py-3 pr-4 text-slate-600">$10.00 / 1M tokens</td>
-                <td className="py-3 text-slate-600">General-purpose, multimodal</td>
+                <td className="py-3 pr-4 font-medium text-zinc-300">GPT-4o</td>
+                <td className="py-3 pr-4 text-zinc-400">OpenAI</td>
+                <td className="py-3 pr-4 text-zinc-400">$2.50 / 1M tokens</td>
+                <td className="py-3 pr-4 text-zinc-400">$10.00 / 1M tokens</td>
+                <td className="py-3 text-zinc-400">General-purpose, multimodal</td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">GPT-4 Turbo</td>
-                <td className="py-3 pr-4 text-slate-600">OpenAI</td>
-                <td className="py-3 pr-4 text-slate-600">$10.00 / 1M tokens</td>
-                <td className="py-3 pr-4 text-slate-600">$30.00 / 1M tokens</td>
-                <td className="py-3 text-slate-600">Complex code, detailed analysis</td>
+                <td className="py-3 pr-4 font-medium text-zinc-300">GPT-4 Turbo</td>
+                <td className="py-3 pr-4 text-zinc-400">OpenAI</td>
+                <td className="py-3 pr-4 text-zinc-400">$10.00 / 1M tokens</td>
+                <td className="py-3 pr-4 text-zinc-400">$30.00 / 1M tokens</td>
+                <td className="py-3 text-zinc-400">Complex code, detailed analysis</td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">GPT-3.5 Turbo</td>
-                <td className="py-3 pr-4 text-slate-600">OpenAI</td>
-                <td className="py-3 pr-4 text-slate-600">$0.50 / 1M tokens</td>
-                <td className="py-3 pr-4 text-slate-600">$1.50 / 1M tokens</td>
-                <td className="py-3 text-slate-600">Classification, simple extraction</td>
+                <td className="py-3 pr-4 font-medium text-zinc-300">GPT-3.5 Turbo</td>
+                <td className="py-3 pr-4 text-zinc-400">OpenAI</td>
+                <td className="py-3 pr-4 text-zinc-400">$0.50 / 1M tokens</td>
+                <td className="py-3 pr-4 text-zinc-400">$1.50 / 1M tokens</td>
+                <td className="py-3 text-zinc-400">Classification, simple extraction</td>
               </tr>
             </tbody>
           </table>
@@ -233,8 +233,8 @@ export default function WorkflowBuilder() {
 
       {/* Template syntax */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Template Syntax</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Template Syntax</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Node prompts and configurations support a template syntax for referencing data
           from upstream nodes. Use double curly braces to inject values:
         </p>
@@ -253,10 +253,10 @@ Run ID: {{$run.id}}
 Started at: {{$run.started_at}}`}
         />
 
-        <p className="text-slate-600 leading-relaxed">
+        <p className="text-zinc-400 leading-relaxed">
           Templates are resolved at runtime just before a node executes. If a referenced
           node hasn't run yet (e.g. due to branching), the template resolves to{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
             null
           </code>
           .
@@ -265,8 +265,8 @@ Started at: {{$run.started_at}}`}
 
       {/* Scheduling */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Scheduling & Cron Triggers</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Scheduling & Cron Triggers</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Set your workflow to run on a recurring schedule using standard cron syntax. Open
           the Trigger node configuration and select "Schedule" as the trigger type.
         </p>
@@ -286,14 +286,14 @@ Started at: {{$run.started_at}}`}
 0 18 * * 0`}
         />
 
-        <p className="text-slate-600 leading-relaxed">
+        <p className="text-zinc-400 leading-relaxed">
           Scheduled workflows receive a trigger payload containing the scheduled time and
           run count. You can access these in downstream prompts via{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
             {'{{trigger.scheduled_at}}'}
           </code>{' '}
           and{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
             {'{{trigger.run_number}}'}
           </code>
           .
@@ -301,11 +301,11 @@ Started at: {{$run.started_at}}`}
       </section>
 
       {/* Next link */}
-      <div className="border-t border-slate-200 pt-6 flex justify-between items-center">
+      <div className="border-t border-white/10 pt-6 flex justify-between items-center">
         <div />
         <Link
           to="/docs/human-in-the-loop"
-          className="flex items-center gap-2 text-sm font-medium text-violet-600 hover:text-violet-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
         >
           Next: Human-in-the-Loop
           <ArrowRight size={14} />

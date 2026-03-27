@@ -15,11 +15,11 @@ import {
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
   return (
-    <div className="relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-100/50">
-        <span className="text-xs font-medium text-slate-500 uppercase">{language}</span>
+    <div className="relative rounded-xl border border-white/[0.06] bg-white/[0.03] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.04]">
+        <span className="text-xs font-medium text-zinc-500 uppercase">{language}</span>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-slate-700">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -31,7 +31,7 @@ const templates = [
     id: 'support-triage',
     name: 'Customer Support Triage',
     icon: Headphones,
-    color: 'bg-violet-50 text-violet-600',
+    color: 'bg-violet-500/10 text-violet-400',
     category: 'Support',
     nodes: 5,
     costPerRun: '$0.003',
@@ -44,7 +44,7 @@ const templates = [
     id: 'content-moderation',
     name: 'Content Moderation Pipeline',
     icon: Shield,
-    color: 'bg-red-50 text-red-600',
+    color: 'bg-red-500/10 text-red-400',
     category: 'Moderation',
     nodes: 7,
     costPerRun: '$0.012',
@@ -57,7 +57,7 @@ const templates = [
     id: 'lead-scoring',
     name: 'Lead Scoring & Routing',
     icon: TrendingUp,
-    color: 'bg-emerald-50 text-emerald-600',
+    color: 'bg-emerald-500/10 text-emerald-400',
     category: 'Sales',
     nodes: 6,
     costPerRun: '$0.008',
@@ -70,7 +70,7 @@ const templates = [
     id: 'document-summarizer',
     name: 'Document Summarizer',
     icon: FileSearch,
-    color: 'bg-blue-50 text-blue-600',
+    color: 'bg-blue-500/10 text-blue-400',
     category: 'Productivity',
     nodes: 4,
     costPerRun: '$0.015',
@@ -83,7 +83,7 @@ const templates = [
     id: 'blog-writer',
     name: 'Blog Post Generator',
     icon: PenTool,
-    color: 'bg-pink-50 text-pink-600',
+    color: 'bg-pink-500/10 text-pink-400',
     category: 'Content',
     nodes: 6,
     costPerRun: '$0.045',
@@ -96,7 +96,7 @@ const templates = [
     id: 'translation',
     name: 'Multi-Language Translation',
     icon: Globe,
-    color: 'bg-amber-50 text-amber-600',
+    color: 'bg-amber-500/10 text-amber-400',
     category: 'Localization',
     nodes: 5,
     costPerRun: '$0.020',
@@ -112,8 +112,8 @@ export default function Templates() {
     <div className="space-y-12">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Templates</h1>
-        <p className="mt-3 text-lg text-slate-500 leading-relaxed max-w-2xl">
+        <h1 className="text-3xl font-bold text-white tracking-tight">Templates</h1>
+        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
           Start from a proven workflow instead of a blank canvas. Templates are
           fully-configured workflows that you can clone and customize. Each template
           includes recommended model selections, HITL configuration, and cost estimates.
@@ -122,8 +122,8 @@ export default function Templates() {
 
       {/* How templates work */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">How Templates Work</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">How Templates Work</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Templates are read-only workflow blueprints maintained by the Stryda team and
           the community. When you instantiate a template, Stryda creates a new workflow in
           your account with all the nodes, edges, and configurations pre-filled. You own
@@ -138,13 +138,13 @@ export default function Templates() {
           ].map((item) => (
             <div
               key={item.title}
-              className="border border-slate-200 rounded-xl p-4 space-y-2"
+              className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-50 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-600" />
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-violet-400" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-              <p className="text-sm text-slate-500">{item.desc}</p>
+              <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+              <p className="text-sm text-zinc-500">{item.desc}</p>
             </div>
           ))}
         </div>
@@ -152,10 +152,10 @@ export default function Templates() {
 
       {/* Using templates via API */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Instantiate via API</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Instantiate via API</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Use the{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
             POST /templates/:id/instantiate
           </code>{' '}
           endpoint to create a workflow from a template programmatically. You can override
@@ -193,12 +193,12 @@ export default function Templates() {
 
       {/* Template catalog */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-semibold text-slate-900">Template Catalog</h2>
+        <h2 className="text-2xl font-semibold text-white">Template Catalog</h2>
 
         {templates.map((template) => (
           <div
             key={template.id}
-            className="border border-slate-200 rounded-xl overflow-hidden"
+            className="border border-white/10 rounded-xl overflow-hidden"
           >
             <div className="px-6 py-5 space-y-3">
               <div className="flex items-center gap-3">
@@ -208,52 +208,52 @@ export default function Templates() {
                   <template.icon size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-semibold text-white">
                     {template.name}
                   </h3>
                   <div className="flex items-center gap-3 mt-0.5">
-                    <span className="text-xs font-medium text-slate-400">
+                    <span className="text-xs font-medium text-zinc-600">
                       {template.category}
                     </span>
-                    <span className="text-xs text-slate-300">|</span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-zinc-700">|</span>
+                    <span className="text-xs text-zinc-600">
                       {template.nodes} nodes
                     </span>
-                    <span className="text-xs text-slate-300">|</span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-zinc-700">|</span>
+                    <span className="text-xs text-zinc-600">
                       ~{template.costPerRun}/run
                     </span>
                   </div>
                 </div>
               </div>
 
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-zinc-400 leading-relaxed">
                 {template.description}
               </p>
 
               <div className="mt-4">
-                <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                <h4 className="text-xs font-semibold text-zinc-600 uppercase tracking-wider mb-2">
                   Node Pipeline
                 </h4>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {template.nodeList.map((node, i) => (
                     <span key={i} className="flex items-center gap-1">
-                      <span className="inline-flex px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md">
+                      <span className="inline-flex px-2.5 py-1 text-xs font-medium bg-white/[0.06] text-zinc-300 rounded-md">
                         {node}
                       </span>
                       {i < template.nodeList.length - 1 && (
-                        <span className="text-slate-300 text-xs">&rarr;</span>
+                        <span className="text-zinc-700 text-xs">&rarr;</span>
                       )}
                     </span>
                   ))}
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 mt-3 p-3 bg-violet-50/50 border border-violet-100 rounded-lg">
+              <div className="flex items-start gap-2 mt-3 p-3 bg-violet-500/100/[0.06] border border-violet-500/20 rounded-lg">
                 <Clock size={14} className="text-violet-500 mt-0.5 shrink-0" />
                 <div>
-                  <span className="text-xs font-semibold text-violet-700">HITL Configuration: </span>
-                  <span className="text-xs text-violet-600">{template.hitl}</span>
+                  <span className="text-xs font-semibold text-violet-400">HITL Configuration: </span>
+                  <span className="text-xs text-violet-400">{template.hitl}</span>
                 </div>
               </div>
             </div>
@@ -263,31 +263,31 @@ export default function Templates() {
 
       {/* Creating your own templates */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Creating Your Own Templates</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Creating Your Own Templates</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Any workflow can be published as a template. This is useful for standardizing
           patterns across your team or sharing with the community.
         </p>
 
-        <ol className="space-y-2 text-sm text-slate-600">
+        <ol className="space-y-2 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Open the workflow you want to template in the editor.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Click <strong>Settings &gt; Publish as Template</strong>.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Add a name, description, category, and estimated cost per run.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">4</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">4</span>
             <span>Choose visibility: <strong>Private</strong> (your team only) or <strong>Public</strong> (community catalog).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">5</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">5</span>
             <span>Click <strong>Publish</strong>. Your template is now available for instantiation.</span>
           </li>
         </ol>
@@ -317,17 +317,17 @@ POST /api/v1/templates
       </section>
 
       {/* Navigation */}
-      <div className="border-t border-slate-200 pt-6 flex justify-between items-center">
+      <div className="border-t border-white/10 pt-6 flex justify-between items-center">
         <Link
           to="/docs/integrations"
-          className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-500 hover:text-zinc-300 transition-colors"
         >
           <ArrowLeft size={14} />
           Integrations
         </Link>
         <Link
           to="/docs"
-          className="flex items-center gap-2 text-sm font-medium text-violet-600 hover:text-violet-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
         >
           Back to Introduction
         </Link>

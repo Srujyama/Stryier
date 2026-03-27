@@ -12,11 +12,11 @@ import {
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
   return (
-    <div className="relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-100/50">
-        <span className="text-xs font-medium text-slate-500 uppercase">{language}</span>
+    <div className="relative rounded-xl border border-white/[0.06] bg-white/[0.03] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.04]">
+        <span className="text-xs font-medium text-zinc-500 uppercase">{language}</span>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-slate-700">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -28,8 +28,8 @@ export default function CostControl() {
     <div className="space-y-12">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Cost Control</h1>
-        <p className="mt-3 text-lg text-slate-500 leading-relaxed max-w-2xl">
+        <h1 className="text-3xl font-bold text-white tracking-tight">Cost Control</h1>
+        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
           Track, budget, and cap AI spending in real time. Stryda calculates the cost of
           every LLM call as it happens and enforces limits before runaway workflows drain
           your budget.
@@ -38,8 +38,8 @@ export default function CostControl() {
 
       {/* How cost tracking works */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">How Cost Tracking Works</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">How Cost Tracking Works</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Every AI node in a workflow generates a cost based on the model used, the number
           of input tokens (your prompt), and the number of output tokens (the model's
           response). Stryda tracks these costs at three levels:
@@ -65,13 +65,13 @@ export default function CostControl() {
           ].map((item) => (
             <div
               key={item.title}
-              className="border border-slate-200 rounded-xl p-4 space-y-2"
+              className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-50 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-600" />
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-violet-400" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-              <p className="text-sm text-slate-500">{item.desc}</p>
+              <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+              <p className="text-sm text-zinc-500">{item.desc}</p>
             </div>
           ))}
         </div>
@@ -79,8 +79,8 @@ export default function CostControl() {
 
       {/* Cost breakdown */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Cost Breakdown Example</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Cost Breakdown Example</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Here's what a typical execution cost breakdown looks like in the API response:
         </p>
 
@@ -120,8 +120,8 @@ export default function CostControl() {
 
       {/* Budget caps */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Budget Caps</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Budget Caps</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Budget caps are hard limits that Stryda enforces automatically. When a cap is
           reached, execution is halted immediately — the current node completes, but no
           further nodes will fire.
@@ -130,31 +130,31 @@ export default function CostControl() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200">
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Cap Type</th>
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Scope</th>
-                <th className="text-left py-3 font-semibold text-slate-900">Behavior When Hit</th>
+              <tr className="border-b border-white/10">
+                <th className="text-left py-3 pr-4 font-semibold text-white">Cap Type</th>
+                <th className="text-left py-3 pr-4 font-semibold text-white">Scope</th>
+                <th className="text-left py-3 font-semibold text-white">Behavior When Hit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/[0.06]">
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Per-run cap</td>
-                <td className="py-3 pr-4 text-slate-600">Single execution</td>
-                <td className="py-3 text-slate-600">
-                  Execution stops with status <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">budget_exceeded</code>. Completed node outputs are preserved.
+                <td className="py-3 pr-4 font-medium text-zinc-300">Per-run cap</td>
+                <td className="py-3 pr-4 text-zinc-400">Single execution</td>
+                <td className="py-3 text-zinc-400">
+                  Execution stops with status <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">budget_exceeded</code>. Completed node outputs are preserved.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Daily cap</td>
-                <td className="py-3 pr-4 text-slate-600">All executions in a 24h window (UTC)</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Daily cap</td>
+                <td className="py-3 pr-4 text-zinc-400">All executions in a 24h window (UTC)</td>
+                <td className="py-3 text-zinc-400">
                   New executions are blocked until the next day. Running executions complete but no new AI calls are made.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Monthly cap</td>
-                <td className="py-3 pr-4 text-slate-600">All executions in a calendar month</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Monthly cap</td>
+                <td className="py-3 pr-4 text-zinc-400">All executions in a calendar month</td>
+                <td className="py-3 text-zinc-400">
                   Same as daily cap, but resets on the 1st of each month. Useful for aligning with billing cycles.
                 </td>
               </tr>
@@ -165,28 +165,28 @@ export default function CostControl() {
 
       {/* Setting budgets */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Setting Budgets</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Setting Budgets</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Budgets can be configured per-workflow in the UI or via the API.
         </p>
 
-        <h3 className="text-lg font-semibold text-slate-900 mt-6">Via the UI</h3>
-        <ol className="space-y-2 text-sm text-slate-600">
+        <h3 className="text-lg font-semibold text-white mt-6">Via the UI</h3>
+        <ol className="space-y-2 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Navigate to <strong>Cost Control</strong> in the sidebar or open a workflow's settings.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Set the <strong>Per-run budget</strong> (e.g. $0.50) and/or <strong>Daily budget</strong> (e.g. $10.00).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Optionally enable <strong>spending alerts</strong> at custom thresholds (e.g. notify at 80%).</span>
           </li>
         </ol>
 
-        <h3 className="text-lg font-semibold text-slate-900 mt-6">Via the API</h3>
+        <h3 className="text-lg font-semibold text-white mt-6">Via the API</h3>
         <CodeBlock
           language="json"
           code={`PATCH /api/v1/workflows/:id/budget
@@ -211,8 +211,8 @@ export default function CostControl() {
 
       {/* Alerts */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Spending Alerts</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Spending Alerts</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Alerts notify you when spending approaches a budget cap, giving you time to
           intervene before execution is halted.
         </p>
@@ -239,12 +239,12 @@ export default function CostControl() {
             },
           ].map((item, i) => (
             <div key={i} className="flex gap-4 items-start">
-              <div className="w-8 h-8 shrink-0 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center">
                 <item.icon size={16} className={item.iconColor} />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="text-sm text-slate-500 mt-0.5">{item.desc}</p>
+                <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
               </div>
             </div>
           ))}
@@ -253,7 +253,7 @@ export default function CostControl() {
 
       {/* Cost optimization tips */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Cost Optimization Tips</h2>
+        <h2 className="text-2xl font-semibold text-white">Cost Optimization Tips</h2>
         <div className="space-y-3">
           {[
             {
@@ -278,10 +278,10 @@ export default function CostControl() {
             },
           ].map((item, i) => (
             <div key={i} className="flex gap-3 items-start">
-              <div className="w-1.5 h-1.5 rounded-full bg-violet-500 mt-2 shrink-0" />
+              <div className="w-1.5 h-1.5 rounded-full bg-violet-500/100 mt-2 shrink-0" />
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="text-sm text-slate-500 mt-0.5">{item.desc}</p>
+                <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
               </div>
             </div>
           ))}
@@ -289,17 +289,17 @@ export default function CostControl() {
       </section>
 
       {/* Navigation */}
-      <div className="border-t border-slate-200 pt-6 flex justify-between items-center">
+      <div className="border-t border-white/10 pt-6 flex justify-between items-center">
         <Link
           to="/docs/human-in-the-loop"
-          className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-500 hover:text-zinc-300 transition-colors"
         >
           <ArrowLeft size={14} />
           Human-in-the-Loop
         </Link>
         <Link
           to="/docs/api"
-          className="flex items-center gap-2 text-sm font-medium text-violet-600 hover:text-violet-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
         >
           Next: API Reference
           <ArrowRight size={14} />

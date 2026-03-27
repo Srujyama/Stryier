@@ -57,15 +57,15 @@ export default function GettingStarted() {
       {/* Hero */}
       <div>
         <div className="flex items-center gap-2 mb-3">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-violet-50 text-violet-700 rounded-full">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-violet-500/10 text-violet-400 rounded-full">
             <Sparkles size={12} />
             v2.4 Released
           </span>
         </div>
-        <h1 className="text-4xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-4xl font-bold text-white tracking-tight">
           Stryda Documentation
         </h1>
-        <p className="mt-3 text-lg text-slate-500 leading-relaxed max-w-2xl">
+        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
           Build, deploy, and manage AI agent workflows with a visual editor.
           Stryda connects LLM-powered actions into reliable, auditable pipelines
           with human oversight and cost control built in.
@@ -74,15 +74,15 @@ export default function GettingStarted() {
 
       {/* What is Stryda */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">What is Stryda?</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">What is Stryda?</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Stryda is a workflow automation platform purpose-built for AI agents. Instead of
           writing brittle glue code between LLM calls, you compose workflows visually using
           a drag-and-drop canvas. Each node in your workflow can call Claude, GPT-4, or
           GPT-3.5, apply conditional logic, transform data, or wait for human approval
           before continuing.
         </p>
-        <p className="text-slate-600 leading-relaxed">
+        <p className="text-zinc-400 leading-relaxed">
           Unlike general-purpose automation tools, Stryda is designed around the unique
           challenges of AI workflows: unpredictable costs, hallucination risk, and the need
           for human judgment at critical decision points.
@@ -96,13 +96,13 @@ export default function GettingStarted() {
           ].map((item) => (
             <div
               key={item.title}
-              className="border border-slate-200 rounded-xl p-4 space-y-2"
+              className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-50 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-600" />
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-violet-400" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-              <p className="text-sm text-slate-500">{item.desc}</p>
+              <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+              <p className="text-sm text-zinc-500">{item.desc}</p>
             </div>
           ))}
         </div>
@@ -110,8 +110,8 @@ export default function GettingStarted() {
 
       {/* Quick start */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Quick Start</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Quick Start</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Get your first workflow running in under five minutes.
         </p>
 
@@ -158,8 +158,8 @@ export default function GettingStarted() {
                 {item.step}
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="text-sm text-slate-500 mt-0.5">{item.desc}</p>
+                <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
               </div>
             </li>
           ))}
@@ -168,28 +168,28 @@ export default function GettingStarted() {
 
       {/* Navigation cards */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Explore the Docs</h2>
+        <h2 className="text-2xl font-semibold text-white">Explore the Docs</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {quickLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
-              className="group border border-slate-200 rounded-xl p-5 hover:border-violet-300 hover:shadow-sm transition-all duration-200"
+              className="group border border-white/10 rounded-xl p-5 hover:border-violet-500/30 hover:shadow-sm transition-all duration-200"
             >
               <div className="flex items-start justify-between">
-                <div className="w-10 h-10 rounded-lg bg-slate-50 group-hover:bg-violet-50 flex items-center justify-center transition-colors">
+                <div className="w-10 h-10 rounded-lg bg-white/[0.03] group-hover:bg-violet-500/100/10 flex items-center justify-center transition-colors">
                   <link.icon
                     size={20}
-                    className="text-slate-400 group-hover:text-violet-600 transition-colors"
+                    className="text-zinc-600 group-hover:text-violet-400 transition-colors"
                   />
                 </div>
                 <ArrowRight
                   size={16}
-                  className="text-slate-300 group-hover:text-violet-500 group-hover:translate-x-0.5 transition-all"
+                  className="text-zinc-700 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all"
                 />
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-slate-900">{link.title}</h3>
-              <p className="mt-1 text-sm text-slate-500">{link.description}</p>
+              <h3 className="mt-3 text-sm font-semibold text-white">{link.title}</h3>
+              <p className="mt-1 text-sm text-zinc-500">{link.description}</p>
             </Link>
           ))}
         </div>
@@ -197,49 +197,49 @@ export default function GettingStarted() {
 
       {/* Key concepts */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Key Concepts</h2>
+        <h2 className="text-2xl font-semibold text-white">Key Concepts</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200">
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Concept</th>
-                <th className="text-left py-3 font-semibold text-slate-900">Description</th>
+              <tr className="border-b border-white/10">
+                <th className="text-left py-3 pr-4 font-semibold text-white">Concept</th>
+                <th className="text-left py-3 font-semibold text-white">Description</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/[0.06]">
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Workflow</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Workflow</td>
+                <td className="py-3 text-zinc-400">
                   A directed graph of nodes and edges that defines an automation pipeline. Each workflow has a single trigger and one or more output nodes.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Node</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Node</td>
+                <td className="py-3 text-zinc-400">
                   A single step in a workflow. Stryda supports 8 node types: Trigger, AI Action, AI Decision, AI Transform, Condition, Output, Webhook, and Delay.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Edge</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Edge</td>
+                <td className="py-3 text-zinc-400">
                   A connection between two nodes that defines data flow. Edges carry the output of one node as input to the next.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Execution</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Execution</td>
+                <td className="py-3 text-zinc-400">
                   A single run of a workflow. Each execution has a unique ID, status, cost breakdown, and full audit log.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Approval Gate</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Approval Gate</td>
+                <td className="py-3 text-zinc-400">
                   A human-in-the-loop checkpoint. When enabled on a node, execution pauses until a reviewer approves or rejects.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-slate-700">Budget Cap</td>
-                <td className="py-3 text-slate-600">
+                <td className="py-3 pr-4 font-medium text-zinc-300">Budget Cap</td>
+                <td className="py-3 text-zinc-400">
                   A spending limit (per-run or daily) that automatically halts workflow execution when exceeded.
                 </td>
               </tr>

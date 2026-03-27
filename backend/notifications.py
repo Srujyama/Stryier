@@ -25,7 +25,7 @@ async def create_notification(
         title=title,
         body=body,
         link=link,
-        metadata=metadata or {},
+        extra_metadata=metadata or {},
     )
     db.add(notif)
     await db.flush()
@@ -42,7 +42,7 @@ async def create_notification(
                     user_id=user_id, type="notification_failure",
                     title="Slack notification delivery failed",
                     body=f"Could not deliver: {title}. Check Slack webhook configuration.",
-                    metadata={"original_type": type, "channel": "slack", "error": str(e)},
+                    extra_metadata={"original_type": type, "channel": "slack", "error": str(e)},
                 )
                 db.add(fail_notif)
                 await db.flush()
@@ -64,7 +64,7 @@ async def create_notification(
                     user_id=user_id, type="notification_failure",
                     title="Email notification delivery failed",
                     body=f"Could not deliver: {title}. Check SMTP configuration.",
-                    metadata={"original_type": type, "channel": "email", "error": str(e)},
+                    extra_metadata={"original_type": type, "channel": "email", "error": str(e)},
                 )
                 db.add(fail_notif)
                 await db.flush()

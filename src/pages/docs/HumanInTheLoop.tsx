@@ -13,11 +13,11 @@ import {
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
   return (
-    <div className="relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-100/50">
-        <span className="text-xs font-medium text-slate-500 uppercase">{language}</span>
+    <div className="relative rounded-xl border border-white/[0.06] bg-white/[0.03] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.04]">
+        <span className="text-xs font-medium text-zinc-500 uppercase">{language}</span>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-slate-700">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -29,10 +29,10 @@ export default function HumanInTheLoop() {
     <div className="space-y-12">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-3xl font-bold text-white tracking-tight">
           Human-in-the-Loop
         </h1>
-        <p className="mt-3 text-lg text-slate-500 leading-relaxed max-w-2xl">
+        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
           Add approval gates to any node in your workflow. Execution pauses until a
           human reviewer approves, rejects, or modifies the output before it reaches
           downstream nodes.
@@ -41,8 +41,8 @@ export default function HumanInTheLoop() {
 
       {/* Why HITL */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Why Human-in-the-Loop?</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Why Human-in-the-Loop?</h2>
+        <p className="text-zinc-400 leading-relaxed">
           AI models are powerful but imperfect. They can hallucinate facts, misinterpret
           context, or produce outputs that are technically correct but wrong for your
           business. Human-in-the-loop (HITL) lets you insert checkpoints where a person
@@ -74,13 +74,13 @@ export default function HumanInTheLoop() {
           ].map((item) => (
             <div
               key={item.title}
-              className="border border-slate-200 rounded-xl p-4 space-y-2"
+              className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-50 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-600" />
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-violet-400" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-              <p className="text-sm text-slate-500">{item.desc}</p>
+              <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+              <p className="text-sm text-zinc-500">{item.desc}</p>
             </div>
           ))}
         </div>
@@ -88,29 +88,29 @@ export default function HumanInTheLoop() {
 
       {/* Enabling HITL */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Enabling Approval Gates</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Enabling Approval Gates</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Any node in your workflow can have an approval gate. To enable one:
         </p>
-        <ol className="space-y-3 text-sm text-slate-600">
+        <ol className="space-y-3 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Click a node on the canvas to open its configuration panel.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Scroll to the <strong>Approval</strong> section and toggle <strong>Require Approval</strong> on.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Choose who can approve: <strong>Any team member</strong>, <strong>Specific users</strong>, or <strong>Roles</strong> (admin, reviewer).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">4</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">4</span>
             <span>Optionally set a <strong>timeout</strong> with an auto-action (approve, reject, or skip).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-xs font-bold">5</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">5</span>
             <span>Configure <strong>notifications</strong>: Slack channel, email recipients, or both.</span>
           </li>
         </ol>
@@ -118,8 +118,8 @@ export default function HumanInTheLoop() {
 
       {/* Approval flow */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Approval Flow</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Approval Flow</h2>
+        <p className="text-zinc-400 leading-relaxed">
           When execution reaches a node with an approval gate, the following sequence
           occurs:
         </p>
@@ -140,7 +140,7 @@ export default function HumanInTheLoop() {
             },
             {
               icon: MessageSquare,
-              iconColor: 'text-slate-500',
+              iconColor: 'text-zinc-500',
               title: 'Reviewer inspects',
               desc: 'The reviewer sees the node\'s input data, the AI-generated output, model name, token usage, and cost. They can also view the full execution history up to that point.',
             },
@@ -158,12 +158,12 @@ export default function HumanInTheLoop() {
             },
           ].map((step, i) => (
             <div key={i} className="flex gap-4 items-start">
-              <div className="w-8 h-8 shrink-0 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.04] border border-white/10 flex items-center justify-center">
                 <step.icon size={16} className={step.iconColor} />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{step.title}</h3>
-                <p className="text-sm text-slate-500 mt-0.5">{step.desc}</p>
+                <h3 className="text-sm font-semibold text-white">{step.title}</h3>
+                <p className="text-sm text-zinc-500 mt-0.5">{step.desc}</p>
               </div>
             </div>
           ))}
@@ -172,13 +172,13 @@ export default function HumanInTheLoop() {
 
       {/* Editing outputs */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Editing Outputs Before Approval</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Editing Outputs Before Approval</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Reviewers aren't limited to approve/reject. They can <strong>edit the AI output</strong>{' '}
           before approving. This is useful when the AI gets 90% of the answer right but
           needs minor corrections — a common scenario with LLM-generated content.
         </p>
-        <p className="text-slate-600 leading-relaxed">
+        <p className="text-zinc-400 leading-relaxed">
           Edited outputs are logged alongside the original, creating a diff that can be
           used for model evaluation and prompt refinement over time.
         </p>
@@ -186,8 +186,8 @@ export default function HumanInTheLoop() {
 
       {/* Configuration via API */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Configuring HITL via API</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Configuring HITL via API</h2>
+        <p className="text-zinc-400 leading-relaxed">
           You can enable and configure approval gates programmatically through the REST API:
         </p>
 
@@ -222,8 +222,8 @@ export default function HumanInTheLoop() {
 
       {/* Approval via API */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Approving via API</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Approving via API</h2>
+        <p className="text-zinc-400 leading-relaxed">
           Approvals can be submitted through the UI or programmatically. This is useful
           for building custom approval interfaces or integrating with existing tools.
         </p>
@@ -258,7 +258,7 @@ export default function HumanInTheLoop() {
 
       {/* Best practices */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Best Practices</h2>
+        <h2 className="text-2xl font-semibold text-white">Best Practices</h2>
         <div className="space-y-3">
           {[
             {
@@ -283,10 +283,10 @@ export default function HumanInTheLoop() {
             },
           ].map((item, i) => (
             <div key={i} className="flex gap-3 items-start">
-              <div className="w-1.5 h-1.5 rounded-full bg-violet-500 mt-2 shrink-0" />
+              <div className="w-1.5 h-1.5 rounded-full bg-violet-500/100 mt-2 shrink-0" />
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="text-sm text-slate-500 mt-0.5">{item.desc}</p>
+                <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
               </div>
             </div>
           ))}
@@ -294,17 +294,17 @@ export default function HumanInTheLoop() {
       </section>
 
       {/* Navigation */}
-      <div className="border-t border-slate-200 pt-6 flex justify-between items-center">
+      <div className="border-t border-white/10 pt-6 flex justify-between items-center">
         <Link
           to="/docs/workflow-builder"
-          className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-500 hover:text-zinc-300 transition-colors"
         >
           <ArrowLeft size={14} />
           Workflow Builder
         </Link>
         <Link
           to="/docs/cost-control"
-          className="flex items-center gap-2 text-sm font-medium text-violet-600 hover:text-violet-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
         >
           Next: Cost Control
           <ArrowRight size={14} />

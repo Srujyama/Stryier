@@ -27,8 +27,8 @@ import TemplatesDocs from './pages/docs/Templates';
 
 function Spinner() {
   return (
-    <div className="flex items-center justify-center h-screen bg-white">
-      <div className="w-8 h-8 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
+    <div className="flex items-center justify-center h-screen bg-[#050508]">
+      <div className="w-8 h-8 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
     </div>
   );
 }

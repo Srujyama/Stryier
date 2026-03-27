@@ -166,7 +166,7 @@ class Integration(Base):
     refresh_token_encrypted: Mapped[str] = mapped_column(Text, default="")
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     scopes: Mapped[str] = mapped_column(Text, default="")
-    metadata: Mapped[dict] = mapped_column(JSON, default=dict)  # provider-specific data (workspace name, email, etc.)
+    provider_metadata: Mapped[dict] = mapped_column("metadata", JSON, default=dict)  # provider-specific data (workspace name, email, etc.)
     connected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="integrations")
@@ -282,7 +282,7 @@ class Notification(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     link: Mapped[str] = mapped_column(String(500), default="")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
-    metadata: Mapped[dict] = mapped_column(JSON, default=dict)
+    extra_metadata: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="notifications")

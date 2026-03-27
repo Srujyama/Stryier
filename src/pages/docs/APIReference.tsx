@@ -3,11 +3,11 @@ import { ArrowRight, ArrowLeft, Lock, Key } from 'lucide-react';
 
 function CodeBlock({ code, language = 'bash' }: { code: string; language?: string }) {
   return (
-    <div className="relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-100/50">
-        <span className="text-xs font-medium text-slate-500 uppercase">{language}</span>
+    <div className="relative rounded-xl border border-white/[0.06] bg-white/[0.03] overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.04]">
+        <span className="text-xs font-medium text-zinc-500 uppercase">{language}</span>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-slate-700">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -30,53 +30,53 @@ function Endpoint({
   curlExample?: string;
 }) {
   const methodColors: Record<string, string> = {
-    GET: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    POST: 'bg-blue-50 text-blue-700 border-blue-200',
-    PATCH: 'bg-amber-50 text-amber-700 border-amber-200',
-    DELETE: 'bg-red-50 text-red-700 border-red-200',
+    GET: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+    POST: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+    PATCH: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+    DELETE: 'bg-red-500/10 text-red-400 border-red-500/20',
   };
 
   return (
-    <div className="border border-slate-200 rounded-xl overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-100">
+    <div className="border border-white/10 rounded-xl overflow-hidden">
+      <div className="px-5 py-4 border-b border-white/[0.06]">
         <div className="flex items-center gap-3">
           <span
             className={`inline-flex px-2.5 py-1 text-xs font-bold rounded-md border ${methodColors[method]}`}
           >
             {method}
           </span>
-          <code className="text-sm font-mono text-slate-800">{path}</code>
+          <code className="text-sm font-mono text-zinc-200">{path}</code>
         </div>
-        <p className="mt-2 text-sm text-slate-600">{description}</p>
+        <p className="mt-2 text-sm text-zinc-400">{description}</p>
       </div>
 
       {curlExample && (
-        <div className="border-b border-slate-100">
-          <div className="px-5 py-2 bg-slate-50 border-b border-slate-100">
-            <span className="text-xs font-semibold text-slate-500 uppercase">Example Request</span>
+        <div className="border-b border-white/[0.06]">
+          <div className="px-5 py-2 bg-white/[0.03] border-b border-white/[0.06]">
+            <span className="text-xs font-semibold text-zinc-500 uppercase">Example Request</span>
           </div>
-          <pre className="px-5 py-3 overflow-x-auto text-xs leading-relaxed text-slate-700 bg-white">
+          <pre className="px-5 py-3 overflow-x-auto text-xs leading-relaxed text-zinc-300 bg-zinc-900/70">
             <code>{curlExample}</code>
           </pre>
         </div>
       )}
 
       {requestBody && (
-        <div className="border-b border-slate-100">
-          <div className="px-5 py-2 bg-slate-50 border-b border-slate-100">
-            <span className="text-xs font-semibold text-slate-500 uppercase">Request Body</span>
+        <div className="border-b border-white/[0.06]">
+          <div className="px-5 py-2 bg-white/[0.03] border-b border-white/[0.06]">
+            <span className="text-xs font-semibold text-zinc-500 uppercase">Request Body</span>
           </div>
-          <pre className="px-5 py-3 overflow-x-auto text-xs leading-relaxed text-slate-700 bg-white">
+          <pre className="px-5 py-3 overflow-x-auto text-xs leading-relaxed text-zinc-300 bg-zinc-900/70">
             <code>{requestBody}</code>
           </pre>
         </div>
       )}
 
       <div>
-        <div className="px-5 py-2 bg-slate-50 border-b border-slate-100">
-          <span className="text-xs font-semibold text-slate-500 uppercase">Response</span>
+        <div className="px-5 py-2 bg-white/[0.03] border-b border-white/[0.06]">
+          <span className="text-xs font-semibold text-zinc-500 uppercase">Response</span>
         </div>
-        <pre className="px-5 py-3 overflow-x-auto text-xs leading-relaxed text-slate-700 bg-white">
+        <pre className="px-5 py-3 overflow-x-auto text-xs leading-relaxed text-zinc-300 bg-zinc-900/70">
           <code>{responseBody}</code>
         </pre>
       </div>
@@ -89,8 +89,8 @@ export default function APIReference() {
     <div className="space-y-12">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">API Reference</h1>
-        <p className="mt-3 text-lg text-slate-500 leading-relaxed max-w-2xl">
+        <h1 className="text-3xl font-bold text-white tracking-tight">API Reference</h1>
+        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
           The Stryda REST API gives you full programmatic access to workflows, executions,
           templates, and approvals. All endpoints return JSON and use standard HTTP status
           codes.
@@ -99,16 +99,16 @@ export default function APIReference() {
 
       {/* Base URL & Auth */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Base URL</h2>
+        <h2 className="text-2xl font-semibold text-white">Base URL</h2>
         <CodeBlock
           language="text"
           code="https://api.stryda.io/v1"
         />
 
-        <h2 className="text-2xl font-semibold text-slate-900 mt-8">Authentication</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white mt-8">Authentication</h2>
+        <p className="text-zinc-400 leading-relaxed">
           All API requests require a bearer token in the{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
             Authorization
           </code>{' '}
           header. You can generate API keys from the dashboard under{' '}
@@ -136,13 +136,13 @@ export default function APIReference() {
           ].map((item) => (
             <div
               key={item.title}
-              className="flex-1 border border-slate-200 rounded-xl p-4 space-y-2"
+              className="flex-1 border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-50 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-600" />
+              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-violet-400" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-              <p className="text-sm text-slate-500">{item.desc}</p>
+              <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+              <p className="text-sm text-zinc-500">{item.desc}</p>
             </div>
           ))}
         </div>
@@ -150,7 +150,7 @@ export default function APIReference() {
 
       {/* Workflows */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-semibold text-slate-900">Workflows</h2>
+        <h2 className="text-2xl font-semibold text-white">Workflows</h2>
 
         <Endpoint
           method="GET"
@@ -263,7 +263,7 @@ export default function APIReference() {
 
       {/* Executions */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-semibold text-slate-900">Executions</h2>
+        <h2 className="text-2xl font-semibold text-white">Executions</h2>
 
         <Endpoint
           method="POST"
@@ -323,7 +323,7 @@ export default function APIReference() {
 
       {/* Templates */}
       <section className="space-y-6">
-        <h2 className="text-2xl font-semibold text-slate-900">Templates</h2>
+        <h2 className="text-2xl font-semibold text-white">Templates</h2>
 
         <Endpoint
           method="GET"
@@ -382,24 +382,24 @@ export default function APIReference() {
 
       {/* Error codes */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-slate-900">Error Codes</h2>
-        <p className="text-slate-600 leading-relaxed">
+        <h2 className="text-2xl font-semibold text-white">Error Codes</h2>
+        <p className="text-zinc-400 leading-relaxed">
           All errors return a JSON object with{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">error</code>,{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">message</code>, and{' '}
-          <code className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">code</code> fields.
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">error</code>,{' '}
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">message</code>, and{' '}
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">code</code> fields.
         </p>
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200">
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">HTTP Status</th>
-                <th className="text-left py-3 pr-4 font-semibold text-slate-900">Code</th>
-                <th className="text-left py-3 font-semibold text-slate-900">Description</th>
+              <tr className="border-b border-white/10">
+                <th className="text-left py-3 pr-4 font-semibold text-white">HTTP Status</th>
+                <th className="text-left py-3 pr-4 font-semibold text-white">Code</th>
+                <th className="text-left py-3 font-semibold text-white">Description</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/[0.06]">
               {[
                 { status: '400', code: 'invalid_request', desc: 'The request body is malformed or missing required fields.' },
                 { status: '401', code: 'unauthorized', desc: 'Missing or invalid API key.' },
@@ -412,12 +412,12 @@ export default function APIReference() {
               ].map((row) => (
                 <tr key={row.code}>
                   <td className="py-3 pr-4">
-                    <span className="inline-flex px-2 py-0.5 text-xs font-mono font-medium bg-slate-100 text-slate-700 rounded">
+                    <span className="inline-flex px-2 py-0.5 text-xs font-mono font-medium bg-white/[0.06] text-zinc-300 rounded">
                       {row.status}
                     </span>
                   </td>
-                  <td className="py-3 pr-4 font-mono text-sm text-slate-700">{row.code}</td>
-                  <td className="py-3 text-slate-600">{row.desc}</td>
+                  <td className="py-3 pr-4 font-mono text-sm text-zinc-300">{row.code}</td>
+                  <td className="py-3 text-zinc-400">{row.desc}</td>
                 </tr>
               ))}
             </tbody>
@@ -441,17 +441,17 @@ export default function APIReference() {
       </section>
 
       {/* Navigation */}
-      <div className="border-t border-slate-200 pt-6 flex justify-between items-center">
+      <div className="border-t border-white/10 pt-6 flex justify-between items-center">
         <Link
           to="/docs/cost-control"
-          className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-500 hover:text-zinc-300 transition-colors"
         >
           <ArrowLeft size={14} />
           Cost Control
         </Link>
         <Link
           to="/docs/integrations"
-          className="flex items-center gap-2 text-sm font-medium text-violet-600 hover:text-violet-700 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
         >
           Next: Integrations
           <ArrowRight size={14} />

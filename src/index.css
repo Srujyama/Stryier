@@ -15,10 +15,13 @@ body {
   font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  background-color: #050508;
+  color: #e4e4e7;
 }
 
 #root {
   min-height: 100vh;
+  background-color: #050508;
 }
 
 /* Smooth scrolling */

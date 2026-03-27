@@ -25,15 +25,16 @@ export default function PricingPage() {
   const { guestLogin } = useAuthStore();
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div className="min-h-screen bg-[#050508] text-zinc-200">
       <LandingNav />
 
       <section className="pt-20 pb-12 text-center max-w-4xl mx-auto px-6">
-        <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">Simple, flat pricing</h1>
-        <p className="text-xl text-slate-500 mb-8">No per-task fees. No surprise bills.</p>
-        <div className="inline-flex bg-slate-100 rounded-lg p-1">
-          <button onClick={() => setAnnual(false)} className={clsx('px-4 py-2 rounded-md text-sm font-medium transition-colors', !annual ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500')}>Monthly</button>
-          <button onClick={() => setAnnual(true)} className={clsx('px-4 py-2 rounded-md text-sm font-medium transition-colors', annual ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500')}>Annual <span className="text-emerald-600 text-xs ml-1">-20%</span></button>
+        <p className="text-xs text-violet-400 uppercase tracking-[0.25em] font-medium mb-4">Pricing</p>
+        <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4 text-white">Simple, flat pricing</h1>
+        <p className="text-xl text-zinc-500 mb-8" style={{ fontWeight: 300 }}>No per-task fees. No surprise bills.</p>
+        <div className="inline-flex bg-white/[0.04] border border-white/[0.06] rounded-full p-1">
+          <button onClick={() => setAnnual(false)} className={clsx('px-4 py-2 rounded-full text-sm font-medium transition-all duration-300', !annual ? 'bg-white text-black' : 'text-zinc-500 hover:text-zinc-300')}>Monthly</button>
+          <button onClick={() => setAnnual(true)} className={clsx('px-4 py-2 rounded-full text-sm font-medium transition-all duration-300', annual ? 'bg-white text-black' : 'text-zinc-500 hover:text-zinc-300')}>Annual <span className="text-emerald-400 text-xs ml-1">-20%</span></button>
         </div>
       </section>
 
@@ -42,21 +43,27 @@ export default function PricingPage() {
           {plans.map(plan => {
             const price = plan.monthly ? (annual ? Math.round(plan.monthly * 0.8) : plan.monthly) : null;
             return (
-              <div key={plan.name} className={clsx('border rounded-2xl p-6 relative', plan.highlight ? 'border-slate-900 shadow-lg' : 'border-slate-200')}>
-                {plan.highlight && <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-bold px-3 py-1 rounded-full">Most popular</div>}
-                <h3 className="text-lg font-bold mb-0.5">{plan.name}</h3>
-                <p className="text-sm text-slate-500 mb-4">{plan.desc}</p>
-                <div className="mb-5">{price ? <><span className="text-3xl font-bold">${price}</span><span className="text-slate-500 text-sm">/mo</span></> : <span className="text-3xl font-bold">Custom</span>}</div>
+              <div key={plan.name} className={clsx(
+                'border rounded-2xl p-6 relative transition-all duration-500',
+                plan.highlight ? 'border-violet-500/40 bg-violet-500/[0.04] shadow-[0_0_40px_rgba(124,58,237,0.08)]' : 'border-white/[0.06] bg-white/[0.02] hover:border-white/[0.12]'
+              )}>
+                {plan.highlight && <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-violet-600 text-white text-xs font-bold px-3 py-1 rounded-full">Most popular</div>}
+                <h3 className="text-lg font-bold mb-0.5 text-white">{plan.name}</h3>
+                <p className="text-sm text-zinc-500 mb-4" style={{ fontWeight: 300 }}>{plan.desc}</p>
+                <div className="mb-5">{price ? <><span className="text-3xl font-bold text-white">${price}</span><span className="text-zinc-500 text-sm">/mo</span></> : <span className="text-3xl font-bold text-white">Custom</span>}</div>
                 {plan.monthly ? (
-                  <button onClick={() => guestLogin()} className={clsx('w-full py-2.5 rounded-lg font-medium text-sm mb-5 transition-colors', plan.highlight ? 'bg-slate-900 text-white hover:bg-slate-800' : 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
+                  <button onClick={() => guestLogin()} className={clsx(
+                    'w-full py-2.5 rounded-full font-medium text-sm mb-5 transition-all duration-300',
+                    plan.highlight ? 'bg-white text-black hover:bg-zinc-200' : 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] border border-white/10'
+                  )}>
                     Start free trial
                   </button>
                 ) : (
-                  <a href="mailto:sales@stryda.ai?subject=Enterprise%20Plan%20Inquiry" className={clsx('block w-full py-2.5 rounded-lg font-medium text-sm mb-5 transition-colors text-center', 'bg-slate-100 text-slate-700 hover:bg-slate-200')}>
+                  <a href="mailto:sales@stryda.ai?subject=Enterprise%20Plan%20Inquiry" className="block w-full py-2.5 rounded-full font-medium text-sm mb-5 transition-all duration-300 text-center bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] border border-white/10">
                     Contact sales
                   </a>
                 )}
-                <ul className="space-y-2">{plan.features.map(f => <li key={f} className="flex items-center gap-2 text-xs text-slate-600"><Check size={12} className="text-emerald-500 shrink-0" />{f}</li>)}</ul>
+                <ul className="space-y-2">{plan.features.map(f => <li key={f} className="flex items-center gap-2 text-xs text-zinc-400"><Check size={12} className="text-emerald-400 shrink-0" />{f}</li>)}</ul>
               </div>
             );
           })}
@@ -64,13 +71,13 @@ export default function PricingPage() {
       </section>
 
       {/* Overages */}
-      <section className="py-16 px-6 bg-slate-50">
+      <section className="py-16 px-6" style={{ background: 'linear-gradient(180deg, rgba(124,58,237,0.03) 0%, transparent 100%)' }}>
         <div className="max-w-4xl mx-auto text-center">
-          <h2 className="text-2xl font-bold mb-4">Transparent overages</h2>
-          <p className="text-slate-500 mb-8">Go over your plan limit? No surprise shutoffs. Just $0.01 per additional run.</p>
-          <div className="inline-flex items-baseline gap-1 text-slate-900">
-            <span className="text-4xl font-bold">$0.01</span>
-            <span className="text-slate-500">/run over limit</span>
+          <h2 className="text-2xl font-bold mb-4 text-white">Transparent overages</h2>
+          <p className="text-zinc-500 mb-8" style={{ fontWeight: 300 }}>Go over your plan limit? No surprise shutoffs. Just $0.01 per additional run.</p>
+          <div className="inline-flex items-baseline gap-1">
+            <span className="text-4xl font-bold text-white">$0.01</span>
+            <span className="text-zinc-500">/run over limit</span>
           </div>
         </div>
       </section>
@@ -78,16 +85,16 @@ export default function PricingPage() {
       {/* Add-ons */}
       <section className="py-20 px-6">
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-2xl font-bold text-center mb-4">Add-ons</h2>
-          <p className="text-slate-500 text-center mb-10">Customize your plan</p>
+          <h2 className="text-2xl font-bold text-center mb-4 text-white">Add-ons</h2>
+          <p className="text-zinc-500 text-center mb-10" style={{ fontWeight: 300 }}>Customize your plan</p>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             {addons.map(a => (
-              <div key={a.name} className="border border-slate-200 rounded-xl p-5">
+              <div key={a.name} className="border border-white/[0.06] bg-white/[0.02] rounded-xl p-5 hover:border-white/[0.12] transition-colors duration-500">
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-semibold text-sm">{a.name}</h3>
-                  <span className="text-xs text-slate-500 font-mono">{a.price}</span>
+                  <h3 className="font-semibold text-sm text-white">{a.name}</h3>
+                  <span className="text-xs text-zinc-500 font-mono">{a.price}</span>
                 </div>
-                <p className="text-xs text-slate-500">{a.desc}</p>
+                <p className="text-xs text-zinc-500" style={{ fontWeight: 300 }}>{a.desc}</p>
               </div>
             ))}
           </div>
@@ -95,25 +102,25 @@ export default function PricingPage() {
       </section>
 
       {/* vs Zapier */}
-      <section className="py-20 px-6 bg-slate-50">
+      <section className="py-20 px-6">
         <div className="max-w-3xl mx-auto text-center">
-          <h2 className="text-2xl font-bold mb-8">Stryda vs. Zapier</h2>
+          <h2 className="text-2xl font-bold mb-8 text-white">Stryda vs. Zapier</h2>
           <div className="grid grid-cols-2 gap-6">
-            <div className="border border-slate-200 rounded-2xl p-6 bg-white text-left">
-              <p className="text-sm text-slate-500 mb-2">Zapier</p>
-              <p className="text-2xl font-bold text-slate-400 mb-1">$299+/mo</p>
-              <p className="text-xs text-slate-400">Per-task fees. No cost control. No built-in HITL.</p>
+            <div className="border border-white/[0.06] bg-white/[0.02] rounded-2xl p-6 text-left">
+              <p className="text-sm text-zinc-500 mb-2">Zapier</p>
+              <p className="text-2xl font-bold text-zinc-600 mb-1">$299+/mo</p>
+              <p className="text-xs text-zinc-600" style={{ fontWeight: 300 }}>Per-task fees. No cost control. No built-in HITL.</p>
             </div>
-            <div className="border-2 border-slate-900 rounded-2xl p-6 bg-white text-left">
-              <p className="text-sm text-slate-900 font-medium mb-2">Stryda</p>
-              <p className="text-2xl font-bold text-slate-900 mb-1">$29/mo</p>
-              <p className="text-xs text-slate-600">Flat. Workflow + HITL + Cost Control included.</p>
+            <div className="border-2 border-violet-500/40 bg-violet-500/[0.04] rounded-2xl p-6 text-left">
+              <p className="text-sm text-violet-400 font-medium mb-2">Stryda</p>
+              <p className="text-2xl font-bold text-white mb-1">$29/mo</p>
+              <p className="text-xs text-zinc-400" style={{ fontWeight: 300 }}>Flat. Workflow + HITL + Cost Control included.</p>
             </div>
           </div>
         </div>
       </section>
 
-      <footer className="py-12 px-6 border-t border-slate-100 text-center text-sm text-slate-400">&copy; 2025 Stryda Inc.</footer>
+      <footer className="py-12 px-6 border-t border-white/[0.04] text-center text-sm text-zinc-600">&copy; 2025 Stryda Inc.</footer>
     </div>
   );
 }
