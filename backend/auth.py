@@ -25,18 +25,54 @@ FIREBASE_PROJECT_ID = "zapier-dac4e"
 
 _is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION"))
 
-# Try to use firebase-admin for real token verification
+# Try to use firebase-admin for real token verification.
+# On Fly.io (or any non-GCP host) we must supply a service account credential
+# OR use the certificate-fetch approach which only needs the project ID.
+# If GOOGLE_APPLICATION_CREDENTIALS is set, firebase-admin uses it automatically.
+# Otherwise we initialize with just the project ID — token signature verification
+# still works (it fetches Google's public certs via HTTPS), but check_revoked
+# will NOT work without ADC (it needs the Auth REST API with service account auth).
 _firebase_app = None
 _HAS_FIREBASE_ADMIN = False
+_has_service_account = bool(os.getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+
 try:
     import firebase_admin
-    from firebase_admin import credentials, auth as firebase_auth
+    from firebase_admin import credentials as fb_credentials, auth as firebase_auth
+
     if not firebase_admin._apps:
-        _firebase_app = firebase_admin.initialize_app(options={
-            "projectId": FIREBASE_PROJECT_ID
-        })
+        # If a service account JSON path or JSON string is available, use it
+        sa_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "")
+        sa_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+
+        if sa_json:
+            # Inline JSON string (stored as a Fly secret)
+            import tempfile
+            _sa_tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False)
+            _sa_tmp.write(sa_json)
+            _sa_tmp.close()
+            cred = fb_credentials.Certificate(_sa_tmp.name)
+            _firebase_app = firebase_admin.initialize_app(cred)
+            _has_service_account = True
+        elif sa_path:
+            cred = fb_credentials.Certificate(sa_path)
+            _firebase_app = firebase_admin.initialize_app(cred)
+            _has_service_account = True
+        else:
+            # No service account — initialize with just project ID.
+            # Token verification works (signature check via public certs).
+            # check_revoked=True will NOT work (needs ADC).
+            _firebase_app = firebase_admin.initialize_app(options={
+                "projectId": FIREBASE_PROJECT_ID
+            })
+            logger.warning(
+                "firebase-admin initialized without service account — "
+                "check_revoked is disabled. Set FIREBASE_SERVICE_ACCOUNT_JSON "
+                "secret for full functionality."
+            )
     else:
         _firebase_app = firebase_admin.get_app()
+
     _HAS_FIREBASE_ADMIN = True
 except ImportError:
     if _is_production:
@@ -57,7 +93,8 @@ def verify_firebase_token_sync(token: str) -> dict:
     """
     if _HAS_FIREBASE_ADMIN:
         try:
-            decoded = firebase_auth.verify_id_token(token, check_revoked=True)
+            # Only check_revoked if we have a service account (requires Auth REST API access)
+            decoded = firebase_auth.verify_id_token(token, check_revoked=_has_service_account)
             return {
                 "uid": decoded.get("uid", ""),
                 "email": decoded.get("email"),

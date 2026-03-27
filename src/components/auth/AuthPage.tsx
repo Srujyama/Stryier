@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
-import { Zap, ArrowLeft, Play, Mail } from 'lucide-react';
+import { ArrowLeft, Play, Mail } from 'lucide-react';
+import { LogoIcon } from '../common/Logo';
 
 export default function AuthPage() {
   const [mode, setMode] = useState<'choice' | 'login' | 'register'>('choice');
@@ -39,9 +40,7 @@ export default function AuthPage() {
         </Link>
 
         <div className="flex items-center gap-3 mb-8">
-          <div className="w-10 h-10 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-xl flex items-center justify-center">
-            <Zap size={20} className="text-white" />
-          </div>
+          <LogoIcon size={36} />
           <div>
             <h1 className="text-xl font-bold text-white">Stryda</h1>
             <p className="text-xs text-zinc-500">AI Workflow Platform</p>

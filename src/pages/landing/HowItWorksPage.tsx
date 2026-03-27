@@ -1,6 +1,7 @@
 import { ArrowRight, Play } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import LandingNav from './LandingNav';
+import Footer from '../../components/common/Footer';
 
 const steps = [
   { num: '1', title: 'Open the canvas', desc: 'Drag trigger, AI, decision, and output nodes onto a visual editor. Connect them with arrows. Your workflow takes shape in seconds.' },
@@ -91,7 +92,7 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      <footer className="py-12 px-6 border-t border-white/[0.04] text-center text-sm text-zinc-600">&copy; 2025 Stryda Inc.</footer>
+      <Footer />
     </div>
   );
 }

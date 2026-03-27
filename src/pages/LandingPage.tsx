@@ -5,25 +5,8 @@ import {
   Database, Brain, Sparkles, ChevronDown, Check, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-
-/* ═══════════════════════════════════════════════════════════════════
-   STRYDA — Landing Page
-   Cinematic dark-mode. Ferrari-level editorial. Saki-level spacing.
-   ═══════════════════════════════════════════════════════════════════ */
-
-function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <rect x="22" y="4" width="20" height="16" rx="4" fill="#7c3aed" />
-      <path d="M32 20L32 30" stroke="white" strokeWidth="3" strokeLinecap="round" />
-      <path d="M14 30L50 30" stroke="white" strokeWidth="3" strokeLinecap="round" />
-      <path d="M14 30L14 40" stroke="white" strokeWidth="3" strokeLinecap="round" />
-      <path d="M50 30L50 40" stroke="white" strokeWidth="3" strokeLinecap="round" />
-      <rect x="4" y="40" width="20" height="16" rx="4" fill="#06b6d4" />
-      <rect x="40" y="40" width="20" height="16" rx="4" fill="#7c3aed" />
-    </svg>
-  );
-}
+import LandingNav from './landing/LandingNav';
+import Footer from '../components/common/Footer';
 
 /* Intersection Observer reveal hook */
 function useReveal() {
@@ -164,34 +147,7 @@ export default function LandingPage() {
       {/* Grain */}
       <div className="grain" />
 
-      {/* ─────── NAV ─────── */}
-      <nav
-        className="fixed top-0 left-0 right-0 z-50 transition-all duration-500"
-        style={{
-          background: scrollY > 80 ? 'rgba(5,5,8,0.85)' : 'transparent',
-          backdropFilter: scrollY > 80 ? 'blur(20px) saturate(1.4)' : 'none',
-          borderBottom: scrollY > 80 ? '1px solid rgba(255,255,255,0.05)' : '1px solid transparent',
-        }}
-      >
-        <div className="max-w-7xl mx-auto px-8 h-20 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 group">
-            <Logo size={30} />
-            <span className="text-lg font-semibold tracking-tight text-white">Stryda</span>
-          </Link>
-          <div className="hidden md:flex items-center gap-10 text-sm text-zinc-500">
-            <Link to="/features" className="hover:text-white transition-colors duration-300">Features</Link>
-            <Link to="/pricing" className="hover:text-white transition-colors duration-300">Pricing</Link>
-            <Link to="/how-it-works" className="hover:text-white transition-colors duration-300">How It Works</Link>
-            <Link to="/docs" className="hover:text-white transition-colors duration-300">Docs</Link>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link to="/login" className="text-sm text-zinc-400 hover:text-white transition-colors duration-300 hidden sm:block">Log in</Link>
-            <Link to="/login" className="text-sm bg-white text-black font-medium px-5 py-2.5 rounded-full hover:bg-zinc-200 transition-colors duration-300">
-              Start Free
-            </Link>
-          </div>
-        </div>
-      </nav>
+      <LandingNav />
 
       {/* ─────── HERO ─────── */}
       <section className="relative min-h-screen flex flex-col items-center justify-center px-6 overflow-hidden">
@@ -531,22 +487,7 @@ export default function LandingPage() {
         </Reveal>
       </section>
 
-      {/* ─────── FOOTER ─────── */}
-      <footer className="border-t border-white/[0.04] py-16 px-6">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8">
-          <div className="flex items-center gap-3">
-            <Logo size={22} />
-            <span className="font-semibold text-white">Stryda</span>
-          </div>
-          <div className="flex items-center gap-10 text-sm text-zinc-600">
-            <Link to="/features" className="hover:text-white transition-colors duration-300">Features</Link>
-            <Link to="/pricing" className="hover:text-white transition-colors duration-300">Pricing</Link>
-            <Link to="/how-it-works" className="hover:text-white transition-colors duration-300">How It Works</Link>
-            <Link to="/docs" className="hover:text-white transition-colors duration-300">Docs</Link>
-          </div>
-          <p className="text-xs text-zinc-700">&copy; 2025 Stryda Inc.</p>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

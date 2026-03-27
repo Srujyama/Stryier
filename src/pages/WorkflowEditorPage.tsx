@@ -1,12 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Play, Settings, Zap, AlertCircle, Check,
+  ArrowLeft, Play, Settings, AlertCircle, Check,
   Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
   Activity, List,
 } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client';
+import { LogoIcon } from '../components/common/Logo';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
 import clsx from 'clsx';
 
@@ -115,9 +116,7 @@ export default function WorkflowEditorPage() {
         </button>
 
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-lg flex items-center justify-center">
-            <Zap size={12} className="text-white" />
-          </div>
+          <LogoIcon size={24} />
         </div>
 
         <div className="flex-1">

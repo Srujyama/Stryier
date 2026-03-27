@@ -1,6 +1,5 @@
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import {
-  Zap,
   BookOpen,
   Blocks,
   UserCheck,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useState } from 'react';
+import { LogoIcon } from '../../components/common/Logo';
 
 interface SidebarItem {
   to: string;
@@ -101,9 +101,7 @@ export default function DocsLayout() {
         <div className="max-w-[90rem] mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-2 group">
-              <div className="w-7 h-7 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-lg flex items-center justify-center">
-                <Zap size={14} className="text-white" />
-              </div>
+              <LogoIcon size={24} />
               <span className="text-base font-bold tracking-tight text-white">Stryda</span>
             </Link>
             <span className="text-zinc-700 text-sm">/</span>

@@ -1,5 +1,6 @@
 import { GitBranch, Shield, DollarSign, Check, Bot, Zap, ArrowRight } from 'lucide-react';
 import LandingNav from './LandingNav';
+import Footer from '../../components/common/Footer';
 
 export default function FeaturesPage() {
   return (
@@ -111,7 +112,7 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      <footer className="py-12 px-6 border-t border-white/[0.04] text-center text-sm text-zinc-600">&copy; 2025 Stryda Inc.</footer>
+      <Footer />
     </div>
   );
 }

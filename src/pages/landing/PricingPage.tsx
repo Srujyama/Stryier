@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import LandingNav from './LandingNav';
+import Footer from '../../components/common/Footer';
 import clsx from 'clsx';
 
 const plans = [
@@ -120,7 +121,7 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <footer className="py-12 px-6 border-t border-white/[0.04] text-center text-sm text-zinc-600">&copy; 2025 Stryda Inc.</footer>
+      <Footer />
     </div>
   );
 }

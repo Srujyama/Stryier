@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut, Zap, ExternalLink, Database, Plug, Settings } from 'lucide-react';
+import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut, ExternalLink, Database, Plug, Settings } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
+import { LogoIcon } from '../common/Logo';
 import clsx from 'clsx';
 
 const navItems = [
@@ -28,9 +29,7 @@ export default function Sidebar() {
     <aside className="w-64 bg-[#0c0c14] text-white flex flex-col min-h-screen border-r border-white/5">
       <div className="p-5 pb-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-violet-600/20">
-            <Zap size={16} className="text-white" />
-          </div>
+          <LogoIcon size={30} />
           <div>
             <h1 className="text-base font-bold tracking-tight">Stryda</h1>
             <p className="text-[10px] text-zinc-600 tracking-wider uppercase">AI Workflow Platform</p>
