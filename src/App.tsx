@@ -1,29 +1,33 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect, lazy, Suspense } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
+
+// Eagerly loaded — needed on first paint for every user
 import AppLayout from './components/layout/AppLayout';
-import AuthPage from './components/auth/AuthPage';
-import LandingPage from './pages/LandingPage';
-import FeaturesPage from './pages/landing/FeaturesPage';
-import HowItWorksPage from './pages/landing/HowItWorksPage';
-import PricingPage from './pages/landing/PricingPage';
-import DashboardPage from './pages/DashboardPage';
-import WorkflowsPage from './pages/WorkflowsPage';
-import WorkflowEditorPage from './pages/WorkflowEditorPage';
-import ApprovalsPage from './pages/ApprovalsPage';
-import CostControlPage from './pages/CostControlPage';
-import TemplatesPage from './pages/TemplatesPage';
-import MemoryPage from './pages/MemoryPage';
-import SettingsPage from './pages/SettingsPage';
-import ConnectionsPage from './pages/ConnectionsPage';
-import DocsLayout from './pages/docs/DocsLayout';
-import GettingStarted from './pages/docs/GettingStarted';
-import WorkflowBuilder from './pages/docs/WorkflowBuilder';
-import HumanInTheLoop from './pages/docs/HumanInTheLoop';
-import CostControlDocs from './pages/docs/CostControl';
-import APIReference from './pages/docs/APIReference';
-import IntegrationsDocs from './pages/docs/Integrations';
-import TemplatesDocs from './pages/docs/Templates';
+
+// Lazy loaded — split into separate chunks
+const AuthPage = lazy(() => import('./components/auth/AuthPage'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const FeaturesPage = lazy(() => import('./pages/landing/FeaturesPage'));
+const HowItWorksPage = lazy(() => import('./pages/landing/HowItWorksPage'));
+const PricingPage = lazy(() => import('./pages/landing/PricingPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const WorkflowsPage = lazy(() => import('./pages/WorkflowsPage'));
+const WorkflowEditorPage = lazy(() => import('./pages/WorkflowEditorPage'));
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
+const CostControlPage = lazy(() => import('./pages/CostControlPage'));
+const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const MemoryPage = lazy(() => import('./pages/MemoryPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'));
+const DocsLayout = lazy(() => import('./pages/docs/DocsLayout'));
+const GettingStarted = lazy(() => import('./pages/docs/GettingStarted'));
+const WorkflowBuilder = lazy(() => import('./pages/docs/WorkflowBuilder'));
+const HumanInTheLoop = lazy(() => import('./pages/docs/HumanInTheLoop'));
+const CostControlDocs = lazy(() => import('./pages/docs/CostControl'));
+const APIReference = lazy(() => import('./pages/docs/APIReference'));
+const IntegrationsDocs = lazy(() => import('./pages/docs/Integrations'));
+const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
 
 function Spinner() {
   return (
@@ -49,13 +53,21 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 function AppInit({ children }: { children: React.ReactNode }) {
   const init = useAuthStore((s) => s.init);
 
   useEffect(() => {
     const cleanup = init();
     return cleanup;
-  }, []); // Empty deps — init is module-level guarded, only runs once
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <>{children}</>;
 }
@@ -63,41 +75,45 @@ function AppInit({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AppInit>
-        <Routes>
-          {/* Public landing pages */}
-          <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
-          <Route path="/features" element={<PublicRoute><FeaturesPage /></PublicRoute>} />
-          <Route path="/how-it-works" element={<PublicRoute><HowItWorksPage /></PublicRoute>} />
-          <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
-          <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
+        <Suspense fallback={<Spinner />}>
+          <Routes>
+            {/* Public landing pages */}
+            <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
+            <Route path="/features" element={<PublicRoute><FeaturesPage /></PublicRoute>} />
+            <Route path="/how-it-works" element={<PublicRoute><HowItWorksPage /></PublicRoute>} />
+            <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
+            <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
 
-          {/* Protected app */}
-          <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-            <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="workflows" element={<WorkflowsPage />} />
-            <Route path="approvals" element={<ApprovalsPage />} />
-            <Route path="costs" element={<CostControlPage />} />
-            <Route path="templates" element={<TemplatesPage />} />
-            <Route path="memory" element={<MemoryPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="connections" element={<ConnectionsPage />} />
-          </Route>
+            {/* Protected app */}
+            <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="workflows" element={<WorkflowsPage />} />
+              <Route path="approvals" element={<ApprovalsPage />} />
+              <Route path="costs" element={<CostControlPage />} />
+              <Route path="templates" element={<TemplatesPage />} />
+              <Route path="memory" element={<MemoryPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="connections" element={<ConnectionsPage />} />
+            </Route>
 
-          <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
-          {/* Documentation pages (public, no auth required) */}
-          <Route path="/docs" element={<DocsLayout />}>
-            <Route index element={<GettingStarted />} />
-            <Route path="workflow-builder" element={<WorkflowBuilder />} />
-            <Route path="human-in-the-loop" element={<HumanInTheLoop />} />
-            <Route path="cost-control" element={<CostControlDocs />} />
-            <Route path="api" element={<APIReference />} />
-            <Route path="integrations" element={<IntegrationsDocs />} />
-            <Route path="templates" element={<TemplatesDocs />} />
-          </Route>
+            <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            {/* Documentation pages */}
+            <Route path="/docs" element={<DocsLayout />}>
+              <Route index element={<GettingStarted />} />
+              <Route path="workflow-builder" element={<WorkflowBuilder />} />
+              <Route path="human-in-the-loop" element={<HumanInTheLoop />} />
+              <Route path="cost-control" element={<CostControlDocs />} />
+              <Route path="api" element={<APIReference />} />
+              <Route path="integrations" element={<IntegrationsDocs />} />
+              <Route path="templates" element={<TemplatesDocs />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </AppInit>
     </BrowserRouter>
   );

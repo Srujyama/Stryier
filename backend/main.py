@@ -11,6 +11,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from database import init_db
@@ -73,6 +74,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -98,29 +100,37 @@ async def health():
 
 # Serve static frontend in production
 if STATIC_DIR.exists():
-    # Serve static assets (JS, CSS, images)
-    app.mount("/assets", StaticFiles(directory=str(STATIC_DIR / "assets")), name="assets")
+    # Hashed assets get long cache (1 year) — Vite content-hashes filenames
+    @app.get("/assets/{file_path:path}")
+    async def serve_asset(file_path: str):
+        fp = STATIC_DIR / "assets" / file_path
+        if fp.is_file():
+            return FileResponse(
+                str(fp),
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+        return FileResponse(str(STATIC_DIR / "index.html"))
 
-    # Serve other static files at root (favicon, etc.)
     @app.get("/favicon.svg")
     async def favicon():
         fp = STATIC_DIR / "favicon.svg"
         if fp.exists():
-            return FileResponse(str(fp))
+            return FileResponse(str(fp), headers={"Cache-Control": "public, max-age=86400"})
         return {"error": "not found"}
 
     # SPA fallback — serve index.html for all non-API routes
     @app.get("/{full_path:path}")
     async def spa_fallback(request: Request, full_path: str):
-        # Don't catch API routes
         if full_path.startswith("api/"):
             return {"error": "not found"}
-        # Serve actual files if they exist in dist
         file_path = STATIC_DIR / full_path
         if file_path.is_file():
             return FileResponse(str(file_path))
-        # Otherwise serve index.html (SPA routing)
-        return FileResponse(str(STATIC_DIR / "index.html"))
+        # index.html should not be cached (so new deploys are picked up)
+        return FileResponse(
+            str(STATIC_DIR / "index.html"),
+            headers={"Cache-Control": "no-cache"},
+        )
 
 
 if __name__ == "__main__":
