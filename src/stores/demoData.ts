@@ -64,13 +64,13 @@ export const DEMO_WORKFLOWS: WorkflowOut[] = [
 ];
 
 export const DEMO_RUNS: RunOut[] = [
-  { id: 'run-1', workflow_id: 'wf-refund', status: 'completed', current_node_id: 'output-1', input_data: { ticket_id: 'TK-4821' }, output_data: { result: 'Refund $127.00 approved' }, node_results: {}, total_cost: 0.034, total_input_tokens: 820, total_output_tokens: 340, started_at: ago(1), completed_at: ago(0.9) },
-  { id: 'run-2', workflow_id: 'wf-refund', status: 'completed', current_node_id: 'output-1', input_data: { ticket_id: 'TK-3019' }, output_data: { result: 'Refund $45.00 approved' }, node_results: {}, total_cost: 0.028, total_input_tokens: 650, total_output_tokens: 280, started_at: ago(3), completed_at: ago(2.9) },
-  { id: 'run-3', workflow_id: 'wf-refund', status: 'paused_hitl', current_node_id: 'action-1', input_data: { ticket_id: 'TK-5512' }, output_data: {}, node_results: {}, total_cost: 0.019, total_input_tokens: 480, total_output_tokens: 190, started_at: ago(0.5), completed_at: null },
-  { id: 'run-4', workflow_id: 'wf-moderation', status: 'completed', current_node_id: 'output-1', input_data: { content_id: 'C-881' }, output_data: { result: 'Auto-approved' }, node_results: {}, total_cost: 0.021, total_input_tokens: 520, total_output_tokens: 210, started_at: ago(2), completed_at: ago(1.9) },
-  { id: 'run-5', workflow_id: 'wf-moderation', status: 'completed', current_node_id: 'output-1', input_data: { content_id: 'C-902' }, output_data: { result: 'Rejected' }, node_results: {}, total_cost: 0.018, total_input_tokens: 410, total_output_tokens: 180, started_at: ago(6), completed_at: ago(5.9) },
-  { id: 'run-6', workflow_id: 'wf-refund', status: 'paused_budget', current_node_id: 'ai-2', input_data: { ticket_id: 'TK-7721' }, output_data: {}, node_results: {}, total_cost: 0.48, total_input_tokens: 2100, total_output_tokens: 900, started_at: ago(0.25), completed_at: null },
-  { id: 'run-7', workflow_id: 'wf-leads', status: 'completed', current_node_id: 'output-1', input_data: { lead: 'Acme Corp' }, output_data: { result: 'Score: 87/100' }, node_results: {}, total_cost: 0.045, total_input_tokens: 1100, total_output_tokens: 450, started_at: ago(8), completed_at: ago(7.9) },
+  { id: 'run-1', workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', status: 'completed', current_node_id: 'output-1', input_data: { ticket_id: 'TK-4821' }, output_data: { result: 'Refund $127.00 approved' }, node_results: {}, total_cost: 0.034, total_input_tokens: 820, total_output_tokens: 340, started_at: ago(1), completed_at: ago(0.9) },
+  { id: 'run-2', workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', status: 'completed', current_node_id: 'output-1', input_data: { ticket_id: 'TK-3019' }, output_data: { result: 'Refund $45.00 approved' }, node_results: {}, total_cost: 0.028, total_input_tokens: 650, total_output_tokens: 280, started_at: ago(3), completed_at: ago(2.9) },
+  { id: 'run-3', workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', status: 'paused_hitl', current_node_id: 'action-1', input_data: { ticket_id: 'TK-5512' }, output_data: {}, node_results: {}, total_cost: 0.019, total_input_tokens: 480, total_output_tokens: 190, started_at: ago(0.5), completed_at: null },
+  { id: 'run-4', workflow_id: 'wf-moderation', workflow_name: 'Content Moderation', status: 'completed', current_node_id: 'output-1', input_data: { content_id: 'C-881' }, output_data: { result: 'Auto-approved' }, node_results: {}, total_cost: 0.021, total_input_tokens: 520, total_output_tokens: 210, started_at: ago(2), completed_at: ago(1.9) },
+  { id: 'run-5', workflow_id: 'wf-moderation', workflow_name: 'Content Moderation', status: 'completed', current_node_id: 'output-1', input_data: { content_id: 'C-902' }, output_data: { result: 'Rejected' }, node_results: {}, total_cost: 0.018, total_input_tokens: 410, total_output_tokens: 180, started_at: ago(6), completed_at: ago(5.9) },
+  { id: 'run-6', workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', status: 'paused_budget', current_node_id: 'ai-2', input_data: { ticket_id: 'TK-7721' }, output_data: {}, node_results: {}, total_cost: 0.48, total_input_tokens: 2100, total_output_tokens: 900, started_at: ago(0.25), completed_at: null },
+  { id: 'run-7', workflow_id: 'wf-leads', workflow_name: 'Lead Qualification', status: 'completed', current_node_id: 'output-1', input_data: { lead: 'Acme Corp' }, output_data: { result: 'Score: 87/100' }, node_results: {}, total_cost: 0.045, total_input_tokens: 1100, total_output_tokens: 450, started_at: ago(8), completed_at: ago(7.9) },
 ];
 
 export const DEMO_APPROVALS: ApprovalOut[] = [
@@ -110,9 +110,15 @@ export const DEMO_BUDGET: BudgetConfigOut = {
   id: 'bc-1', global_monthly_budget: 100.0, alert_threshold_pct: 80, current_month_spend: 47.23,
 };
 
+const categoryMap: Record<string, string> = {
+  'wf-refund': 'customer-support',
+  'wf-moderation': 'content-moderation',
+  'wf-leads': 'sales',
+};
+
 export const DEMO_TEMPLATES: TemplateOut[] = DEMO_WORKFLOWS.map(w => ({
   id: `tmpl-${w.id}`, name: w.name, description: w.description,
-  canvas_data: w.canvas_data, template_category: w.id.replace('wf-', ''),
+  canvas_data: w.canvas_data, template_category: categoryMap[w.id] || 'general',
   created_at: w.created_at,
 }));
 

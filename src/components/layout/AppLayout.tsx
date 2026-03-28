@@ -1,12 +1,15 @@
 import { Outlet } from 'react-router-dom';
+import { useState } from 'react';
 import Sidebar from './Sidebar';
 import DemoTour from '../common/DemoTour';
 
 export default function AppLayout() {
+  const [collapsed, setCollapsed] = useState(false);
+
   return (
-    <div className="flex min-h-screen bg-[#0f0f17]">
-      <Sidebar />
-      <main className="flex-1 overflow-auto bg-gradient-to-br from-[#0f0f17] via-[#0f0f17] to-[#0d0d1a]">
+    <div className="flex min-h-screen bg-background">
+      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+      <main className="flex-1 overflow-auto">
         <Outlet />
       </main>
       <DemoTour />

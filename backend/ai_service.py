@@ -5,6 +5,7 @@ it's used instead of the platform's default key.
 """
 
 import logging
+from functools import lru_cache
 import anthropic
 import openai
 from config import ANTHROPIC_API_KEY, OPENAI_API_KEY
@@ -21,6 +22,17 @@ PRICING = {
 }
 
 DEFAULT_MODEL = "claude-sonnet-4-20250514"
+
+
+# Singleton clients — reuse connections, avoid TLS handshake per call
+@lru_cache(maxsize=8)
+def _get_anthropic_client(api_key: str) -> anthropic.AsyncAnthropic:
+    return anthropic.AsyncAnthropic(api_key=api_key)
+
+
+@lru_cache(maxsize=8)
+def _get_openai_client(api_key: str) -> openai.AsyncOpenAI:
+    return openai.AsyncOpenAI(api_key=api_key)
 
 
 def calculate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -53,7 +65,7 @@ async def call_claude(
             "Set ANTHROPIC_API_KEY in backend/.env or save your key in Settings > API Keys."
         )
 
-    client = anthropic.AsyncAnthropic(api_key=api_key)
+    client = _get_anthropic_client(api_key)
     response = await client.messages.create(
         model=model,
         max_tokens=max_tokens,
@@ -92,7 +104,7 @@ async def call_openai(
             "Set OPENAI_API_KEY in backend/.env or save your key in Settings > API Keys."
         )
 
-    client = openai.AsyncOpenAI(api_key=api_key)
+    client = _get_openai_client(api_key)
     response = await client.chat.completions.create(
         model=model,
         max_tokens=max_tokens,

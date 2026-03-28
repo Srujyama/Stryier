@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, Float, Boolean, Integer, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import String, Float, Boolean, Integer, Text, DateTime, ForeignKey, JSON, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
 
@@ -37,6 +37,7 @@ class User(Base):
 
 class Workflow(Base):
     __tablename__ = "workflows"
+    __table_args__ = (Index("ix_workflows_user_id", "user_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
@@ -62,6 +63,10 @@ class Workflow(Base):
 
 class WorkflowRun(Base):
     __tablename__ = "workflow_runs"
+    __table_args__ = (
+        Index("ix_runs_workflow_status", "workflow_id", "status"),
+        Index("ix_runs_started_at", "started_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     workflow_id: Mapped[str] = mapped_column(String(36), ForeignKey("workflows.id"), nullable=False)
@@ -83,6 +88,7 @@ class WorkflowRun(Base):
 
 class Approval(Base):
     __tablename__ = "approvals"
+    __table_args__ = (Index("ix_approvals_run_status", "run_id", "status"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     run_id: Mapped[str] = mapped_column(String(36), ForeignKey("workflow_runs.id"), nullable=False)
@@ -121,6 +127,10 @@ class BudgetConfig(Base):
 class CostLog(Base):
     """Granular cost tracking per API call"""
     __tablename__ = "cost_logs"
+    __table_args__ = (
+        Index("ix_costlogs_run_id", "run_id"),
+        Index("ix_costlogs_created_at", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     run_id: Mapped[str] = mapped_column(String(36), ForeignKey("workflow_runs.id"), nullable=False)
@@ -138,6 +148,7 @@ class CostLog(Base):
 class Memory(Base):
     """Agent memory — stores learned patterns, user preferences, and system insights."""
     __tablename__ = "memories"
+    __table_args__ = (Index("ix_memories_user_type", "user_id", "type"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)

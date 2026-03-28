@@ -73,15 +73,21 @@ async def get_dashboard(
     budget_remaining = budget_limit - total_spend
     utilization = (total_spend / budget_limit * 100) if budget_limit > 0 else 0
 
-    # Recent runs
+    # Recent runs (with workflow name)
+    from sqlalchemy.orm import selectinload
     result = await db.execute(
         select(WorkflowRun)
         .join(Workflow)
         .where(Workflow.user_id == user.id)
+        .options(selectinload(WorkflowRun.workflow))
         .order_by(WorkflowRun.started_at.desc())
         .limit(10)
     )
-    recent_runs = [RunOut.model_validate(r, from_attributes=True) for r in result.scalars().all()]
+    recent_runs = []
+    for r in result.scalars().all():
+        run_dict = RunOut.model_validate(r, from_attributes=True)
+        run_dict.workflow_name = r.workflow.name if r.workflow else ""
+        recent_runs.append(run_dict)
 
     # Pending approval items
     result = await db.execute(

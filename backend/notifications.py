@@ -113,8 +113,12 @@ async def _send_email(to: str, subject: str, body: str):
     msg.attach(MIMEText(body, "plain"))
     msg.attach(MIMEText(html, "html"))
 
-    with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as server:
-        if config.SMTP_USER:
-            server.starttls()
-            server.login(config.SMTP_USER, config.SMTP_PASSWORD)
-        server.sendmail(config.SMTP_FROM, to, msg.as_string())
+    # Run synchronous SMTP in a thread to avoid blocking the async event loop
+    import asyncio
+    def _send():
+        with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as server:
+            if config.SMTP_USER:
+                server.starttls()
+                server.login(config.SMTP_USER, config.SMTP_PASSWORD)
+            server.sendmail(config.SMTP_FROM, to, msg.as_string())
+    await asyncio.to_thread(_send)

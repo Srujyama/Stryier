@@ -22,6 +22,7 @@ from routes_budget import router as budget_router
 from routes_dashboard import router as dashboard_router
 from routes_templates import router as templates_router
 from routes_memory import router as memory_router
+from routes_notifications import router as notifications_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -74,10 +75,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+from config import ALLOWED_ORIGINS, IS_PRODUCTION
+
 app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS if IS_PRODUCTION else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -91,6 +94,7 @@ app.include_router(budget_router)
 app.include_router(dashboard_router)
 app.include_router(templates_router)
 app.include_router(memory_router)
+app.include_router(notifications_router)
 
 
 @app.get("/api/health")

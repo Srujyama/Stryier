@@ -30,10 +30,13 @@ async def list_memories(
         query = query.where(Memory.workflow_id == workflow_id)
     if search:
         search_pattern = f"%{search}%"
+        # Search content, workflow_name, and tags (JSON array stored as text)
+        from sqlalchemy import cast, String
         query = query.where(
             or_(
                 Memory.content.ilike(search_pattern),
                 Memory.workflow_name.ilike(search_pattern),
+                cast(Memory.tags, String).ilike(search_pattern),
             )
         )
 

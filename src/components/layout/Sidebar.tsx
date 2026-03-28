@@ -1,21 +1,76 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate, LogOut, ExternalLink, Database, Plug, Settings } from 'lucide-react';
+import {
+  LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
+  LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
+  MoreHorizontal, HelpCircle,
+} from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
-import clsx from 'clsx';
+import { Button } from '../ui/button';
+import { Badge } from '../ui/badge';
+import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
+import { Separator } from '../ui/separator';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+import { cn } from '../../lib/utils';
 
-const navItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: '' },
-  { to: '/workflows', icon: GitBranch, label: 'Workflows', badge: '' },
-  { to: '/approvals', icon: Shield, label: 'Approvals', badge: '' },
-  { to: '/costs', icon: DollarSign, label: 'Cost Control', badge: '' },
-  { to: '/memory', icon: Database, label: 'Memory', badge: 'New' },
-  { to: '/templates', icon: BookTemplate, label: 'Templates', badge: '' },
-  { to: '/connections', icon: Plug, label: 'Connections', badge: '' },
-  { to: '/settings', icon: Settings, label: 'Settings', badge: '' },
+const mainNav = [
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { to: '/workflows', icon: GitBranch, label: 'Workflows' },
+  { to: '/approvals', icon: Shield, label: 'Approvals' },
+  { to: '/costs', icon: DollarSign, label: 'Cost Control' },
 ];
 
-export default function Sidebar() {
+const secondaryNav = [
+  { to: '/memory', icon: Database, label: 'Memory', badge: 'New' },
+  { to: '/templates', icon: BookTemplate, label: 'Templates' },
+  { to: '/connections', icon: Plug, label: 'Connections' },
+];
+
+interface SidebarProps {
+  collapsed: boolean;
+  onToggle: () => void;
+}
+
+function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: string; icon: typeof LayoutDashboard; label: string; badge?: string; collapsed: boolean }) {
+  const link = (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150',
+          isActive
+            ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+            : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50',
+          collapsed && 'justify-center px-2',
+        )
+      }
+    >
+      <Icon size={18} className="shrink-0" />
+      {!collapsed && (
+        <>
+          <span className="flex-1 truncate">{label}</span>
+          {badgeText && <Badge variant="info" className="text-[10px] px-1.5 py-0">{badgeText}</Badge>}
+        </>
+      )}
+    </NavLink>
+  );
+
+  if (collapsed) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{link}</TooltipTrigger>
+        <TooltipContent side="right">{label}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return link;
+}
+
+export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { logout, user } = useAuthStore();
   const navigate = useNavigate();
   const isGuest = user?.isGuest;
@@ -26,87 +81,116 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 bg-[#0c0c14] text-white flex flex-col min-h-screen border-r border-white/5">
-      <div className="p-5 pb-4">
-        <div className="flex items-center gap-2.5">
-          <LogoIcon size={30} />
-          <div>
-            <h1 className="text-base font-bold tracking-tight">Stryda</h1>
-            <p className="text-[10px] text-zinc-600 tracking-wider uppercase">AI Workflow Platform</p>
-          </div>
-        </div>
-      </div>
-
-      {isGuest && (
-        <div className="mx-3 mb-2 bg-violet-500/10 border border-violet-500/20 rounded-xl p-3">
-          <p className="text-[11px] text-violet-300 font-medium mb-1">Demo Mode</p>
-          <p className="text-[10px] text-violet-400/60 leading-relaxed">
-            Explore with pre-loaded data. Sign up to save your work.
-          </p>
-        </div>
-      )}
-
-      <nav className="flex-1 px-3 py-2 space-y-0.5">
-        <p className="text-[10px] text-zinc-600 uppercase tracking-widest font-semibold px-3 py-2">Navigation</p>
-        {navItems.map(({ to, icon: Icon, label, badge }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              clsx(
-                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-200',
-                isActive
-                  ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/10 text-white border border-violet-500/20 shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.03]'
-              )
-            }
-          >
-            <Icon size={16} />
-            <span className="flex-1">{label}</span>
-            {badge && (
-              <span className="text-[9px] bg-violet-500/20 text-violet-300 px-1.5 py-0.5 rounded-full font-semibold">{badge}</span>
-            )}
-          </NavLink>
-        ))}
-      </nav>
-
-      {isGuest && (
-        <div className="mx-3 mb-3">
-          <div className="bg-gradient-to-br from-violet-600/20 to-indigo-600/20 border border-violet-500/20 rounded-xl p-4">
-            <p className="text-sm font-semibold text-white mb-1">Upgrade to Pro</p>
-            <p className="text-[11px] text-zinc-400 mb-3 leading-relaxed">Unlimited workflows, 10k runs, managed AI tokens</p>
-            <button
-              onClick={() => navigate('/login')}
-              className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-xs font-semibold py-2 rounded-lg hover:shadow-lg hover:shadow-violet-600/25 transition-all flex items-center justify-center gap-1"
-            >
-              Sign up free <ExternalLink size={10} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="p-3 border-t border-white/5">
-        <div className="flex items-center gap-3 px-2 py-2">
-          {user?.photoURL ? (
-            <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full shrink-0" />
-          ) : (
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs font-bold shrink-0">
-              {(user?.name || user?.email || 'G')[0].toUpperCase()}
+    <TooltipProvider delayDuration={0}>
+      <aside
+        className={cn(
+          'flex flex-col h-screen bg-sidebar border-r border-sidebar-border transition-all duration-200',
+          collapsed ? 'w-16' : 'w-60',
+        )}
+      >
+        {/* Logo */}
+        <div className={cn('flex items-center h-14 px-3 shrink-0', collapsed ? 'justify-center' : 'gap-2.5')}>
+          <LogoIcon size={collapsed ? 24 : 26} />
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground truncate">Stryda</p>
+              <p className="text-[10px] text-muted-foreground truncate">AI Workflows</p>
             </div>
           )}
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-zinc-200 truncate">{user?.name || 'Guest'}</p>
-            <p className="text-[10px] text-zinc-600 truncate">{isGuest ? 'Demo account' : user?.email}</p>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="p-1.5 text-zinc-600 hover:text-white rounded-lg hover:bg-white/5 transition-all"
-            title={isGuest ? 'Exit demo' : 'Sign out'}
-          >
-            <LogOut size={14} />
-          </button>
         </div>
-      </div>
-    </aside>
+
+        <Separator />
+
+        {/* Guest banner */}
+        {isGuest && !collapsed && (
+          <div className="mx-3 mt-3 bg-primary/10 border border-primary/20 rounded-lg p-3">
+            <p className="text-xs text-primary font-medium">Demo Mode</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">Exploring with sample data</p>
+          </div>
+        )}
+
+        {/* Main nav */}
+        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-1">
+          {!collapsed && <p className="px-3 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">Main</p>}
+          {mainNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
+
+          <div className="py-2"><Separator /></div>
+
+          {!collapsed && <p className="px-3 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">Tools</p>}
+          {secondaryNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
+
+          <div className="py-2"><Separator /></div>
+
+          <NavItem to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />
+        </nav>
+
+        {/* Upgrade CTA */}
+        {isGuest && !collapsed && (
+          <div className="mx-3 mb-3">
+            <div className="bg-gradient-to-br from-primary/20 to-indigo-600/20 border border-primary/20 rounded-lg p-4">
+              <p className="text-sm font-semibold text-foreground">Upgrade to Pro</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 mb-3">Unlimited workflows, 10k runs</p>
+              <Button size="sm" className="w-full" onClick={() => navigate('/login')}>
+                Sign up free <ExternalLink size={12} />
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <Separator />
+
+        {/* User section */}
+        <div className={cn('p-2 shrink-0', collapsed && 'flex justify-center')}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className={cn(
+                'flex items-center gap-2 w-full rounded-lg p-2 hover:bg-accent transition-colors text-left',
+                collapsed && 'justify-center p-1.5',
+              )}>
+                <Avatar className="h-8 w-8">
+                  {user?.photoURL && <AvatarImage src={user.photoURL} />}
+                  <AvatarFallback>{(user?.name || user?.email || 'G')[0].toUpperCase()}</AvatarFallback>
+                </Avatar>
+                {!collapsed && (
+                  <>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">{user?.name || 'Guest'}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">{isGuest ? 'Demo account' : user?.email}</p>
+                    </div>
+                    <MoreHorizontal size={14} className="text-muted-foreground shrink-0" />
+                  </>
+                )}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side={collapsed ? 'right' : 'top'} align="start" className="w-56">
+              <DropdownMenuLabel>
+                <div>
+                  <p className="font-medium text-foreground">{user?.name || 'Guest'}</p>
+                  <p className="text-xs text-muted-foreground font-normal">{isGuest ? 'Demo account' : user?.email}</p>
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => navigate('/settings')}>
+                <Settings size={14} /> Settings
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate('/docs')}>
+                <HelpCircle size={14} /> Documentation
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                <LogOut size={14} /> {isGuest ? 'Exit demo' : 'Sign out'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        {/* Collapse toggle */}
+        <div className="p-2 shrink-0 border-t border-sidebar-border">
+          <Button variant="ghost" size="icon" className="w-full h-8" onClick={onToggle}>
+            {collapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
+          </Button>
+        </div>
+      </aside>
+    </TooltipProvider>
   );
 }

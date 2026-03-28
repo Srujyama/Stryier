@@ -55,7 +55,7 @@ export const demoWorkflows = {
   run: async (id: string): Promise<RunOut> => {
     await delay(300);
     const run: RunOut = {
-      id: `run-${Date.now()}`, workflow_id: id, status: 'completed',
+      id: `run-${Date.now()}`, workflow_id: id, workflow_name: DEMO_WORKFLOWS.find(w => w.id === id)?.name || 'Workflow', status: 'completed',
       current_node_id: '', input_data: { demo: true }, output_data: { result: 'Demo run completed' },
       node_results: {}, total_cost: 0.032, total_input_tokens: 800, total_output_tokens: 320,
       started_at: new Date().toISOString(), completed_at: new Date().toISOString(),
@@ -126,7 +126,7 @@ export const demoTemplates = {
     DEMO_WORKFLOWS.push(wf);
     return wf;
   },
-  categories: async (): Promise<string[]> => { await delay(50); return ['refund', 'moderation', 'leads']; },
+  categories: async (): Promise<string[]> => { await delay(50); return ['customer-support', 'content-moderation', 'sales']; },
 };
 
 export const demoMemory = {

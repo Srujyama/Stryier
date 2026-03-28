@@ -64,6 +64,7 @@ class WorkflowOut(BaseModel):
 class RunOut(BaseModel):
     id: str
     workflow_id: str
+    workflow_name: str = ""
     status: str
     current_node_id: str
     input_data: dict[str, Any]
@@ -271,11 +272,27 @@ class SecretOut(BaseModel):
 
 # ── Notifications ──
 class NotificationOut(BaseModel):
+    model_config = {"from_attributes": True}
+
     id: str
     type: str
     title: str
     body: str
     link: str
     is_read: bool
-    metadata: dict[str, Any]
+    metadata: dict[str, Any] = {}
     created_at: datetime
+
+    @classmethod
+    def model_validate(cls, obj: Any, **kwargs: Any) -> "NotificationOut":
+        """Map the model's extra_metadata field to the schema's metadata field."""
+        if hasattr(obj, 'extra_metadata') and not hasattr(obj, 'metadata'):
+            # Create a dict copy with the field name mapped
+            data = {
+                "id": obj.id, "type": obj.type, "title": obj.title,
+                "body": obj.body, "link": obj.link, "is_read": obj.is_read,
+                "metadata": obj.extra_metadata or {},
+                "created_at": obj.created_at,
+            }
+            return cls(**data)
+        return super().model_validate(obj, **kwargs)

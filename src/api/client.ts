@@ -113,6 +113,7 @@ export const workflows = {
 export interface RunOut {
   id: string;
   workflow_id: string;
+  workflow_name: string;
   status: string;
   current_node_id: string;
   input_data: Record<string, unknown>;
@@ -124,6 +125,26 @@ export interface RunOut {
   started_at: string;
   completed_at: string | null;
 }
+
+// ── Notifications ──
+export interface NotificationOut {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string;
+  is_read: boolean;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export const notifications = {
+  list: (unreadOnly = false) =>
+    request<NotificationOut[]>(`/notifications${unreadOnly ? '?unread_only=true' : ''}`),
+  unreadCount: () => request<{ count: number }>('/notifications/unread-count'),
+  markRead: (id: string) => request<{ status: string }>(`/notifications/${id}/read`, { method: 'POST' }),
+  markAllRead: () => request<{ status: string }>('/notifications/read-all', { method: 'POST' }),
+};
 
 // ── Approvals ──
 export interface ApprovalOut {

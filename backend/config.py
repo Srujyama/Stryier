@@ -33,6 +33,8 @@ ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://loc
 
 # Encryption key for storing user API keys at rest (Fernet)
 ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
+if not ENCRYPTION_KEY and IS_PRODUCTION:
+    logger.warning("ENCRYPTION_KEY not set in production — BYOK features will use insecure dev key")
 
 # SMTP for notifications (optional)
 SMTP_HOST = os.getenv("SMTP_HOST", "")
