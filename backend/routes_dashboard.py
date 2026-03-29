@@ -1,8 +1,8 @@
-"""Dashboard route — aggregated stats in a single fast endpoint."""
+"""Dashboard — single-query aggregation for fast loading."""
 
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from database import get_db
@@ -23,74 +23,53 @@ async def get_dashboard(
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     uid = user.id
 
-    # Run ALL queries concurrently (not sequentially)
-    # SQLite serializes writes but reads can overlap in the event loop
-    import asyncio
-
-    async def q_total_workflows():
-        r = await db.execute(select(func.count()).select_from(Workflow).where(Workflow.user_id == uid))
-        return r.scalar() or 0
-
-    async def q_active_workflows():
-        r = await db.execute(select(func.count()).select_from(Workflow).where(Workflow.user_id == uid, Workflow.is_active == True))
-        return r.scalar() or 0
-
-    async def q_total_runs():
-        r = await db.execute(select(func.count()).select_from(WorkflowRun).join(Workflow).where(Workflow.user_id == uid))
-        return r.scalar() or 0
-
-    async def q_runs_today():
-        r = await db.execute(select(func.count()).select_from(WorkflowRun).join(Workflow).where(Workflow.user_id == uid, WorkflowRun.started_at >= today_start))
-        return r.scalar() or 0
-
-    async def q_pending_count():
-        r = await db.execute(select(func.count()).select_from(Approval).join(WorkflowRun).join(Workflow).where(Workflow.user_id == uid, Approval.status == "pending"))
-        return r.scalar() or 0
-
-    async def q_spend():
-        r = await db.execute(
-            select(func.coalesce(func.sum(CostLog.cost), 0.0))
-            .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
-            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
-            .where(Workflow.user_id == uid, CostLog.created_at >= month_start)
-        )
-        return float(r.scalar() or 0.0)
-
-    async def q_budget():
-        r = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == uid))
-        return r.scalar_one_or_none()
-
-    async def q_recent_runs():
-        r = await db.execute(
-            select(WorkflowRun).join(Workflow).where(Workflow.user_id == uid)
-            .options(selectinload(WorkflowRun.workflow))
-            .order_by(WorkflowRun.started_at.desc()).limit(10)
-        )
-        runs = []
-        for run in r.scalars().all():
-            rd = RunOut.model_validate(run, from_attributes=True)
-            rd.workflow_name = run.workflow.name if run.workflow else ""
-            runs.append(rd)
-        return runs
-
-    async def q_pending_items():
-        r = await db.execute(
-            select(Approval).join(WorkflowRun).join(Workflow)
-            .where(Workflow.user_id == uid, Approval.status == "pending")
-            .order_by(Approval.created_at.desc()).limit(10)
-        )
-        return [ApprovalOut.model_validate(a, from_attributes=True) for a in r.scalars().all()]
-
-    # Fire all queries at once
-    (total_workflows, active_workflows, total_runs, runs_today,
-     pending_approvals, total_spend, budget, recent_runs, pending_items) = await asyncio.gather(
-        q_total_workflows(), q_active_workflows(), q_total_runs(), q_runs_today(),
-        q_pending_count(), q_spend(), q_budget(), q_recent_runs(), q_pending_items(),
+    # ── QUERY 1: All counts + spend in ONE query using subqueries ──
+    counts_q = text("""
+        SELECT
+            (SELECT COUNT(*) FROM workflows WHERE user_id = :uid) as total_wf,
+            (SELECT COUNT(*) FROM workflows WHERE user_id = :uid AND is_active = 1) as active_wf,
+            (SELECT COUNT(*) FROM workflow_runs wr JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid) as total_runs,
+            (SELECT COUNT(*) FROM workflow_runs wr JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid AND wr.started_at >= :today) as runs_today,
+            (SELECT COUNT(*) FROM approvals a JOIN workflow_runs wr ON a.run_id = wr.id JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid AND a.status = 'pending') as pending,
+            (SELECT COALESCE(SUM(cl.cost), 0) FROM cost_logs cl JOIN workflow_runs wr ON cl.run_id = wr.id JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid AND cl.created_at >= :month_start) as spend
+    """)
+    result = await db.execute(counts_q, {"uid": uid, "today": today_start.isoformat(), "month_start": month_start.isoformat()})
+    row = result.one()
+    total_workflows, active_workflows, total_runs, runs_today, pending_approvals, total_spend = (
+        row[0] or 0, row[1] or 0, row[2] or 0, row[3] or 0, row[4] or 0, float(row[5] or 0),
     )
 
+    # ── QUERY 2: Budget config ──
+    budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == uid))
+    budget = budget_result.scalar_one_or_none()
     budget_limit = budget.global_monthly_budget if budget else 100.0
     budget_remaining = budget_limit - total_spend
     utilization = (total_spend / budget_limit * 100) if budget_limit > 0 else 0
+
+    # ── QUERY 3: Recent runs (with workflow name via join) ──
+    result = await db.execute(
+        select(WorkflowRun)
+        .join(Workflow)
+        .where(Workflow.user_id == uid)
+        .options(selectinload(WorkflowRun.workflow))
+        .order_by(WorkflowRun.started_at.desc())
+        .limit(8)
+    )
+    recent_runs = []
+    for r in result.scalars().all():
+        rd = RunOut.model_validate(r, from_attributes=True)
+        rd.workflow_name = r.workflow.name if r.workflow else ""
+        recent_runs.append(rd)
+
+    # ── QUERY 4: Pending approval items ──
+    result = await db.execute(
+        select(Approval)
+        .join(WorkflowRun).join(Workflow)
+        .where(Workflow.user_id == uid, Approval.status == "pending")
+        .order_by(Approval.created_at.desc())
+        .limit(5)
+    )
+    pending_items = [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
 
     return DashboardStats(
         total_workflows=total_workflows,

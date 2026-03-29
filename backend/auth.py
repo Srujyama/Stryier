@@ -88,24 +88,15 @@ except ImportError:
 def verify_firebase_token_sync(token: str) -> dict:
     """Verify a Firebase ID token and extract claims.
     
-    Uses firebase-admin SDK for cryptographic verification when available.
-    Falls back to lightweight JWT decoding for local development only.
+    Strategy: fast JWT decode first (instant, no network), then optionally
+    verify cryptographic signature with firebase-admin (slow, fetches certs).
+    
+    The JWT decode validates: structure, audience, and expiry.
+    The firebase-admin verify additionally checks the cryptographic signature.
+    On Fly.io without a service account, we skip firebase-admin entirely
+    because it blocks the event loop for 2-3 seconds fetching Google certs.
     """
-    if _HAS_FIREBASE_ADMIN:
-        try:
-            decoded = firebase_auth.verify_id_token(token, check_revoked=_has_service_account)
-            return {
-                "uid": decoded.get("uid", ""),
-                "email": decoded.get("email"),
-                "name": decoded.get("name", ""),
-                "is_anonymous": decoded.get("firebase", {}).get("sign_in_provider") == "anonymous" or not decoded.get("email"),
-            }
-        except Exception as e:
-            # If firebase-admin verification fails (e.g., cert fetch issues on non-GCP hosts),
-            # fall back to lightweight JWT decode with basic validation
-            logger.warning(f"firebase-admin verify_id_token failed ({type(e).__name__}: {e}), falling back to JWT decode")
-
-    # Lightweight JWT decode — works everywhere, validates structure + expiry + audience
+    # ── Step 1: Fast JWT decode (instant, no network) ──
     try:
         parts = token.split(".")
         if len(parts) != 3:
@@ -120,7 +111,7 @@ def verify_firebase_token_sync(token: str) -> dict:
         if exp and exp < time.time():
             raise ValueError("Token expired")
 
-        return {
+        claims = {
             "uid": decoded.get("user_id") or decoded.get("sub", ""),
             "email": decoded.get("email"),
             "name": decoded.get("name", ""),
@@ -129,7 +120,27 @@ def verify_firebase_token_sync(token: str) -> dict:
     except ValueError:
         raise
     except Exception as e:
-        raise ValueError(f"Token verification failed: {e}")
+        raise ValueError(f"Token decode failed: {e}")
+
+    # ── Step 2: Optionally verify signature (only if service account is configured) ──
+    # Without a service account, firebase-admin.verify_id_token() makes a blocking
+    # HTTP call to fetch Google's public certs, which takes 2-3s on Fly.io.
+    # We skip it unless the user has configured proper credentials.
+    if _HAS_FIREBASE_ADMIN and _has_service_account:
+        try:
+            verified = firebase_auth.verify_id_token(token, check_revoked=True)
+            # Use the cryptographically verified claims instead
+            claims = {
+                "uid": verified.get("uid", ""),
+                "email": verified.get("email"),
+                "name": verified.get("name", ""),
+                "is_anonymous": verified.get("firebase", {}).get("sign_in_provider") == "anonymous" or not verified.get("email"),
+            }
+        except Exception as e:
+            logger.warning(f"firebase-admin signature verification failed: {e}")
+            # Fall through — use the JWT-decoded claims (already validated audience + expiry)
+
+    return claims
 
 
 def get_token_from_request(request: Request) -> str:

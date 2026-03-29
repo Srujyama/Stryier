@@ -1,27 +1,24 @@
 import { useEffect, useState } from 'react';
-import { DollarSign, Settings } from 'lucide-react';
+import { DollarSign, Settings, Loader2, Save } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { SpendSummary, BudgetConfigOut } from '../api/client';
-import {
-  BudgetSummaryCards,
-  BudgetBar,
-  BudgetAlert,
-  BudgetSettingsPanel,
-  SpendByWorkflow,
-  SpendByModel,
-  DailySpendChart,
-} from '../components/budget';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Card, CardContent } from '../components/ui/card';
+import { Separator } from '../components/ui/separator';
+import { cn } from '../lib/utils';
 
 export default function CostControlPage() {
   const [spend, setSpend] = useState<SpendSummary | null>(null);
   const [config, setConfig] = useState<BudgetConfigOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [editBudget, setEditBudget] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [newBudget, setNewBudget] = useState(100);
   const [newThreshold, setNewThreshold] = useState(80);
-
   const api = useApi();
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     Promise.all([api.budget.spend(), api.budget.get()])
       .then(([s, c]) => { setSpend(s); setConfig(c); setNewBudget(c.global_monthly_budget); setNewThreshold(c.alert_threshold_pct); })
@@ -29,63 +26,141 @@ export default function CostControlPage() {
   }, []);
 
   const saveBudget = async () => {
-    const updated = await api.budget.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
-    setConfig(updated);
-    setEditBudget(false);
-    const s = await api.budget.spend();
-    setSpend(s);
+    setSaving(true);
+    try {
+      const updated = await api.budget.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
+      setConfig(updated);
+      setEditBudget(false);
+      const s = await api.budget.spend();
+      setSpend(s);
+    } finally { setSaving(false); }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="w-10 h-10 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  if (loading) return <div className="flex justify-center py-32"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>;
   if (!spend || !config) return null;
 
+  const f = (n: number) => `$${n.toFixed(2)}`;
+
   return (
-    <div className="p-8 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-8 animate-fade-in">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-gradient-to-br from-emerald-500 to-cyan-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-600/20">
-            <DollarSign size={16} className="text-white" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-white">Cost Control</h1>
-            <p className="text-sm text-zinc-500">Monitor spend, set budgets, and control agent costs</p>
-          </div>
+    <div className="p-8 lg:p-12 max-w-5xl mx-auto animate-fade-in">
+      <div className="flex items-center justify-between mb-10">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Cost Control</h1>
+          <p className="text-muted-foreground mt-1">Monitor spend, set budgets, control agent costs</p>
         </div>
-        <button
-          onClick={() => setEditBudget(!editBudget)}
-          className="flex items-center gap-1.5 px-4 py-2 text-sm bg-zinc-800 text-zinc-300 rounded-xl hover:bg-zinc-700 border border-white/5 font-medium transition-colors"
-        >
-          <Settings size={14} /> Budget Settings
-        </button>
+        <Button variant="outline" onClick={() => setEditBudget(!editBudget)}>
+          <Settings size={14} /> Budget settings
+        </Button>
       </div>
 
-      <BudgetAlert spend={spend} />
-
-      {editBudget && (
-        <BudgetSettingsPanel
-          newBudget={newBudget}
-          newThreshold={newThreshold}
-          onBudgetChange={setNewBudget}
-          onThresholdChange={setNewThreshold}
-          onSave={saveBudget}
-        />
+      {/* Budget alert */}
+      {spend.alert_triggered && (
+        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive">
+          Budget alert: you have used {spend.utilization_pct.toFixed(0)}% of your monthly budget.
+        </div>
       )}
 
-      <BudgetSummaryCards spend={spend} />
-      <BudgetBar spend={spend} />
+      {/* Budget settings */}
+      {editBudget && (
+        <Card className="mb-8">
+          <CardContent className="p-5">
+            <h3 className="text-sm font-semibold mb-4">Budget settings</h3>
+            <div className="grid grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Monthly budget ($)</label>
+                <Input type="number" value={newBudget} onChange={e => setNewBudget(Number(e.target.value))} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Alert at (%)</label>
+                <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} />
+              </div>
+            </div>
+            <Button onClick={saveBudget} disabled={saving} size="sm">
+              {saving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save</>}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
-      <div className="grid grid-cols-2 gap-6">
-        <SpendByWorkflow perWorkflow={spend.per_workflow} />
-        <SpendByModel perModel={spend.per_model} />
+      {/* Top numbers */}
+      <div className="grid grid-cols-3 gap-8 mb-10">
+        <div>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-medium mb-1">This month</p>
+          <p className="text-3xl font-semibold tracking-tight">{f(spend.total_month_spend)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-medium mb-1">Budget</p>
+          <p className="text-3xl font-semibold tracking-tight">{f(spend.budget_limit)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-medium mb-1">Remaining</p>
+          <p className="text-3xl font-semibold tracking-tight">{f(spend.budget_remaining)}</p>
+        </div>
       </div>
 
-      <DailySpendChart dailySpend={spend.daily_spend} />
+      {/* Budget bar */}
+      <div className="mb-10">
+        <div className="flex justify-between mb-2 text-xs text-muted-foreground">
+          <span>{spend.utilization_pct.toFixed(0)}% used</span>
+          <span>{f(spend.budget_remaining)} left</span>
+        </div>
+        <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+          <div className={cn('h-full rounded-full transition-all duration-700', spend.utilization_pct > 80 ? 'bg-destructive' : 'bg-foreground')}
+            style={{ width: `${Math.min(spend.utilization_pct, 100)}%` }} />
+        </div>
+      </div>
+
+      <Separator className="mb-10" />
+
+      {/* Spend by workflow + model side by side */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-10">
+        <div>
+          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-4">By workflow</h3>
+          {spend.per_workflow.map(w => (
+            <div key={w.workflow_id} className="flex items-center justify-between py-3 border-b border-border last:border-0">
+              <div>
+                <p className="text-sm font-medium">{w.workflow_name}</p>
+                <p className="text-xs text-muted-foreground">{w.run_count} runs</p>
+              </div>
+              <span className="text-sm font-mono">{f(w.spend)}</span>
+            </div>
+          ))}
+        </div>
+        <div>
+          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-4">By model</h3>
+          {spend.per_model.map(m => (
+            <div key={m.model} className="flex items-center justify-between py-3 border-b border-border last:border-0">
+              <div>
+                <p className="text-sm font-medium">{m.model}</p>
+                <p className="text-xs text-muted-foreground">{(m.input_tokens + m.output_tokens).toLocaleString()} tokens</p>
+              </div>
+              <span className="text-sm font-mono">{f(m.spend)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <Separator className="mb-10" />
+
+      {/* Daily spend */}
+      <div>
+        <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-4">Daily spend</h3>
+        <div className="flex items-end gap-1 h-32">
+          {spend.daily_spend.map(d => {
+            const max = Math.max(...spend.daily_spend.map(x => x.spend), 1);
+            const pct = (d.spend / max) * 100;
+            return (
+              <div key={d.date} className="flex-1 flex flex-col items-center gap-1">
+                <span className="text-[10px] text-muted-foreground font-mono">{f(d.spend)}</span>
+                <div className="w-full bg-foreground/10 rounded-sm overflow-hidden" style={{ height: '80px' }}>
+                  <div className="w-full bg-foreground rounded-sm transition-all duration-500" style={{ height: `${pct}%`, marginTop: `${100 - pct}%` }} />
+                </div>
+                <span className="text-[10px] text-muted-foreground">{new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
