@@ -10,6 +10,9 @@ export default function WorkflowsPage() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -30,31 +33,49 @@ export default function WorkflowsPage() {
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
-    const wf = await api.workflows.create({
-      name: newName,
-      description: newDesc,
-      canvas_data: { nodes: [], edges: [] },
-    });
-    setShowCreate(false);
-    setNewName('');
-    setNewDesc('');
-    navigate(`/workflows/${wf.id}`);
+    setCreating(true);
+    try {
+      const wf = await api.workflows.create({
+        name: newName,
+        description: newDesc,
+        canvas_data: { nodes: [], edges: [] },
+      });
+      setShowCreate(false);
+      setNewName('');
+      setNewDesc('');
+      navigate(`/workflows/${wf.id}`);
+    } catch (err) {
+      showToast('error', (err as Error).message);
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleRun = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    setRunningId(id);
     try {
       await api.workflows.run(id);
       showToast('success', 'Workflow run started');
       fetchAll();
     } catch (err) {
       showToast('error', (err as Error).message);
+    } finally {
+      setRunningId(null);
     }
   };
 
-  const deleteWorkflow = async (id: string) => {
-    await api.workflows.delete(id);
-    fetchAll();
+  const deleteWorkflow = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDeletingId(id);
+    try {
+      await api.workflows.delete(id);
+      fetchAll();
+    } catch (err) {
+      showToast('error', (err as Error).message);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -118,10 +139,10 @@ export default function WorkflowsPage() {
               </div>
             </div>
             <div className="flex gap-2 mt-5">
-              <button onClick={handleCreate} className="flex-1 bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all">
-                Create
+              <button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1 bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-2.5 rounded-xl font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                {creating ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Creating...</> : 'Create'}
               </button>
-              <button onClick={() => setShowCreate(false)} className="flex-1 bg-zinc-800 text-zinc-300 py-2.5 rounded-xl font-medium hover:bg-zinc-700 transition-colors">
+              <button onClick={() => setShowCreate(false)} disabled={creating} className="flex-1 bg-zinc-800 text-zinc-300 py-2.5 rounded-xl font-medium hover:bg-zinc-700 transition-colors disabled:opacity-50">
                 Cancel
               </button>
             </div>
@@ -205,22 +226,21 @@ export default function WorkflowsPage() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={(e) => handleRun(wf.id, e)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs rounded-lg hover:bg-emerald-500/20 font-medium transition-colors"
+                    disabled={runningId === wf.id}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs rounded-lg hover:bg-emerald-500/20 font-medium transition-colors disabled:opacity-50"
                   >
-                    <Play size={11} /> Run
+                    {runningId === wf.id ? <><div className="w-3 h-3 border-2 border-emerald-400/30 border-t-emerald-400 rounded-full animate-spin" /> Running...</> : <><Play size={11} /> Run</>}
                   </button>
                   <span className="flex items-center gap-1 text-[10px] text-zinc-600 ml-auto">
                     <Clock size={10} />
                     {new Date(wf.updated_at).toLocaleDateString()}
                   </span>
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (confirm('Delete this workflow?')) deleteWorkflow(wf.id);
-                    }}
-                    className="p-1.5 text-zinc-700 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                    onClick={(e) => deleteWorkflow(wf.id, e)}
+                    disabled={deletingId === wf.id}
+                    className="p-1.5 text-zinc-700 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-50"
                   >
-                    <Trash2 size={13} />
+                    {deletingId === wf.id ? <div className="w-3 h-3 border-2 border-red-400/30 border-t-red-400 rounded-full animate-spin" /> : <Trash2 size={13} />}
                   </button>
                 </div>
               </div>

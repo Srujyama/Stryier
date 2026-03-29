@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle,
+  MoreHorizontal, HelpCircle, Sun, Moon,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -16,6 +16,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 import { cn } from '../../lib/utils';
+import { useThemeStore } from '../../stores/themeStore';
 
 const mainNav = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -33,6 +34,24 @@ const secondaryNav = [
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
+}
+
+function ThemeToggle({ collapsed }: { collapsed: boolean }) {
+  const { theme, toggleTheme } = useThemeStore();
+  const btn = (
+    <Button variant="ghost" size="icon" className="h-8 flex-1" onClick={toggleTheme}>
+      {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+    </Button>
+  );
+  if (collapsed) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{btn}</TooltipTrigger>
+        <TooltipContent side="right">{theme === 'light' ? 'Dark mode' : 'Light mode'}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return btn;
 }
 
 function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: string; icon: typeof LayoutDashboard; label: string; badge?: string; collapsed: boolean }) {
@@ -184,9 +203,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           </DropdownMenu>
         </div>
 
-        {/* Collapse toggle */}
-        <div className="p-2 shrink-0 border-t border-sidebar-border">
-          <Button variant="ghost" size="icon" className="w-full h-8" onClick={onToggle}>
+        {/* Theme toggle + Collapse */}
+        <div className="p-2 shrink-0 border-t border-sidebar-border flex items-center gap-1">
+          <ThemeToggle collapsed={collapsed} />
+          <Button variant="ghost" size="icon" className="h-8 flex-1" onClick={onToggle}>
             {collapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
           </Button>
         </div>

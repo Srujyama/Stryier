@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle, RefreshCw, ArrowUpRight, ArrowDownRight,
+  GitBranch, Play, Shield, DollarSign, Clock, ChevronRight,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api/useApi';
 import type { DashboardStats } from '../api/client';
-import { StatsGrid, BudgetUtilization, PendingApprovalsPanel, RecentRunsPanel } from '../components/dashboard';
+import { Card, CardContent } from '../components/ui/card';
+import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/badge';
+import { Separator } from '../components/ui/separator';
+import { cn } from '../lib/utils';
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const api = useApi();
+  const navigate = useNavigate();
 
   const fetchDashboard = () => {
     setLoading(true);
@@ -24,17 +33,13 @@ export default function DashboardPage() {
 
   const handleApproval = async (id: string, action: 'approve' | 'reject') => {
     await api.approvals.decide(id, action);
-    const updated = await api.dashboard.get();
-    setStats(updated);
+    fetchDashboard();
   };
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-zinc-500">Loading dashboard...</p>
-        </div>
+        <div className="w-6 h-6 border-2 border-foreground/20 border-t-foreground rounded-full animate-spin" />
       </div>
     );
   }
@@ -42,18 +47,11 @@ export default function DashboardPage() {
   if (error) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="flex flex-col items-center gap-4 text-center max-w-md">
-          <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center">
-            <AlertCircle size={24} className="text-red-400" />
-          </div>
-          <h3 className="text-lg font-semibold text-white">Failed to load dashboard</h3>
-          <p className="text-sm text-zinc-500">{error}</p>
-          <button
-            onClick={fetchDashboard}
-            className="flex items-center gap-2 bg-violet-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-violet-500 transition-colors"
-          >
-            <RefreshCw size={14} /> Try Again
-          </button>
+        <div className="text-center max-w-sm">
+          <AlertCircle size={24} className="text-destructive mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
+          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <Button onClick={fetchDashboard}><RefreshCw size={14} /> Try again</Button>
         </div>
       </div>
     );
@@ -61,33 +59,146 @@ export default function DashboardPage() {
 
   if (!stats) return null;
 
+  const formatCost = (n: number) => `$${n.toFixed(2)}`;
+
   return (
-    <div className="p-8 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-8 animate-fade-in">
-        <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-600/20">
-              <LayoutDashboard size={16} className="text-white" />
-            </div>
-            Dashboard
-          </h1>
-          <p className="text-sm text-zinc-500 mt-1 ml-12">Everything about your AI agents, in one view</p>
+    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      {/* Header */}
+      <div className="mb-12">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">Dashboard</h1>
+        <p className="text-muted-foreground mt-1">Overview of your workflows and spend</p>
+      </div>
+
+      {/* Stats — clean, typographic */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+        {[
+          { label: 'Workflows', value: stats.total_workflows, sub: `${stats.active_workflows} active`, icon: GitBranch },
+          { label: 'Runs', value: stats.total_runs, sub: `${stats.runs_today} today`, icon: Play },
+          { label: 'Pending', value: stats.pending_approvals, sub: 'approvals', icon: Shield },
+          { label: 'Spend', value: formatCost(stats.total_spend_this_month), sub: `of ${formatCost(stats.total_spend_this_month + stats.budget_remaining)}`, icon: DollarSign },
+        ].map((s, i) => (
+          <div key={s.label} className="animate-fade-in-up" style={{ animationDelay: `${i * 60}ms` }}>
+            <p className="text-xs text-muted-foreground uppercase tracking-widest font-medium mb-2">{s.label}</p>
+            <p className="text-3xl font-semibold text-foreground tracking-tight">{s.value}</p>
+            <p className="text-sm text-muted-foreground mt-0.5">{s.sub}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Budget bar — minimal */}
+      <div className="mb-12 animate-fade-in-up" style={{ animationDelay: '200ms' }}>
+        <div className="flex items-baseline justify-between mb-3">
+          <p className="text-xs text-muted-foreground uppercase tracking-widest font-medium">Budget utilization</p>
+          <p className="text-sm text-muted-foreground">{stats.budget_utilization_pct.toFixed(0)}%</p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-zinc-600">
-          <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-          All systems operational
+        <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+          <div
+            className={cn(
+              'h-full rounded-full transition-all duration-1000',
+              stats.budget_utilization_pct > 80 ? 'bg-destructive' : 'bg-foreground',
+            )}
+            style={{ width: `${Math.min(stats.budget_utilization_pct, 100)}%` }}
+          />
+        </div>
+        <div className="flex justify-between mt-2 text-xs text-muted-foreground">
+          <span>{formatCost(stats.total_spend_this_month)} spent</span>
+          <span>{formatCost(stats.budget_remaining)} remaining</span>
         </div>
       </div>
 
-      <StatsGrid stats={stats} />
-      <BudgetUtilization stats={stats} />
+      <Separator className="mb-12" />
 
-      <div className="grid grid-cols-2 gap-6">
-        <PendingApprovalsPanel
-          approvals={stats.pending_approval_items}
-          onDecision={handleApproval}
-        />
-        <RecentRunsPanel runs={stats.recent_runs} />
+      {/* Two columns: Recent runs + Pending approvals */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+        {/* Recent runs */}
+        <div className="animate-fade-in-up" style={{ animationDelay: '300ms' }}>
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-widest">Recent runs</h2>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/workflows')}>
+              View all <ChevronRight size={12} />
+            </Button>
+          </div>
+          {stats.recent_runs.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-8 text-center">No runs yet</p>
+          ) : (
+            <div className="space-y-0">
+              {stats.recent_runs.slice(0, 6).map((run) => {
+                const STATUS_MAP: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
+                  completed: { label: 'Completed', variant: 'success' },
+                  running: { label: 'Running', variant: 'info' as 'secondary' },
+                  failed: { label: 'Failed', variant: 'destructive' },
+                  paused_hitl: { label: 'Awaiting', variant: 'warning' },
+                  paused_budget: { label: 'Budget', variant: 'warning' },
+                  cancelled: { label: 'Cancelled', variant: 'secondary' },
+                };
+                const status = STATUS_MAP[run.status] || { label: run.status, variant: 'secondary' as const };
+                return (
+                  <div key={run.id} className="flex items-center py-3.5 border-b border-border last:border-0 group">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {run.workflow_name || run.workflow_id.slice(0, 12)}
+                      </p>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Clock size={10} />
+                          {new Date(run.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{formatCost(run.total_cost)}</span>
+                      </div>
+                    </div>
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Pending approvals */}
+        <div className="animate-fade-in-up" style={{ animationDelay: '400ms' }}>
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-widest">Pending approvals</h2>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/approvals')}>
+              View all <ChevronRight size={12} />
+            </Button>
+          </div>
+          {stats.pending_approval_items.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-sm text-muted-foreground">No pending approvals</p>
+              <p className="text-xs text-muted-foreground mt-1">Your agents are running smoothly</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {stats.pending_approval_items.map((approval) => (
+                <Card key={approval.id}>
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between mb-2">
+                      <div>
+                        <p className="text-sm font-medium text-foreground">
+                          {String(approval.context_data?.node_label || 'Approval needed')}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {String(approval.context_data?.workflow_name || approval.run_id.slice(0, 12))}
+                        </p>
+                      </div>
+                      <Badge variant={approval.reason === 'budget_exceeded' ? 'warning' : 'secondary'}>
+                        {approval.reason === 'budget_exceeded' ? 'Budget' : 'Review'}
+                      </Badge>
+                    </div>
+                    <div className="flex gap-2 mt-3">
+                      <Button size="sm" onClick={() => handleApproval(approval.id, 'approve')} className="flex-1">
+                        Approve
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => handleApproval(approval.id, 'reject')} className="flex-1">
+                        Reject
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -299,3 +299,62 @@ export const settings = {
   deleteAccount: () =>
     request<{ message: string }>('/auth/me', { method: 'DELETE' }),
 };
+
+// ── Integrations Catalog ──
+export interface CatalogApp {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon_url: string;
+  color: string;
+  auth_type: 'oauth2' | 'api_key' | 'webhook' | 'none';
+  is_available: boolean;
+  is_popular: boolean;
+  api_key_url?: string;
+  actions: { key: string; label: string; description: string; type: 'action' | 'trigger' }[];
+  action_count: number;
+  trigger_count: number;
+}
+
+export interface AppConnection {
+  id: string;
+  provider: string;
+  status: string;
+  scopes: string;
+  metadata: Record<string, unknown>;
+  connected_at: string;
+  token_expires_at: string | null;
+}
+
+export interface CategoryCount {
+  name: string;
+  count: number;
+}
+
+export const integrations = {
+  catalog: (params?: { category?: string; search?: string; popular_only?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.category) qs.set('category', params.category);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.popular_only) qs.set('popular_only', 'true');
+    const q = qs.toString();
+    return request<CatalogApp[]>(`/integrations/catalog${q ? `?${q}` : ''}`);
+  },
+  categories: () => request<CategoryCount[]>('/integrations/categories'),
+  connections: () => request<AppConnection[]>('/integrations/connections'),
+  connectApiKey: (app_id: string, api_key: string, metadata?: Record<string, unknown>) =>
+    request<{ status: string; app_id: string }>('/integrations/connect/api-key', {
+      method: 'POST',
+      body: JSON.stringify({ app_id, api_key, metadata: metadata || {} }),
+    }),
+  getOAuthUrl: (app_id: string, redirect_uri: string) =>
+    request<{ authorize_url: string }>(`/integrations/oauth/authorize-url/${app_id}?redirect_uri=${encodeURIComponent(redirect_uri)}`),
+  oauthCallback: (app_id: string, code: string, redirect_uri: string) =>
+    request<{ status: string; app_id: string }>('/integrations/connect/oauth/callback', {
+      method: 'POST',
+      body: JSON.stringify({ app_id, code, redirect_uri }),
+    }),
+  disconnect: (app_id: string) =>
+    request<{ status: string; app_id: string }>(`/integrations/connections/${app_id}`, { method: 'DELETE' }),
+};

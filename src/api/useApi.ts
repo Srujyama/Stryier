@@ -5,7 +5,7 @@
  */
 
 import { useAuthStore } from '../stores/authStore';
-import { dashboard, workflows, approvals, budget, templates, memory, settings, notifications } from './client';
+import { dashboard, workflows, approvals, budget, templates, memory, settings, notifications, integrations } from './client';
 import { demoDashboard, demoWorkflows, demoApprovals, demoBudget, demoTemplates, demoMemory } from './demoApi';
 import type { NotificationOut } from './client';
 
@@ -40,8 +40,9 @@ export function useApi() {
       memory: demoMemory,
       settings: demoSettings as typeof settings,
       notifications: demoNotifications as typeof notifications,
+      integrations,
     };
   }
 
-  return { dashboard, workflows, approvals, budget, templates, memory, settings, notifications };
+  return { dashboard, workflows, approvals, budget, templates, memory, settings, notifications, integrations };
 }

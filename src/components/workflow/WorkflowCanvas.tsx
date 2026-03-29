@@ -16,6 +16,8 @@ import {
   ConnectionMode,
   ConnectionLineType,
 } from '@xyflow/react';
+import Dagre from '@dagrejs/dagre';
+import { AlignCenter } from 'lucide-react';
 import WorkflowNode from './WorkflowNode';
 import NodeConfigPanel from './NodeConfigPanel';
 import NodePalette from './NodePalette';
@@ -100,6 +102,39 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
     setSelectedNode(null);
     markChanged();
   }, [markChanged]);
+
+  const autoLayout = useCallback(() => {
+    const g = new Dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
+    g.setGraph({ rankdir: 'TB', nodesep: 80, ranksep: 120, marginx: 50, marginy: 50 });
+
+    nodes.forEach((node) => {
+      g.setNode(node.id, { width: 260, height: 120 });
+    });
+    edges.forEach((edge) => {
+      g.setEdge(edge.source, edge.target);
+    });
+
+    Dagre.layout(g);
+
+    const layoutedNodes = nodes.map((node) => {
+      const pos = g.node(node.id);
+      return {
+        ...node,
+        position: { x: pos.x - 130, y: pos.y - 60 },
+      };
+    });
+
+    setNodes(layoutedNodes);
+    markChanged();
+
+    // Fit view after layout with a short delay for the render to complete
+    setTimeout(() => {
+      const rfInstance = reactFlowInstance;
+      if (rfInstance && 'fitView' in rfInstance) {
+        (rfInstance as unknown as { fitView: (opts?: { padding?: number }) => void }).fitView({ padding: 0.2 });
+      }
+    }, 50);
+  }, [nodes, edges, setNodes, markChanged, reactFlowInstance]);
 
   const handleAddNodeAtPosition = useCallback(
     (type: string, position: { x: number; y: number }) => {
@@ -258,8 +293,15 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           onBudgetChange={setBudget}
         />
 
-        {/* Save button */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-3">
+        {/* Bottom toolbar */}
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
+          <button
+            onClick={autoLayout}
+            className="flex items-center gap-2 px-4 py-3 bg-zinc-800/90 backdrop-blur-sm text-zinc-300 rounded-xl text-sm font-medium border border-white/10 hover:bg-zinc-700/90 transition-all shadow-xl"
+            title="Auto-align nodes"
+          >
+            <AlignCenter size={14} /> Auto Layout
+          </button>
           <button
             onClick={handleSave}
             disabled={saving}
