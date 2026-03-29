@@ -1,158 +1,258 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import {
-  Zap, GitBranch, Shield, DollarSign, ArrowRight, ArrowLeft, X,
-  CheckCircle, LayoutDashboard, BookTemplate,
+  ArrowRight, ArrowLeft, X, CheckCircle, Pause, Play,
+  LayoutDashboard, GitBranch, Shield, DollarSign, Database,
+  BookTemplate, Plug, Settings, Sparkles,
 } from 'lucide-react';
+import { Button } from '../ui/button';
+import { cn } from '../../lib/utils';
 
 interface TourStep {
   title: string;
-  description: string;
-  icon: typeof Zap;
-  color: string;
+  body: string;
+  icon: typeof LayoutDashboard;
   route: string;
-  highlight?: string;
+  /** CSS selector to spotlight. If null, shows centered overlay. */
+  spotlight?: string;
+  /** Position of the tooltip relative to the spotlight */
+  position?: 'bottom' | 'top' | 'right' | 'left' | 'center';
+  /** Auto-advance delay in ms (default 5000) */
+  duration?: number;
 }
 
-const TOUR_STEPS: TourStep[] = [
+const STEPS: TourStep[] = [
   {
     title: 'Welcome to Stryda',
-    description: 'This is your command center. You can see all your AI agents, pending approvals, and spending — in one view. No more switching between three tools.',
-    icon: LayoutDashboard,
-    color: 'from-violet-500 to-indigo-600',
+    body: 'Your AI agent command center. Let us show you around — this tour auto-advances, or use the arrows to navigate.',
+    icon: Sparkles,
     route: '/dashboard',
+    position: 'center',
+    duration: 5000,
   },
   {
-    title: 'Your AI Workflows',
-    description: 'Each card is an AI agent workflow. We pre-loaded three real-world examples: customer refunds, content moderation, and lead qualification. Click any to edit it on the visual canvas.',
+    title: 'Dashboard',
+    body: 'See all your workflows, runs, spend, and pending approvals at a glance. Numbers update in real time as your agents work.',
+    icon: LayoutDashboard,
+    route: '/dashboard',
+    position: 'center',
+    duration: 5000,
+  },
+  {
+    title: 'Workflows',
+    body: 'Each row is an AI agent workflow. We pre-loaded three examples: customer refunds, content moderation, and lead qualification. Click any to open the visual canvas editor.',
     icon: GitBranch,
-    color: 'from-indigo-500 to-violet-600',
     route: '/workflows',
+    position: 'center',
+    duration: 6000,
   },
   {
     title: 'Human-in-the-Loop',
-    description: 'These are real approval requests from your agents. The refund agent is paused, waiting for you to approve a $127 refund. The budget system caught an overspend. Approve or reject right here.',
+    body: 'Your agents pause and ask permission before sensitive actions. The refund agent is waiting for you to approve a $289 refund. Approve or reject with one click.',
     icon: Shield,
-    color: 'from-amber-500 to-orange-600',
     route: '/approvals',
+    position: 'center',
+    duration: 6000,
   },
   {
     title: 'Cost Control',
-    description: 'Every API call your agents make is tracked in real time. See spend by workflow, by model, by day. Set budgets — when an agent exceeds them, it auto-pauses and asks you.',
+    body: 'Every API call is tracked. See spend by workflow, by model, by day. Set budgets — when an agent exceeds them, it auto-pauses and creates an approval request.',
     icon: DollarSign,
-    color: 'from-emerald-500 to-cyan-600',
     route: '/costs',
+    position: 'center',
+    duration: 5500,
   },
   {
-    title: 'Template Library',
-    description: 'Start from battle-tested workflows. Clone a template, customize it, deploy in 5 minutes. Every workflow your team builds can become a reusable template.',
+    title: 'Agent Memory',
+    body: 'Your agents remember past interactions, customer preferences, and learned patterns. Memory persists across runs and workflows.',
+    icon: Database,
+    route: '/memory',
+    position: 'center',
+    duration: 5000,
+  },
+  {
+    title: 'Templates',
+    body: 'Start from battle-tested workflow templates. Clone, customize, and deploy in minutes. Customer support, content moderation, lead qualification, and more.',
     icon: BookTemplate,
-    color: 'from-purple-500 to-pink-600',
     route: '/templates',
+    position: 'center',
+    duration: 5000,
+  },
+  {
+    title: 'Connections',
+    body: '46 integrations across 12 categories. Connect Slack, Gmail, Notion, HubSpot, Stripe, GitHub, and more. OAuth or API key — your choice.',
+    icon: Plug,
+    route: '/connections',
+    position: 'center',
+    duration: 5500,
+  },
+  {
+    title: 'Settings',
+    body: 'Manage your profile, API keys (bring your own Anthropic or OpenAI key), team members, and account preferences.',
+    icon: Settings,
+    route: '/settings',
+    position: 'center',
+    duration: 5000,
+  },
+  {
+    title: 'You\'re all set',
+    body: 'That\'s Stryda — visual workflows, human approval gates, real-time cost tracking, agent memory, and 46 integrations. Start building or explore more.',
+    icon: CheckCircle,
+    route: '/dashboard',
+    position: 'center',
+    duration: 6000,
   },
 ];
 
 export default function DemoTour() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
   const [step, setStep] = useState(0);
   const [dismissed, setDismissed] = useState(() => !!sessionStorage.getItem('tour_dismissed'));
+  const [paused, setPaused] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef(Date.now());
 
-  // Derive visibility from state rather than setting it in an effect
   const visible = !!(user?.isGuest && !dismissed);
+  const current = STEPS[step];
+  const isLast = step === STEPS.length - 1;
 
-  // Navigate to the step's route when step changes
-  useEffect(() => {
-    if (visible && TOUR_STEPS[step]) {
-      navigate(TOUR_STEPS[step].route);
-    }
-  }, [step, visible, navigate]);
-
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     setDismissed(true);
     sessionStorage.setItem('tour_dismissed', '1');
-  };
+    if (timerRef.current) clearInterval(timerRef.current);
+  }, []);
 
-  const next = () => {
-    if (step < TOUR_STEPS.length - 1) {
-      setStep(step + 1);
-    } else {
-      dismiss();
+  const goTo = useCallback((newStep: number) => {
+    setStep(newStep);
+    setProgress(0);
+    startTimeRef.current = Date.now();
+  }, []);
+
+  const next = useCallback(() => {
+    if (isLast) { dismiss(); return; }
+    goTo(step + 1);
+  }, [step, isLast, dismiss, goTo]);
+
+  const prev = useCallback(() => {
+    if (step > 0) goTo(step - 1);
+  }, [step, goTo]);
+
+  // Navigate to step's route
+  useEffect(() => {
+    if (visible && current && location.pathname !== current.route) {
+      navigate(current.route);
     }
-  };
+  }, [step, visible, current, navigate, location.pathname]);
 
-  const prev = () => {
-    if (step > 0) setStep(step - 1);
-  };
+  // Auto-advance timer with progress bar
+  useEffect(() => {
+    if (!visible || paused) {
+      if (timerRef.current) clearInterval(timerRef.current);
+      return;
+    }
+
+    const duration = current?.duration || 5000;
+    startTimeRef.current = Date.now();
+
+    timerRef.current = setInterval(() => {
+      const elapsed = Date.now() - startTimeRef.current;
+      const pct = Math.min((elapsed / duration) * 100, 100);
+      setProgress(pct);
+
+      if (pct >= 100) {
+        if (timerRef.current) clearInterval(timerRef.current);
+        next();
+      }
+    }, 50);
+
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [step, visible, paused, current, next]);
 
   if (!visible) return null;
 
-  const current = TOUR_STEPS[step];
   const Icon = current.icon;
-  const isLast = step === TOUR_STEPS.length - 1;
 
   return (
     <div className="fixed inset-0 z-[100] pointer-events-none">
-      {/* Overlay */}
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] pointer-events-auto" onClick={dismiss} />
+      {/* Soft overlay */}
+      <div
+        className="absolute inset-0 pointer-events-auto transition-opacity duration-500"
+        style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.15) 0%, rgba(0,0,0,0.4) 100%)' }}
+        onClick={dismiss}
+      />
 
-      {/* Tour card */}
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-full max-w-lg pointer-events-auto animate-fade-in-up">
-        <div className="bg-zinc-900 border border-white/10 rounded-2xl shadow-2xl overflow-hidden">
-          {/* Progress */}
-          <div className="flex gap-1 p-3 pb-0">
-            {TOUR_STEPS.map((_, i) => (
-              <div
+      {/* Tour card — bottom center */}
+      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-full max-w-xl pointer-events-auto animate-fade-in-up">
+        <div className="bg-card border border-border rounded-xl shadow-2xl overflow-hidden">
+          {/* Progress bar — continuous, auto-advancing */}
+          <div className="h-0.5 bg-border">
+            <div
+              className="h-full bg-foreground transition-[width] duration-100 ease-linear"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+
+          {/* Step indicators */}
+          <div className="flex gap-1 px-5 pt-4">
+            {STEPS.map((_, i) => (
+              <button
                 key={i}
-                className={`flex-1 h-1 rounded-full transition-all ${i <= step ? 'bg-gradient-to-r from-violet-500 to-indigo-500' : 'bg-zinc-800'}`}
+                onClick={() => goTo(i)}
+                className={cn(
+                  'h-1 rounded-full transition-all duration-300 flex-1',
+                  i < step ? 'bg-foreground' : i === step ? 'bg-foreground/60' : 'bg-border',
+                )}
               />
             ))}
           </div>
 
-          <div className="p-6">
-            <div className="flex items-start justify-between mb-4">
+          <div className="p-5 pt-4">
+            {/* Header */}
+            <div className="flex items-start justify-between mb-3">
               <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 bg-gradient-to-br ${current.color} rounded-xl flex items-center justify-center shadow-lg`}>
-                  <Icon size={18} className="text-white" />
+                <div className="w-9 h-9 bg-secondary rounded-lg flex items-center justify-center">
+                  <Icon size={16} className="text-foreground" />
                 </div>
                 <div>
-                  <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">
-                    Step {step + 1} of {TOUR_STEPS.length}
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">
+                    {step + 1} / {STEPS.length}
                   </p>
-                  <h3 className="text-lg font-bold text-white">{current.title}</h3>
+                  <h3 className="text-base font-semibold text-foreground leading-tight">{current.title}</h3>
                 </div>
               </div>
-              <button onClick={dismiss} className="p-1 text-zinc-600 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
-                <X size={16} />
+              <button onClick={dismiss} className="p-1 text-muted-foreground hover:text-foreground rounded transition-colors">
+                <X size={14} />
               </button>
             </div>
 
-            <p className="text-sm text-zinc-400 leading-relaxed mb-6">{current.description}</p>
+            {/* Body */}
+            <p className="text-sm text-muted-foreground leading-relaxed mb-5">{current.body}</p>
 
+            {/* Controls */}
             <div className="flex items-center justify-between">
-              <button
-                onClick={prev}
-                disabled={step === 0}
-                className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ArrowLeft size={14} /> Back
-              </button>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={prev} disabled={step === 0}>
+                  <ArrowLeft size={14} />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPaused(!paused)}>
+                  {paused ? <Play size={14} /> : <Pause size={14} />}
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={next}>
+                  <ArrowRight size={14} />
+                </Button>
+              </div>
 
               <div className="flex items-center gap-2">
-                <button onClick={dismiss} className="text-xs text-zinc-600 hover:text-zinc-400 transition-colors px-3 py-2">
+                <button onClick={dismiss} className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1">
                   Skip tour
                 </button>
-                <button
-                  onClick={next}
-                  className="flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all"
-                >
-                  {isLast ? (
-                    <><CheckCircle size={14} /> Start building</>
-                  ) : (
-                    <>Next <ArrowRight size={14} /></>
-                  )}
-                </button>
+                <Button size="sm" onClick={next}>
+                  {isLast ? <><CheckCircle size={12} /> Start building</> : <>Next <ArrowRight size={12} /></>}
+                </Button>
               </div>
             </div>
           </div>

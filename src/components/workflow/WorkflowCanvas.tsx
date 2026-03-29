@@ -36,9 +36,10 @@ interface Props {
 let nodeIdCounter = 100;
 
 const defaultEdgeOptions = {
+  type: 'smoothstep',
   animated: true,
   style: { stroke: '#6366f1', strokeWidth: 2 },
-  markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: '#6366f1' },
+  markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: '#6366f1' },
 };
 
 export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit: initBudget, onSave, saving }: Props) {
@@ -104,11 +105,22 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
   }, [markChanged]);
 
   const autoLayout = useCallback(() => {
+    if (nodes.length === 0) return;
+
+    const NODE_WIDTH = 280;
+    const NODE_HEIGHT = 160;
+
     const g = new Dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
-    g.setGraph({ rankdir: 'TB', nodesep: 80, ranksep: 120, marginx: 50, marginy: 50 });
+    g.setGraph({
+      rankdir: 'TB',   // Top to bottom (vertical)
+      nodesep: 60,      // Horizontal space between nodes on the same rank
+      ranksep: 80,      // Vertical space between ranks
+      marginx: 40,
+      marginy: 40,
+    });
 
     nodes.forEach((node) => {
-      g.setNode(node.id, { width: 260, height: 120 });
+      g.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
     });
     edges.forEach((edge) => {
       g.setEdge(edge.source, edge.target);
@@ -120,18 +132,21 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
       const pos = g.node(node.id);
       return {
         ...node,
-        position: { x: pos.x - 130, y: pos.y - 60 },
+        position: {
+          x: pos.x - NODE_WIDTH / 2,
+          y: pos.y - NODE_HEIGHT / 2,
+        },
       };
     });
 
     setNodes(layoutedNodes);
     markChanged();
 
-    // Fit view after layout with a short delay for the render to complete
+    // Fit view after layout
     setTimeout(() => {
       const rfInstance = reactFlowInstance;
       if (rfInstance && 'fitView' in rfInstance) {
-        (rfInstance as unknown as { fitView: (opts?: { padding?: number }) => void }).fitView({ padding: 0.2 });
+        (rfInstance as unknown as { fitView: (opts?: { padding?: number }) => void }).fitView({ padding: 0.25 });
       }
     }, 50);
   }, [nodes, edges, setNodes, markChanged, reactFlowInstance]);

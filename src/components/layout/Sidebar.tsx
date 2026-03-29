@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon,
+  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -194,6 +194,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => navigate('/docs')}>
                 <HelpCircle size={14} /> Documentation
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { sessionStorage.removeItem('tour_dismissed'); window.location.href = '/dashboard'; }}>
+                <PlayCircle size={14} /> Replay tour
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">

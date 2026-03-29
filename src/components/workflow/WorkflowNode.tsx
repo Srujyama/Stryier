@@ -47,7 +47,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
         <Handle
           type="target"
           position={Position.Top}
-          className="!w-3.5 !h-3.5 !bg-zinc-600 !border-2 !border-zinc-900 hover:!bg-violet-500 !transition-colors !-top-[7px]"
+          className="!w-3 !h-3 !bg-zinc-500 !border-2 !border-card hover:!bg-violet-500 !transition-colors"
         />
       )}
 
@@ -115,7 +115,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
         <Handle
           type="source"
           position={Position.Bottom}
-          className="!w-3.5 !h-3.5 !bg-violet-500 !border-2 !border-zinc-900 hover:!bg-violet-400 !transition-colors !-bottom-[7px]"
+          className="!w-3 !h-3 !bg-violet-500 !border-2 !border-card hover:!bg-violet-400 !transition-colors"
         />
       )}
     </div>
