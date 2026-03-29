@@ -24,6 +24,7 @@ from routes_templates import router as templates_router
 from routes_memory import router as memory_router
 from routes_notifications import router as notifications_router
 from routes_integrations import router as integrations_router
+from routes_webhooks import router as webhooks_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ app.include_router(templates_router)
 app.include_router(memory_router)
 app.include_router(notifications_router)
 app.include_router(integrations_router)
+app.include_router(webhooks_router)
 
 
 @app.get("/api/health")

@@ -63,6 +63,8 @@ export interface NodeData {
   type: string;
   label: string;
   description?: string;
+  // Trigger fields
+  triggerType?: 'manual' | 'webhook' | 'api';
   // AI node fields
   prompt?: string;
   model?: string;
@@ -332,6 +334,52 @@ export interface CategoryCount {
   count: number;
 }
 
+// ── Webhooks ──
+export interface WebhookEndpointOut {
+  id: string;
+  name: string;
+  slug: string;
+  url: string;
+  secret: string;
+  is_active: boolean;
+  events_count: number;
+  last_triggered_at: string | null;
+  created_at: string;
+}
+
+export const webhooks = {
+  list: () => request<WebhookEndpointOut[]>('/webhooks'),
+  create: (name: string, workflow_id?: string) =>
+    request<WebhookEndpointOut>('/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({ name, workflow_id }),
+    }),
+  delete: (id: string) =>
+    request<{ status: string }>(`/webhooks/${id}`, { method: 'DELETE' }),
+};
+
+// ── Platform API Keys ──
+export interface PlatformKeyOut {
+  id: string;
+  name: string;
+  key_prefix: string;
+  raw_key?: string;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export const platformKeys = {
+  list: () => request<PlatformKeyOut[]>('/platform-keys'),
+  create: (name: string = 'Default') =>
+    request<PlatformKeyOut>('/platform-keys', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  revoke: (id: string) =>
+    request<{ status: string }>(`/platform-keys/${id}`, { method: 'DELETE' }),
+};
+
+// ── Integrations Catalog ──
 export const integrations = {
   catalog: (params?: { category?: string; search?: string; popular_only?: boolean }) => {
     const qs = new URLSearchParams();

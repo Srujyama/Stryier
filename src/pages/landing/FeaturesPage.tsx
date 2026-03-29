@@ -3,6 +3,7 @@ import {
   Database, Brain, Globe, Clock, Bell, Key, Plug, LayoutTemplate,
   Activity, Eye, Lock, MessageSquare, Webhook, BarChart3,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import LandingNav from './LandingNav';
 import Footer from '../../components/common/Footer';
 
@@ -370,12 +371,12 @@ export default function FeaturesPage() {
             Every feature above is included in every plan. No feature gating. No per-task fees.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a href="/login" className="group flex items-center gap-2 bg-white text-black font-semibold px-8 py-4 rounded-full hover:bg-zinc-100 transition-all duration-300">
+            <Link to="/login" className="group flex items-center gap-2 bg-white text-black font-semibold px-8 py-4 rounded-full hover:bg-zinc-100 transition-all duration-300">
               Start building free <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-            </a>
-            <a href="/pricing" className="text-zinc-400 hover:text-white font-medium px-8 py-4 rounded-full border border-white/10 hover:border-white/20 transition-all duration-300">
+            </Link>
+            <Link to="/pricing" className="text-zinc-400 hover:text-white font-medium px-8 py-4 rounded-full border border-white/10 hover:border-white/20 transition-all duration-300">
               View pricing
-            </a>
+            </Link>
           </div>
         </div>
       </section>

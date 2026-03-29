@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
-import { useAuthStore } from '../../stores/authStore';
+
 import LandingNav from './LandingNav';
 import Footer from '../../components/common/Footer';
 import clsx from 'clsx';
@@ -23,7 +23,7 @@ const addons = [
 
 export default function PricingPage() {
   const [annual, setAnnual] = useState(true);
-  const { guestLogin } = useAuthStore();
+
 
   return (
     <div className="min-h-screen bg-[#050508] text-zinc-200">
@@ -53,12 +53,12 @@ export default function PricingPage() {
                 <p className="text-sm text-zinc-500 mb-4" style={{ fontWeight: 300 }}>{plan.desc}</p>
                 <div className="mb-5">{price ? <><span className="text-3xl font-bold text-white">${price}</span><span className="text-zinc-500 text-sm">/mo</span></> : <span className="text-3xl font-bold text-white">Custom</span>}</div>
                 {plan.monthly ? (
-                  <button onClick={() => guestLogin()} className={clsx(
-                    'w-full py-2.5 rounded-full font-medium text-sm mb-5 transition-all duration-300',
+                  <a href="/login" className={clsx(
+                    'block w-full py-2.5 rounded-full font-medium text-sm mb-5 transition-all duration-300 text-center',
                     plan.highlight ? 'bg-white text-black hover:bg-zinc-200' : 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] border border-white/10'
                   )}>
                     Start free trial
-                  </button>
+                  </a>
                 ) : (
                   <a href="mailto:sales@stryda.ai?subject=Enterprise%20Plan%20Inquiry" className="block w-full py-2.5 rounded-full font-medium text-sm mb-5 transition-all duration-300 text-center bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] border border-white/10">
                     Contact sales

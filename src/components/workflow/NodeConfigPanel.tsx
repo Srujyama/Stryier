@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { X, Shield, Bot, DollarSign, Trash2, Globe, Clock, GitBranch, ArrowRight } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, Shield, Bot, DollarSign, Trash2, Globe, Clock, GitBranch, ArrowRight, Zap, Copy, Check, Key, Link2, Loader2 } from 'lucide-react';
 import type { NodeData } from '../../api/client';
+import { useApi } from '../../api/useApi';
+import type { WebhookEndpointOut } from '../../api/client';
 import clsx from 'clsx';
 
 interface Props {
@@ -64,18 +66,55 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   // Output fields
   const [message, setMessage] = useState(data.message || 'Workflow completed');
 
+  const nodeType = data.type;
+
+  // Trigger fields
+  const [triggerType, setTriggerType] = useState<'manual' | 'webhook' | 'api'>((data.triggerType as 'manual' | 'webhook' | 'api') || 'manual');
+  const [webhookEndpoint, setWebhookEndpoint] = useState<WebhookEndpointOut | null>(null);
+  const [creatingWebhook, setCreatingWebhook] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
   // Approval timeout fields
   const [timeoutMinutes, setTimeoutMinutes] = useState(data.timeoutMinutes || 0);
   const [timeoutAction, setTimeoutAction] = useState<'approve' | 'reject' | 'skip'>(data.timeoutAction || 'reject');
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const api = useApi();
 
-  const nodeType = data.type;
+  // Load existing webhook if trigger type is webhook
+  useEffect(() => {
+    if (nodeType === 'trigger' && triggerType === 'webhook') {
+      api.webhooks.list().then(endpoints => {
+        if (endpoints.length > 0) setWebhookEndpoint(endpoints[0]);
+      }).catch(() => {});
+    }
+  }, [triggerType, nodeType]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copyToClipboard = (text: string, field: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 2000);
+  };
+
+  const handleCreateWebhook = async () => {
+    setCreatingWebhook(true);
+    try {
+      const endpoint = await api.webhooks.create(label || 'Workflow Trigger');
+      setWebhookEndpoint(endpoint);
+    } catch (e) {
+      console.error('Failed to create webhook:', e);
+    } finally {
+      setCreatingWebhook(false);
+    }
+  };
   const isAINode = ['ai_action', 'ai_decision', 'ai_transform'].includes(nodeType);
 
   const save = () => {
     const updates: Partial<NodeData> = { label, description, requiresApproval, approvalMessage, timeoutMinutes, timeoutAction };
 
+    if (nodeType === 'trigger') {
+      Object.assign(updates, { triggerType });
+    }
     if (isAINode) {
       Object.assign(updates, { prompt, systemPrompt, model, maxTokens });
     }
@@ -142,6 +181,142 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none"
             placeholder="What does this step do?" />
         </div>
+
+        {/* ── Trigger Fields ── */}
+        {nodeType === 'trigger' && (
+          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+              <Zap size={12} /> Trigger Type
+            </div>
+
+            {/* Trigger type selector */}
+            <div className="flex gap-1">
+              {([
+                { value: 'manual' as const, label: 'Manual', icon: Zap },
+                { value: 'webhook' as const, label: 'Webhook', icon: Globe },
+                { value: 'api' as const, label: 'API', icon: Key },
+              ]).map(t => (
+                <button key={t.value} onClick={() => setTriggerType(t.value)}
+                  className={clsx('flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-medium rounded-lg border transition-colors flex-1 justify-center',
+                    triggerType === t.value
+                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                      : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                  <t.icon size={10} /> {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Manual trigger info */}
+            {triggerType === 'manual' && (
+              <div className="space-y-2">
+                <p className="text-[10px] text-amber-500/60">
+                  Triggered via the <strong>Run</strong> button in the editor or workflow list.
+                </p>
+                <p className="text-[9px] text-amber-500/40">
+                  The trigger node passes an empty payload (or the data you provide in the Run dialog) to the next node as context.
+                </p>
+              </div>
+            )}
+
+            {/* Webhook trigger */}
+            {triggerType === 'webhook' && (
+              <div className="space-y-2.5">
+                {webhookEndpoint ? (
+                  <>
+                    <div>
+                      <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Webhook URL</label>
+                      <div className="flex items-center gap-1">
+                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-amber-500/20 rounded-lg px-2 py-1.5 text-amber-200 font-mono truncate">
+                          {window.location.origin}/hooks/{webhookEndpoint.slug}
+                        </code>
+                        <button
+                          onClick={() => copyToClipboard(`${window.location.origin}/hooks/${webhookEndpoint.slug}`, 'url')}
+                          className="p-1.5 hover:bg-amber-500/10 rounded-lg text-amber-400 transition-colors shrink-0"
+                          title="Copy URL"
+                        >
+                          {copiedField === 'url' ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-medium text-amber-400/70 mb-1">HMAC Secret</label>
+                      <div className="flex items-center gap-1">
+                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-amber-500/20 rounded-lg px-2 py-1.5 text-amber-200/50 font-mono truncate">
+                          {webhookEndpoint.secret.slice(0, 12)}...
+                        </code>
+                        <button
+                          onClick={() => copyToClipboard(webhookEndpoint.secret, 'secret')}
+                          className="p-1.5 hover:bg-amber-500/10 rounded-lg text-amber-400 transition-colors shrink-0"
+                          title="Copy secret"
+                        >
+                          {copiedField === 'secret' ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] text-amber-500/50">
+                      <Link2 size={9} />
+                      {webhookEndpoint.events_count} events received
+                      {webhookEndpoint.last_triggered_at && <> &middot; Last: {new Date(webhookEndpoint.last_triggered_at).toLocaleDateString()}</>}
+                    </div>
+                    <p className="text-[9px] text-amber-500/40">
+                      External services POST JSON to this URL. The payload becomes the trigger context passed to subsequent nodes. Add header <code className="bg-zinc-800/50 px-1 rounded">x-stryda-signature</code> for HMAC verification.
+                    </p>
+                  </>
+                ) : (
+                  <div className="text-center py-2">
+                    <p className="text-[10px] text-amber-500/60 mb-2">Generate a unique webhook URL for this workflow</p>
+                    <button
+                      onClick={handleCreateWebhook}
+                      disabled={creatingWebhook}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-[11px] font-medium hover:bg-amber-500/30 transition-colors disabled:opacity-50"
+                    >
+                      {creatingWebhook ? <><Loader2 size={10} className="animate-spin" /> Creating...</> : <><Globe size={10} /> Generate Webhook URL</>}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* API trigger */}
+            {triggerType === 'api' && (
+              <div className="space-y-2.5">
+                <p className="text-[10px] text-amber-500/60">
+                  Trigger this workflow programmatically with a Platform API Key.
+                </p>
+                <div>
+                  <label className="block text-[10px] font-medium text-amber-400/70 mb-1">API Endpoint</label>
+                  <div className="flex items-center gap-1">
+                    <code className="flex-1 text-[10px] bg-zinc-800/50 border border-amber-500/20 rounded-lg px-2 py-1.5 text-amber-200 font-mono truncate">
+                      POST /api/v1/workflows/{'{ID}'}/run
+                    </code>
+                    <button
+                      onClick={() => copyToClipboard(`POST ${window.location.origin}/api/v1/workflows/${nodeId.replace('node-', '')}/run`, 'api')}
+                      className="p-1.5 hover:bg-amber-500/10 rounded-lg text-amber-400 transition-colors shrink-0"
+                      title="Copy"
+                    >
+                      {copiedField === 'api' ? <Check size={12} /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Example cURL</label>
+                  <div className="bg-zinc-800/50 border border-amber-500/20 rounded-lg p-2">
+                    <code className="text-[9px] text-amber-200/70 font-mono whitespace-pre-wrap break-all">
+{`curl -X POST \\
+  ${window.location.origin}/api/v1/workflows/YOUR_ID/run \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"input": "data"}'`}
+                    </code>
+                  </div>
+                </div>
+                <p className="text-[9px] text-amber-500/40">
+                  Create a Platform API Key in <strong>Settings</strong> to authenticate. The request body becomes the trigger context.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── AI Node Fields ── */}
         {isAINode && (

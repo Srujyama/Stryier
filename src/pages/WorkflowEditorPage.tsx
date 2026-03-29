@@ -37,7 +37,16 @@ export default function WorkflowEditorPage() {
   const [selectedRun, setSelectedRun] = useState<RunOut | null>(null);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (id) api.workflows.get(id).then(setCurrent); }, [id]);
+  useEffect(() => {
+    if (id) {
+      api.workflows.get(id)
+        .then(setCurrent)
+        .catch((e) => {
+          setToast({ type: 'error', message: `Failed to load workflow: ${(e as Error).message}` });
+          setTimeout(() => navigate('/workflows'), 2000);
+        });
+    }
+  }, [id]);
   useEffect(() => { if (current) { setName(current.name); setMonthlyBudget(current.monthly_budget); } }, [current]);
 
   const fetchRuns = useCallback(async () => {
@@ -69,6 +78,9 @@ export default function WorkflowEditorPage() {
     try {
       const updated = await api.workflows.update(id, { canvas_data: { nodes, edges }, budget_limit_per_run: budgetLimit, name, monthly_budget: monthlyBudget });
       setCurrent(updated);
+    } catch (e) {
+      setToast({ type: 'error', message: `Save failed: ${(e as Error).message}` });
+      setTimeout(() => setToast(null), 4000);
     } finally { setSaving(false); }
   };
 
@@ -183,7 +195,7 @@ export default function WorkflowEditorPage() {
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Monthly Budget</label>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-zinc-400">$</span>
-                <input type="number" value={monthlyBudget} onChange={(e) => setMonthlyBudget(Number(e.target.value))}
+                <input type="number" value={monthlyBudget} onChange={(e) => setMonthlyBudget(Math.max(0, Number(e.target.value)))} min={0}
                   className="w-24 px-3 py-1.5 bg-zinc-800 border border-white/10 rounded-lg text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
               </div>
             </div>
@@ -203,6 +215,27 @@ export default function WorkflowEditorPage() {
             <div>
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Created</label>
               <span className="text-sm text-zinc-400">{new Date(current.created_at).toLocaleDateString()}</span>
+            </div>
+            <div className="ml-auto">
+              <button
+                onClick={async () => {
+                  if (!id) return;
+                  setSaving(true);
+                  try {
+                    const updated = await api.workflows.update(id, { name, monthly_budget: monthlyBudget });
+                    setCurrent(updated);
+                    setToast({ type: 'success', message: 'Settings saved' });
+                    setTimeout(() => setToast(null), 2000);
+                  } catch (e) {
+                    setToast({ type: 'error', message: (e as Error).message });
+                    setTimeout(() => setToast(null), 4000);
+                  } finally { setSaving(false); }
+                }}
+                disabled={saving}
+                className="flex items-center gap-1.5 px-4 py-2 bg-violet-600 text-white text-xs font-medium rounded-lg hover:bg-violet-500 transition-colors disabled:opacity-50"
+              >
+                {saving ? 'Saving...' : 'Save Settings'}
+              </button>
             </div>
           </div>
         </div>

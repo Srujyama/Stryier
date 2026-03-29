@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { Badge } from '../components/ui/badge';
-import { Card, CardContent } from '../components/ui/card';
+import { Card } from '../components/ui/card';
 import { cn } from '../lib/utils';
 
 export default function MemoryPage() {
@@ -19,13 +19,23 @@ export default function MemoryPage() {
   const [newContent, setNewContent] = useState('');
   const [newTags, setNewTags] = useState('');
   const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [stats, setStats] = useState({ total: 0, user: 0, agent: 0, system: 0 });
 
   const fetchMemories = useCallback(async () => {
+    setError(null);
     try {
-      const items = await api.memory.list({ type: filter === 'all' ? undefined : filter, search: search || undefined });
+      const [items, memStats] = await Promise.all([
+        api.memory.list({ type: filter === 'all' ? undefined : filter, search: search || undefined }),
+        api.memory.stats(),
+      ]);
       setMemories(items);
+      setStats(memStats);
+    } catch (e) {
+      setError((e as Error).message || 'Failed to load memories');
     } finally { setLoading(false); }
-  }, [filter, search]);
+  }, [filter, search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setLoading(true); fetchMemories(); }, [fetchMemories]);
 
@@ -35,19 +45,23 @@ export default function MemoryPage() {
     try {
       await api.memory.create({ content: newContent, type: 'user', tags: newTags.split(',').map(t => t.trim()).filter(Boolean), workflow_name: 'Manual' });
       setNewContent(''); setNewTags(''); setShowAdd(false); await fetchMemories();
+    } catch (e) {
+      console.error('Failed to add memory:', e);
     } finally { setAdding(false); }
   };
 
   const handleDelete = async (id: string) => {
-    setMemories(prev => prev.filter(m => m.id !== id));
-    await api.memory.delete(id);
-  };
-
-  const stats = {
-    total: memories.length,
-    user: memories.filter(m => m.type === 'user').length,
-    agent: memories.filter(m => m.type === 'agent').length,
-    system: memories.filter(m => m.type === 'system').length,
+    const prev = [...memories];
+    setMemories(m => m.filter(x => x.id !== id));
+    setConfirmDeleteId(null);
+    try {
+      await api.memory.delete(id);
+      // Refresh stats after delete
+      api.memory.stats().then(setStats).catch(() => {});
+    } catch {
+      // Rollback on failure
+      setMemories(prev);
+    }
   };
 
   const typeIcon = { user: User, agent: Bot, system: Brain };
@@ -128,6 +142,13 @@ export default function MemoryPage() {
       {/* List */}
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+      ) : error ? (
+        <div className="text-center py-20">
+          <Database size={28} className="text-destructive/30 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
+          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <Button onClick={fetchMemories}>Try again</Button>
+        </div>
       ) : memories.length === 0 ? (
         <div className="text-center py-20">
           <Database size={28} className="text-muted-foreground/30 mx-auto mb-4" />
@@ -154,9 +175,16 @@ export default function MemoryPage() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-xs text-muted-foreground font-mono">{(m.relevance * 100).toFixed(0)}%</span>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(m.id)} className="h-7 w-7 text-muted-foreground hover:text-destructive">
-                    <Trash2 size={12} />
-                  </Button>
+                  {confirmDeleteId === m.id ? (
+                    <div className="flex items-center gap-1">
+                      <Button variant="destructive" size="sm" onClick={() => handleDelete(m.id)} className="h-7 text-[10px] px-2">Delete</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)} className="h-7 text-[10px] px-2">Cancel</Button>
+                    </div>
+                  ) : (
+                    <Button variant="ghost" size="icon" onClick={() => setConfirmDeleteId(m.id)} className="h-7 w-7 text-muted-foreground hover:text-destructive">
+                      <Trash2 size={12} />
+                    </Button>
+                  )}
                 </div>
               </div>
             );

@@ -17,10 +17,13 @@ export default function TemplatesPage() {
   const navigate = useNavigate();
   const api = useApi();
 
+  const [error, setError] = useState<string | null>(null);
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     Promise.all([api.templates.list(), api.templates.categories()])
       .then(([t, c]) => { setItems(t); setCategories(c); })
+      .catch((e) => setError((e as Error).message || 'Failed to load templates'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -31,6 +34,10 @@ export default function TemplatesPage() {
     try {
       const wf = await api.templates.clone(id);
       navigate(`/workflows/${wf.id}`);
+    } catch (e) {
+      console.error('Failed to clone template:', e);
+      setError((e as Error).message || 'Failed to clone template');
+      setTimeout(() => setError(null), 4000);
     } finally { setCloning(null); }
   };
 
@@ -51,9 +58,16 @@ export default function TemplatesPage() {
           <button key={c} onClick={() => setSelectedCat(c)} className={cn(
             'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors capitalize',
             selectedCat === c ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}>{c.replace('-', ' ')}</button>
+          )}>{c.replaceAll('-', ' ')}</button>
         ))}
       </div>
+
+      {/* Error toast */}
+      {error && (
+        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-6 text-sm text-destructive">
+          {error}
+        </div>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
@@ -72,7 +86,7 @@ export default function TemplatesPage() {
               <Card key={t.id} className="group hover:border-foreground/10 transition-colors animate-fade-in" style={{ animationDelay: `${i * 40}ms` }}>
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between mb-3">
-                    <Badge variant="secondary" className="capitalize text-[10px]">{t.template_category.replace('-', ' ')}</Badge>
+                    <Badge variant="secondary" className="capitalize text-[10px]">{t.template_category.replaceAll('-', ' ')}</Badge>
                   </div>
                   <h3 className="text-base font-semibold mb-1">{t.name}</h3>
                   <p className="text-xs text-muted-foreground line-clamp-2 mb-4">{t.description}</p>

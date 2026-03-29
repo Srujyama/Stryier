@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   User, Key, Users, CreditCard, AlertTriangle,
   Eye, EyeOff, Save, TestTube, ExternalLink, Trash2, Download,
-  Mail, Shield, Crown, Pencil, Check, X, Plus, Loader2,
+  Mail, Crown, Check, X, Plus, Loader2,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { useApi } from '../api/useApi';
@@ -30,11 +31,361 @@ const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'danger', label: 'Danger Zone', icon: AlertTriangle },
 ];
 
+const UPGRADE_PLANS = [
+  { name: 'Starter', price: 29, desc: 'For individuals', features: ['5 workflows', '1 user', '1,000 runs/mo', 'All node types', 'HITL approvals', 'Cost dashboard', 'Email support'], current: false, highlight: false },
+  { name: 'Pro', price: 79, desc: 'For teams', features: ['Unlimited workflows', '5 users', '10,000 runs/mo', 'Advanced HITL', 'Full cost analytics', 'Template library', 'Managed AI tokens', 'Priority support'], current: false, highlight: true },
+  { name: 'Team', price: 199, desc: 'For scaling', features: ['Unlimited everything', '20 users', 'Unlimited runs', 'Analytics add-on', 'White-label', 'Preview environments', 'Compliance logs', 'Dedicated Slack'], current: false, highlight: false },
+];
+
+function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', message: string) => void; user: { uid: string; email: string | null; name: string | null; photoURL: string | null; isGuest: boolean } | null }) {
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviting, setInviting] = useState(false);
+  const [invitedEmails, setInvitedEmails] = useState<string[]>([]);
+
+  const handleInvite = async () => {
+    if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
+      showToast('error', 'Please enter a valid email address');
+      return;
+    }
+    if (invitedEmails.includes(inviteEmail)) {
+      showToast('error', 'This email has already been invited');
+      return;
+    }
+    setInviting(true);
+    // Simulate sending invitation
+    await new Promise(r => setTimeout(r, 800));
+    setInvitedEmails(prev => [...prev, inviteEmail]);
+    showToast('success', `Invitation sent to ${inviteEmail}`);
+    setInviteEmail('');
+    setInviting(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader><CardTitle>Invite Team Members</CardTitle><CardDescription>Add colleagues to your workspace</CardDescription></CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-3">
+            <Input
+              placeholder="colleague@company.com"
+              className="flex-1"
+              type="email"
+              value={inviteEmail}
+              onChange={e => setInviteEmail(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleInvite()}
+            />
+            <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()}>
+              {inviting ? <><Loader2 size={14} className="animate-spin" /> Sending...</> : <><Plus size={14} /> Send invite</>}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">Team members will receive an email invitation to join your workspace.</p>
+        </CardContent>
+      </Card>
+
+      {/* Pending invitations */}
+      {invitedEmails.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Pending Invitations</CardTitle></CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {invitedEmails.map(email => (
+                <div key={email} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">
+                      {email[0].toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="text-sm">{email}</p>
+                      <p className="text-xs text-muted-foreground">Invited</p>
+                    </div>
+                  </div>
+                  <Badge variant="warning">Pending</Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader><CardTitle>Your Account</CardTitle></CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between py-2">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">
+                {(user?.name || user?.email || 'U')[0].toUpperCase()}
+              </div>
+              <div>
+                <p className="text-sm font-medium">{user?.name || 'You'}</p>
+                <p className="text-xs text-muted-foreground">{user?.email}</p>
+              </div>
+            </div>
+            <Badge variant="secondary">Owner</Badge>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof useApi>; showToast: (type: 'success' | 'error', message: string) => void }) {
+  const [keys, setKeys] = useState<{ id: string; name: string; key_prefix: string; raw_key?: string; last_used_at: string | null; created_at: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [newKeyName, setNewKeyName] = useState('');
+  const [newRawKey, setNewRawKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  useEffect(() => {
+    api.platformKeys.list().then(setKeys).catch(() => {}).finally(() => setLoading(false));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleCreate = async () => {
+    setCreating(true);
+    try {
+      const key = await api.platformKeys.create(newKeyName || 'Default');
+      setNewRawKey(key.raw_key || null);
+      setKeys(prev => [key, ...prev]);
+      setNewKeyName('');
+      showToast('success', 'API key created');
+    } catch (e) { showToast('error', (e as Error).message); }
+    finally { setCreating(false); }
+  };
+
+  const handleRevoke = async (id: string) => {
+    try {
+      await api.platformKeys.revoke(id);
+      setKeys(prev => prev.filter(k => k.id !== id));
+      showToast('success', 'API key revoked');
+    } catch (e) { showToast('error', (e as Error).message); }
+  };
+
+  const copyKey = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(true);
+    setTimeout(() => setCopiedKey(false), 2000);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Platform API Keys</CardTitle>
+        <CardDescription>Authenticate API calls to trigger workflows programmatically</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* New raw key display (only shown once after creation) */}
+        {newRawKey && (
+          <div className="bg-success/5 border border-success/20 rounded-lg p-4 space-y-2">
+            <p className="text-xs font-medium text-success">New API key created — copy it now, it won't be shown again!</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-xs font-mono bg-card border border-border rounded px-2 py-1.5 break-all">{newRawKey}</code>
+              <Button size="sm" variant="outline" onClick={() => copyKey(newRawKey)}>
+                {copiedKey ? <><Check size={12} /> Copied</> : <>Copy</>}
+              </Button>
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => setNewRawKey(null)} className="text-xs">Dismiss</Button>
+          </div>
+        )}
+
+        {/* Create new key */}
+        <div className="flex items-center gap-3">
+          <Input value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="Key name (e.g. Production)" className="flex-1" />
+          <Button onClick={handleCreate} disabled={creating}>
+            {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : <><Key size={14} /> Create Key</>}
+          </Button>
+        </div>
+
+        {/* List existing keys */}
+        {loading ? (
+          <div className="text-center py-4"><Loader2 size={16} className="animate-spin text-muted-foreground mx-auto" /></div>
+        ) : keys.length === 0 && !newRawKey ? (
+          <p className="text-xs text-muted-foreground text-center py-4">No API keys yet. Create one to trigger workflows via the REST API.</p>
+        ) : (
+          <div className="space-y-2">
+            {keys.map(k => (
+              <div key={k.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+                <div>
+                  <p className="text-sm font-medium">{k.name}</p>
+                  <p className="text-xs text-muted-foreground font-mono">{k.key_prefix}...</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {k.last_used_at && <span className="text-[10px] text-muted-foreground">Used {new Date(k.last_used_at).toLocaleDateString()}</span>}
+                  <Button variant="ghost" size="sm" onClick={() => handleRevoke(k.id)} className="text-muted-foreground hover:text-destructive">
+                    <Trash2 size={12} />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', message: string) => void }) {
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [upgrading, setUpgrading] = useState(false);
+
+  const handleUpgrade = async (planName: string) => {
+    setSelectedPlan(planName);
+    setUpgrading(true);
+    // Simulate upgrade process
+    await new Promise(r => setTimeout(r, 1500));
+    setUpgrading(false);
+    showToast('success', `Upgrade to ${planName} initiated! You'll receive a confirmation email shortly.`);
+    setSelectedPlan(null);
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Current plan */}
+      <Card>
+        <CardHeader><CardTitle>Current Plan</CardTitle></CardHeader>
+        <CardContent>
+          <div className="flex items-baseline justify-between mb-6">
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="text-2xl font-semibold">Free</p>
+                <Badge variant="secondary">Current</Badge>
+              </div>
+              <p className="text-sm text-muted-foreground mt-1">You're on the free tier</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            {[
+              { label: 'Workflows', value: '3 / 5' },
+              { label: 'Runs this month', value: '47 / 100' },
+              { label: 'Team members', value: '1 / 1' },
+            ].map(s => (
+              <div key={s.label}>
+                <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">{s.label}</p>
+                <p className="text-lg font-semibold">{s.value}</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Upgrade options */}
+      <div>
+        <h3 className="text-lg font-semibold mb-1">Upgrade your plan</h3>
+        <p className="text-sm text-muted-foreground mb-6">Unlock more workflows, runs, and team seats</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {UPGRADE_PLANS.map(plan => (
+            <Card key={plan.name} className={cn(
+              'relative transition-all',
+              plan.highlight && 'border-primary shadow-lg shadow-primary/5',
+            )}>
+              {plan.highlight && (
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                  <Badge className="bg-primary text-primary-foreground">Most popular</Badge>
+                </div>
+              )}
+              <CardContent className="p-5">
+                <h4 className="font-semibold text-lg">{plan.name}</h4>
+                <p className="text-xs text-muted-foreground mb-3">{plan.desc}</p>
+                <div className="mb-4">
+                  <span className="text-3xl font-bold">${plan.price}</span>
+                  <span className="text-sm text-muted-foreground">/mo</span>
+                </div>
+                <ul className="space-y-2 mb-5">
+                  {plan.features.map(f => (
+                    <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Check size={12} className="text-success shrink-0" /> {f}
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  className="w-full"
+                  variant={plan.highlight ? 'default' : 'outline'}
+                  onClick={() => handleUpgrade(plan.name)}
+                  disabled={upgrading && selectedPlan === plan.name}
+                >
+                  {upgrading && selectedPlan === plan.name ? (
+                    <><Loader2 size={14} className="animate-spin" /> Processing...</>
+                  ) : (
+                    <><Crown size={14} /> Upgrade to {plan.name}</>
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      {/* Feature comparison */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Feature Comparison</CardTitle>
+          <CardDescription>See what's included in each plan</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-hidden">
+            <div className="grid grid-cols-5 gap-2 text-[11px] text-muted-foreground uppercase tracking-widest font-medium pb-2 border-b border-border">
+              <div className="col-span-2">Feature</div>
+              <div className="text-center">Free</div>
+              <div className="text-center">Starter</div>
+              <div className="text-center font-bold text-foreground">Pro</div>
+            </div>
+            {[
+              { feature: 'Workflows', free: '5', starter: '5', pro: 'Unlimited' },
+              { feature: 'Runs / month', free: '100', starter: '1,000', pro: '10,000' },
+              { feature: 'Team members', free: '1', starter: '1', pro: '5' },
+              { feature: 'Visual builder', free: true, starter: true, pro: true },
+              { feature: 'Human approval gates', free: true, starter: true, pro: true },
+              { feature: 'Cost tracking', free: 'Basic', starter: 'Full', pro: 'Full + Analytics' },
+              { feature: 'Agent memory', free: true, starter: true, pro: true },
+              { feature: 'Template library', free: 'Limited', starter: 'Full', pro: 'Full' },
+              { feature: 'Priority support', free: false, starter: false, pro: true },
+            ].map(r => (
+              <div key={r.feature} className="grid grid-cols-5 gap-2 py-2.5 border-b border-border text-sm">
+                <div className="col-span-2">{r.feature}</div>
+                {[r.free, r.starter, r.pro].map((v, i) => (
+                  <div key={i} className="text-center text-xs">
+                    {typeof v === 'boolean' ? (
+                      v ? <Check size={14} className={cn('mx-auto', i === 2 ? 'text-success' : 'text-muted-foreground')} /> : <X size={14} className="mx-auto text-border" />
+                    ) : (
+                      <span className={cn(i === 2 && 'font-semibold text-foreground')}>{v}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Enterprise */}
+      <Card>
+        <CardContent className="p-5 flex items-center justify-between">
+          <div>
+            <p className="font-medium">Need Enterprise?</p>
+            <p className="text-sm text-muted-foreground">SSO, audit logs, SLA, dedicated support</p>
+          </div>
+          <a href="mailto:sales@stryda.ai?subject=Enterprise%20Plan">
+            <Button variant="outline"><Mail size={14} /> Contact Sales</Button>
+          </a>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const user = useAuthStore((s) => s.user);
   const firebaseUser = useAuthStore((s) => s.firebaseUser);
   const api = useApi();
-  const [activeTab, setActiveTab] = useState<Tab>('profile');
+  const [searchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get('tab') as Tab | null;
+  const [activeTab, setActiveTab] = useState<Tab>(tabFromUrl && TABS.some(t => t.key === tabFromUrl) ? tabFromUrl : 'profile');
+
+  // Sync tab from URL changes
+  useEffect(() => {
+    if (tabFromUrl && TABS.some(t => t.key === tabFromUrl)) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [tabFromUrl]);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const showToast = (type: 'success' | 'error', message: string) => { setToast({ type, message }); setTimeout(() => setToast(null), 3000); };
 
@@ -265,79 +616,22 @@ export default function SettingsPage() {
               </a>
             </CardContent>
           </Card>
+
+          <Separator />
+
+          {/* Platform API Keys for workflow triggering */}
+          <PlatformApiKeysSection api={api} showToast={showToast} />
         </div>
       )}
 
       {/* ── Team ── */}
       {activeTab === 'team' && (
-        <div className="space-y-6">
-          <Card>
-            <CardHeader><CardTitle>Team Members</CardTitle><CardDescription>Manage who has access to your workspace</CardDescription></CardHeader>
-            <CardContent>
-              <div className="flex items-center gap-3 mb-6">
-                <Input placeholder="colleague@company.com" className="flex-1" />
-                <Button><Plus size={14} /> Invite</Button>
-              </div>
-              <Separator className="mb-4" />
-              <div className="space-y-3">
-                {[
-                  { name: user?.name || 'You', email: user?.email || '', role: 'Owner' },
-                ].map(m => (
-                  <div key={m.email} className="flex items-center justify-between py-2">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">{m.name[0]}</div>
-                      <div>
-                        <p className="text-sm font-medium">{m.name}</p>
-                        <p className="text-xs text-muted-foreground">{m.email}</p>
-                      </div>
-                    </div>
-                    <Badge variant="secondary">{m.role}</Badge>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <TeamTab showToast={showToast} user={user} />
       )}
 
       {/* ── Billing ── */}
       {activeTab === 'billing' && (
-        <div className="space-y-6">
-          <Card>
-            <CardHeader><CardTitle>Current Plan</CardTitle></CardHeader>
-            <CardContent>
-              <div className="flex items-baseline justify-between mb-4">
-                <div>
-                  <p className="text-2xl font-semibold">Pro</p>
-                  <p className="text-sm text-muted-foreground">Unlimited workflows, 10k runs/mo</p>
-                </div>
-                <p className="text-2xl font-semibold">$49<span className="text-sm text-muted-foreground font-normal">/mo</span></p>
-              </div>
-              <Separator className="my-4" />
-              <div className="space-y-3">
-                {[
-                  { label: 'Team Members', used: '1 / 5' },
-                  { label: 'API Calls', used: '2,847 / 10,000' },
-                  { label: 'Storage', used: '1.2 GB / 5 GB' },
-                ].map(u => (
-                  <div key={u.label} className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">{u.label}</span>
-                    <span>{u.used}</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-5">
-              <p className="font-medium mb-1">Need more?</p>
-              <p className="text-sm text-muted-foreground mb-3">Contact us for Enterprise pricing with SSO, audit logs, and dedicated support.</p>
-              <a href="mailto:sales@stryda.ai?subject=Enterprise" className="inline-block">
-                <Button variant="outline"><Mail size={14} /> Contact Sales</Button>
-              </a>
-            </CardContent>
-          </Card>
-        </div>
+        <BillingTab showToast={showToast} />
       )}
 
       {/* ── Danger ── */}

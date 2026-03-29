@@ -16,27 +16,53 @@ export default function CostControlPage() {
   const [saving, setSaving] = useState(false);
   const [newBudget, setNewBudget] = useState(100);
   const [newThreshold, setNewThreshold] = useState(80);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const api = useApi();
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  const loadData = () => {
+    setLoading(true);
+    setError(null);
     Promise.all([api.budget.spend(), api.budget.get()])
       .then(([s, c]) => { setSpend(s); setConfig(c); setNewBudget(c.global_monthly_budget); setNewThreshold(c.alert_threshold_pct); })
+      .catch((e) => setError((e as Error).message || 'Failed to load cost data'))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadData(); }, []);
 
   const saveBudget = async () => {
+    if (newBudget < 0) { setSaveError('Budget cannot be negative'); return; }
+    if (newThreshold < 0 || newThreshold > 100) { setSaveError('Threshold must be between 0 and 100'); return; }
     setSaving(true);
+    setSaveError(null);
     try {
       const updated = await api.budget.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
       setConfig(updated);
       setEditBudget(false);
       const s = await api.budget.spend();
       setSpend(s);
+    } catch (e) {
+      setSaveError((e as Error).message || 'Failed to save budget');
     } finally { setSaving(false); }
   };
 
   if (loading) return <div className="flex justify-center py-32"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>;
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center py-32">
+        <div className="text-center max-w-sm">
+          <DollarSign size={24} className="text-destructive mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
+          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <Button onClick={loadData}>Try again</Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!spend || !config) return null;
 
   const f = (n: number) => `$${n.toFixed(2)}`;
@@ -75,6 +101,7 @@ export default function CostControlPage() {
                 <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} />
               </div>
             </div>
+            {saveError && <p className="text-xs text-destructive mb-2">{saveError}</p>}
             <Button onClick={saveBudget} disabled={saving} size="sm">
               {saving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save</>}
             </Button>

@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GitBranch, Plus, Play, Shield, DollarSign, Trash2, Clock, Bot, ArrowRight, Loader2 } from 'lucide-react';
+import { GitBranch, Plus, Play, Shield, Trash2, ArrowRight, Loader2 } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut } from '../api/client';
 import { Button } from '../components/ui/button';
-import { Card, CardContent } from '../components/ui/card';
+import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
-import { cn } from '../lib/utils';
 
 export default function WorkflowsPage() {
   const [items, setItems] = useState<WorkflowOut[]>([]);
@@ -17,6 +16,7 @@ export default function WorkflowsPage() {
   const [creating, setCreating] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const navigate = useNavigate();
@@ -45,10 +45,16 @@ export default function WorkflowsPage() {
     try { await api.workflows.run(id); fetchAll(); } finally { setRunningId(null); }
   };
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
+  const handleDeleteClick = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setDeletingId(id);
-    try { await api.workflows.delete(id); fetchAll(); } finally { setDeletingId(null); }
+    setConfirmDeleteId(id);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!confirmDeleteId) return;
+    setDeletingId(confirmDeleteId);
+    setConfirmDeleteId(null);
+    try { await api.workflows.delete(confirmDeleteId); fetchAll(); } finally { setDeletingId(null); }
   };
 
   return (
@@ -76,6 +82,36 @@ export default function WorkflowsPage() {
                   {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create'}
                 </Button>
                 <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+          <Card className="w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Delete workflow</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {items.find(w => w.id === confirmDeleteId)?.name || 'This workflow'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">
+                Are you sure you want to delete this workflow? This will also delete all run history and cannot be undone.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={handleDeleteConfirm} className="flex-1">
+                  <Trash2 size={14} /> Delete
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
               </div>
             </div>
           </Card>
@@ -134,7 +170,7 @@ export default function WorkflowsPage() {
                   <Button variant="ghost" size="sm" onClick={(e) => handleRun(wf.id, e)} disabled={runningId === wf.id}>
                     {runningId === wf.id ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => handleDelete(wf.id, e)} disabled={deletingId === wf.id} className="text-muted-foreground hover:text-destructive">
+                  <Button variant="ghost" size="sm" onClick={(e) => handleDeleteClick(wf.id, e)} disabled={deletingId === wf.id} className="text-muted-foreground hover:text-destructive">
                     {deletingId === wf.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                   </Button>
                 </div>

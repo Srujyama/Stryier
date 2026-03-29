@@ -155,6 +155,17 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             </div>
           </div>
         )}
+        {!isGuest && !collapsed && (
+          <div className="mx-3 mb-3">
+            <div className="bg-gradient-to-br from-primary/20 to-indigo-600/20 border border-primary/20 rounded-lg p-4">
+              <p className="text-sm font-semibold text-foreground">Upgrade to Pro</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 mb-3">Unlimited workflows, 10k runs</p>
+              <Button size="sm" className="w-full" onClick={() => navigate('/settings?tab=billing')}>
+                View plans <ExternalLink size={12} />
+              </Button>
+            </div>
+          </div>
+        )}
 
         <Separator />
 

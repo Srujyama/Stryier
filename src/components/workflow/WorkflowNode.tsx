@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { Bot, Zap, GitBranch, Shield, MessageSquare, Clock, ArrowRight, Globe } from 'lucide-react';
+import { Bot, Zap, GitBranch, Shield, MessageSquare, Clock, ArrowRight, Globe, Key } from 'lucide-react';
 import clsx from 'clsx';
 import type { NodeData } from '../../api/client';
 
@@ -66,6 +66,19 @@ function WorkflowNode({ data, selected }: NodeProps) {
         {/* Description */}
         {d.description && (
           <p className="text-[11px] text-zinc-400 mb-2 line-clamp-2 leading-relaxed">{d.description}</p>
+        )}
+
+        {/* Trigger type badge */}
+        {nodeType === 'trigger' && d.triggerType && d.triggerType !== 'manual' && (
+          <div className="flex items-center gap-1.5 mt-1.5 mb-1">
+            <div className={clsx(
+              'text-[10px] px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-medium',
+              d.triggerType === 'webhook' ? 'text-amber-400 bg-amber-500/10 border border-amber-500/20' : 'text-amber-400 bg-amber-500/10 border border-amber-500/20',
+            )}>
+              {d.triggerType === 'webhook' ? <Globe size={9} /> : <Key size={9} />}
+              {d.triggerType === 'webhook' ? 'Webhook' : 'API'} trigger
+            </div>
+          </div>
         )}
 
         {/* AI model badge */}

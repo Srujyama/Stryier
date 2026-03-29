@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertCircle, RefreshCw, ArrowUpRight, ArrowDownRight,
+  AlertCircle, RefreshCw,
   GitBranch, Play, Shield, DollarSign, Clock, ChevronRight,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -32,8 +32,12 @@ export default function DashboardPage() {
   useEffect(() => { fetchDashboard(); }, []);
 
   const handleApproval = async (id: string, action: 'approve' | 'reject') => {
-    await api.approvals.decide(id, action);
-    fetchDashboard();
+    try {
+      await api.approvals.decide(id, action);
+      fetchDashboard();
+    } catch (e) {
+      console.error('Approval action failed:', e);
+    }
   };
 
   if (loading) {
@@ -125,7 +129,7 @@ export default function DashboardPage() {
               {stats.recent_runs.slice(0, 6).map((run) => {
                 const STATUS_MAP: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
                   completed: { label: 'Completed', variant: 'success' },
-                  running: { label: 'Running', variant: 'info' as 'secondary' },
+                  running: { label: 'Running', variant: 'secondary' },
                   failed: { label: 'Failed', variant: 'destructive' },
                   paused_hitl: { label: 'Awaiting', variant: 'warning' },
                   paused_budget: { label: 'Budget', variant: 'warning' },
@@ -133,7 +137,7 @@ export default function DashboardPage() {
                 };
                 const status = STATUS_MAP[run.status] || { label: run.status, variant: 'secondary' as const };
                 return (
-                  <div key={run.id} className="flex items-center py-3.5 border-b border-border last:border-0 group">
+                  <div key={run.id} onClick={() => navigate(`/workflows/${run.workflow_id}`)} className="flex items-center py-3.5 border-b border-border last:border-0 group cursor-pointer hover:bg-accent/50 transition-colors -mx-2 px-2 rounded-lg">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">
                         {run.workflow_name || run.workflow_id.slice(0, 12)}

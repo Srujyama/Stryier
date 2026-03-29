@@ -1,0 +1,332 @@
+"""Webhook routes — inbound webhook ingress + webhook endpoint CRUD + platform API keys.
+
+This is how workflows get triggered from the outside world:
+1. User creates a webhook endpoint (gets a unique URL)
+2. External service sends HTTP to that URL
+3. Stryda receives it, finds the linked workflow, creates a run with the payload as input
+"""
+
+import secrets
+import hashlib
+import hmac
+import logging
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from database import get_db, async_session
+from models import User, Workflow, WorkflowRun, WebhookEndpoint, PlatformApiKey
+from auth import get_current_user
+from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["webhooks"])
+
+
+# ═══════════════════════════════════════════════════════════════
+# Inbound Webhook Ingress (public — no auth required)
+# ═══════════════════════════════════════════════════════════════
+
+@router.post("/hooks/{slug}")
+@router.get("/hooks/{slug}")
+async def webhook_ingress(slug: str, request: Request):
+    """Receive an external webhook and trigger the linked workflow.
+    
+    This is the public-facing endpoint external services call.
+    No auth token needed — the slug itself is the secret identifier.
+    """
+    async with async_session() as db:
+        result = await db.execute(
+            select(WebhookEndpoint).where(WebhookEndpoint.slug == slug, WebhookEndpoint.is_active == True)
+        )
+        endpoint = result.scalar_one_or_none()
+        if not endpoint:
+            raise HTTPException(status_code=404, detail="Webhook not found")
+
+        # Optional HMAC signature verification
+        sig_header = request.headers.get("x-stryda-signature", "")
+        if endpoint.secret and sig_header:
+            body_bytes = await request.body()
+            expected = hmac.new(endpoint.secret.encode(), body_bytes, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(sig_header, expected):
+                raise HTTPException(status_code=401, detail="Invalid signature")
+
+        # Parse payload
+        payload = {}
+        content_type = request.headers.get("content-type", "")
+        if "json" in content_type:
+            try:
+                payload = await request.json()
+            except Exception:
+                payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+        elif "form" in content_type:
+            form = await request.form()
+            payload = dict(form)
+        else:
+            payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+
+        payload["_webhook"] = {
+            "slug": slug,
+            "method": request.method,
+            "headers": dict(request.headers),
+            "url": str(request.url),
+            "received_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        # Find the workflow linked to this webhook
+        wf_result = await db.execute(
+            select(Workflow).where(
+                Workflow.user_id == endpoint.user_id,
+                Workflow.trigger_type == "webhook",
+                Workflow.webhook_id == endpoint.id,
+                Workflow.is_active == True,
+            )
+        )
+        workflow = wf_result.scalar_one_or_none()
+
+        if not workflow:
+            # No linked workflow — still log the event
+            endpoint.events_count += 1
+            endpoint.last_triggered_at = datetime.now(timezone.utc)
+            await db.commit()
+            return {"status": "received", "message": "No active workflow linked to this webhook"}
+
+        # Create a workflow run
+        from models import new_id
+        run = WorkflowRun(
+            id=new_id(),
+            workflow_id=workflow.id,
+            status="running",
+            input_data=payload,
+            triggered_by="webhook",
+        )
+        db.add(run)
+        endpoint.events_count += 1
+        endpoint.last_triggered_at = datetime.now(timezone.utc)
+        await db.commit()
+
+        # Execute in background
+        import asyncio
+        from engine import execute_workflow
+        asyncio.create_task(execute_workflow(run.id, db))
+
+        return {"status": "triggered", "run_id": run.id, "workflow_id": workflow.id}
+
+
+# ═══════════════════════════════════════════════════════════════
+# Webhook Endpoint CRUD (authenticated)
+# ═══════════════════════════════════════════════════════════════
+
+class WebhookCreate(BaseModel):
+    name: str
+    workflow_id: str | None = None
+
+
+@router.get("/api/webhooks")
+async def list_webhooks(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(WebhookEndpoint).where(WebhookEndpoint.user_id == user.id).order_by(WebhookEndpoint.created_at.desc())
+    )
+    endpoints = result.scalars().all()
+    return [{
+        "id": e.id, "name": e.name, "slug": e.slug,
+        "url": f"/hooks/{e.slug}",
+        "secret": e.secret, "is_active": e.is_active,
+        "events_count": e.events_count,
+        "last_triggered_at": e.last_triggered_at.isoformat() if e.last_triggered_at else None,
+        "created_at": e.created_at.isoformat(),
+    } for e in endpoints]
+
+
+@router.post("/api/webhooks")
+async def create_webhook(
+    req: WebhookCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    slug = f"wh_{secrets.token_urlsafe(16)}"
+    secret = secrets.token_hex(32)
+
+    endpoint = WebhookEndpoint(
+        user_id=user.id,
+        name=req.name,
+        slug=slug,
+        secret=secret,
+    )
+    db.add(endpoint)
+    await db.commit()
+    await db.refresh(endpoint)
+
+    # If workflow_id provided, link it
+    if req.workflow_id:
+        wf_result = await db.execute(
+            select(Workflow).where(Workflow.id == req.workflow_id, Workflow.user_id == user.id)
+        )
+        wf = wf_result.scalar_one_or_none()
+        if wf:
+            wf.trigger_type = "webhook"
+            wf.webhook_id = endpoint.id
+            await db.commit()
+
+    return {
+        "id": endpoint.id, "name": endpoint.name, "slug": endpoint.slug,
+        "url": f"/hooks/{endpoint.slug}",
+        "secret": endpoint.secret, "is_active": True,
+        "events_count": 0, "last_triggered_at": None,
+        "created_at": endpoint.created_at.isoformat(),
+    }
+
+
+@router.delete("/api/webhooks/{webhook_id}")
+async def delete_webhook(
+    webhook_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(WebhookEndpoint).where(WebhookEndpoint.id == webhook_id, WebhookEndpoint.user_id == user.id)
+    )
+    endpoint = result.scalar_one_or_none()
+    if not endpoint:
+        raise HTTPException(status_code=404, detail="Webhook not found")
+
+    await db.delete(endpoint)
+    await db.commit()
+    return {"status": "deleted"}
+
+
+# ═══════════════════════════════════════════════════════════════
+# Platform API Keys (authenticated)
+# ═══════════════════════════════════════════════════════════════
+
+@router.get("/api/platform-keys")
+async def list_api_keys(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(PlatformApiKey).where(PlatformApiKey.user_id == user.id).order_by(PlatformApiKey.created_at.desc())
+    )
+    return [{
+        "id": k.id, "name": k.name, "key_prefix": k.key_prefix,
+        "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
+        "created_at": k.created_at.isoformat(),
+    } for k in result.scalars().all()]
+
+
+class ApiKeyCreate(BaseModel):
+    name: str = "Default"
+
+
+@router.post("/api/platform-keys")
+async def create_api_key(
+    req: ApiKeyCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create a new platform API key. Returns the raw key ONCE — it's not stored."""
+    raw_key = f"stryda_live_{secrets.token_urlsafe(32)}"
+    key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+    key_prefix = raw_key[:20]
+
+    api_key = PlatformApiKey(
+        user_id=user.id,
+        name=req.name,
+        key_hash=key_hash,
+        key_prefix=key_prefix,
+    )
+    db.add(api_key)
+    await db.commit()
+
+    return {
+        "id": api_key.id, "name": req.name, "key_prefix": key_prefix,
+        "raw_key": raw_key,  # Only returned once
+        "created_at": api_key.created_at.isoformat(),
+    }
+
+
+@router.delete("/api/platform-keys/{key_id}")
+async def revoke_api_key(
+    key_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(PlatformApiKey).where(PlatformApiKey.id == key_id, PlatformApiKey.user_id == user.id)
+    )
+    key = result.scalar_one_or_none()
+    if not key:
+        raise HTTPException(status_code=404, detail="API key not found")
+
+    await db.delete(key)
+    await db.commit()
+    return {"status": "revoked"}
+
+
+# ═══════════════════════════════════════════════════════════════
+# API-key-authenticated workflow trigger
+# ═══════════════════════════════════════════════════════════════
+
+@router.post("/api/v1/workflows/{workflow_id}/run")
+async def api_trigger_workflow(
+    workflow_id: str,
+    request: Request,
+):
+    """Trigger a workflow run using a platform API key (Bearer token).
+    
+    This is the external API for programmatic workflow execution.
+    No Firebase token needed — uses platform API key instead.
+    """
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer token")
+    
+    raw_key = auth_header[7:]
+    key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+
+    async with async_session() as db:
+        result = await db.execute(
+            select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
+        )
+        api_key = result.scalar_one_or_none()
+        if not api_key:
+            raise HTTPException(status_code=401, detail="Invalid API key")
+
+        # Update last_used_at
+        api_key.last_used_at = datetime.now(timezone.utc)
+
+        # Find the workflow
+        wf_result = await db.execute(
+            select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == api_key.user_id)
+        )
+        workflow = wf_result.scalar_one_or_none()
+        if not workflow:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+
+        # Parse input
+        input_data = {}
+        try:
+            input_data = await request.json()
+        except Exception:
+            pass
+
+        from models import new_id
+        run = WorkflowRun(
+            id=new_id(),
+            workflow_id=workflow.id,
+            status="running",
+            input_data=input_data,
+            triggered_by="api",
+        )
+        db.add(run)
+        await db.commit()
+
+        import asyncio
+        from engine import execute_workflow
+        asyncio.create_task(execute_workflow(run.id, db))
+
+        return {"status": "triggered", "run_id": run.id, "workflow_id": workflow.id}

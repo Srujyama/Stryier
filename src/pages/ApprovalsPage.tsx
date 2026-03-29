@@ -5,7 +5,7 @@ import type { ApprovalOut } from '../api/client';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
-import { Separator } from '../components/ui/separator';
+
 import { cn } from '../lib/utils';
 
 export default function ApprovalsPage() {
@@ -16,12 +16,17 @@ export default function ApprovalsPage() {
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const api = useApi();
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [p, all] = await Promise.all([api.approvals.listPending(), api.approvals.listAll()]);
       setPending(p);
       setHistory(all.filter(a => a.status !== 'pending'));
+    } catch (e) {
+      setLoadError((e as Error).message || 'Failed to load approvals');
     } finally { setLoading(false); }
   };
 
@@ -30,7 +35,12 @@ export default function ApprovalsPage() {
 
   const handleDecision = async (id: string, action: 'approve' | 'reject') => {
     setDecidingId(id);
-    try { await api.approvals.decide(id, action); load(); } finally { setDecidingId(null); }
+    try {
+      await api.approvals.decide(id, action);
+      load();
+    } catch (e) {
+      console.error('Approval decision failed:', e);
+    } finally { setDecidingId(null); }
   };
 
   const items = tab === 'pending' ? pending : history;
@@ -63,6 +73,13 @@ export default function ApprovalsPage() {
 
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+      ) : loadError ? (
+        <div className="text-center py-20">
+          <Shield size={28} className="text-destructive/30 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
+          <p className="text-sm text-muted-foreground mb-4">{loadError}</p>
+          <Button onClick={load}>Try again</Button>
+        </div>
       ) : items.length === 0 ? (
         <div className="text-center py-20">
           <Shield size={28} className="text-muted-foreground/30 mx-auto mb-4" />
