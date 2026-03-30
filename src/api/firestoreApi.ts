@@ -658,11 +658,23 @@ export const firestoreSettings = {
 export async function createUserProfile(): Promise<void> {
   const uid = getUid();
   const userRef = doc(db, 'users', uid);
-  const userSnap = await getDoc(userRef);
 
-  // Only create if the user doc doesn't exist yet
-  if (userSnap.exists()) return;
+  // Step 1: Check if profile already exists
+  let exists = false;
+  try {
+    const userSnap = await getDoc(userRef);
+    exists = userSnap.exists();
+  } catch (e) {
+    console.warn('[Firestore] Could not read user profile (will create):', e);
+  }
 
+  if (exists) {
+    console.log('[Firestore] User profile already exists for', uid);
+    return;
+  }
+
+  // Step 2: Create user profile doc
+  console.log('[Firestore] Creating user profile for', uid);
   await setDoc(userRef, {
     uid,
     email: auth.currentUser?.email || null,
@@ -672,24 +684,31 @@ export async function createUserProfile(): Promise<void> {
     dataSeeded: false,
     createdAt: new Date().toISOString(),
   });
+  console.log('[Firestore] User profile doc written successfully');
 
-  // Seed default budget config
+  // Step 3: Seed default budget config
   await setDoc(doc(db, 'users', uid, 'budget', 'config'), {
     id: 'config',
     global_monthly_budget: 100.0,
     alert_threshold_pct: 80,
     current_month_spend: 0,
   });
+  console.log('[Firestore] Budget config seeded');
 
-  // Seed global templates if they don't exist yet
-  const templatesSnap = await getDocs(collection(db, 'templates'));
-  if (templatesSnap.empty) {
-    const { DEMO_TEMPLATES } = await import('../stores/demoData');
-    const batch = writeBatch(db);
-    for (const t of DEMO_TEMPLATES) {
-      batch.set(doc(db, 'templates', t.id), { ...t });
+  // Step 4: Seed global templates if empty
+  try {
+    const templatesSnap = await getDocs(collection(db, 'templates'));
+    if (templatesSnap.empty) {
+      const { DEMO_TEMPLATES } = await import('../stores/demoData');
+      const batch = writeBatch(db);
+      for (const t of DEMO_TEMPLATES) {
+        batch.set(doc(db, 'templates', t.id), { ...t });
+      }
+      await batch.commit();
+      console.log('[Firestore] Templates seeded');
     }
-    await batch.commit();
+  } catch (e) {
+    console.warn('[Firestore] Template seeding failed (non-fatal):', e);
   }
 
   console.log('[Firestore] User profile created for', uid);
@@ -720,60 +739,77 @@ export async function completeOnboarding(): Promise<void> {
 export async function seedDemoDataIfNeeded(): Promise<void> {
   const uid = getUid();
   const userRef = doc(db, 'users', uid);
-  const userSnap = await getDoc(userRef);
+
+  // Step 1: Write user profile doc FIRST (separate from batch)
+  // This must succeed before we can write subcollections
+  let userSnap;
+  try {
+    userSnap = await getDoc(userRef);
+  } catch (e) {
+    // If we can't even read the user doc, create it first
+    console.warn('[Firestore] Could not read user doc, creating it:', e);
+    await setDoc(userRef, {
+      uid,
+      email: auth.currentUser?.email || null,
+      name: auth.currentUser?.displayName || 'User',
+      isGuest: auth.currentUser?.isAnonymous ?? true,
+      dataSeeded: false,
+      createdAt: new Date().toISOString(),
+    });
+    userSnap = await getDoc(userRef);
+  }
 
   // Check if this user already has data seeded
   if (userSnap.exists() && userSnap.data()?.dataSeeded) return;
 
-  // Import demo data
+  // Step 2: Mark user as seeded (separate write, not in batch)
+  await setDoc(userRef, {
+    uid,
+    email: auth.currentUser?.email || null,
+    name: auth.currentUser?.displayName || 'User',
+    isGuest: auth.currentUser?.isAnonymous ?? true,
+    dataSeeded: true,
+    createdAt: new Date().toISOString(),
+  }, { merge: true });
+
+  // Step 3: Import demo data
   const {
     DEMO_WORKFLOWS, DEMO_RUNS, DEMO_APPROVALS,
     DEMO_BUDGET, DEMO_MEMORIES,
   } = await import('../stores/demoData');
 
+  // Step 4: Seed subcollection data in a batch (no user profile doc in here)
   const batch = writeBatch(db);
 
-  // Mark user as seeded
-  batch.set(userRef, {
-    uid,
-    email: auth.currentUser?.email || null,
-    name: auth.currentUser?.displayName || 'User',
-    dataSeeded: true,
-    createdAt: new Date().toISOString(),
-  }, { merge: true });
-
-  // Seed workflows
   for (const wf of DEMO_WORKFLOWS) {
     batch.set(doc(db, 'users', uid, 'workflows', wf.id), { ...wf });
   }
-
-  // Seed runs
   for (const run of DEMO_RUNS) {
     batch.set(doc(db, 'users', uid, 'runs', run.id), { ...run });
   }
-
-  // Seed approvals
   for (const appr of DEMO_APPROVALS) {
     batch.set(doc(db, 'users', uid, 'approvals', appr.id), { ...appr });
   }
-
-  // Seed budget config
   batch.set(doc(db, 'users', uid, 'budget', 'config'), { ...DEMO_BUDGET });
-
-  // Seed memories
   for (const mem of DEMO_MEMORIES) {
     batch.set(doc(db, 'users', uid, 'memories', mem.id), { ...mem });
   }
 
-  // Seed templates (global collection — only if empty)
-  const templatesSnap = await getDocs(collection(db, 'templates'));
-  if (templatesSnap.empty) {
-    const { DEMO_TEMPLATES } = await import('../stores/demoData');
-    for (const t of DEMO_TEMPLATES) {
-      batch.set(doc(db, 'templates', t.id), { ...t });
-    }
-  }
-
   await batch.commit();
-  console.log('[Firestore] Demo data seeded for user', uid);
+  console.log('[Firestore] Demo data seeded for guest user', uid);
+
+  // Step 5: Seed global templates separately
+  try {
+    const templatesSnap = await getDocs(collection(db, 'templates'));
+    if (templatesSnap.empty) {
+      const { DEMO_TEMPLATES } = await import('../stores/demoData');
+      const tBatch = writeBatch(db);
+      for (const t of DEMO_TEMPLATES) {
+        tBatch.set(doc(db, 'templates', t.id), { ...t });
+      }
+      await tBatch.commit();
+    }
+  } catch (e) {
+    console.warn('[Firestore] Template seeding failed (non-fatal):', e);
+  }
 }
