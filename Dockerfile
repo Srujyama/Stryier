@@ -23,6 +23,9 @@ COPY backend/ /app/backend/
 # Copy built frontend from stage 1
 COPY --from=frontend /app/dist /app/dist
 
+# Create persistent data directory (mounted as Fly volume in production)
+RUN mkdir -p /data
+
 WORKDIR /app/backend
 
 ENV PORT=8080

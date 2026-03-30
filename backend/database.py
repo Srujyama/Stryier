@@ -1,10 +1,20 @@
 import logging
+import os
+from pathlib import Path
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from config import DATABASE_URL
 
 logger = logging.getLogger(__name__)
+
+# Ensure the database directory exists (important for volume mounts)
+if "sqlite" in DATABASE_URL:
+    # Extract file path from SQLite URL: sqlite+aiosqlite:///path or sqlite+aiosqlite:////abs/path
+    _db_path = DATABASE_URL.split("///", 1)[-1]
+    _db_dir = os.path.dirname(os.path.abspath(_db_path))
+    Path(_db_dir).mkdir(parents=True, exist_ok=True)
+    logger.info(f"SQLite database path: {os.path.abspath(_db_path)}")
 
 engine = create_async_engine(
     DATABASE_URL,

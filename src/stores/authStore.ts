@@ -10,6 +10,7 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
+import { seedDemoDataIfNeeded } from '../api/firestoreApi';
 
 // ── Debug logger (dev only) ──
 const isDev = import.meta.env.DEV;
@@ -83,22 +84,10 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ user: appUser, firebaseUser: fbUser, initializing: false, loading: false });
         log('onAuthStateChanged', 'State set:', { user: appUser.uid, initializing: false, loading: false });
 
-        // Background backend sync — fire and forget
-        fbUser.getIdToken().then((token) => {
-          log('backendSync', 'Sending sync request for', fbUser.uid);
-          fetch('/api/auth/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({
-              uid: fbUser.uid,
-              email: fbUser.email,
-              name: fbUser.displayName || 'User',
-              is_guest: fbUser.isAnonymous,
-            }),
-          })
-          .then(r => log('backendSync', 'Response:', r.status))
-          .catch(e => log('backendSync', 'Failed (OK for demo):', e.message));
-        }).catch(e => log('backendSync', 'Token error:', e.message));
+        // Seed demo data to Firestore if this is a new user — fire and forget
+        seedDemoDataIfNeeded()
+          .then(() => log('firestoreSync', 'Demo data check/seed complete for', fbUser.uid))
+          .catch(e => log('firestoreSync', 'Seed error (non-fatal):', e.message));
       } else {
         log('onAuthStateChanged', 'NO USER (signed out)');
         set({ user: null, firebaseUser: null, initializing: false, loading: false });
