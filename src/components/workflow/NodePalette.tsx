@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Bot, Zap, GitBranch, MessageSquare, ArrowRight, Globe, Clock, ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
+import {
+  Bot, Zap, GitBranch, MessageSquare, ArrowRight, Globe, Clock,
+  ChevronDown, ChevronUp, GripVertical,
+  CalendarClock, Mail, FileText, Brain, Tags, Sparkles, ImageIcon, Heart,
+  Split, Repeat, Filter, Merge, ShieldAlert,
+  Send, Hash, Database, Table2, Reply,
+  Variable, Code2, Braces, Type, Calculator,
+  MessageCircle, Bell, Smartphone,
+  Upload, FileDown, FileSpreadsheet,
+  ScrollText, Archive,
+} from 'lucide-react';
 import clsx from 'clsx';
 
 interface NodeTemplate {
@@ -7,23 +17,65 @@ interface NodeTemplate {
   label: string;
   icon: typeof Bot;
   color: string;
-  category: 'triggers' | 'ai' | 'logic' | 'integrations';
+  category: 'triggers' | 'ai' | 'logic' | 'integrations' | 'data' | 'communication' | 'files' | 'utilities';
   description: string;
 }
 
 const NODE_TEMPLATES: NodeTemplate[] = [
-  // Triggers
-  { type: 'trigger', label: 'Trigger', icon: Zap, category: 'triggers', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20', description: 'Start the workflow' },
-  // AI
+  // ── Triggers ──
+  { type: 'trigger', label: 'Manual Trigger', icon: Zap, category: 'triggers', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20', description: 'Start workflow manually' },
+  { type: 'schedule', label: 'Schedule', icon: CalendarClock, category: 'triggers', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20', description: 'Cron / interval trigger' },
+  { type: 'email_trigger', label: 'Email Trigger', icon: Mail, category: 'triggers', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20', description: 'Trigger on incoming email' },
+  { type: 'form_trigger', label: 'Form Submit', icon: FileText, category: 'triggers', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20', description: 'Trigger on form submission' },
+
+  // ── AI Nodes ──
   { type: 'ai_action', label: 'AI Action', icon: Bot, category: 'ai', color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/30 hover:bg-indigo-500/20', description: 'AI processes data' },
   { type: 'ai_decision', label: 'AI Decision', icon: GitBranch, category: 'ai', color: 'text-purple-400 bg-purple-500/10 border-purple-500/30 hover:bg-purple-500/20', description: 'AI classifies / routes' },
   { type: 'ai_transform', label: 'AI Transform', icon: MessageSquare, category: 'ai', color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30 hover:bg-cyan-500/20', description: 'AI reformats data' },
-  // Logic
+  { type: 'ai_summarize', label: 'AI Summarize', icon: Brain, category: 'ai', color: 'text-violet-400 bg-violet-500/10 border-violet-500/30 hover:bg-violet-500/20', description: 'Summarize long text' },
+  { type: 'ai_classify', label: 'AI Classify', icon: Tags, category: 'ai', color: 'text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/30 hover:bg-fuchsia-500/20', description: 'Categorize into labels' },
+  { type: 'ai_extract', label: 'AI Extract', icon: Sparkles, category: 'ai', color: 'text-rose-400 bg-rose-500/10 border-rose-500/30 hover:bg-rose-500/20', description: 'Extract structured data' },
+  { type: 'ai_generate_image', label: 'AI Image Gen', icon: ImageIcon, category: 'ai', color: 'text-pink-400 bg-pink-500/10 border-pink-500/30 hover:bg-pink-500/20', description: 'Generate images via AI' },
+  { type: 'ai_sentiment', label: 'AI Sentiment', icon: Heart, category: 'ai', color: 'text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/20', description: 'Analyze sentiment / tone' },
+
+  // ── Logic ──
   { type: 'condition', label: 'Condition', icon: GitBranch, category: 'logic', color: 'text-orange-400 bg-orange-500/10 border-orange-500/30 hover:bg-orange-500/20', description: 'Branch on value' },
+  { type: 'switch', label: 'Switch', icon: Split, category: 'logic', color: 'text-orange-400 bg-orange-500/10 border-orange-500/30 hover:bg-orange-500/20', description: 'Multi-way branching' },
+  { type: 'loop', label: 'Loop', icon: Repeat, category: 'logic', color: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/30 hover:bg-yellow-500/20', description: 'Iterate over items' },
+  { type: 'filter', label: 'Filter', icon: Filter, category: 'logic', color: 'text-lime-400 bg-lime-500/10 border-lime-500/30 hover:bg-lime-500/20', description: 'Filter items by condition' },
+  { type: 'merge', label: 'Merge', icon: Merge, category: 'logic', color: 'text-teal-400 bg-teal-500/10 border-teal-500/30 hover:bg-teal-500/20', description: 'Combine multiple branches' },
   { type: 'delay', label: 'Delay', icon: Clock, category: 'logic', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Wait before next step' },
-  // Integrations
+  { type: 'error_handler', label: 'Error Handler', icon: ShieldAlert, category: 'logic', color: 'text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/20', description: 'Catch and handle errors' },
+
+  // ── Integrations ──
   { type: 'webhook', label: 'HTTP Request', icon: Globe, category: 'integrations', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Call external API' },
+  { type: 'email_send', label: 'Send Email', icon: Send, category: 'integrations', color: 'text-sky-400 bg-sky-500/10 border-sky-500/30 hover:bg-sky-500/20', description: 'Send an email' },
+  { type: 'slack', label: 'Slack Message', icon: Hash, category: 'integrations', color: 'text-violet-400 bg-violet-500/10 border-violet-500/30 hover:bg-violet-500/20', description: 'Post to Slack channel' },
+  { type: 'database', label: 'Database', icon: Database, category: 'integrations', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20', description: 'Query or write to DB' },
+  { type: 'google_sheets', label: 'Google Sheets', icon: Table2, category: 'integrations', color: 'text-green-400 bg-green-500/10 border-green-500/30 hover:bg-green-500/20', description: 'Read/write spreadsheets' },
+  { type: 'api_response', label: 'API Response', icon: Reply, category: 'integrations', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Return API response' },
   { type: 'output', label: 'Output', icon: ArrowRight, category: 'integrations', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20', description: 'End / send result' },
+
+  // ── Data ──
+  { type: 'set_variable', label: 'Set Variable', icon: Variable, category: 'data', color: 'text-sky-400 bg-sky-500/10 border-sky-500/30 hover:bg-sky-500/20', description: 'Set or update a variable' },
+  { type: 'code', label: 'Code (JS)', icon: Code2, category: 'data', color: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/30 hover:bg-yellow-500/20', description: 'Run custom JavaScript' },
+  { type: 'json_parse', label: 'JSON Parse', icon: Braces, category: 'data', color: 'text-amber-400 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20', description: 'Parse or build JSON' },
+  { type: 'text_template', label: 'Text Template', icon: Type, category: 'data', color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/30 hover:bg-indigo-500/20', description: 'Compose text from template' },
+  { type: 'math', label: 'Math', icon: Calculator, category: 'data', color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30 hover:bg-cyan-500/20', description: 'Math operations on values' },
+
+  // ── Communication ──
+  { type: 'sms', label: 'Send SMS', icon: Smartphone, category: 'communication', color: 'text-green-400 bg-green-500/10 border-green-500/30 hover:bg-green-500/20', description: 'Send SMS via Twilio' },
+  { type: 'push_notification', label: 'Push Notify', icon: Bell, category: 'communication', color: 'text-orange-400 bg-orange-500/10 border-orange-500/30 hover:bg-orange-500/20', description: 'Send push notification' },
+  { type: 'discord', label: 'Discord', icon: MessageCircle, category: 'communication', color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/30 hover:bg-indigo-500/20', description: 'Post to Discord' },
+
+  // ── Files ──
+  { type: 'file_upload', label: 'File Upload', icon: Upload, category: 'files', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Upload file to storage' },
+  { type: 'pdf_generate', label: 'Generate PDF', icon: FileDown, category: 'files', color: 'text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/20', description: 'Create PDF from template' },
+  { type: 'csv_parse', label: 'CSV Parse', icon: FileSpreadsheet, category: 'files', color: 'text-green-400 bg-green-500/10 border-green-500/30 hover:bg-green-500/20', description: 'Parse CSV data' },
+
+  // ── Utilities ──
+  { type: 'logger', label: 'Logger', icon: ScrollText, category: 'utilities', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Log data for debugging' },
+  { type: 'cache', label: 'Cache', icon: Archive, category: 'utilities', color: 'text-slate-400 bg-slate-500/10 border-slate-500/30 hover:bg-slate-500/20', description: 'Cache / retrieve values' },
 ];
 
 const CATEGORIES = [
@@ -31,6 +83,10 @@ const CATEGORIES = [
   { key: 'ai' as const, label: 'AI Nodes' },
   { key: 'logic' as const, label: 'Logic' },
   { key: 'integrations' as const, label: 'Integrations' },
+  { key: 'data' as const, label: 'Data' },
+  { key: 'communication' as const, label: 'Communication' },
+  { key: 'files' as const, label: 'Files' },
+  { key: 'utilities' as const, label: 'Utilities' },
 ];
 
 interface Props {
@@ -40,6 +96,7 @@ interface Props {
 export default function NodePalette({ onAddNode }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   const toggleCategory = (key: string) => {
     setExpandedCategory(expandedCategory === key ? null : key);
@@ -49,6 +106,14 @@ export default function NodePalette({ onAddNode }: Props) {
     event.dataTransfer.setData('application/stryda-node-type', type);
     event.dataTransfer.effectAllowed = 'move';
   };
+
+  const filteredTemplates = search.trim()
+    ? NODE_TEMPLATES.filter(t =>
+        t.label.toLowerCase().includes(search.toLowerCase()) ||
+        t.description.toLowerCase().includes(search.toLowerCase()) ||
+        t.type.toLowerCase().includes(search.toLowerCase())
+      )
+    : NODE_TEMPLATES;
 
   if (collapsed) {
     return (
@@ -73,45 +138,85 @@ export default function NodePalette({ onAddNode }: Props) {
         </button>
       </div>
 
+      {/* Search */}
+      <div className="px-2 pt-2">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search nodes..."
+          className="w-full px-2.5 py-1.5 bg-zinc-800/50 border border-white/10 rounded-lg text-[11px] text-white placeholder-zinc-600 focus:ring-1 focus:ring-violet-500 outline-none"
+        />
+      </div>
+
       <div className="p-2 space-y-1 max-h-[calc(100vh-200px)] overflow-y-auto">
-        {CATEGORIES.map(cat => {
-          const items = NODE_TEMPLATES.filter(t => t.category === cat.key);
-          const isExpanded = expandedCategory === cat.key || expandedCategory === null;
-          return (
-            <div key={cat.key}>
+        {search.trim() ? (
+          // Search results - flat list
+          <div className="space-y-0.5">
+            {filteredTemplates.length === 0 && (
+              <p className="text-[10px] text-zinc-600 text-center py-4">No nodes match "{search}"</p>
+            )}
+            {filteredTemplates.map((t) => (
               <button
-                onClick={() => toggleCategory(cat.key)}
-                className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider hover:text-zinc-300 transition-colors"
+                key={t.type}
+                onClick={() => onAddNode(t.type)}
+                draggable
+                onDragStart={(e) => handleDragStart(e, t.type)}
+                className={clsx(
+                  'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-all border cursor-grab active:cursor-grabbing',
+                  t.color,
+                )}
               >
-                {cat.label}
-                <ChevronDown size={10} className={clsx('transition-transform', isExpanded && 'rotate-180')} />
-              </button>
-              {isExpanded && (
-                <div className="space-y-0.5">
-                  {items.map((t) => (
-                    <button
-                      key={t.type}
-                      onClick={() => onAddNode(t.type)}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, t.type)}
-                      className={clsx(
-                        'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-all border cursor-grab active:cursor-grabbing',
-                        t.color,
-                      )}
-                    >
-                      <GripVertical size={10} className="text-zinc-600 shrink-0" />
-                      <t.icon size={14} />
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold truncate">{t.label}</p>
-                        <p className="text-[9px] opacity-60 truncate">{t.description}</p>
-                      </div>
-                    </button>
-                  ))}
+                <GripVertical size={10} className="text-zinc-600 shrink-0" />
+                <t.icon size={14} />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold truncate">{t.label}</p>
+                  <p className="text-[9px] opacity-60 truncate">{t.description}</p>
                 </div>
-              )}
-            </div>
-          );
-        })}
+              </button>
+            ))}
+          </div>
+        ) : (
+          // Category view
+          CATEGORIES.map(cat => {
+            const items = filteredTemplates.filter(t => t.category === cat.key);
+            if (items.length === 0) return null;
+            const isExpanded = expandedCategory === cat.key || expandedCategory === null;
+            return (
+              <div key={cat.key}>
+                <button
+                  onClick={() => toggleCategory(cat.key)}
+                  className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider hover:text-zinc-300 transition-colors"
+                >
+                  <span>{cat.label} <span className="text-zinc-700 font-normal">{items.length}</span></span>
+                  <ChevronDown size={10} className={clsx('transition-transform', isExpanded && 'rotate-180')} />
+                </button>
+                {isExpanded && (
+                  <div className="space-y-0.5">
+                    {items.map((t) => (
+                      <button
+                        key={t.type}
+                        onClick={() => onAddNode(t.type)}
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, t.type)}
+                        className={clsx(
+                          'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-all border cursor-grab active:cursor-grabbing',
+                          t.color,
+                        )}
+                      >
+                        <GripVertical size={10} className="text-zinc-600 shrink-0" />
+                        <t.icon size={14} />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold truncate">{t.label}</p>
+                          <p className="text-[9px] opacity-60 truncate">{t.description}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

@@ -155,32 +155,111 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
     (type: string, position: { x: number; y: number }) => {
       const id = `node-${++nodeIdCounter}`;
       const labels: Record<string, string> = {
-        trigger: 'New Trigger', ai_action: 'AI Action', ai_decision: 'AI Decision',
-        ai_transform: 'AI Transform', condition: 'Condition', output: 'Output',
-        webhook: 'Webhook Call', delay: 'Delay',
+        // Triggers
+        trigger: 'New Trigger', schedule: 'Schedule', email_trigger: 'Email Trigger', form_trigger: 'Form Submit',
+        // AI
+        ai_action: 'AI Action', ai_decision: 'AI Decision', ai_transform: 'AI Transform',
+        ai_summarize: 'AI Summarize', ai_classify: 'AI Classify', ai_extract: 'AI Extract',
+        ai_generate_image: 'AI Image Gen', ai_sentiment: 'AI Sentiment',
+        // Logic
+        condition: 'Condition', switch: 'Switch', loop: 'Loop', filter: 'Filter',
+        merge: 'Merge', delay: 'Delay', error_handler: 'Error Handler',
+        // Integrations
+        webhook: 'HTTP Request', email_send: 'Send Email', slack: 'Slack Message',
+        database: 'Database Query', google_sheets: 'Google Sheets', api_response: 'API Response', output: 'Output',
+        // Data
+        set_variable: 'Set Variable', code: 'Run Code', json_parse: 'JSON Parse',
+        text_template: 'Text Template', math: 'Math',
+        // Communication
+        sms: 'Send SMS', push_notification: 'Push Notify', discord: 'Discord Message',
+        // Files
+        file_upload: 'File Upload', pdf_generate: 'Generate PDF', csv_parse: 'CSV Parse',
+        // Utilities
+        logger: 'Logger', cache: 'Cache',
       };
       const descriptions: Record<string, string> = {
-        trigger: 'Starts the workflow execution', ai_action: 'AI processes data and generates output',
-        ai_decision: 'AI makes a classification or routing decision', ai_transform: 'AI transforms or reformats data',
-        condition: 'Branch based on a field value', output: 'Send result or end workflow',
-        webhook: 'Call an external API endpoint', delay: 'Wait before continuing',
+        trigger: 'Starts the workflow execution', schedule: 'Runs on a cron schedule or interval',
+        email_trigger: 'Triggers when an email is received', form_trigger: 'Triggers on form submission',
+        ai_action: 'AI processes data and generates output', ai_decision: 'AI makes a classification or routing decision',
+        ai_transform: 'AI transforms or reformats data', ai_summarize: 'AI summarizes long text into key points',
+        ai_classify: 'AI categorizes input into predefined labels', ai_extract: 'AI extracts structured data from text',
+        ai_generate_image: 'Generate images using AI models', ai_sentiment: 'Analyze sentiment and emotional tone',
+        condition: 'Branch based on a field value', switch: 'Route to different branches based on value',
+        loop: 'Iterate over a list of items', filter: 'Filter items based on a condition',
+        merge: 'Combine results from multiple branches', delay: 'Wait before continuing',
+        error_handler: 'Catch and handle errors gracefully',
+        webhook: 'Call an external API endpoint', email_send: 'Send an email message',
+        slack: 'Post a message to a Slack channel', database: 'Query or write to a database',
+        google_sheets: 'Read or write to Google Sheets', api_response: 'Return an API response',
+        output: 'Send result or end workflow',
+        set_variable: 'Set or update a workflow variable', code: 'Run custom JavaScript code',
+        json_parse: 'Parse, transform, or build JSON data', text_template: 'Compose text using a template',
+        math: 'Perform math operations on values',
+        sms: 'Send an SMS message via Twilio', push_notification: 'Send a push notification',
+        discord: 'Post a message to Discord',
+        file_upload: 'Upload a file to cloud storage', pdf_generate: 'Generate a PDF from a template',
+        csv_parse: 'Parse CSV data into structured rows',
+        logger: 'Log data for debugging', cache: 'Store or retrieve cached values',
       };
+
+      const isAI = type.startsWith('ai');
+
+      // Build default data based on type
+      const defaults: Record<string, unknown> = {
+        type, label: labels[type] || 'New Node', description: descriptions[type] || '',
+        requiresApproval: false, approvalMessage: '', timeoutMinutes: 0, timeoutAction: 'reject',
+      };
+
+      // AI defaults
+      if (isAI) {
+        Object.assign(defaults, {
+          prompt: '', model: type === 'ai_generate_image' ? 'dall-e-3' : 'claude-sonnet-4-20250514',
+          systemPrompt: 'You are a helpful AI assistant processing a workflow step.',
+          maxTokens: 2048,
+        });
+      }
+
+      // Type-specific defaults
+      const typeDefaults: Record<string, Record<string, unknown>> = {
+        schedule: { cronExpression: '0 9 * * *', timezone: 'UTC' },
+        email_trigger: { emailFilter: '' },
+        form_trigger: { formFields: '' },
+        condition: { conditionField: '', conditionOp: 'equals', conditionValue: '' },
+        switch: { switchField: '', switchCases: '' },
+        loop: { loopSource: '', loopVariable: 'item' },
+        filter: { filterField: '', filterOp: 'equals', filterValue: '' },
+        merge: { mergeStrategy: 'append' },
+        delay: { seconds: 30 },
+        error_handler: { errorAction: 'retry', retryCount: 3, fallbackValue: '' },
+        webhook: { url: '', method: 'POST', headers: {} },
+        email_send: { emailTo: '', emailSubject: '', emailBody: '' },
+        slack: { slackChannel: '', slackMessage: '' },
+        database: { dbOperation: 'select', dbTable: '', dbQuery: '' },
+        google_sheets: { sheetId: '', sheetAction: 'read_rows', sheetRange: '' },
+        api_response: { statusCode: 200, responseBody: '' },
+        output: { message: 'Workflow completed' },
+        set_variable: { variableName: '', variableValue: '' },
+        code: { codeLanguage: 'javascript', codeBody: '// Your code here\nreturn input;' },
+        json_parse: { jsonExpression: '', jsonMode: 'parse' },
+        text_template: { templateBody: '' },
+        math: { mathExpression: '' },
+        sms: { smsTo: '', smsBody: '' },
+        push_notification: { pushTitle: '', pushBody: '' },
+        discord: { discordWebhookUrl: '', discordMessage: '' },
+        file_upload: { uploadDestination: 's3', uploadPath: '' },
+        pdf_generate: { pdfTemplate: '', pdfData: '' },
+        csv_parse: { csvDelimiter: ',', csvHasHeaders: true },
+        logger: { logLevel: 'info', logMessage: '' },
+        cache: { cacheAction: 'get', cacheKey: '', cacheTtl: 3600 },
+      };
+
+      if (typeDefaults[type]) Object.assign(defaults, typeDefaults[type]);
+
       const newNode: Node = {
         id,
         type: 'custom',
         position,
-        data: {
-          type, label: labels[type] || 'New Node', description: descriptions[type] || '',
-          prompt: '', model: type.startsWith('ai') ? 'claude-sonnet-4-20250514' : undefined,
-          systemPrompt: type.startsWith('ai') ? 'You are a helpful AI assistant processing a workflow step.' : '',
-          maxTokens: 2048, requiresApproval: false, approvalMessage: '', timeoutMinutes: 0, timeoutAction: 'reject',
-          conditionField: type === 'condition' ? '' : undefined, conditionOp: type === 'condition' ? 'equals' : undefined,
-          conditionValue: type === 'condition' ? '' : undefined,
-          url: type === 'webhook' ? '' : undefined, method: type === 'webhook' ? 'POST' : undefined,
-          headers: type === 'webhook' ? {} : undefined,
-          seconds: type === 'delay' ? 30 : undefined,
-          message: type === 'output' ? 'Workflow completed' : undefined,
-        } satisfies NodeData,
+        data: defaults as unknown as NodeData,
       };
       setNodes((nds) => [...nds, newNode]);
       setSelectedNode(id);

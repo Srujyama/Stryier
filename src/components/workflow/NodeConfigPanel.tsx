@@ -1,8 +1,17 @@
 import { useState, useEffect } from 'react';
-import { X, Shield, Bot, DollarSign, Trash2, Globe, Clock, GitBranch, ArrowRight, Zap, Copy, Check, Key, Link2, Loader2 } from 'lucide-react';
-import type { NodeData } from '../../api/client';
+import {
+  X, Shield, Bot, DollarSign, Trash2, Globe, Clock, GitBranch, ArrowRight, Zap,
+  Copy, Check, Key, Link2, Loader2,
+  CalendarClock, Mail, FileText, Split, Repeat, Filter, Merge, ShieldAlert,
+  Send, Hash, Database, Table2, Reply,
+  Variable, Code2, Braces, Type, Calculator,
+  Smartphone, Bell, MessageCircle,
+  Upload, FileDown, FileSpreadsheet,
+  ScrollText, Archive,
+} from 'lucide-react';
+import type { NodeData } from '../../api/types';
 import { useApi } from '../../api/useApi';
-import type { WebhookEndpointOut } from '../../api/client';
+import type { WebhookEndpointOut } from '../../api/types';
 import clsx from 'clsx';
 
 interface Props {
@@ -107,29 +116,85 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       setCreatingWebhook(false);
     }
   };
-  const isAINode = ['ai_action', 'ai_decision', 'ai_transform'].includes(nodeType);
+  const isAINode = ['ai_action', 'ai_decision', 'ai_transform', 'ai_summarize', 'ai_classify', 'ai_extract', 'ai_generate_image', 'ai_sentiment'].includes(nodeType);
+  const isTrigger = ['trigger', 'schedule', 'email_trigger', 'form_trigger'].includes(nodeType);
+
+  // Extra state for new node types (uses data[key] fallback via index signature)
+  const [cronExpression, setCronExpression] = useState(String(data.cronExpression || '0 9 * * *'));
+  const [emailTo, setEmailTo] = useState(String(data.emailTo || ''));
+  const [emailSubject, setEmailSubject] = useState(String(data.emailSubject || ''));
+  const [emailBody, setEmailBody] = useState(String(data.emailBody || ''));
+  const [slackChannel, setSlackChannel] = useState(String(data.slackChannel || ''));
+  const [slackMessage, setSlackMessage] = useState(String(data.slackMessage || ''));
+  const [dbOperation, setDbOperation] = useState(String(data.dbOperation || 'select'));
+  const [dbTable, setDbTable] = useState(String(data.dbTable || ''));
+  const [dbQuery, setDbQuery] = useState(String(data.dbQuery || ''));
+  const [sheetId, setSheetId] = useState(String(data.sheetId || ''));
+  const [sheetAction, setSheetAction] = useState(String(data.sheetAction || 'read_rows'));
+  const [sheetRange, setSheetRange] = useState(String(data.sheetRange || ''));
+  const [variableName, setVariableName] = useState(String(data.variableName || ''));
+  const [variableValue, setVariableValue] = useState(String(data.variableValue || ''));
+  const [codeBody, setCodeBody] = useState(String(data.codeBody || '// Your code here\nreturn input;'));
+  const [codeLanguage] = useState(String(data.codeLanguage || 'javascript'));
+  const [jsonExpression, setJsonExpression] = useState(String(data.jsonExpression || ''));
+  const [templateBody, setTemplateBody] = useState(String(data.templateBody || ''));
+  const [mathExpression, setMathExpression] = useState(String(data.mathExpression || ''));
+  const [switchField, setSwitchField] = useState(String(data.switchField || ''));
+  const [switchCases, setSwitchCases] = useState(String(data.switchCases || ''));
+  const [loopSource, setLoopSource] = useState(String(data.loopSource || ''));
+  const [filterField, setFilterField] = useState(String(data.filterField || ''));
+  const [filterOp, setFilterOp] = useState(String(data.filterOp || 'equals'));
+  const [filterValue, setFilterValue] = useState(String(data.filterValue || ''));
+  const [errorAction, setErrorAction] = useState(String(data.errorAction || 'retry'));
+  const [retryCount, setRetryCount] = useState(Number(data.retryCount || 3));
+  const [smsTo, setSmsTo] = useState(String(data.smsTo || ''));
+  const [smsBody, setSmsBody] = useState(String(data.smsBody || ''));
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState(String(data.discordWebhookUrl || ''));
+  const [discordMessage, setDiscordMessage] = useState(String(data.discordMessage || ''));
+  const [pushTitle, setPushTitle] = useState(String(data.pushTitle || ''));
+  const [pushBody, setPushBody] = useState(String(data.pushBody || ''));
+  const [logLevel, setLogLevel] = useState(String(data.logLevel || 'info'));
+  const [logMessage, setLogMessage] = useState(String(data.logMessage || ''));
+  const [cacheAction, setCacheAction] = useState(String(data.cacheAction || 'get'));
+  const [cacheKey, setCacheKey] = useState(String(data.cacheKey || ''));
+  const [statusCode, setStatusCode] = useState(Number(data.statusCode || 200));
+  const [responseBody, setResponseBody] = useState(String(data.responseBody || ''));
+  const [pdfTemplate, setPdfTemplate] = useState(String(data.pdfTemplate || ''));
+  const [csvDelimiter, setCsvDelimiter] = useState(String(data.csvDelimiter || ','));
+  const [uploadPath, setUploadPath] = useState(String(data.uploadPath || ''));
 
   const save = () => {
     const updates: Partial<NodeData> = { label, description, requiresApproval, approvalMessage, timeoutMinutes, timeoutAction };
 
-    if (nodeType === 'trigger') {
-      Object.assign(updates, { triggerType });
-    }
-    if (isAINode) {
-      Object.assign(updates, { prompt, systemPrompt, model, maxTokens });
-    }
-    if (nodeType === 'condition') {
-      Object.assign(updates, { conditionField, conditionOp, conditionValue });
-    }
-    if (nodeType === 'webhook') {
-      Object.assign(updates, { url, method });
-    }
-    if (nodeType === 'delay') {
-      Object.assign(updates, { seconds });
-    }
-    if (nodeType === 'output') {
-      Object.assign(updates, { message });
-    }
+    if (nodeType === 'trigger') Object.assign(updates, { triggerType });
+    if (nodeType === 'schedule') Object.assign(updates, { cronExpression });
+    if (isAINode) Object.assign(updates, { prompt, systemPrompt, model, maxTokens });
+    if (nodeType === 'condition') Object.assign(updates, { conditionField, conditionOp, conditionValue });
+    if (nodeType === 'switch') Object.assign(updates, { switchField, switchCases });
+    if (nodeType === 'loop') Object.assign(updates, { loopSource });
+    if (nodeType === 'filter') Object.assign(updates, { filterField, filterOp, filterValue });
+    if (nodeType === 'error_handler') Object.assign(updates, { errorAction, retryCount });
+    if (nodeType === 'webhook') Object.assign(updates, { url, method });
+    if (nodeType === 'email_send') Object.assign(updates, { emailTo, emailSubject, emailBody });
+    if (nodeType === 'slack') Object.assign(updates, { slackChannel, slackMessage });
+    if (nodeType === 'database') Object.assign(updates, { dbOperation, dbTable, dbQuery });
+    if (nodeType === 'google_sheets') Object.assign(updates, { sheetId, sheetAction, sheetRange });
+    if (nodeType === 'api_response') Object.assign(updates, { statusCode, responseBody });
+    if (nodeType === 'delay') Object.assign(updates, { seconds });
+    if (nodeType === 'output') Object.assign(updates, { message });
+    if (nodeType === 'set_variable') Object.assign(updates, { variableName, variableValue });
+    if (nodeType === 'code') Object.assign(updates, { codeBody, codeLanguage });
+    if (nodeType === 'json_parse') Object.assign(updates, { jsonExpression });
+    if (nodeType === 'text_template') Object.assign(updates, { templateBody });
+    if (nodeType === 'math') Object.assign(updates, { mathExpression });
+    if (nodeType === 'sms') Object.assign(updates, { smsTo, smsBody });
+    if (nodeType === 'push_notification') Object.assign(updates, { pushTitle, pushBody });
+    if (nodeType === 'discord') Object.assign(updates, { discordWebhookUrl, discordMessage });
+    if (nodeType === 'file_upload') Object.assign(updates, { uploadPath });
+    if (nodeType === 'pdf_generate') Object.assign(updates, { pdfTemplate });
+    if (nodeType === 'csv_parse') Object.assign(updates, { csvDelimiter });
+    if (nodeType === 'logger') Object.assign(updates, { logLevel, logMessage });
+    if (nodeType === 'cache') Object.assign(updates, { cacheAction, cacheKey });
 
     onUpdate(nodeId, updates);
   };
@@ -144,14 +209,18 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   };
 
   const NODE_TYPE_LABELS: Record<string, string> = {
-    trigger: 'Trigger',
-    ai_action: 'AI Action',
-    ai_decision: 'AI Decision',
-    ai_transform: 'AI Transform',
-    condition: 'Condition',
-    output: 'Output',
-    webhook: 'Webhook',
-    delay: 'Delay',
+    trigger: 'Trigger', schedule: 'Schedule', email_trigger: 'Email Trigger', form_trigger: 'Form Trigger',
+    ai_action: 'AI Action', ai_decision: 'AI Decision', ai_transform: 'AI Transform',
+    ai_summarize: 'Summarize', ai_classify: 'Classify', ai_extract: 'Extract',
+    ai_generate_image: 'Image Gen', ai_sentiment: 'Sentiment',
+    condition: 'Condition', switch: 'Switch', loop: 'Loop', filter: 'Filter',
+    merge: 'Merge', delay: 'Delay', error_handler: 'Error Handler',
+    webhook: 'HTTP Request', email_send: 'Send Email', slack: 'Slack',
+    database: 'Database', google_sheets: 'Google Sheets', api_response: 'API Response', output: 'Output',
+    set_variable: 'Variable', code: 'Code', json_parse: 'JSON', text_template: 'Template', math: 'Math',
+    sms: 'SMS', push_notification: 'Push Notify', discord: 'Discord',
+    file_upload: 'Upload', pdf_generate: 'PDF', csv_parse: 'CSV Parse',
+    logger: 'Logger', cache: 'Cache',
   };
 
   return (
@@ -453,8 +522,426 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
           </div>
         )}
 
+        {/* ── Schedule Fields ── */}
+        {nodeType === 'schedule' && (
+          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400"><CalendarClock size={12} /> Schedule</div>
+            <div>
+              <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Cron Expression</label>
+              <input value={cronExpression} onChange={(e) => setCronExpression(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-amber-500 outline-none font-mono"
+                placeholder="0 9 * * *" />
+            </div>
+            <div className="flex gap-1 flex-wrap">
+              {[{ label: 'Every min', value: '* * * * *' }, { label: 'Hourly', value: '0 * * * *' }, { label: 'Daily 9am', value: '0 9 * * *' }, { label: 'Weekly', value: '0 9 * * 1' }].map(p => (
+                <button key={p.value} onClick={() => setCronExpression(p.value)}
+                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors', cronExpression === p.value ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{p.label}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Switch Fields ── */}
+        {nodeType === 'switch' && (
+          <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-400"><Split size={12} /> Switch Logic</div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Field to switch on</label>
+              <input value={switchField} onChange={(e) => setSwitchField(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none font-mono"
+                placeholder="e.g. status, category" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Cases (comma-separated)</label>
+              <input value={switchCases} onChange={(e) => setSwitchCases(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none"
+                placeholder="approved, rejected, pending" />
+            </div>
+          </div>
+        )}
+
+        {/* ── Loop Fields ── */}
+        {nodeType === 'loop' && (
+          <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-yellow-400"><Repeat size={12} /> Loop</div>
+            <div>
+              <label className="block text-[10px] font-medium text-yellow-400/70 mb-1">Source array / field</label>
+              <input value={loopSource} onChange={(e) => setLoopSource(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-yellow-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-yellow-500 outline-none font-mono"
+                placeholder="e.g. items, records" />
+            </div>
+            <p className="text-[9px] text-yellow-500/50">Each item in the array will be processed by the connected nodes.</p>
+          </div>
+        )}
+
+        {/* ── Filter Fields ── */}
+        {nodeType === 'filter' && (
+          <div className="bg-lime-500/5 border border-lime-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-lime-400"><Filter size={12} /> Filter</div>
+            <div>
+              <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Field</label>
+              <input value={filterField} onChange={(e) => setFilterField(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-lime-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-lime-500 outline-none font-mono"
+                placeholder="e.g. status, amount" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Operator</label>
+              <select value={filterOp} onChange={(e) => setFilterOp(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-lime-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-lime-500 outline-none">
+                {CONDITION_OPS.map(op => <option key={op.value} value={op.value}>{op.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Value</label>
+              <input value={filterValue} onChange={(e) => setFilterValue(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-lime-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-lime-500 outline-none" placeholder="Value to match" />
+            </div>
+          </div>
+        )}
+
+        {/* ── Error Handler Fields ── */}
+        {nodeType === 'error_handler' && (
+          <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-red-400"><ShieldAlert size={12} /> Error Handler</div>
+            <div>
+              <label className="block text-[10px] font-medium text-red-400/70 mb-1">On error</label>
+              <div className="flex gap-1">
+                {['retry', 'skip', 'stop', 'fallback'].map(a => (
+                  <button key={a} onClick={() => setErrorAction(a)}
+                    className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
+                      errorAction === a ? 'bg-red-500/20 text-red-400 border-red-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{a}</button>
+                ))}
+              </div>
+            </div>
+            {errorAction === 'retry' && (
+              <div>
+                <label className="block text-[10px] font-medium text-red-400/70 mb-1">Retry count</label>
+                <input type="number" value={retryCount} onChange={(e) => setRetryCount(Number(e.target.value))} min={1} max={10}
+                  className="w-full px-2 py-1.5 bg-zinc-800/50 border border-red-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-red-500 outline-none" />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Email Send Fields ── */}
+        {nodeType === 'email_send' && (
+          <div className="bg-sky-500/5 border border-sky-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400"><Send size={12} /> Email</div>
+            <div>
+              <label className="block text-[10px] font-medium text-sky-400/70 mb-1">To</label>
+              <input value={emailTo} onChange={(e) => setEmailTo(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none" placeholder="recipient@example.com" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Subject</label>
+              <input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none" placeholder="Email subject" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Body</label>
+              <textarea value={emailBody} onChange={(e) => setEmailBody(e.target.value)} rows={3}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none resize-none" placeholder="Email body..." />
+            </div>
+          </div>
+        )}
+
+        {/* ── Slack Fields ── */}
+        {nodeType === 'slack' && (
+          <div className="bg-violet-500/5 border border-violet-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-400"><Hash size={12} /> Slack</div>
+            <div>
+              <label className="block text-[10px] font-medium text-violet-400/70 mb-1">Channel</label>
+              <input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-violet-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-violet-500 outline-none font-mono" placeholder="#general" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-violet-400/70 mb-1">Message</label>
+              <textarea value={slackMessage} onChange={(e) => setSlackMessage(e.target.value)} rows={3}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-violet-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none" placeholder="Message text..." />
+            </div>
+          </div>
+        )}
+
+        {/* ── Database Fields ── */}
+        {nodeType === 'database' && (
+          <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400"><Database size={12} /> Database</div>
+            <div>
+              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Operation</label>
+              <div className="flex gap-1">
+                {['select', 'insert', 'update', 'delete'].map(op => (
+                  <button key={op} onClick={() => setDbOperation(op)}
+                    className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors uppercase flex-1 font-mono',
+                      dbOperation === op ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{op}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Table</label>
+              <input value={dbTable} onChange={(e) => setDbTable(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-emerald-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none font-mono" placeholder="users" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Query / Filter</label>
+              <textarea value={dbQuery} onChange={(e) => setDbQuery(e.target.value)} rows={2}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-emerald-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none resize-none font-mono" placeholder="WHERE status = 'active'" />
+            </div>
+          </div>
+        )}
+
+        {/* ── Google Sheets Fields ── */}
+        {nodeType === 'google_sheets' && (
+          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-green-400"><Table2 size={12} /> Google Sheets</div>
+            <div>
+              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Action</label>
+              <select value={sheetAction} onChange={(e) => setSheetAction(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none">
+                <option value="read_rows">Read Rows</option><option value="append_row">Append Row</option>
+                <option value="update_row">Update Row</option><option value="clear">Clear Range</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Sheet ID</label>
+              <input value={sheetId} onChange={(e) => setSheetId(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none font-mono" placeholder="1BxiMVs0XRA..." />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Range</label>
+              <input value={sheetRange} onChange={(e) => setSheetRange(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none font-mono" placeholder="Sheet1!A1:D10" />
+            </div>
+          </div>
+        )}
+
+        {/* ── API Response Fields ── */}
+        {nodeType === 'api_response' && (
+          <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400"><Reply size={12} /> API Response</div>
+            <div>
+              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Status Code</label>
+              <input type="number" value={statusCode} onChange={(e) => setStatusCode(Number(e.target.value))} min={100} max={599}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Response Body Template</label>
+              <textarea value={responseBody} onChange={(e) => setResponseBody(e.target.value)} rows={3}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none font-mono" placeholder='{"status": "ok", "data": {{result}}}' />
+            </div>
+          </div>
+        )}
+
+        {/* ── Set Variable Fields ── */}
+        {nodeType === 'set_variable' && (
+          <div className="bg-sky-500/5 border border-sky-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400"><Variable size={12} /> Variable</div>
+            <div>
+              <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Name</label>
+              <input value={variableName} onChange={(e) => setVariableName(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none font-mono" placeholder="myVariable" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Value</label>
+              <input value={variableValue} onChange={(e) => setVariableValue(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none" placeholder="Value or expression" />
+            </div>
+          </div>
+        )}
+
+        {/* ── Code Fields ── */}
+        {nodeType === 'code' && (
+          <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-yellow-400"><Code2 size={12} /> Code ({codeLanguage})</div>
+            <div>
+              <label className="block text-[10px] font-medium text-yellow-400/70 mb-1">Code</label>
+              <textarea value={codeBody} onChange={(e) => setCodeBody(e.target.value)} rows={8}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-yellow-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-yellow-500 outline-none resize-none font-mono"
+                placeholder="// input contains previous node data&#10;return input;" spellCheck={false} />
+            </div>
+            <p className="text-[9px] text-yellow-500/50">Access previous node output via <code className="bg-zinc-800/50 px-1 rounded">input</code>. Return the result.</p>
+          </div>
+        )}
+
+        {/* ── JSON Parse Fields ── */}
+        {nodeType === 'json_parse' && (
+          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400"><Braces size={12} /> JSON</div>
+            <div>
+              <label className="block text-[10px] font-medium text-amber-400/70 mb-1">JSONPath or Expression</label>
+              <textarea value={jsonExpression} onChange={(e) => setJsonExpression(e.target.value)} rows={3}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-amber-500 outline-none resize-none font-mono"
+                placeholder="$.data.items or build JSON here" />
+            </div>
+          </div>
+        )}
+
+        {/* ── Text Template Fields ── */}
+        {nodeType === 'text_template' && (
+          <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-400"><Type size={12} /> Template</div>
+            <div>
+              <label className="block text-[10px] font-medium text-indigo-400/70 mb-1">Template Body</label>
+              <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={4}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-indigo-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
+                placeholder="Hello {{name}}, your order {{orderId}} is ready." />
+            </div>
+            <p className="text-[9px] text-indigo-500/50">Use {'{{variable}}'} to insert values from previous nodes.</p>
+          </div>
+        )}
+
+        {/* ── Math Fields ── */}
+        {nodeType === 'math' && (
+          <div className="bg-cyan-500/5 border border-cyan-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-400"><Calculator size={12} /> Math</div>
+            <div>
+              <label className="block text-[10px] font-medium text-cyan-400/70 mb-1">Expression</label>
+              <input value={mathExpression} onChange={(e) => setMathExpression(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-cyan-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono"
+                placeholder="price * quantity * 1.08" />
+            </div>
+            <p className="text-[9px] text-cyan-500/50">Supports +, -, *, /, %, and references to variables.</p>
+          </div>
+        )}
+
+        {/* ── SMS Fields ── */}
+        {nodeType === 'sms' && (
+          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-green-400"><Smartphone size={12} /> SMS</div>
+            <div>
+              <label className="block text-[10px] font-medium text-green-400/70 mb-1">To (phone number)</label>
+              <input value={smsTo} onChange={(e) => setSmsTo(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none font-mono" placeholder="+1234567890" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Message</label>
+              <textarea value={smsBody} onChange={(e) => setSmsBody(e.target.value)} rows={2}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none resize-none" placeholder="SMS message..." />
+            </div>
+          </div>
+        )}
+
+        {/* ── Discord Fields ── */}
+        {nodeType === 'discord' && (
+          <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-400"><MessageCircle size={12} /> Discord</div>
+            <div>
+              <label className="block text-[10px] font-medium text-indigo-400/70 mb-1">Webhook URL</label>
+              <input value={discordWebhookUrl} onChange={(e) => setDiscordWebhookUrl(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-indigo-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-indigo-500 outline-none font-mono" placeholder="https://discord.com/api/webhooks/..." />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-indigo-400/70 mb-1">Message</label>
+              <textarea value={discordMessage} onChange={(e) => setDiscordMessage(e.target.value)} rows={2}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-indigo-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-indigo-500 outline-none resize-none" placeholder="Discord message..." />
+            </div>
+          </div>
+        )}
+
+        {/* ── Push Notification Fields ── */}
+        {nodeType === 'push_notification' && (
+          <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-400"><Bell size={12} /> Push Notification</div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Title</label>
+              <input value={pushTitle} onChange={(e) => setPushTitle(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none" placeholder="Notification title" />
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Body</label>
+              <textarea value={pushBody} onChange={(e) => setPushBody(e.target.value)} rows={2}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none resize-none" placeholder="Notification body..." />
+            </div>
+          </div>
+        )}
+
+        {/* ── File Upload Fields ── */}
+        {nodeType === 'file_upload' && (
+          <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400"><Upload size={12} /> File Upload</div>
+            <div>
+              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Destination Path</label>
+              <input value={uploadPath} onChange={(e) => setUploadPath(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none font-mono" placeholder="uploads/documents/" />
+            </div>
+          </div>
+        )}
+
+        {/* ── PDF Generate Fields ── */}
+        {nodeType === 'pdf_generate' && (
+          <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-red-400"><FileDown size={12} /> PDF Generator</div>
+            <div>
+              <label className="block text-[10px] font-medium text-red-400/70 mb-1">HTML Template</label>
+              <textarea value={pdfTemplate} onChange={(e) => setPdfTemplate(e.target.value)} rows={4}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-red-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-red-500 outline-none resize-none font-mono"
+                placeholder="<h1>Invoice</h1><p>{{details}}</p>" />
+            </div>
+          </div>
+        )}
+
+        {/* ── CSV Parse Fields ── */}
+        {nodeType === 'csv_parse' && (
+          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-green-400"><FileSpreadsheet size={12} /> CSV Parse</div>
+            <div>
+              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Delimiter</label>
+              <div className="flex gap-1">
+                {[',', ';', '\\t', '|'].map(d => (
+                  <button key={d} onClick={() => setCsvDelimiter(d)}
+                    className={clsx('px-3 py-1 text-[10px] rounded-lg border transition-colors font-mono',
+                      csvDelimiter === d ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{d === '\\t' ? 'TAB' : d}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Logger Fields ── */}
+        {nodeType === 'logger' && (
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ScrollText size={12} /> Logger</div>
+            <div>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Level</label>
+              <div className="flex gap-1">
+                {['debug', 'info', 'warn', 'error'].map(l => (
+                  <button key={l} onClick={() => setLogLevel(l)}
+                    className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
+                      logLevel === l ? 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-600 border-zinc-700 hover:text-zinc-400')}>{l}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
+              <textarea value={logMessage} onChange={(e) => setLogMessage(e.target.value)} rows={2}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Log message or expression..." />
+            </div>
+          </div>
+        )}
+
+        {/* ── Cache Fields ── */}
+        {nodeType === 'cache' && (
+          <div className="bg-slate-500/5 border border-slate-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><Archive size={12} /> Cache</div>
+            <div>
+              <label className="block text-[10px] font-medium text-slate-400/70 mb-1">Action</label>
+              <div className="flex gap-1">
+                {['get', 'set', 'delete'].map(a => (
+                  <button key={a} onClick={() => setCacheAction(a)}
+                    className={clsx('px-3 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
+                      cacheAction === a ? 'bg-slate-500/20 text-slate-300 border-slate-500/30' : 'bg-zinc-800/50 text-zinc-600 border-zinc-700 hover:text-zinc-400')}>{a}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] font-medium text-slate-400/70 mb-1">Key</label>
+              <input value={cacheKey} onChange={(e) => setCacheKey(e.target.value)}
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-slate-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-slate-500 outline-none font-mono" placeholder="cache_key" />
+            </div>
+          </div>
+        )}
+
         {/* ── HITL Approval Gate ── */}
-        {nodeType !== 'trigger' && (
+        {!isTrigger && (
           <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={requiresApproval} onChange={(e) => setRequiresApproval(e.target.checked)}

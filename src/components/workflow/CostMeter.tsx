@@ -1,6 +1,6 @@
 import { DollarSign, AlertTriangle } from 'lucide-react';
 import clsx from 'clsx';
-import type { CanvasNode } from '../../api/client';
+import type { CanvasNode } from '../../api/types';
 
 interface Props {
   nodes: CanvasNode[];
@@ -14,10 +14,13 @@ const MODEL_COSTS: Record<string, number> = {
   'claude-3-haiku-20240307': 0.002,
   'gpt-4o': 0.012,
   'gpt-4o-mini': 0.001,
+  'dall-e-3': 0.04,
 };
 
+const AI_TYPES = ['ai_action', 'ai_decision', 'ai_transform', 'ai_summarize', 'ai_classify', 'ai_extract', 'ai_generate_image', 'ai_sentiment'];
+
 export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props) {
-  const aiNodes = nodes.filter((n) => ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type));
+  const aiNodes = nodes.filter((n) => AI_TYPES.includes(n.data.type));
   const estimatedCost = aiNodes.reduce((sum, n) => sum + (MODEL_COSTS[n.data.model || 'claude-sonnet-4-20250514'] || 0.015), 0);
   const overBudget = estimatedCost > budgetLimit;
   const utilization = budgetLimit > 0 ? (estimatedCost / budgetLimit) * 100 : 0;
