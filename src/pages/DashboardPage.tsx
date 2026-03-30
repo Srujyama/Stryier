@@ -64,6 +64,51 @@ export default function DashboardPage() {
   if (!stats) return null;
 
   const formatCost = (n: number) => `$${n.toFixed(2)}`;
+  const isNewUser = stats.total_workflows === 0 && stats.total_runs === 0;
+
+  // ── Welcome state for brand-new users ──
+  if (isNewUser) {
+    return (
+      <div className="p-8 lg:p-12 max-w-3xl mx-auto animate-fade-in">
+        <div className="text-center py-16">
+          <div className="w-16 h-16 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-center mx-auto mb-6">
+            <GitBranch size={28} className="text-primary" />
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground mb-3">Welcome to Stryda</h1>
+          <p className="text-muted-foreground text-lg mb-2">Your AI agent command center</p>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-10">
+            Create your first workflow to get started. Build chains of AI actions, add human approval gates, and track every dollar spent.
+          </p>
+          <div className="flex gap-3 justify-center mb-12">
+            <Button size="lg" onClick={() => navigate('/workflows')}>
+              <GitBranch size={16} /> Create your first workflow
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => navigate('/templates')}>
+              Browse templates <ChevronRight size={14} />
+            </Button>
+          </div>
+
+          <Separator className="mb-10" />
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
+            {[
+              { icon: GitBranch, title: 'Visual Workflows', desc: 'Drag-and-drop AI agent workflows with triggers, actions, decisions, and outputs.' },
+              { icon: Shield, title: 'Human-in-the-Loop', desc: 'Add approval gates so agents pause for your review before sensitive actions.' },
+              { icon: DollarSign, title: 'Cost Control', desc: 'Track every API call with token counts and costs. Set budgets that auto-pause agents.' },
+            ].map((feature) => (
+              <Card key={feature.title}>
+                <CardContent className="p-5">
+                  <feature.icon size={20} className="text-primary mb-3" />
+                  <h3 className="text-sm font-semibold text-foreground mb-1">{feature.title}</h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{feature.desc}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">

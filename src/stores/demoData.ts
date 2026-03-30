@@ -3,7 +3,7 @@
  * No backend calls needed — everything renders from this.
  */
 
-import type { WorkflowOut, RunOut, ApprovalOut, DashboardStats, SpendSummary, BudgetConfigOut, TemplateOut, MemoryOut } from '../api/client';
+import type { WorkflowOut, RunOut, ApprovalOut, DashboardStats, SpendSummary, BudgetConfigOut, TemplateOut, MemoryOut } from '../api/types';
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3600000).toISOString();
 

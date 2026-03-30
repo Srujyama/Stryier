@@ -28,7 +28,7 @@ import type {
   MemoryCreate, MemoryStats, WebhookEndpointOut, PlatformKeyOut,
   CatalogApp, AppConnection, CategoryCount, NotificationOut,
   UserOut, ProviderKeyOut,
-} from './client';
+} from './types';
 
 // ── Helpers ──
 
@@ -652,7 +652,69 @@ export const firestoreSettings = {
 };
 
 // ══════════════════════════════════════════════════════════════
-// ── Seed demo data for new users ──
+// ── User profile for authenticated (non-guest) users ──
+// ══════════════════════════════════════════════════════════════
+
+export async function createUserProfile(): Promise<void> {
+  const uid = getUid();
+  const userRef = doc(db, 'users', uid);
+  const userSnap = await getDoc(userRef);
+
+  // Only create if the user doc doesn't exist yet
+  if (userSnap.exists()) return;
+
+  await setDoc(userRef, {
+    uid,
+    email: auth.currentUser?.email || null,
+    name: auth.currentUser?.displayName || 'User',
+    isGuest: false,
+    hasCompletedOnboarding: false,
+    dataSeeded: false,
+    createdAt: new Date().toISOString(),
+  });
+
+  // Seed default budget config
+  await setDoc(doc(db, 'users', uid, 'budget', 'config'), {
+    id: 'config',
+    global_monthly_budget: 100.0,
+    alert_threshold_pct: 80,
+    current_month_spend: 0,
+  });
+
+  // Seed global templates if they don't exist yet
+  const templatesSnap = await getDocs(collection(db, 'templates'));
+  if (templatesSnap.empty) {
+    const { DEMO_TEMPLATES } = await import('../stores/demoData');
+    const batch = writeBatch(db);
+    for (const t of DEMO_TEMPLATES) {
+      batch.set(doc(db, 'templates', t.id), { ...t });
+    }
+    await batch.commit();
+  }
+
+  console.log('[Firestore] User profile created for', uid);
+}
+
+// ══════════════════════════════════════════════════════════════
+// ── Onboarding helpers ──
+// ══════════════════════════════════════════════════════════════
+
+export async function getOnboardingStatus(): Promise<boolean> {
+  const uid = getUid();
+  const userRef = doc(db, 'users', uid);
+  const userSnap = await getDoc(userRef);
+  if (!userSnap.exists()) return false;
+  return userSnap.data()?.hasCompletedOnboarding === true;
+}
+
+export async function completeOnboarding(): Promise<void> {
+  const uid = getUid();
+  const userRef = doc(db, 'users', uid);
+  await updateDoc(userRef, { hasCompletedOnboarding: true });
+}
+
+// ══════════════════════════════════════════════════════════════
+// ── Seed demo data for guest users only ──
 // ══════════════════════════════════════════════════════════════
 
 export async function seedDemoDataIfNeeded(): Promise<void> {

@@ -10,7 +10,7 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { seedDemoDataIfNeeded } from '../api/firestoreApi';
+import { seedDemoDataIfNeeded, createUserProfile } from '../api/firestoreApi';
 
 // ── Debug logger (dev only) ──
 const isDev = import.meta.env.DEV;
@@ -84,10 +84,16 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ user: appUser, firebaseUser: fbUser, initializing: false, loading: false });
         log('onAuthStateChanged', 'State set:', { user: appUser.uid, initializing: false, loading: false });
 
-        // Seed demo data to Firestore if this is a new user — fire and forget
-        seedDemoDataIfNeeded()
-          .then(() => log('firestoreSync', 'Demo data check/seed complete for', fbUser.uid))
-          .catch(e => log('firestoreSync', 'Seed error (non-fatal):', e.message));
+        // Guest users get demo data seeded; real users get a clean profile
+        if (fbUser.isAnonymous) {
+          seedDemoDataIfNeeded()
+            .then(() => console.log('[Firestore] Demo data seeded for guest', fbUser.uid))
+            .catch(e => console.error('[Firestore] Seed error:', e));
+        } else {
+          createUserProfile()
+            .then(() => console.log('[Firestore] User profile ensured for', fbUser.uid))
+            .catch((e: Error) => console.error('[Firestore] Profile error:', e));
+        }
       } else {
         log('onAuthStateChanged', 'NO USER (signed out)');
         set({ user: null, firebaseUser: null, initializing: false, loading: false });

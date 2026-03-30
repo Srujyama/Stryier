@@ -66,6 +66,67 @@ export default function CostControlPage() {
   if (!spend || !config) return null;
 
   const f = (n: number) => `$${n.toFixed(2)}`;
+  const isNewUser = spend.total_month_spend === 0 && spend.per_workflow.length === 0;
+
+  // ── Welcome state for users with no spend data ──
+  if (isNewUser) {
+    return (
+      <div className="p-8 lg:p-12 max-w-3xl mx-auto animate-fade-in">
+        <div className="text-center py-16">
+          <div className="w-14 h-14 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center mx-auto mb-5">
+            <DollarSign size={24} className="text-primary" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground mb-2">Cost Control</h1>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-8">
+            No spend data yet. Once you run workflows, you'll see a breakdown of costs by workflow, model, and day. Set budgets to auto-pause agents that exceed limits.
+          </p>
+          <div className="flex gap-3 justify-center mb-8">
+            <Button variant="outline" onClick={() => setEditBudget(true)}>
+              <Settings size={14} /> Set your budget
+            </Button>
+          </div>
+
+          {/* Budget settings inline for new users */}
+          {editBudget && (
+            <Card className="max-w-sm mx-auto text-left">
+              <CardContent className="p-5">
+                <h3 className="text-sm font-semibold mb-4">Budget settings</h3>
+                <div className="space-y-4 mb-4">
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Monthly budget ($)</label>
+                    <Input type="number" value={newBudget} onChange={e => setNewBudget(Number(e.target.value))} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Alert at (%)</label>
+                    <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} />
+                  </div>
+                </div>
+                {saveError && <p className="text-xs text-destructive mb-2">{saveError}</p>}
+                <Button onClick={saveBudget} disabled={saving} size="sm" className="w-full">
+                  {saving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save budget</>}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="grid grid-cols-3 gap-6 mt-10 text-left max-w-lg mx-auto">
+            <div className="text-center">
+              <p className="text-2xl font-semibold text-foreground">{f(config.global_monthly_budget)}</p>
+              <p className="text-xs text-muted-foreground mt-1">Monthly budget</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-semibold text-foreground">{config.alert_threshold_pct}%</p>
+              <p className="text-xs text-muted-foreground mt-1">Alert threshold</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-semibold text-foreground">$0.00</p>
+              <p className="text-xs text-muted-foreground mt-1">Spent this month</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 lg:p-12 max-w-5xl mx-auto animate-fade-in">

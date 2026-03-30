@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import { useState } from 'react';
 import Sidebar from './Sidebar';
 import DemoTour from '../common/DemoTour';
+import NewUserOnboarding from '../common/NewUserOnboarding';
 
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
@@ -12,7 +13,9 @@ export default function AppLayout() {
       <main className="flex-1 overflow-auto">
         <Outlet />
       </main>
+      {/* Guest users see DemoTour; new authenticated users see onboarding */}
       <DemoTour />
+      <NewUserOnboarding />
     </div>
   );
 }

@@ -1,0 +1,252 @@
+/**
+ * Shared type definitions for the API layer.
+ * Used by firestoreApi.ts, client.ts (legacy), and all pages/components.
+ */
+
+// ── Auth ──
+export interface UserOut {
+  id: string;
+  email: string;
+  name: string;
+}
+
+// ── Workflows ──
+export interface WorkflowOut {
+  id: string;
+  name: string;
+  description: string;
+  canvas_data: CanvasData;
+  budget_limit_per_run: number;
+  monthly_budget: number;
+  is_active: boolean;
+  is_template: boolean;
+  template_category: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CanvasData {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+}
+
+export interface CanvasNode {
+  id: string;
+  type: string;
+  position: { x: number; y: number };
+  data: NodeData;
+}
+
+export interface NodeData {
+  type: string;
+  label: string;
+  description?: string;
+  // Trigger fields
+  triggerType?: 'manual' | 'webhook' | 'api';
+  // AI node fields
+  prompt?: string;
+  model?: string;
+  systemPrompt?: string;
+  maxTokens?: number;
+  // HITL approval gate
+  requiresApproval?: boolean;
+  approvalMessage?: string;
+  timeoutMinutes?: number;
+  timeoutAction?: 'approve' | 'reject' | 'skip';
+  // Condition fields
+  conditionField?: string;
+  conditionOp?: string;
+  conditionValue?: string;
+  // Webhook fields
+  url?: string;
+  method?: string;
+  headers?: Record<string, string>;
+  // Delay fields
+  seconds?: number;
+  // Output fields
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface CanvasEdge {
+  id: string;
+  source: string;
+  target: string;
+}
+
+// ── Runs ──
+export interface RunOut {
+  id: string;
+  workflow_id: string;
+  workflow_name: string;
+  status: string;
+  current_node_id: string;
+  input_data: Record<string, unknown>;
+  output_data: Record<string, unknown>;
+  node_results: Record<string, unknown>;
+  total_cost: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  started_at: string;
+  completed_at: string | null;
+}
+
+// ── Notifications ──
+export interface NotificationOut {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string;
+  is_read: boolean;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+// ── Approvals ──
+export interface ApprovalOut {
+  id: string;
+  run_id: string;
+  node_id: string;
+  reason: string;
+  context_data: Record<string, unknown>;
+  status: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+// ── Budget ──
+export interface BudgetConfigOut {
+  id: string;
+  global_monthly_budget: number;
+  alert_threshold_pct: number;
+  current_month_spend: number;
+}
+
+export interface SpendSummary {
+  total_month_spend: number;
+  budget_limit: number;
+  budget_remaining: number;
+  utilization_pct: number;
+  alert_triggered: boolean;
+  per_workflow: { workflow_id: string; workflow_name: string; spend: number; run_count: number }[];
+  per_model: { provider: string; model: string; spend: number; input_tokens: number; output_tokens: number }[];
+  daily_spend: { date: string; spend: number }[];
+}
+
+// ── Dashboard ──
+export interface DashboardStats {
+  total_workflows: number;
+  active_workflows: number;
+  total_runs: number;
+  runs_today: number;
+  pending_approvals: number;
+  total_spend_this_month: number;
+  budget_remaining: number;
+  budget_utilization_pct: number;
+  recent_runs: RunOut[];
+  pending_approval_items: ApprovalOut[];
+}
+
+// ── Templates ──
+export interface TemplateOut {
+  id: string;
+  name: string;
+  description: string;
+  canvas_data: CanvasData;
+  template_category: string;
+  created_at: string;
+}
+
+// ── Memory ──
+export interface MemoryOut {
+  id: string;
+  type: 'user' | 'agent' | 'system';
+  content: string;
+  tags: string[];
+  workflow_id: string | null;
+  workflow_name: string;
+  relevance: number;
+  created_at: string;
+}
+
+export interface MemoryCreate {
+  content: string;
+  type?: string;
+  tags?: string[];
+  workflow_id?: string | null;
+  workflow_name?: string;
+}
+
+export interface MemoryStats {
+  total: number;
+  user: number;
+  agent: number;
+  system: number;
+}
+
+// ── Settings / Provider Keys ──
+export interface ProviderKeyOut {
+  id: string;
+  provider: string;
+  key_prefix: string;
+  is_valid: boolean;
+  last_tested_at: string | null;
+  created_at: string;
+}
+
+// ── Integrations ──
+export interface CatalogApp {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon_url: string;
+  color: string;
+  auth_type: 'oauth2' | 'api_key' | 'webhook' | 'none';
+  is_available: boolean;
+  is_popular: boolean;
+  api_key_url?: string;
+  actions: { key: string; label: string; description: string; type: 'action' | 'trigger' }[];
+  action_count: number;
+  trigger_count: number;
+}
+
+export interface AppConnection {
+  id: string;
+  provider: string;
+  status: string;
+  scopes: string;
+  metadata: Record<string, unknown>;
+  connected_at: string;
+  token_expires_at: string | null;
+}
+
+export interface CategoryCount {
+  name: string;
+  count: number;
+}
+
+// ── Webhooks ──
+export interface WebhookEndpointOut {
+  id: string;
+  name: string;
+  slug: string;
+  url: string;
+  secret: string;
+  is_active: boolean;
+  events_count: number;
+  last_triggered_at: string | null;
+  created_at: string;
+}
+
+// ── Platform API Keys ──
+export interface PlatformKeyOut {
+  id: string;
+  name: string;
+  key_prefix: string;
+  raw_key?: string;
+  last_used_at: string | null;
+  created_at: string;
+}
