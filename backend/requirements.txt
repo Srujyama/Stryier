@@ -11,3 +11,4 @@ aiosqlite==0.20.0
 greenlet>=3.0.0
 cryptography>=42.0.0
 firebase-admin>=6.5.0
+croniter>=2.0.0
