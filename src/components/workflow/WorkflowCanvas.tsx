@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef, type DragEvent } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect, type DragEvent } from 'react';
 import {
   ReactFlow,
   Controls,
@@ -17,7 +17,7 @@ import {
   ConnectionLineType,
 } from '@xyflow/react';
 import Dagre from '@dagrejs/dagre';
-import { AlignCenter } from 'lucide-react';
+import { AlignCenter, Undo2, Redo2, Copy, Clipboard } from 'lucide-react';
 import WorkflowNode from './WorkflowNode';
 import NodeConfigPanel from './NodeConfigPanel';
 import NodePalette from './NodePalette';
@@ -66,10 +66,101 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
   const [reactFlowInstance, setReactFlowInstance] = useState<{ screenToFlowPosition: (pos: { x: number; y: number }) => { x: number; y: number } } | null>(null);
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
 
+  // Undo/Redo history
+  const historyRef = useRef<{ nodes: Node[]; edges: Edge[] }[]>([]);
+  const historyIndexRef = useRef(-1);
+  const maxHistory = 50;
+  const isUndoRedoRef = useRef(false);
+
+  const pushHistory = useCallback((n: Node[], e: Edge[]) => {
+    if (isUndoRedoRef.current) { isUndoRedoRef.current = false; return; }
+    const history = historyRef.current;
+    const idx = historyIndexRef.current;
+    // Truncate any redo stack
+    historyRef.current = history.slice(0, idx + 1);
+    historyRef.current.push({ nodes: JSON.parse(JSON.stringify(n)), edges: JSON.parse(JSON.stringify(e)) });
+    if (historyRef.current.length > maxHistory) historyRef.current.shift();
+    historyIndexRef.current = historyRef.current.length - 1;
+  }, []);
+
+  const undo = useCallback(() => {
+    if (historyIndexRef.current <= 0) return;
+    historyIndexRef.current -= 1;
+    const state = historyRef.current[historyIndexRef.current];
+    isUndoRedoRef.current = true;
+    setNodes(state.nodes);
+    setEdges(state.edges);
+    setHasChanges(true);
+  }, [setNodes, setEdges]);
+
+  const redo = useCallback(() => {
+    if (historyIndexRef.current >= historyRef.current.length - 1) return;
+    historyIndexRef.current += 1;
+    const state = historyRef.current[historyIndexRef.current];
+    isUndoRedoRef.current = true;
+    setNodes(state.nodes);
+    setEdges(state.edges);
+    setHasChanges(true);
+  }, [setNodes, setEdges]);
+
+  // Copy/Paste clipboard
+  const clipboardRef = useRef<Node[]>([]);
+
+  const copySelectedNodes = useCallback(() => {
+    const selected = nodes.filter(n => n.selected);
+    if (selected.length === 0 && selectedNode) {
+      const node = nodes.find(n => n.id === selectedNode);
+      if (node) clipboardRef.current = [JSON.parse(JSON.stringify(node))];
+    } else {
+      clipboardRef.current = JSON.parse(JSON.stringify(selected));
+    }
+  }, [nodes, selectedNode]);
+
+  const pasteNodes = useCallback(() => {
+    if (clipboardRef.current.length === 0) return;
+    const newNodes: Node[] = clipboardRef.current.map(n => {
+      const id = `node-${++nodeIdCounter}`;
+      return {
+        ...n,
+        id,
+        position: { x: n.position.x + 50, y: n.position.y + 50 },
+        selected: false,
+        data: { ...n.data, label: `${n.data.label} (copy)` },
+      };
+    });
+    setNodes(nds => [...nds, ...newNodes]);
+    setHasChanges(true);
+  }, [setNodes]);
+
+  const duplicateSelected = useCallback(() => {
+    copySelectedNodes();
+    pasteNodes();
+  }, [copySelectedNodes, pasteNodes]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const isMod = e.metaKey || e.ctrlKey;
+      if (isMod && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      if (isMod && e.key === 'z' && e.shiftKey) { e.preventDefault(); redo(); }
+      if (isMod && e.key === 'y') { e.preventDefault(); redo(); }
+      if (isMod && e.key === 'c') { copySelectedNodes(); }
+      if (isMod && e.key === 'v') { e.preventDefault(); pasteNodes(); }
+      if (isMod && e.key === 'd') { e.preventDefault(); duplicateSelected(); }
+      if (isMod && e.key === 's') { e.preventDefault(); handleSave(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [undo, redo, copySelectedNodes, pasteNodes, duplicateSelected]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const nodeTypes = useMemo(() => ({ custom: WorkflowNode }), []);
 
   // Track changes for save indicator
-  const markChanged = useCallback(() => setHasChanges(true), []);
+  const markChanged = useCallback(() => {
+    setHasChanges(true);
+    // Push to undo history (debounced via timeout)
+    setTimeout(() => pushHistory(nodes, edges), 0);
+  }, [pushHistory, nodes, edges]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -389,6 +480,21 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
 
         {/* Bottom toolbar */}
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
+          <div className="flex items-center gap-1 bg-zinc-800/90 backdrop-blur-sm rounded-xl border border-white/10 shadow-xl px-1">
+            <button onClick={undo} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Undo (⌘Z)">
+              <Undo2 size={14} />
+            </button>
+            <button onClick={redo} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Redo (⌘⇧Z)">
+              <Redo2 size={14} />
+            </button>
+            <div className="w-px h-5 bg-white/10" />
+            <button onClick={copySelectedNodes} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Copy (⌘C)">
+              <Copy size={14} />
+            </button>
+            <button onClick={pasteNodes} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Paste (⌘V)">
+              <Clipboard size={14} />
+            </button>
+          </div>
           <button
             onClick={autoLayout}
             className="flex items-center gap-2 px-4 py-3 bg-zinc-800/90 backdrop-blur-sm text-zinc-300 rounded-xl text-sm font-medium border border-white/10 hover:bg-zinc-700/90 transition-all shadow-xl"

@@ -9,7 +9,7 @@
 import { auth } from '../lib/firebase';
 import type { RunOut, WorkflowOut } from './types';
 
-const BASE_URL = 'https://stryda.fly.dev';
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
 
 async function getIdToken(): Promise<string> {
   const user = auth.currentUser;
@@ -51,24 +51,34 @@ export const backendWorkflows = {
     const token = await getIdToken();
     const payload = {
       name: wf.name,
-      description: wf.description,
+      description: wf.description || '',
       canvas_data: wf.canvas_data,
       budget_limit_per_run: wf.budget_limit_per_run,
       monthly_budget: wf.monthly_budget,
+      trigger_type: (wf as Record<string, unknown>).trigger_type || 'manual',
+      cron_expression: (wf as Record<string, unknown>).cron_expression || '',
     };
 
     if (wf.backend_workflow_id) {
-      // Try to update existing backend workflow
-      const putRes = await fetch(`${BASE_URL}/api/workflows/${wf.backend_workflow_id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify(payload),
-      });
-      if (putRes.ok) return wf.backend_workflow_id;
-      // If 404, fall through to create a new one
-      if (putRes.status !== 404) {
-        const text = await putRes.text().catch(() => putRes.statusText);
-        throw new Error(`Backend sync error ${putRes.status}: ${text}`);
+      // Always PUT to ensure backend has the latest canvas_data
+      try {
+        const putRes = await fetch(`${BASE_URL}/api/workflows/${wf.backend_workflow_id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        });
+        if (putRes.ok) return wf.backend_workflow_id;
+        // If 404, the backend workflow was deleted — fall through to create new one
+        if (putRes.status !== 404) {
+          const text = await putRes.text().catch(() => putRes.statusText);
+          throw new Error(`Backend sync failed (${putRes.status}): ${text}`);
+        }
+      } catch (e) {
+        // Network error — fail loudly so user knows
+        if (e instanceof TypeError && e.message.includes('fetch')) {
+          throw new Error('Cannot reach backend server. Check your connection and try again.');
+        }
+        throw e;
       }
     }
 

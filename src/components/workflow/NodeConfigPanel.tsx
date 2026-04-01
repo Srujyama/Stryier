@@ -57,6 +57,8 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   const [systemPrompt, setSystemPrompt] = useState(data.systemPrompt || '');
   const [model, setModel] = useState(data.model || 'claude-sonnet-4-20250514');
   const [maxTokens, setMaxTokens] = useState(data.maxTokens || 2048);
+  const [temperature, setTemperature] = useState<number | undefined>(data.temperature as number | undefined);
+  const [topP, setTopP] = useState<number | undefined>(data.topP as number | undefined);
   const [requiresApproval, setRequiresApproval] = useState(data.requiresApproval || false);
   const [approvalMessage, setApprovalMessage] = useState(data.approvalMessage || '');
 
@@ -168,7 +170,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
     if (nodeType === 'trigger') Object.assign(updates, { triggerType });
     if (nodeType === 'schedule') Object.assign(updates, { cronExpression });
-    if (isAINode) Object.assign(updates, { prompt, systemPrompt, model, maxTokens });
+    if (isAINode) Object.assign(updates, { prompt, systemPrompt, model, maxTokens, temperature, topP });
     if (nodeType === 'condition') Object.assign(updates, { conditionField, conditionOp, conditionValue });
     if (nodeType === 'switch') Object.assign(updates, { switchField, switchCases });
     if (nodeType === 'loop') Object.assign(updates, { loopSource });
@@ -421,6 +423,23 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               </label>
               <input type="number" value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} min={100} max={4096}
                 className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Temperature</label>
+                <input type="number" value={temperature ?? ''} onChange={(e) => setTemperature(e.target.value ? Number(e.target.value) : undefined)}
+                  min={0} max={1} step={0.1} placeholder="Default"
+                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+                <p className="text-[9px] text-zinc-600 mt-0.5">0 = precise, 1 = creative</p>
+              </div>
+              <div>
+                <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Top P</label>
+                <input type="number" value={topP ?? ''} onChange={(e) => setTopP(e.target.value ? Number(e.target.value) : undefined)}
+                  min={0} max={1} step={0.1} placeholder="Default"
+                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+                <p className="text-[9px] text-zinc-600 mt-0.5">Nucleus sampling</p>
+              </div>
             </div>
           </>
         )}
