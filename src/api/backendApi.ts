@@ -55,8 +55,8 @@ export const backendWorkflows = {
       canvas_data: wf.canvas_data,
       budget_limit_per_run: wf.budget_limit_per_run,
       monthly_budget: wf.monthly_budget,
-      trigger_type: (wf as Record<string, unknown>).trigger_type || 'manual',
-      cron_expression: (wf as Record<string, unknown>).cron_expression || '',
+      trigger_type: wf.trigger_type || 'manual',
+      cron_expression: wf.cron_expression || '',
     };
 
     if (wf.backend_workflow_id) {
