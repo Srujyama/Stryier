@@ -1,9 +1,10 @@
 import asyncio
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+import json
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Workflow, WorkflowRun
+from models import User, Workflow, WorkflowRun, new_id
 from auth import get_current_user
 from schemas import (
     WorkflowCreate, WorkflowUpdate, WorkflowOut,
@@ -18,10 +19,17 @@ router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 async def list_workflows(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    search: str | None = Query(None, description="Search by name or description"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ):
-    result = await db.execute(
-        select(Workflow).where(Workflow.user_id == user.id).order_by(Workflow.updated_at.desc())
-    )
+    q = select(Workflow).where(Workflow.user_id == user.id)
+    if search:
+        q = q.where(
+            Workflow.name.ilike(f"%{search}%") | Workflow.description.ilike(f"%{search}%")
+        )
+    q = q.order_by(Workflow.updated_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
     return [WorkflowOut.model_validate(w, from_attributes=True) for w in result.scalars().all()]
 
 
@@ -175,3 +183,115 @@ async def get_run(
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     return RunOut.model_validate(run, from_attributes=True)
+
+
+# ── Duplicate a workflow ──
+@router.post("/{workflow_id}/duplicate", response_model=WorkflowOut)
+async def duplicate_workflow(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    duplicate = Workflow(
+        id=new_id(),
+        user_id=user.id,
+        name=f"{wf.name} (copy)",
+        description=wf.description,
+        canvas_data=wf.canvas_data,
+        budget_limit_per_run=wf.budget_limit_per_run,
+        monthly_budget=wf.monthly_budget,
+        trigger_type=wf.trigger_type,
+    )
+    db.add(duplicate)
+    await db.commit()
+    await db.refresh(duplicate)
+    return WorkflowOut.model_validate(duplicate, from_attributes=True)
+
+
+# ── Export a workflow as JSON ──
+@router.get("/{workflow_id}/export")
+async def export_workflow(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    return {
+        "version": "1.0",
+        "name": wf.name,
+        "description": wf.description,
+        "canvas_data": wf.canvas_data,
+        "budget_limit_per_run": wf.budget_limit_per_run,
+        "monthly_budget": wf.monthly_budget,
+        "trigger_type": wf.trigger_type,
+        "cron_expression": wf.cron_expression,
+    }
+
+
+# ── Import a workflow from JSON ──
+@router.post("/import", response_model=WorkflowOut)
+async def import_workflow(
+    data: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    wf = Workflow(
+        id=new_id(),
+        user_id=user.id,
+        name=data.get("name", "Imported Workflow"),
+        description=data.get("description", ""),
+        canvas_data=data.get("canvas_data", {}),
+        budget_limit_per_run=data.get("budget_limit_per_run", 1.0),
+        monthly_budget=data.get("monthly_budget", 50.0),
+        trigger_type=data.get("trigger_type", "manual"),
+        cron_expression=data.get("cron_expression", ""),
+    )
+    db.add(wf)
+    await db.commit()
+    await db.refresh(wf)
+    return WorkflowOut.model_validate(wf, from_attributes=True)
+
+
+# ── Cancel a running workflow ──
+@router.post("/{workflow_id}/runs/{run_id}/cancel")
+async def cancel_run(
+    workflow_id: str,
+    run_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await db.execute(
+        select(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.workflow_id == workflow_id)
+    )
+    run = result.scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    if run.status in ("completed", "failed", "cancelled"):
+        return {"message": f"Run already {run.status}"}
+
+    from datetime import datetime, timezone
+    run.status = "cancelled"
+    run.output_data = {"message": "Cancelled by user"}
+    run.completed_at = datetime.now(timezone.utc)
+    await db.commit()
+    return {"message": "Run cancelled", "status": "cancelled"}

@@ -106,12 +106,20 @@ async def webhook_ingress(slug: str, request: Request):
         endpoint.last_triggered_at = datetime.now(timezone.utc)
         await db.commit()
 
-        # Execute in background
+        # Execute in background with a fresh DB session
         import asyncio
         from engine import execute_workflow
-        asyncio.create_task(execute_workflow(run.id, db))
 
-        return {"status": "triggered", "run_id": run.id, "workflow_id": workflow.id}
+        run_id = run.id
+        wf_id = workflow.id
+
+        async def _run_workflow_bg(rid: str):
+            async with async_session() as bg_db:
+                await execute_workflow(rid, bg_db)
+
+        asyncio.create_task(_run_workflow_bg(run_id))
+
+        return {"status": "triggered", "run_id": run_id, "workflow_id": wf_id}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -327,6 +335,14 @@ async def api_trigger_workflow(
 
         import asyncio
         from engine import execute_workflow
-        asyncio.create_task(execute_workflow(run.id, db))
 
-        return {"status": "triggered", "run_id": run.id, "workflow_id": workflow.id}
+        run_id = run.id
+        wf_id = workflow.id
+
+        async def _run_api_workflow_bg(rid: str):
+            async with async_session() as bg_db:
+                await execute_workflow(rid, bg_db)
+
+        asyncio.create_task(_run_api_workflow_bg(run_id))
+
+        return {"status": "triggered", "run_id": run_id, "workflow_id": wf_id}

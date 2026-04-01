@@ -55,6 +55,8 @@ async def call_claude(
     user_message: str,
     model: str = DEFAULT_MODEL,
     max_tokens: int = 2048,
+    temperature: float | None = None,
+    top_p: float | None = None,
     user_api_key: str | None = None,
 ) -> dict:
     """Call Anthropic Claude API. Returns dict with response text, token counts, cost."""
@@ -66,12 +68,18 @@ async def call_claude(
         )
 
     client = _get_anthropic_client(api_key)
-    response = await client.messages.create(
-        model=model,
-        max_tokens=max_tokens,
-        system=system_prompt,
-        messages=[{"role": "user", "content": user_message}],
-    )
+    kwargs: dict = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": system_prompt,
+        "messages": [{"role": "user", "content": user_message}],
+    }
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+    if top_p is not None:
+        kwargs["top_p"] = top_p
+
+    response = await client.messages.create(**kwargs)
 
     input_tokens = response.usage.input_tokens
     output_tokens = response.usage.output_tokens
@@ -94,6 +102,8 @@ async def call_openai(
     user_message: str,
     model: str = "gpt-4o-mini",
     max_tokens: int = 2048,
+    temperature: float | None = None,
+    top_p: float | None = None,
     user_api_key: str | None = None,
 ) -> dict:
     """Call OpenAI API. Returns dict with response text, token counts, cost."""
@@ -105,14 +115,20 @@ async def call_openai(
         )
 
     client = _get_openai_client(api_key)
-    response = await client.chat.completions.create(
-        model=model,
-        max_tokens=max_tokens,
-        messages=[
+    kwargs: dict = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message},
         ],
-    )
+    }
+    if temperature is not None:
+        kwargs["temperature"] = temperature
+    if top_p is not None:
+        kwargs["top_p"] = top_p
+
+    response = await client.chat.completions.create(**kwargs)
 
     usage = response.usage
     input_tokens = usage.prompt_tokens if usage else 0
@@ -136,6 +152,8 @@ async def call_ai(
     user_message: str,
     model: str = DEFAULT_MODEL,
     max_tokens: int = 2048,
+    temperature: float | None = None,
+    top_p: float | None = None,
     user_api_key: str | None = None,
 ) -> dict:
     """Unified AI call. Routes to the correct provider based on model name.
@@ -143,9 +161,9 @@ async def call_ai(
     If user_api_key is provided, it's used instead of the platform default.
     """
     if model.startswith("claude") or model.startswith("anthropic"):
-        return await call_claude(system_prompt, user_message, model, max_tokens, user_api_key)
+        return await call_claude(system_prompt, user_message, model, max_tokens, temperature, top_p, user_api_key)
     elif model.startswith("gpt"):
-        return await call_openai(system_prompt, user_message, model, max_tokens, user_api_key)
+        return await call_openai(system_prompt, user_message, model, max_tokens, temperature, top_p, user_api_key)
     else:
         # Default to Claude
-        return await call_claude(system_prompt, user_message, model, max_tokens, user_api_key)
+        return await call_claude(system_prompt, user_message, model, max_tokens, temperature, top_p, user_api_key)
