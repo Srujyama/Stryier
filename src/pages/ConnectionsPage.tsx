@@ -60,9 +60,11 @@ export default function ConnectionsPage() {
       setCategories(cats);
       setCatalog(apps);
       setConnections(conns);
-    } catch {
+    } catch (e) {
       setCatalog([]);
       setConnections([]);
+      showToast('error', 'Failed to load integrations. Please try refreshing.');
+      if (import.meta.env.DEV) console.error('[Connections] Load error:', e);
     } finally {
       setLoading(false);
     }

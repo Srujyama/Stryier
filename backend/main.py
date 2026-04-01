@@ -25,6 +25,8 @@ from routes_memory import router as memory_router
 from routes_notifications import router as notifications_router
 from routes_integrations import router as integrations_router
 from routes_webhooks import router as webhooks_router
+from routes_teams import router as teams_router
+from routes_secrets import router as secrets_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -47,7 +49,66 @@ async def _approval_expiry_loop():
             break
         except Exception as e:
             logger.error(f"Approval expiry check failed: {e}", exc_info=True)
-            await asyncio.sleep(10)  # Back off on error
+            await asyncio.sleep(10)
+
+
+async def _cron_scheduler_loop():
+    """Background loop that checks for cron-triggered workflows every 60 seconds."""
+    from database import async_session
+    from sqlalchemy import select
+    from models import Workflow, WorkflowRun, new_id
+    from engine import execute_workflow
+    from croniter import croniter
+    from datetime import datetime, timezone
+
+    last_check = datetime.now(timezone.utc)
+
+    while True:
+        try:
+            await asyncio.sleep(60)
+            now = datetime.now(timezone.utc)
+            async with async_session() as db:
+                result = await db.execute(
+                    select(Workflow).where(
+                        Workflow.trigger_type == "schedule",
+                        Workflow.is_active == True,
+                        Workflow.cron_expression != "",
+                    )
+                )
+                workflows = result.scalars().all()
+
+                for wf in workflows:
+                    try:
+                        cron = croniter(wf.cron_expression, last_check)
+                        next_time = cron.get_next(datetime)
+                        if next_time <= now:
+                            run = WorkflowRun(
+                                id=new_id(),
+                                workflow_id=wf.id,
+                                status="running",
+                                input_data={"trigger": "cron", "scheduled_at": now.isoformat()},
+                                triggered_by="schedule",
+                            )
+                            db.add(run)
+                            await db.commit()
+                            logger.info(f"Cron trigger: starting run for workflow '{wf.name}' ({wf.id})")
+                            asyncio.create_task(_cron_run_bg(run.id))
+                    except Exception as e:
+                        logger.warning(f"Cron check failed for workflow {wf.id}: {e}")
+
+            last_check = now
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.error(f"Cron scheduler error: {e}", exc_info=True)
+            await asyncio.sleep(30)
+
+
+async def _cron_run_bg(run_id: str):
+    from database import async_session
+    from engine import execute_workflow
+    async with async_session() as db:
+        await execute_workflow(run_id, db)
 
 
 @asynccontextmanager
@@ -55,19 +116,21 @@ async def lifespan(app: FastAPI):
     await init_db()
     await seed_templates()
 
-    # Start background approval expiry checker
+    # Start background tasks
     expiry_task = asyncio.create_task(_approval_expiry_loop())
-    logger.info("Started approval expiry background checker")
+    cron_task = asyncio.create_task(_cron_scheduler_loop())
+    logger.info("Started background tasks (approval expiry + cron scheduler)")
 
     yield
 
-    # Shutdown: cancel background task
-    expiry_task.cancel()
-    try:
-        await expiry_task
-    except asyncio.CancelledError:
-        pass
-    logger.info("Stopped approval expiry background checker")
+    # Shutdown: cancel background tasks
+    for task in [expiry_task, cron_task]:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    logger.info("Stopped background tasks")
 
 
 app = FastAPI(
@@ -99,6 +162,8 @@ app.include_router(memory_router)
 app.include_router(notifications_router)
 app.include_router(integrations_router)
 app.include_router(webhooks_router)
+app.include_router(teams_router)
+app.include_router(secrets_router)
 
 
 @app.get("/api/health")

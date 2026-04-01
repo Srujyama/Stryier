@@ -55,22 +55,30 @@ export default function WorkflowEditorPage() {
     try {
       const items = await api.workflows.listRuns(id);
       setRuns(items);
-    } catch {
-      // silently fail for demo mode
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[WorkflowEditor] Run history fetch failed:', e);
+      // Don't show error toast for empty run history — this is expected for new workflows
     } finally {
       setRunsLoading(false);
     }
   }, [id, api.workflows]);
 
-  // Auto-refresh runs when panel is open and there's an active run
+  // Auto-refresh runs when panel is open and there's an active run (with backoff)
+  const [pollCount, setPollCount] = useState(0);
   useEffect(() => {
-    if (!showRuns) return;
+    if (!showRuns) { setPollCount(0); return; }
     fetchRuns();
     const hasActive = runs.some(r => r.status === 'running' || r.status === 'paused_hitl' || r.status === 'paused_budget');
-    if (!hasActive) return;
-    const interval = setInterval(fetchRuns, 3000);
-    return () => clearInterval(interval);
-  }, [showRuns, fetchRuns, runs]);
+    if (!hasActive) { setPollCount(0); return; }
+    // Exponential backoff: 3s → 5s → 8s → 12s → max 15s, stop after 100 polls
+    if (pollCount >= 100) return;
+    const delay = Math.min(3000 * Math.pow(1.3, Math.min(pollCount, 10)), 15000);
+    const timeout = setTimeout(() => {
+      setPollCount(c => c + 1);
+      fetchRuns();
+    }, delay);
+    return () => clearTimeout(timeout);
+  }, [showRuns, fetchRuns, runs, pollCount]);
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
     if (!id) return;
