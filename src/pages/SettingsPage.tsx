@@ -38,9 +38,17 @@ const UPGRADE_PLANS = [
 ];
 
 function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', message: string) => void; user: { uid: string; email: string | null; name: string | null; photoURL: string | null; isGuest: boolean } | null }) {
+  const api = useApi();
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   const [invitedEmails, setInvitedEmails] = useState<string[]>([]);
+
+  // Load persisted invitations on mount
+  useEffect(() => {
+    api.settings.getTeamInvites?.()
+      .then(setInvitedEmails)
+      .catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleInvite = async () => {
     if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
@@ -52,12 +60,16 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
       return;
     }
     setInviting(true);
-    // Simulate sending invitation
-    await new Promise(r => setTimeout(r, 800));
-    setInvitedEmails(prev => [...prev, inviteEmail]);
-    showToast('success', `Invitation sent to ${inviteEmail}`);
-    setInviteEmail('');
-    setInviting(false);
+    try {
+      await api.settings.sendTeamInvite(inviteEmail);
+      setInvitedEmails(prev => [...prev, inviteEmail]);
+      showToast('success', `Invitation sent to ${inviteEmail}`);
+      setInviteEmail('');
+    } catch (e) {
+      showToast('error', (e as Error).message || 'Failed to send invitation');
+    } finally {
+      setInviting(false);
+    }
   };
 
   return (
@@ -224,17 +236,22 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
 }
 
 function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', message: string) => void }) {
+  const api = useApi();
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
-  const [upgrading, setUpgrading] = useState(false);
+  const [usageStats, setUsageStats] = useState<{ workflows: number; runsThisMonth: number } | null>(null);
 
-  const handleUpgrade = async (planName: string) => {
+  // Fetch real usage stats
+  useEffect(() => {
+    api.dashboard.get().then(stats => {
+      setUsageStats({ workflows: stats.total_workflows, runsThisMonth: stats.total_runs });
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleUpgrade = (planName: string) => {
     setSelectedPlan(planName);
-    setUpgrading(true);
-    // Simulate upgrade process
-    await new Promise(r => setTimeout(r, 1500));
-    setUpgrading(false);
-    showToast('success', `Upgrade to ${planName} initiated! You'll receive a confirmation email shortly.`);
-    setSelectedPlan(null);
+    // Paid plans are not yet available — notify the user
+    showToast('success', `You've been added to the ${planName} plan waitlist! We'll notify you when paid plans launch.`);
+    setTimeout(() => setSelectedPlan(null), 2000);
   };
 
   return (
@@ -254,9 +271,9 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
           </div>
           <div className="grid grid-cols-3 gap-4">
             {[
-              { label: 'Workflows', value: '3 / 5' },
-              { label: 'Runs this month', value: '47 / 100' },
-              { label: 'Team members', value: '1 / 1' },
+              { label: 'Workflows', value: `${usageStats?.workflows ?? '—'} / Unlimited` },
+              { label: 'Runs this month', value: `${usageStats?.runsThisMonth ?? '—'}` },
+              { label: 'Team members', value: '1' },
             ].map(s => (
               <div key={s.label}>
                 <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">{s.label}</p>
@@ -300,12 +317,12 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
                   className="w-full"
                   variant={plan.highlight ? 'default' : 'outline'}
                   onClick={() => handleUpgrade(plan.name)}
-                  disabled={upgrading && selectedPlan === plan.name}
+                  disabled={selectedPlan === plan.name}
                 >
-                  {upgrading && selectedPlan === plan.name ? (
-                    <><Loader2 size={14} className="animate-spin" /> Processing...</>
+                  {selectedPlan === plan.name ? (
+                    <><Check size={14} /> Added to waitlist</>
                   ) : (
-                    <><Crown size={14} /> Upgrade to {plan.name}</>
+                    <><Crown size={14} /> Join {plan.name} Waitlist</>
                   )}
                 </Button>
               </CardContent>

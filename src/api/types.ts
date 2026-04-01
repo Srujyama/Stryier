@@ -21,6 +21,8 @@ export interface WorkflowOut {
   is_active: boolean;
   is_template: boolean;
   template_category: string;
+  trigger_type: string;
+  cron_expression: string;
   created_at: string;
   updated_at: string;
 }

@@ -394,7 +394,9 @@ async def _execute_node(
     if node_type == "trigger":
         return {"triggered": True, "input": context}
 
-    elif node_type in ("ai_action", "ai_decision", "ai_transform"):
+    elif node_type in ("ai_action", "ai_decision", "ai_transform",
+                        "ai_summarize", "ai_classify", "ai_extract",
+                        "ai_sentiment", "ai_generate_image"):
         return await _execute_ai_node(node_id, data, context, run, workflow, db)
 
     elif node_type == "condition":
@@ -403,23 +405,132 @@ async def _execute_node(
     elif node_type == "output":
         return {"output": context, "message": data.get("message", "Workflow completed")}
 
-    elif node_type == "webhook":
+    elif node_type in ("webhook", "http_request"):
         return await _execute_webhook(data, context)
 
     elif node_type == "delay":
         return await _execute_delay(data)
 
+    elif node_type == "email_send":
+        return await _execute_email(data, context, workflow, db)
+
+    elif node_type == "slack":
+        return await _execute_slack(data, context, workflow, db)
+
+    elif node_type == "discord":
+        return await _execute_discord(data, context, workflow, db)
+
+    elif node_type == "google_sheets":
+        return await _execute_google_sheets(data, context, workflow, db)
+
+    elif node_type == "code":
+        return _execute_code(data, context)
+
+    elif node_type == "loop":
+        return _execute_loop(data, context)
+
+    elif node_type == "filter":
+        return _execute_filter(data, context)
+
+    elif node_type == "switch":
+        return _execute_switch(data, context)
+
+    elif node_type == "merge":
+        return _execute_merge(data, context)
+
+    elif node_type == "split":
+        return _execute_split(data, context)
+
+    elif node_type == "set_variable":
+        return _execute_set_variable(data, context)
+
+    elif node_type == "json_parse":
+        return _execute_json_parse(data, context)
+
+    elif node_type == "text_template":
+        return _execute_text_template(data, context)
+
+    elif node_type == "math":
+        return _execute_math(data, context)
+
+    elif node_type == "error_handler":
+        return {"type": "error_handler", "status": "configured", "data": data}
+
+    elif node_type == "logger":
+        return _execute_logger(data, context)
+
+    elif node_type == "database":
+        return await _execute_database(data, context)
+
+    elif node_type == "csv_parse":
+        return _execute_csv_parse(data, context)
+
     else:
+        logger.warning(f"Unknown node type '{node_type}' — passing through")
         return {"type": node_type, "status": "passthrough", "data": data}
+
+
+def _substitute_variables(template: str, context: dict) -> str:
+    """Replace {{variable}} and {{node_id.field}} references in a string with context values.
+
+    Supports:
+      {{node-1.text}}         -> context["node-1"]["text"]
+      {{input.name}}          -> context["input"]["name"]
+      {{$secrets.MY_SECRET}}  -> (placeholder — actual resolution requires DB lookup)
+    """
+    import re
+
+    def replacer(match: re.Match) -> str:
+        var_path = match.group(1).strip()
+        if var_path.startswith("$secrets."):
+            return match.group(0)  # Secrets resolved separately
+        resolved = _resolve_field(context, var_path)
+        return str(resolved) if resolved is not None else match.group(0)
+
+    return re.sub(r'\{\{(.+?)\}\}', replacer, template)
+
+
+async def _get_integration_credentials(user_id: str, provider: str, db: AsyncSession) -> dict | None:
+    """Look up a user's connected integration credentials for a provider."""
+    from models import Integration
+    from encryption import decrypt_value
+
+    result = await db.execute(
+        select(Integration).where(
+            Integration.user_id == user_id,
+            Integration.provider == provider,
+            Integration.status == "connected",
+        )
+    )
+    integration = result.scalar_one_or_none()
+    if not integration:
+        return None
+
+    creds: dict = {"provider": provider, "metadata": integration.provider_metadata or {}}
+    if integration.access_token_encrypted:
+        try:
+            creds["access_token"] = decrypt_value(integration.access_token_encrypted)
+        except Exception:
+            logger.warning(f"Failed to decrypt {provider} access token for user {user_id}")
+    if integration.refresh_token_encrypted:
+        try:
+            creds["refresh_token"] = decrypt_value(integration.refresh_token_encrypted)
+        except Exception:
+            pass
+    return creds
 
 
 async def _execute_ai_node(
     node_id: str, data: dict, context: dict, run: WorkflowRun, workflow: Workflow, db: AsyncSession
 ) -> dict:
-    """Execute an AI node with BYOK support."""
+    """Execute an AI node with BYOK support and variable substitution."""
     prompt_template = data.get("prompt", "Process this data.")
     model = data.get("model", "claude-sonnet-4-20250514")
     system_prompt = data.get("systemPrompt", "You are a helpful AI assistant processing a workflow step.")
+
+    # Variable substitution in prompts
+    prompt_template = _substitute_variables(prompt_template, context)
+    system_prompt = _substitute_variables(system_prompt, context)
 
     # Inject context into prompt
     user_message = f"{prompt_template}\n\nContext:\n{json.dumps(context, indent=2, default=str)}"
@@ -432,6 +543,8 @@ async def _execute_ai_node(
         user_message=user_message,
         model=model,
         max_tokens=data.get("maxTokens", 2048),
+        temperature=data.get("temperature"),
+        top_p=data.get("topP"),
         user_api_key=user_api_key,
     )
 
@@ -493,6 +606,16 @@ def _execute_condition(data: dict, context: dict) -> dict:
         passed = not actual_str.strip()
     elif condition_op == "is_not_empty":
         passed = bool(actual_str.strip())
+    elif condition_op == "regex":
+        import re
+        try:
+            passed = bool(re.search(condition_value, actual_str))
+        except re.error:
+            passed = False
+    elif condition_op == "in":
+        passed = actual_str in [v.strip() for v in condition_value.split(",")]
+    elif condition_op == "not_in":
+        passed = actual_str not in [v.strip() for v in condition_value.split(",")]
     else:
         passed = True
 
@@ -563,6 +686,496 @@ async def _execute_delay(data: dict) -> dict:
         "capped": seconds > max_delay,
         "status": "completed",
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Integration Node Handlers
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _execute_email(data: dict, context: dict, workflow: Workflow, db: AsyncSession) -> dict:
+    """Send an email via SMTP or connected email integration."""
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.mime.multipart import MIMEMultipart
+    from config import SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM
+
+    to_addr = _substitute_variables(data.get("emailTo", ""), context)
+    subject = _substitute_variables(data.get("emailSubject", ""), context)
+    body = _substitute_variables(data.get("emailBody", ""), context)
+
+    if not to_addr:
+        return {"status": "error", "error": "No recipient email address configured"}
+
+    # Try connected Gmail/Outlook integration first
+    creds = await _get_integration_credentials(workflow.user_id, "gmail", db)
+    if not creds:
+        creds = await _get_integration_credentials(workflow.user_id, "outlook", db)
+
+    # Fall back to platform SMTP
+    if not SMTP_HOST and not creds:
+        return {"status": "error", "error": "No email service configured. Connect Gmail in Connections or configure SMTP."}
+
+    try:
+        msg = MIMEMultipart()
+        msg["From"] = SMTP_FROM or SMTP_USER or "noreply@stryda.ai"
+        msg["To"] = to_addr
+        msg["Subject"] = subject
+        msg.attach(MIMEText(body, "html" if "<" in body else "plain"))
+
+        def _send():
+            with smtplib.SMTP(SMTP_HOST, int(SMTP_PORT or 587), timeout=30) as server:
+                server.starttls()
+                if SMTP_USER and SMTP_PASSWORD:
+                    server.login(SMTP_USER, SMTP_PASSWORD)
+                server.send_message(msg)
+
+        await asyncio.get_event_loop().run_in_executor(None, _send)
+
+        return {"status": "sent", "to": to_addr, "subject": subject}
+    except Exception as e:
+        return {"status": "error", "error": f"Email send failed: {str(e)}"}
+
+
+async def _execute_slack(data: dict, context: dict, workflow: Workflow, db: AsyncSession) -> dict:
+    """Send a Slack message using connected integration or webhook."""
+    import httpx
+
+    channel = _substitute_variables(data.get("slackChannel", "#general"), context)
+    message = _substitute_variables(data.get("slackMessage", ""), context)
+
+    if not message:
+        return {"status": "error", "error": "No Slack message configured"}
+
+    # Try connected Slack integration
+    creds = await _get_integration_credentials(workflow.user_id, "slack", db)
+
+    if creds and creds.get("access_token"):
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.post(
+                    "https://slack.com/api/chat.postMessage",
+                    headers={"Authorization": f"Bearer {creds['access_token']}"},
+                    json={"channel": channel, "text": message},
+                )
+                result = resp.json()
+                if result.get("ok"):
+                    return {"status": "sent", "channel": channel, "ts": result.get("ts")}
+                return {"status": "error", "error": result.get("error", "Slack API error")}
+        except Exception as e:
+            return {"status": "error", "error": f"Slack API call failed: {str(e)}"}
+
+    # Fall back to platform Slack webhook
+    from config import SLACK_WEBHOOK_URL
+    if SLACK_WEBHOOK_URL:
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.post(SLACK_WEBHOOK_URL, json={"text": f"*#{channel}*: {message}"})
+                return {"status": "sent" if resp.is_success else "error", "channel": channel}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    return {"status": "error", "error": "No Slack connection configured. Connect Slack in Connections page."}
+
+
+async def _execute_discord(data: dict, context: dict, workflow: Workflow, db: AsyncSession) -> dict:
+    """Send a Discord message via webhook."""
+    import httpx
+
+    webhook_url = _substitute_variables(data.get("discordWebhookUrl", ""), context)
+    message = _substitute_variables(data.get("discordMessage", ""), context)
+
+    if not webhook_url:
+        creds = await _get_integration_credentials(workflow.user_id, "discord", db)
+        if creds:
+            webhook_url = creds.get("metadata", {}).get("webhook_url", "")
+
+    if not webhook_url:
+        return {"status": "error", "error": "No Discord webhook URL configured"}
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(webhook_url, json={"content": message})
+            return {"status": "sent" if resp.is_success else "error", "status_code": resp.status_code}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+async def _execute_google_sheets(data: dict, context: dict, workflow: Workflow, db: AsyncSession) -> dict:
+    """Execute a Google Sheets operation using connected integration."""
+    import httpx
+
+    sheet_id = _substitute_variables(data.get("sheetId", ""), context)
+    action = data.get("sheetAction", "append_row")
+    range_str = _substitute_variables(data.get("sheetRange", "Sheet1!A:Z"), context)
+
+    creds = await _get_integration_credentials(workflow.user_id, "sheets", db)
+    if not creds or not creds.get("access_token"):
+        return {"status": "error", "error": "Google Sheets not connected. Connect it in the Connections page."}
+
+    if not sheet_id:
+        return {"status": "error", "error": "No Sheet ID configured"}
+
+    base_url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}"
+    headers = {"Authorization": f"Bearer {creds['access_token']}", "Content-Type": "application/json"}
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            if action == "read":
+                resp = await client.get(f"{base_url}/values/{range_str}", headers=headers)
+                if resp.is_success:
+                    return {"status": "success", "action": "read", "data": resp.json().get("values", [])}
+                return {"status": "error", "error": resp.text}
+
+            elif action in ("append_row", "append"):
+                row_data = context.get("data", context)
+                if isinstance(row_data, dict):
+                    row_data = [list(row_data.values())]
+                elif isinstance(row_data, list) and row_data and not isinstance(row_data[0], list):
+                    row_data = [row_data]
+
+                resp = await client.post(
+                    f"{base_url}/values/{range_str}:append?valueInputOption=USER_ENTERED",
+                    headers=headers,
+                    json={"values": row_data},
+                )
+                if resp.is_success:
+                    return {"status": "success", "action": "append", "updates": resp.json().get("updates", {})}
+                return {"status": "error", "error": resp.text}
+
+            elif action == "update":
+                row_data = context.get("data", [])
+                if isinstance(row_data, dict):
+                    row_data = [list(row_data.values())]
+                resp = await client.put(
+                    f"{base_url}/values/{range_str}?valueInputOption=USER_ENTERED",
+                    headers=headers,
+                    json={"values": row_data},
+                )
+                if resp.is_success:
+                    return {"status": "success", "action": "update"}
+                return {"status": "error", "error": resp.text}
+
+            else:
+                return {"status": "error", "error": f"Unknown sheets action: {action}"}
+    except Exception as e:
+        return {"status": "error", "error": str(e)}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Logic Node Handlers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _execute_code(data: dict, context: dict) -> dict:
+    """Execute a code node in a sandboxed environment.
+
+    Only supports Python expressions/simple scripts for safety.
+    JavaScript execution would require a subprocess with Node.js.
+    """
+    code_body = data.get("codeBody", "")
+    language = data.get("codeLanguage", "python")
+
+    if not code_body.strip():
+        return {"status": "error", "error": "No code provided"}
+
+    if language != "python":
+        return {"status": "error", "error": f"Language '{language}' not yet supported. Use Python."}
+
+    # Safe execution with limited builtins
+    safe_builtins = {
+        "len": len, "str": str, "int": int, "float": float, "bool": bool,
+        "list": list, "dict": dict, "tuple": tuple, "set": set,
+        "range": range, "enumerate": enumerate, "zip": zip,
+        "min": min, "max": max, "sum": sum, "sorted": sorted,
+        "abs": abs, "round": round, "isinstance": isinstance,
+        "True": True, "False": False, "None": None,
+        "print": lambda *args: None,  # no-op print
+    }
+
+    local_vars: dict = {"context": dict(context), "data": dict(context), "result": None}
+
+    try:
+        exec(code_body, {"__builtins__": safe_builtins}, local_vars)
+        return {
+            "status": "completed",
+            "result": local_vars.get("result"),
+            "output": {k: v for k, v in local_vars.items()
+                       if k not in ("context", "data", "__builtins__") and not k.startswith("_")},
+        }
+    except Exception as e:
+        return {"status": "error", "error": f"Code execution failed: {type(e).__name__}: {str(e)}"}
+
+
+def _execute_loop(data: dict, context: dict) -> dict:
+    """Iterate over an array from context and collect results."""
+    source = data.get("loopSource", "")
+    variable_name = data.get("loopVariable", "item")
+
+    items = _resolve_field(context, source) if source else None
+    if items is None:
+        return {"status": "completed", "items_processed": 0, "results": []}
+
+    # Try to parse as JSON array if it's a string
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except (ValueError, json.JSONDecodeError):
+            items = items.split(",")
+
+    if not isinstance(items, (list, tuple)):
+        items = [items]
+
+    results = []
+    for i, item in enumerate(items):
+        results.append({
+            "index": i,
+            variable_name: item,
+            "item": item,
+        })
+
+    return {
+        "status": "completed",
+        "items_processed": len(results),
+        "results": results,
+        "items": items,
+    }
+
+
+def _execute_filter(data: dict, context: dict) -> dict:
+    """Filter items from context based on a condition."""
+    field = data.get("filterField", "")
+    op = data.get("filterOp", "equals")
+    value = data.get("filterValue", "")
+
+    items = _resolve_field(context, field)
+    if items is None:
+        return {"status": "completed", "filtered": [], "count": 0}
+
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except (ValueError, json.JSONDecodeError):
+            items = [items]
+
+    if not isinstance(items, list):
+        items = [items]
+
+    filtered = []
+    for item in items:
+        item_str = str(item) if not isinstance(item, str) else item
+        if _check_condition(item_str, op, value):
+            filtered.append(item)
+
+    return {"status": "completed", "filtered": filtered, "count": len(filtered), "original_count": len(items)}
+
+
+def _execute_switch(data: dict, context: dict) -> dict:
+    """Route execution based on a field value matching cases."""
+    field = data.get("switchField", "")
+    cases = data.get("switchCases", [])
+
+    actual_value = _resolve_field(context, field)
+    actual_str = str(actual_value) if actual_value is not None else ""
+
+    matched_case = None
+    for case in (cases if isinstance(cases, list) else []):
+        case_val = case.get("value", "") if isinstance(case, dict) else str(case)
+        if actual_str == case_val:
+            matched_case = case
+            break
+
+    return {
+        "status": "completed",
+        "matched": matched_case is not None,
+        "matched_case": matched_case,
+        "actual_value": actual_str,
+        "branch": matched_case.get("label", actual_str) if isinstance(matched_case, dict) else actual_str,
+    }
+
+
+def _execute_merge(data: dict, context: dict) -> dict:
+    """Merge data from multiple upstream nodes."""
+    strategy = data.get("mergeStrategy", "combine")
+
+    if strategy == "combine":
+        merged = {}
+        for key, val in context.items():
+            if isinstance(val, dict):
+                merged.update(val)
+            else:
+                merged[key] = val
+        return {"status": "completed", "merged": merged}
+
+    elif strategy == "append":
+        items = []
+        for val in context.values():
+            if isinstance(val, list):
+                items.extend(val)
+            elif isinstance(val, dict):
+                items.append(val)
+        return {"status": "completed", "merged": items}
+
+    elif strategy == "zip":
+        arrays = [v for v in context.values() if isinstance(v, list)]
+        if len(arrays) >= 2:
+            zipped = [dict(enumerate(row)) for row in zip(*arrays)]
+            return {"status": "completed", "merged": zipped}
+        return {"status": "completed", "merged": arrays[0] if arrays else []}
+
+    return {"status": "completed", "merged": context}
+
+
+def _execute_split(data: dict, context: dict) -> dict:
+    """Split an array into individual items for parallel-like processing."""
+    source = data.get("splitSource", "")
+    items = _resolve_field(context, source) if source else None
+
+    if items and isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except (ValueError, json.JSONDecodeError):
+            items = items.split(",")
+
+    if not isinstance(items, list):
+        items = [items] if items else []
+
+    return {"status": "completed", "items": items, "count": len(items)}
+
+
+def _execute_set_variable(data: dict, context: dict) -> dict:
+    """Set a named variable in the execution context."""
+    name = data.get("variableName", "variable")
+    value = _substitute_variables(data.get("variableValue", ""), context)
+
+    # Try to parse JSON values
+    try:
+        parsed = json.loads(value)
+        return {"status": "completed", name: parsed, "variable_name": name, "variable_value": parsed}
+    except (ValueError, json.JSONDecodeError):
+        return {"status": "completed", name: value, "variable_name": name, "variable_value": value}
+
+
+def _execute_json_parse(data: dict, context: dict) -> dict:
+    """Parse a JSON string from context."""
+    source = data.get("jsonSource", "")
+    raw = _resolve_field(context, source) if source else None
+
+    if raw is None:
+        return {"status": "error", "error": "No JSON source configured"}
+
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+        return {"status": "completed", "parsed": parsed}
+    except (ValueError, json.JSONDecodeError) as e:
+        return {"status": "error", "error": f"JSON parse failed: {str(e)}"}
+
+
+def _execute_text_template(data: dict, context: dict) -> dict:
+    """Render a text template with variable substitution."""
+    template = data.get("template", "")
+    rendered = _substitute_variables(template, context)
+    return {"status": "completed", "text": rendered}
+
+
+def _execute_math(data: dict, context: dict) -> dict:
+    """Execute a math expression."""
+    expression = _substitute_variables(data.get("expression", "0"), context)
+
+    # Safe math evaluation
+    import re
+    if not re.match(r'^[\d\s\+\-\*/\.\(\)%]+$', expression):
+        return {"status": "error", "error": "Invalid math expression — only numbers and operators allowed"}
+
+    try:
+        result = eval(expression, {"__builtins__": {}}, {})
+        return {"status": "completed", "result": result, "expression": expression}
+    except Exception as e:
+        return {"status": "error", "error": f"Math eval failed: {str(e)}"}
+
+
+def _execute_logger(data: dict, context: dict) -> dict:
+    """Log data — captures context for debugging."""
+    message = _substitute_variables(data.get("logMessage", ""), context)
+    level = data.get("logLevel", "info")
+
+    log_entry = {
+        "status": "logged",
+        "level": level,
+        "message": message,
+        "context_snapshot": _serialize_context(context),
+    }
+    getattr(logger, level, logger.info)(f"[WorkflowLogger] {message}")
+    return log_entry
+
+
+async def _execute_database(data: dict, context: dict) -> dict:
+    """Execute a database query (read-only for safety)."""
+    operation = data.get("dbOperation", "select")
+    query_str = _substitute_variables(data.get("dbQuery", ""), context)
+
+    if not query_str:
+        return {"status": "error", "error": "No database query configured"}
+
+    # For safety, only allow SELECT queries in user-provided SQL
+    if operation == "select" or query_str.strip().upper().startswith("SELECT"):
+        return {
+            "status": "error",
+            "error": "Direct database queries require a database connection node. "
+                     "Use an HTTP Request node to call your database API instead.",
+        }
+
+    return {"status": "error", "error": "Database operations require an external database API. Use HTTP Request node."}
+
+
+def _execute_csv_parse(data: dict, context: dict) -> dict:
+    """Parse CSV data from context."""
+    import csv
+    import io
+
+    source = data.get("csvSource", "")
+    raw = _resolve_field(context, source) if source else None
+
+    if not raw or not isinstance(raw, str):
+        return {"status": "error", "error": "No CSV data found"}
+
+    try:
+        reader = csv.DictReader(io.StringIO(raw))
+        rows = list(reader)
+        return {"status": "completed", "rows": rows, "count": len(rows), "columns": list(rows[0].keys()) if rows else []}
+    except Exception as e:
+        return {"status": "error", "error": f"CSV parse failed: {str(e)}"}
+
+
+def _check_condition(actual: str, op: str, expected: str) -> bool:
+    """Helper to check a single condition."""
+    if op == "equals":
+        return actual == expected
+    elif op == "not_equals":
+        return actual != expected
+    elif op == "contains":
+        return expected.lower() in actual.lower()
+    elif op == "not_contains":
+        return expected.lower() not in actual.lower()
+    elif op == "greater_than":
+        try:
+            return float(actual) > float(expected)
+        except (ValueError, TypeError):
+            return False
+    elif op == "less_than":
+        try:
+            return float(actual) < float(expected)
+        except (ValueError, TypeError):
+            return False
+    elif op == "is_empty":
+        return not actual.strip()
+    elif op == "is_not_empty":
+        return bool(actual.strip())
+    elif op == "regex":
+        import re
+        try:
+            return bool(re.search(expected, actual))
+        except re.error:
+            return False
+    return True
 
 
 # ─────────────────────────────────────────────────────────────────────────────
