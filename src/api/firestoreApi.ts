@@ -174,7 +174,7 @@ export const firestoreWorkflows = {
     if (!backendId) {
       // No cached backend ID — try to sync the workflow to get one
       try {
-        const wf = normalizeDates({ id: wfSnap.id, ...wfData }) as WorkflowOut & { backend_workflow_id?: string };
+        const wf = normalizeDates({ ...wfData, id: wfSnap.id }) as WorkflowOut & { backend_workflow_id?: string };
         backendId = await backendWorkflows.upsert(wf);
         await updateDoc(wfRef, { backend_workflow_id: backendId });
       } catch {
