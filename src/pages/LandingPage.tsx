@@ -5,179 +5,143 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import LandingNav from './landing/LandingNav';
 import Footer from '../components/common/Footer';
 
-/* ─────────────────────────────────────────────────
-   SCROLL PROGRESS HOOK
-───────────────────────────────────────────────── */
-function useScrollProgress() {
-  const [progress, setProgress] = useState(0);
-  const [scrollY, setScrollY] = useState(0);
+/* ─── scroll Y ─── */
+function useScrollY() {
+  const [y, setY] = useState(0);
   useEffect(() => {
-    const onScroll = () => {
-      const el = document.documentElement;
-      const total = el.scrollHeight - el.clientHeight;
-      setProgress(total > 0 ? window.scrollY / total : 0);
-      setScrollY(window.scrollY);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const h = () => setY(window.scrollY);
+    window.addEventListener('scroll', h, { passive: true });
+    return () => window.removeEventListener('scroll', h);
   }, []);
-  return { progress, scrollY };
+  return y;
 }
 
-/* ─────────────────────────────────────────────────
-   INTERSECTION REVEAL
-───────────────────────────────────────────────── */
-function useReveal(threshold = 0.1) {
+/* ─── intersection reveal ─── */
+function useReveal(threshold = 0.08) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [v, setV] = useState(false);
   useEffect(() => {
     const el = ref.current; if (!el) return;
     const obs = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) { setVisible(true); obs.disconnect(); } },
+      ([e]) => { if (e.isIntersecting) { setV(true); obs.disconnect(); } },
       { threshold },
     );
     obs.observe(el);
     return () => obs.disconnect();
   }, [threshold]);
-  return { ref, visible };
+  return { ref, v };
 }
 
-function R({ children, delay = 0, up = 40, className = '' }: {
-  children: React.ReactNode; delay?: number; up?: number; className?: string;
-}) {
-  const { ref, visible } = useReveal();
+function R({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
+  const { ref, v } = useReveal();
   return (
     <div ref={ref} className={className} style={{
-      opacity: visible ? 1 : 0,
-      transform: visible ? 'none' : `translateY(${up}px)`,
-      transition: `opacity 1s cubic-bezier(0.16,1,0.3,1) ${delay}ms, transform 1s cubic-bezier(0.16,1,0.3,1) ${delay}ms`,
+      opacity: v ? 1 : 0,
+      transform: v ? 'translateY(0) scale(1)' : 'translateY(36px) scale(0.99)',
+      transition: `opacity 0.9s cubic-bezier(0.16,1,0.3,1) ${delay}ms, transform 0.9s cubic-bezier(0.16,1,0.3,1) ${delay}ms`,
     }}>{children}</div>
   );
 }
 
-/* ─────────────────────────────────────────────────
-   ANIMATED EXECUTION ENGINE GRAPHIC
-   Faithfully represents engine.py:
-   topological_sort → node walk → HITL gate → serialize → approve → resume
-───────────────────────────────────────────────── */
-function ExecutionEngine() {
-  const [tick, setTick] = useState(0);
-  const [activeNode, setActiveNode] = useState(0);
-  const [hitlPaused, setHitlPaused] = useState(false);
-  const [approved, setApproved] = useState(false);
-  const [logLines, setLogLines] = useState<{ text: string; color: string }[]>([]);
-  const tickRef = useRef(0);
+/* ══════════════════════════════════════════════
+   LIVE EXECUTION ENGINE TERMINAL
+   engine.py: execute_workflow() topological walk
+══════════════════════════════════════════════ */
+function EngineTerminal() {
+  const [frame, setFrame] = useState(0);
+  const fRef = useRef(0);
 
-  const LOG_SEQUENCE = [
-    { text: 'POST /runs/exec  →  engine.execute_workflow()', color: '#06b6d4' },
-    { text: 'Loading run from DB  ✓  status=running', color: '#a1a1aa' },
-    { text: 'canvas_data.nodes = [trigger, llm, hitl_gate, action]', color: '#a1a1aa' },
-    { text: '_topological_sort()  →  [0, 1, 2, 3]', color: '#7c3aed' },
-    { text: 'Node[0] type=webhook_trigger  →  COMPLETED', color: '#10b981' },
-    { text: 'Node[1] type=ai_action  →  call_claude(claude-sonnet-4)', color: '#c084fc' },
-    { text: 'tokens: input=412 output=318  cost=$0.0063', color: '#a1a1aa' },
-    { text: 'Node[1]  →  COMPLETED', color: '#10b981' },
-    { text: 'Node[2] requiresApproval=true  →  _check_approval_gate()', color: '#f59e0b' },
-    { text: 'Serializing state → node_results written to DB', color: '#f59e0b' },
-    { text: 'run.status = "waiting_approval"  →  PAUSED', color: '#f97316' },
-    { text: 'Notification dispatched → Slack + email', color: '#a1a1aa' },
-    { text: '... waiting for human review ...', color: '#52525b' },
-    { text: 'POST /approvals/approve  →  idempotency_key checked', color: '#06b6d4' },
-    { text: 'State reconstructed from node_results', color: '#7c3aed' },
-    { text: 'Resuming from Node[3]  →  type=send_email', color: '#10b981' },
-    { text: 'Node[3]  →  COMPLETED', color: '#10b981' },
-    { text: 'run.status = "completed"  total_cost=$0.0063', color: '#22d3ee' },
+  /* 18-frame cinematic sequence */
+  const FRAMES = [
+    { node: -1, phase: 'boot',     log: 'POST /runs/f8a3c1/exec', logColor: '#06b6d4' },
+    { node: -1, phase: 'boot',     log: 'execute_workflow(run_id="f8a3c1")', logColor: '#a1a1aa' },
+    { node: -1, phase: 'boot',     log: '_topological_sort() → [trigger, llm, hitl, action]', logColor: '#7c3aed' },
+    { node:  0, phase: 'running',  log: 'Node[0] webhook_trigger → COMPLETED  0ms', logColor: '#10b981' },
+    { node:  1, phase: 'running',  log: 'Node[1] ai_action → call_claude(claude-sonnet-4)', logColor: '#c084fc' },
+    { node:  1, phase: 'running',  log: '  input_tokens=412  output_tokens=318', logColor: '#a1a1aa' },
+    { node:  1, phase: 'running',  log: '  cost=$0.0063  accumulated=$0.0063', logColor: '#f59e0b' },
+    { node:  1, phase: 'done',     log: 'Node[1] → COMPLETED  1.4s', logColor: '#10b981' },
+    { node:  2, phase: 'gate',     log: 'Node[2] requiresApproval=True → gate check', logColor: '#f59e0b' },
+    { node:  2, phase: 'gate',     log: '  Serializing node_results → Firestore', logColor: '#f59e0b' },
+    { node:  2, phase: 'paused',   log: '  run.status = "waiting_approval"  ⏸', logColor: '#f97316' },
+    { node:  2, phase: 'paused',   log: '  notify() → Slack #ops + email', logColor: '#a1a1aa' },
+    { node:  2, phase: 'paused',   log: '  ... awaiting human decision ...', logColor: '#3f3f46' },
+    { node:  2, phase: 'approved', log: 'POST /approvals/f8a3c1/approve', logColor: '#06b6d4' },
+    { node:  2, phase: 'approved', log: '  idempotency_key OK — first approve', logColor: '#a1a1aa' },
+    { node:  3, phase: 'resume',   log: 'Resuming from Node[3] send_email', logColor: '#7c3aed' },
+    { node:  3, phase: 'done',     log: 'Node[3] → COMPLETED  0.3s', logColor: '#10b981' },
+    { node: -1, phase: 'complete', log: 'run.status="completed"  total_cost=$0.0063  ✓', logColor: '#22d3ee' },
   ];
 
+  const [logs, setLogs] = useState<typeof FRAMES>([]);
+
   useEffect(() => {
-    const interval = setInterval(() => {
-      tickRef.current += 1;
-      const t = tickRef.current;
-      setTick(t);
-
-      const lineIdx = t % (LOG_SEQUENCE.length + 6);
-
-      if (lineIdx < LOG_SEQUENCE.length) {
-        setLogLines(prev => {
-          const next = [...prev, LOG_SEQUENCE[lineIdx]];
-          return next.slice(-9);
-        });
+    const iv = setInterval(() => {
+      fRef.current = (fRef.current + 1);
+      const f = fRef.current;
+      const idx = f % (FRAMES.length + 4);
+      if (idx === 0) { setLogs([]); setFrame(-1); return; }
+      if (idx < FRAMES.length) {
+        const cur = FRAMES[idx];
+        setFrame(idx);
+        setLogs(prev => [...prev, cur].slice(-8));
       }
-
-      if (lineIdx < 4) setActiveNode(0);
-      else if (lineIdx < 8) setActiveNode(1);
-      else if (lineIdx < 13) { setActiveNode(2); setHitlPaused(true); setApproved(false); }
-      else if (lineIdx < 17) { setActiveNode(3); setHitlPaused(false); setApproved(true); }
-      else { setActiveNode(0); setLogLines([]); setApproved(false); setHitlPaused(false); }
-    }, 700);
-    return () => clearInterval(interval);
+    }, 650);
+    return () => clearInterval(iv);
   }, []);
 
-  const nodes = [
-    { label: 'webhook_trigger', type: 'TRIGGER', color: '#06b6d4', icon: '⚡' },
-    { label: 'ai_action', type: 'AI', color: '#7c3aed', icon: '◈' },
-    { label: 'hitl_gate', type: 'APPROVAL', color: '#f59e0b', icon: '◉' },
-    { label: 'send_email', type: 'ACTION', color: '#10b981', icon: '→' },
+  const cur = FRAMES[frame] ?? FRAMES[0];
+
+  const NODES = [
+    { id: 'trigger', label: 'webhook_trigger', color: '#06b6d4', sym: '⚡' },
+    { id: 'llm',     label: 'ai_action',       color: '#7c3aed', sym: '◈' },
+    { id: 'hitl',    label: 'hitl_gate',        color: '#f59e0b', sym: '◉' },
+    { id: 'action',  label: 'send_email',       color: '#10b981', sym: '→' },
   ];
 
   return (
-    <div className="engine-shell">
-      {/* Header */}
-      <div className="engine-header">
-        <div className="flex items-center gap-2">
-          <span className="dot red" /><span className="dot amber" /><span className="dot green" />
-        </div>
-        <span className="engine-title">engine.py — execute_workflow()</span>
-        <div className="flex items-center gap-2 ml-auto">
-          <span className="engine-badge cyan">● running</span>
-          <span className="engine-badge dim">run_id: f8a3c1</span>
-        </div>
+    <div className="g-shell">
+      <div className="g-bar">
+        <span className="g-dots"><i className="gd r"/><i className="gd y"/><i className="gd g"/></span>
+        <span className="g-title">engine.py — execute_workflow()</span>
+        <span className={`g-badge ${cur.phase === 'complete' ? 'gc' : cur.phase === 'paused' ? 'gy' : cur.phase === 'gate' ? 'go' : 'gm'}`}>
+          {cur.phase === 'complete' ? '✓ done' : cur.phase === 'paused' ? '⏸ waiting' : cur.phase === 'gate' ? '⚑ gate' : '● running'}
+        </span>
       </div>
 
       {/* Node pipeline */}
-      <div className="pipeline">
-        {nodes.map((n, i) => {
-          const isActive = activeNode === i;
-          const isPast = activeNode > i && !(i === 2 && hitlPaused);
-          const isPaused = i === 2 && hitlPaused;
-          const isApproved = i === 2 && approved;
+      <div style={{ display:'flex', alignItems:'center', padding:'16px 14px', gap:0, overflowX:'auto' }}>
+        {NODES.map((n, i) => {
+          const isActive = cur.node === i;
+          const isDone   = cur.node > i || cur.phase === 'complete';
+          const isPaused = i === 2 && (cur.phase === 'paused' || cur.phase === 'gate');
+          const isResume = i === 2 && cur.phase === 'approved';
           return (
-            <div key={n.label} className="pipeline-item">
-              <div
-                className="pipeline-node"
-                style={{
-                  borderColor: isActive ? n.color : isPast || isApproved ? `${n.color}60` : 'rgba(255,255,255,0.07)',
-                  background: isActive ? `${n.color}14` : isPast ? `${n.color}08` : 'rgba(255,255,255,0.02)',
-                  boxShadow: isActive ? `0 0 24px ${n.color}30` : 'none',
-                  transform: isActive ? 'scale(1.04)' : 'scale(1)',
-                  transition: 'all 0.4s cubic-bezier(0.16,1,0.3,1)',
-                }}
-              >
-                <span className="node-icon" style={{ color: isActive ? n.color : isPast ? `${n.color}90` : '#52525b' }}>
-                  {n.icon}
-                </span>
+            <div key={n.id} style={{ display:'flex', alignItems:'center' }}>
+              <div style={{
+                display:'flex', alignItems:'center', gap:8,
+                padding:'9px 13px', borderRadius:10, minWidth:136, position:'relative',
+                border: `1px solid ${isActive||isPaused||isResume ? n.color+'50' : isDone ? n.color+'25' : 'rgba(255,255,255,0.06)'}`,
+                background: isActive ? `${n.color}12` : isDone ? `${n.color}07` : 'rgba(255,255,255,0.015)',
+                boxShadow: isActive ? `0 0 20px ${n.color}25` : 'none',
+                transform: isActive ? 'scale(1.04)' : 'scale(1)',
+                transition: 'all 0.35s cubic-bezier(0.16,1,0.3,1)',
+              }}>
+                <span style={{ fontSize:16, color: isActive ? n.color : isDone ? n.color+'90' : '#3f3f46', transition:'color 0.35s' }}>{n.sym}</span>
                 <div>
-                  <div className="node-label" style={{ color: isActive ? '#fff' : isPast ? '#a1a1aa' : '#52525b' }}>{n.label}</div>
-                  <div className="node-type" style={{ color: isActive ? n.color : '#3f3f46' }}>{n.type}</div>
+                  <div style={{ fontSize:10.5, color: isActive ? '#e4e4e7' : isDone ? '#a1a1aa' : '#3f3f46', transition:'color 0.35s', whiteSpace:'nowrap' }}>{n.label}</div>
+                  <div style={{ fontSize:9, letterSpacing:'0.1em', color: isActive ? n.color : '#3f3f46', transition:'color 0.35s' }}>
+                    {isActive ? (isPaused ? 'PAUSED' : 'RUNNING') : isDone ? 'DONE' : 'PENDING'}
+                  </div>
                 </div>
-                {isPaused && (
-                  <span className="node-status-pill" style={{ background: '#f59e0b20', color: '#f59e0b', borderColor: '#f59e0b40' }}>PAUSED</span>
-                )}
-                {(isPast || (i === 3 && activeNode === 3)) && !isPaused && (
-                  <span className="node-status-pill" style={{ background: '#10b98120', color: '#10b981', borderColor: '#10b98140' }}>✓</span>
-                )}
-                {isActive && !isPaused && (
-                  <span className="node-status-pill" style={{ background: `${n.color}20`, color: n.color, borderColor: `${n.color}40` }}>
-                    <span className="pulse-dot" style={{ background: n.color }} />RUN
-                  </span>
-                )}
+                {(isDone && !isPaused) && <span style={{ position:'absolute', top:-7, right:-7, fontSize:9, background:'#10b98120', border:'1px solid #10b98135', color:'#10b981', padding:'2px 5px', borderRadius:999 }}>✓</span>}
+                {isPaused && <span style={{ position:'absolute', top:-7, right:-7, fontSize:9, background:'#f59e0b20', border:'1px solid #f59e0b35', color:'#f59e0b', padding:'2px 5px', borderRadius:999, animation:'gPulse 1s ease-in-out infinite' }}>⏸</span>}
+                {isActive && !isPaused && <span style={{ position:'absolute', top:-7, right:-7, fontSize:9, background:`${n.color}20`, border:`1px solid ${n.color}35`, color:n.color, padding:'2px 5px', borderRadius:999 }}><span style={{ display:'inline-block', width:4, height:4, borderRadius:'50%', background:n.color, marginRight:3, animation:'gPulse 1s ease-in-out infinite' }}/>RUN</span>}
               </div>
-              {i < nodes.length - 1 && (
-                <div className="pipeline-arrow" style={{ opacity: activeNode > i ? 0.8 : 0.2 }}>
-                  <div className="arrow-line" style={{ background: activeNode > i ? nodes[i].color : '#27272a' }} />
-                  <svg width="6" height="10" viewBox="0 0 6 10" style={{ color: activeNode > i ? nodes[i].color : '#27272a' }}>
-                    <path d="M0 0 L6 5 L0 10" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                  </svg>
+              {i < NODES.length - 1 && (
+                <div style={{ display:'flex', alignItems:'center', width:36, flexShrink:0 }}>
+                  <div style={{ flex:1, height:1, background: cur.node > i || cur.phase==='complete' ? NODES[i].color : '#27272a', transition:'background 0.5s' }}/>
+                  <svg width="5" height="8" viewBox="0 0 5 8"><path d="M0 0L5 4L0 8" fill="none" stroke={cur.node > i || cur.phase==='complete' ? NODES[i].color : '#27272a'} strokeWidth="1.3"/></svg>
                 </div>
               )}
             </div>
@@ -185,29 +149,21 @@ function ExecutionEngine() {
         })}
       </div>
 
-      {/* Log terminal */}
-      <div className="log-terminal">
-        <div className="log-bar">
-          <span className="log-dot" /><span className="log-title">stdout</span>
-          <span className="log-cost">total_cost: ${(tick * 0.0004 % 0.04).toFixed(4)}</span>
+      {/* Terminal log */}
+      <div style={{ borderTop:'1px solid rgba(255,255,255,0.04)' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:6, padding:'6px 12px', borderBottom:'1px solid rgba(255,255,255,0.03)', background:'rgba(255,255,255,0.01)' }}>
+          <span style={{ width:5, height:5, borderRadius:'50%', background:'#10b981', display:'block', animation:'gPulse 1.5s ease-in-out infinite' }}/>
+          <span style={{ fontSize:10, color:'#3f3f46', fontFamily:'monospace' }}>stdout</span>
         </div>
-        <div className="log-body">
-          {logLines.map((l, i) => (
-            <div
-              key={i}
-              className="log-line"
-              style={{
-                color: l.color,
-                opacity: 0.4 + (i / logLines.length) * 0.6,
-                fontFamily: '"JetBrains Mono", "Fira Code", monospace',
-              }}
-            >
-              <span className="log-prompt">›</span> {l.text}
+        <div style={{ padding:'10px 12px', minHeight:130, maxHeight:148, overflow:'hidden', fontFamily:'"JetBrains Mono","Fira Code",monospace' }}>
+          {logs.map((l, i) => (
+            <div key={i} style={{ fontSize:10.5, lineHeight:1.65, color:l.logColor, opacity:0.35 + (i/logs.length)*0.65, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+              <span style={{ color:'#3f3f46', marginRight:6 }}>›</span>{l.log}
             </div>
           ))}
-          <div className="log-cursor">
-            <span style={{ color: '#52525b' }}>›</span>
-            <span className="cursor-blink">█</span>
+          <div style={{ display:'flex', alignItems:'center', gap:5, marginTop:2 }}>
+            <span style={{ color:'#3f3f46', fontFamily:'monospace' }}>›</span>
+            <span style={{ color:'#7c3aed', animation:'gBlink 1s step-end infinite', fontFamily:'monospace' }}>█</span>
           </div>
         </div>
       </div>
@@ -215,299 +171,101 @@ function ExecutionEngine() {
   );
 }
 
-/* ─────────────────────────────────────────────────
-   LIVE BUDGET MONITOR
-   Represents budget_config: per_run / daily / monthly
-───────────────────────────────────────────────── */
-function BudgetMonitor() {
-  const [vals, setVals] = useState({ run: 0, daily: 0, monthly: 0 });
-  const [spikes, setSpikes] = useState<number[]>([]);
-  const t = useRef(0);
-
-  useEffect(() => {
-    const iv = setInterval(() => {
-      t.current += 1;
-      const run = Math.min((Math.sin(t.current * 0.3) * 0.3 + 0.5) * 0.8, 1);
-      const daily = Math.min(0.1 + t.current * 0.006, 1);
-      const monthly = Math.min(0.05 + t.current * 0.002, 1);
-      setVals({ run, daily, monthly });
-      setSpikes(prev => {
-        const n = [...prev, run];
-        return n.slice(-32);
-      });
-    }, 120);
-    return () => clearInterval(iv);
-  }, []);
-
-  const bars = [
-    { label: 'per_run budget', key: 'run' as const, limit: '$1.00', color: '#7c3aed', warn: 0.75 },
-    { label: 'daily budget', key: 'daily' as const, limit: '$10.00', color: '#06b6d4', warn: 0.8 },
-    { label: 'monthly budget', key: 'monthly' as const, limit: '$50.00', color: '#10b981', warn: 0.7 },
-  ];
-
-  return (
-    <div className="budget-shell">
-      <div className="engine-header">
-        <div className="flex items-center gap-2"><span className="dot red" /><span className="dot amber" /><span className="dot green" /></div>
-        <span className="engine-title">budget_config — real-time enforcement</span>
-        <span className="engine-badge green ml-auto">● enforcing</span>
-      </div>
-
-      {/* Sparkline */}
-      <div className="sparkline-wrap">
-        <div className="sparkline-label">cost/run · live</div>
-        <svg viewBox={`0 0 ${spikes.length * 5} 40`} preserveAspectRatio="none" style={{ width: '100%', height: 40 }}>
-          <defs>
-            <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.5" />
-              <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {spikes.length > 1 && (
-            <>
-              <polyline
-                points={spikes.map((v, i) => `${i * 5},${40 - v * 36}`).join(' ')}
-                fill="none" stroke="#7c3aed" strokeWidth="1.5"
-                style={{ filter: 'drop-shadow(0 0 4px #7c3aed)' }}
-              />
-              <polygon
-                points={`0,40 ${spikes.map((v, i) => `${i * 5},${40 - v * 36}`).join(' ')} ${(spikes.length - 1) * 5},40`}
-                fill="url(#sg)"
-              />
-            </>
-          )}
-        </svg>
-      </div>
-
-      {/* Budget bars */}
-      <div className="budget-bars">
-        {bars.map(b => {
-          const pct = vals[b.key];
-          const over = pct >= b.warn;
-          return (
-            <div key={b.key} className="budget-row">
-              <div className="budget-meta">
-                <span className="budget-name">{b.label}</span>
-                <span className="budget-limit" style={{ color: over ? '#f97316' : '#52525b' }}>
-                  {over ? '⚠ GATE PENDING' : `limit: ${b.limit}`}
-                </span>
-              </div>
-              <div className="budget-track">
-                <div
-                  className="budget-fill"
-                  style={{
-                    width: `${pct * 100}%`,
-                    background: over
-                      ? 'linear-gradient(90deg, #f97316, #ef4444)'
-                      : `linear-gradient(90deg, ${b.color}, ${b.color}cc)`,
-                    boxShadow: over ? '0 0 12px #f9731660' : `0 0 8px ${b.color}40`,
-                    transition: 'width 0.1s linear',
-                  }}
-                />
-                {/* Threshold marker */}
-                <div className="budget-threshold" style={{ left: `${b.warn * 100}%`, borderColor: over ? '#f97316' : '#3f3f46' }} />
-              </div>
-              <span className="budget-pct" style={{ color: over ? '#f97316' : b.color }}>
-                {(pct * 100).toFixed(1)}%
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* DB schema snippet */}
-      <div className="schema-snippet">
-        <span className="schema-comment">-- models.py: BudgetConfig</span>
-        <span><span className="schema-kw">budget_limit_per_run</span> <span className="schema-type">Float</span> <span className="schema-default">default=1.0</span></span>
-        <span><span className="schema-kw">daily_budget</span>         <span className="schema-type">Float</span> <span className="schema-default">default=10.0</span></span>
-        <span><span className="schema-kw">monthly_budget</span>       <span className="schema-type">Float</span> <span className="schema-default">default=50.0</span></span>
-      </div>
-    </div>
-  );
-}
-
-/* ─────────────────────────────────────────────────
-   MEMORY STORE GRAPHIC
-   Represents Memory model: type=user/agent/system, recall
-───────────────────────────────────────────────── */
-function MemoryStore() {
-  const memories = [
-    { type: 'user', color: '#3b82f6', key: 'customer_pref', value: '"prefers_invoice_email": true, "net_terms": 30', age: '2m' },
-    { type: 'agent', color: '#7c3aed', key: 'last_outreach', value: '"day": "Monday", "open_rate": 0.68', age: '8m' },
-    { type: 'system', color: '#10b981', key: 'policy_discount', value: '"max_discount_pct": 20, "requires_approval": true', age: '1h' },
-    { type: 'user', color: '#3b82f6', key: 'ticket_4821', value: '"sentiment": "frustrated", "escalated": true', age: '3h' },
-    { type: 'agent', color: '#7c3aed', key: 'claude_context', value: '"tokens_budget": 8192, "model": "claude-sonnet-4"', age: '5h' },
-  ];
-  const [active, setActive] = useState(0);
-  useEffect(() => {
-    const iv = setInterval(() => setActive(a => (a + 1) % memories.length), 1800);
-    return () => clearInterval(iv);
-  }, []);
-
-  return (
-    <div className="memory-shell">
-      <div className="engine-header">
-        <div className="flex items-center gap-2"><span className="dot red" /><span className="dot amber" /><span className="dot green" /></div>
-        <span className="engine-title">memory_store — auto-recall · firestore</span>
-        <span className="engine-badge violet ml-auto">● indexing</span>
-      </div>
-
-      {/* Type legend */}
-      <div className="memory-legend">
-        {[['user', '#3b82f6'], ['agent', '#7c3aed'], ['system', '#10b981']].map(([t, c]) => (
-          <div key={t} className="legend-item">
-            <span className="legend-dot" style={{ background: c as string }} />
-            <span className="legend-label">{t}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Memory rows */}
-      <div className="memory-rows">
-        {memories.map((m, i) => (
-          <div
-            key={m.key}
-            className="memory-row"
-            style={{
-              borderColor: i === active ? `${m.color}40` : 'rgba(255,255,255,0.04)',
-              background: i === active ? `${m.color}08` : 'transparent',
-              transform: i === active ? 'translateX(4px)' : 'none',
-              transition: 'all 0.4s cubic-bezier(0.16,1,0.3,1)',
-            }}
-          >
-            <div className="memory-type-badge" style={{ color: m.color, background: `${m.color}15`, borderColor: `${m.color}25` }}>
-              {m.type}
-            </div>
-            <div className="memory-content">
-              <span className="memory-key">{m.key}</span>
-              <span className="memory-value">
-                {`{ `}<span style={{ color: '#a1a1aa' }}>{m.value}</span>{` }`}
-              </span>
-            </div>
-            <span className="memory-age">{m.age}</span>
-            {i === active && <div className="memory-recall-pulse" style={{ background: m.color }} />}
-          </div>
-        ))}
-      </div>
-
-      {/* Recall indicator */}
-      <div className="recall-bar">
-        <span className="recall-icon">◈</span>
-        <span>Vector embedding · cosine similarity recall · auto-inject into context</span>
-      </div>
-    </div>
-  );
-}
-
-/* ─────────────────────────────────────────────────
-   AI CALL GRAPHIC
-   Represents ai_service.py: call_claude + cost calc
-───────────────────────────────────────────────── */
-function AICallGraphic() {
-  const [phase, setPhase] = useState(0); // 0=idle,1=calling,2=streaming,3=done
-  const [tokens, setTokens] = useState({ in: 0, out: 0 });
-  const [cost, setCost] = useState(0);
-  const [stream, setStream] = useState('');
-  const SAMPLE = 'Based on the customer profile and previous interactions, I recommend a personalized outreach sequence. The customer has shown interest in enterprise features and responds best to email communication on weekday mornings. Suggested next step: schedule a 30-minute product demo focusing on the approval workflow capabilities.';
+/* ══════════════════════════════════════════════
+   LIVE AI CALL GRAPHIC
+   ai_service.py: call_claude() + cost calc
+══════════════════════════════════════════════ */
+function AIServiceGraphic() {
+  const [t, setT] = useState(0);
   const tRef = useRef(0);
+  const TOTAL = 100;
+  const STREAM_TEXT = 'Based on the customer profile and previous interactions, I recommend a personalized outreach. The customer responds best to email on weekday mornings. Suggested: schedule a 30-min product demo focused on the approval workflow and cost controls.';
 
   useEffect(() => {
-    const CYCLE = 120;
     const iv = setInterval(() => {
-      tRef.current = (tRef.current + 1) % CYCLE;
-      const t = tRef.current;
-      if (t === 0) { setPhase(0); setTokens({ in: 0, out: 0 }); setCost(0); setStream(''); }
-      else if (t === 8) setPhase(1);
-      else if (t >= 15 && t < 80) {
-        setPhase(2);
-        const progress = (t - 15) / 65;
-        const chars = Math.floor(progress * SAMPLE.length);
-        setStream(SAMPLE.slice(0, chars));
-        const inT = 412;
-        const outT = Math.floor(progress * 318);
-        setTokens({ in: inT, out: outT });
-        const c = (inT * 3.0 / 1_000_000) + (outT * 15.0 / 1_000_000);
-        setCost(c);
-      }
-      else if (t >= 80) { setPhase(3); setTokens({ in: 412, out: 318 }); setCost((412 * 3 + 318 * 15) / 1_000_000); }
+      tRef.current = (tRef.current + 1) % (TOTAL + 10);
+      setT(tRef.current);
     }, 80);
     return () => clearInterval(iv);
   }, []);
 
+  const phase = t < 5 ? 'idle' : t < 12 ? 'connecting' : t < 75 ? 'streaming' : t < TOTAL ? 'done' : 'idle';
+  const streamProgress = phase === 'streaming' ? Math.min((t - 12) / 63, 1) : phase === 'done' ? 1 : 0;
+  const streamedText = STREAM_TEXT.slice(0, Math.floor(streamProgress * STREAM_TEXT.length));
+  const inTokens = phase === 'idle' ? 0 : 412;
+  const outTokens = phase === 'streaming' ? Math.floor(streamProgress * 318) : phase === 'done' ? 318 : 0;
+  const cost = (inTokens * 3.0 + outTokens * 15.0) / 1_000_000;
+
   return (
-    <div className="ai-shell">
-      <div className="engine-header">
-        <div className="flex items-center gap-2"><span className="dot red" /><span className="dot amber" /><span className="dot green" /></div>
-        <span className="engine-title">ai_service.py — call_claude()</span>
-        <span className={`engine-badge ml-auto ${phase === 2 ? 'cyan' : phase === 3 ? 'green' : 'dim'}`}>
-          {phase === 0 ? '○ idle' : phase === 1 ? '● connecting' : phase === 2 ? '● streaming' : '✓ complete'}
+    <div className="g-shell">
+      <div className="g-bar">
+        <span className="g-dots"><i className="gd r"/><i className="gd y"/><i className="gd g"/></span>
+        <span className="g-title">ai_service.py — call_claude()</span>
+        <span className={`g-badge ${phase==='streaming'?'gm':phase==='done'?'gc':'gi'}`}>
+          {phase==='idle'?'○ idle':phase==='connecting'?'● init':phase==='streaming'?'◎ streaming':'✓ complete'}
         </span>
       </div>
 
-      {/* Model selector */}
-      <div className="model-row">
-        <div className="model-chip active">
-          <span className="model-dot" style={{ background: '#c084fc' }} />
-          claude-sonnet-4-20250514
-          <span className="model-badge">PRIMARY</span>
+      {/* Model rows */}
+      <div style={{ display:'flex', gap:8, padding:'10px 12px', borderBottom:'1px solid rgba(255,255,255,0.04)', fontFamily:'monospace' }}>
+        {[
+          { name:'claude-sonnet-4-20250514', color:'#c084fc', active:true,  badge:'PRIMARY' },
+          { name:'gpt-4o',                   color:'#60a5fa', active:false, badge:'FALLBACK' },
+        ].map(m => (
+          <div key={m.name} style={{ display:'flex', alignItems:'center', gap:6, padding:'5px 10px', borderRadius:6, fontSize:10, border:`1px solid ${m.active?'rgba(192,132,252,0.22)':'rgba(255,255,255,0.05)'}`, background: m.active?'rgba(192,132,252,0.06)':'transparent', color: m.active?'#a1a1aa':'#3f3f46' }}>
+            <span style={{ width:5, height:5, borderRadius:'50%', background:m.color, display:'block', flexShrink:0 }}/>
+            {m.name}
+            <span style={{ fontSize:8, padding:'1px 5px', borderRadius:3, background: m.active?'rgba(192,132,252,0.15)':'rgba(82,82,91,0.15)', color: m.active?'#c084fc':'#52525b', marginLeft:2 }}>{m.badge}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Stream box */}
+      <div style={{ margin:12, border:'1px solid rgba(255,255,255,0.05)', borderRadius:8, overflow:'hidden' }}>
+        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'6px 10px', background:'rgba(255,255,255,0.02)', fontSize:10, fontFamily:'monospace', borderBottom:'1px solid rgba(255,255,255,0.03)', color:'#52525b' }}>
+          <span>response_text</span>
+          {phase==='streaming' && <span style={{ color:'#06b6d4', fontSize:9, background:'rgba(6,182,212,0.1)', padding:'2px 7px', borderRadius:4, animation:'gPulse 1s ease-in-out infinite' }}>streaming…</span>}
+          {phase==='done' && <span style={{ color:'#10b981', fontSize:9, background:'rgba(16,185,129,0.1)', padding:'2px 7px', borderRadius:4 }}>✓ done</span>}
         </div>
-        <div className="model-chip">
-          <span className="model-dot" style={{ background: '#60a5fa' }} />
-          gpt-4o
-          <span className="model-badge dim">FALLBACK</span>
+        <div style={{ padding:'10px', fontFamily:'"JetBrains Mono","Fira Code",monospace', fontSize:10.5, color:'#a1a1aa', lineHeight:1.65, minHeight:72 }}>
+          {streamedText || <span style={{ color:'#3f3f46' }}>awaiting invocation…</span>}
+          {phase==='streaming' && <span style={{ color:'#7c3aed', animation:'gBlink 1s step-end infinite' }}>▊</span>}
         </div>
       </div>
 
-      {/* Stream output */}
-      <div className="stream-box">
-        <div className="stream-header">
-          <span style={{ color: '#52525b' }}>response</span>
-          {phase === 2 && <span className="streaming-badge">streaming…</span>}
-          {phase === 3 && <span className="streaming-badge done">done</span>}
-        </div>
-        <div className="stream-content">
-          {stream || <span style={{ color: '#3f3f46' }}>awaiting invocation…</span>}
-          {phase === 2 && <span className="cursor-blink">▊</span>}
-        </div>
-      </div>
-
-      {/* Token + cost meters */}
-      <div className="token-row">
-        <div className="token-meter">
-          <span className="token-label">input tokens</span>
-          <div className="token-bar-track">
-            <div className="token-bar-fill" style={{ width: `${Math.min((tokens.in / 600) * 100, 100)}%`, background: '#7c3aed', transition: 'width 0.1s' }} />
+      {/* Token meters */}
+      <div style={{ display:'flex', alignItems:'flex-end', gap:10, padding:'10px 12px', borderTop:'1px solid rgba(255,255,255,0.03)', fontFamily:'monospace' }}>
+        {[
+          { label:'input_tokens', val:inTokens, max:600, color:'#7c3aed' },
+          { label:'output_tokens', val:outTokens, max:400, color:'#06b6d4' },
+        ].map(m => (
+          <div key={m.label} style={{ flex:1 }}>
+            <div style={{ fontSize:9, color:'#3f3f46', textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:4 }}>{m.label}</div>
+            <div style={{ height:4, background:'rgba(255,255,255,0.05)', borderRadius:999, overflow:'hidden' }}>
+              <div style={{ height:'100%', width:`${Math.min(m.val/m.max*100,100)}%`, background:m.color, borderRadius:999, boxShadow:`0 0 6px ${m.color}50`, transition:'width 0.1s linear' }}/>
+            </div>
+            <div style={{ fontSize:11, color:m.color, marginTop:4, fontWeight:600 }}>{m.val.toLocaleString()}</div>
           </div>
-          <span className="token-val" style={{ color: '#c084fc' }}>{tokens.in.toLocaleString()}</span>
-        </div>
-        <div className="token-meter">
-          <span className="token-label">output tokens</span>
-          <div className="token-bar-track">
-            <div className="token-bar-fill" style={{ width: `${Math.min((tokens.out / 400) * 100, 100)}%`, background: '#06b6d4', transition: 'width 0.1s' }} />
-          </div>
-          <span className="token-val" style={{ color: '#06b6d4' }}>{tokens.out.toLocaleString()}</span>
-        </div>
-        <div className="token-cost">
-          <span className="token-label">cost</span>
-          <span className="token-cost-val" style={{ color: cost > 0.005 ? '#f59e0b' : '#10b981' }}>
-            ${cost.toFixed(6)}
-          </span>
+        ))}
+        <div style={{ textAlign:'center', minWidth:70 }}>
+          <div style={{ fontSize:9, color:'#3f3f46', textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:8 }}>cost_usd</div>
+          <div style={{ fontSize:15, fontWeight:700, color: cost>0.005?'#f59e0b':'#10b981', fontFamily:'monospace', transition:'color 0.3s' }}>${cost.toFixed(6)}</div>
         </div>
       </div>
 
       {/* Pricing table */}
-      <div className="pricing-table">
-        <span className="schema-comment">-- PRICING (per 1M tokens)</span>
+      <div style={{ borderTop:'1px solid rgba(255,255,255,0.03)', padding:'9px 12px', fontFamily:'"JetBrains Mono","Fira Code",monospace', fontSize:10.5, display:'flex', flexDirection:'column', gap:3 }}>
+        <span style={{ color:'#3f3f46' }}># PRICING per 1M tokens</span>
         {[
-          { m: 'claude-sonnet-4', i: '$3.00', o: '$15.00', active: true },
-          { m: 'claude-3-haiku', i: '$0.25', o: '$1.25', active: false },
-          { m: 'gpt-4o', i: '$2.50', o: '$10.00', active: false },
+          { m:'claude-sonnet-4', i:'$3.00',  o:'$15.00', a:true },
+          { m:'claude-3-haiku',  i:'$0.25',  o:'$1.25',  a:false },
+          { m:'gpt-4o',          i:'$2.50',  o:'$10.00', a:false },
         ].map(p => (
-          <div key={p.m} className="pricing-row" style={{ opacity: p.active ? 1 : 0.4 }}>
-            <span style={{ color: p.active ? '#c084fc' : '#52525b' }}>{p.m}</span>
-            <span style={{ color: '#06b6d4' }}>in {p.i}</span>
-            <span style={{ color: '#f59e0b' }}>out {p.o}</span>
-            {p.active && <span className="active-marker">← active</span>}
+          <div key={p.m} style={{ display:'flex', gap:14, alignItems:'center', opacity: p.a?1:0.35 }}>
+            <span style={{ color: p.a?'#c084fc':'#52525b', minWidth:160 }}>{p.m}</span>
+            <span style={{ color:'#06b6d4' }}>in {p.i}</span>
+            <span style={{ color:'#f59e0b' }}>out {p.o}</span>
+            {p.a && <span style={{ color:'#52525b', marginLeft:'auto' }}>← active</span>}
           </div>
         ))}
       </div>
@@ -515,414 +273,451 @@ function AICallGraphic() {
   );
 }
 
-/* ─────────────────────────────────────────────────
-   HITL APPROVAL GRAPHIC
-   Represents Approval model + _check_approval_gate
-───────────────────────────────────────────────── */
-function HITLGraphic() {
-  const [phase, setPhase] = useState(0);
+/* ══════════════════════════════════════════════
+   LIVE BUDGET ENFORCER
+   BudgetConfig: per_run / daily / monthly
+══════════════════════════════════════════════ */
+function BudgetGraphic() {
+  const [t, setT] = useState(0);
+  const tRef = useRef(0);
+  const [spikes, setSpikes] = useState<number[]>([]);
+
   useEffect(() => {
-    const iv = setInterval(() => setPhase(p => (p + 1) % 5), 2200);
+    const iv = setInterval(() => {
+      tRef.current += 1;
+      const n = tRef.current;
+      setT(n);
+      const v = (Math.sin(n * 0.25) * 0.28 + 0.5) * 0.9;
+      setSpikes(p => [...p, v].slice(-40));
+    }, 110);
     return () => clearInterval(iv);
   }, []);
 
-  const steps = [
-    { label: 'Agent hits requiresApproval=true gate', icon: '◉', color: '#f59e0b' },
-    { label: 'State serialized → node_results → DB', icon: '⬛', color: '#7c3aed' },
-    { label: 'Notification → Slack + Email dispatched', icon: '◎', color: '#06b6d4' },
-    { label: 'Human reviews context + approves', icon: '◈', color: '#10b981' },
-    { label: 'Resume from next node · idempotent', icon: '▶', color: '#22d3ee' },
+  const pRun     = Math.min((Math.sin(t * 0.25) * 0.28 + 0.5) * 0.9, 1);
+  const pDaily   = Math.min(0.08 + t * 0.005, 1);
+  const pMonthly = Math.min(0.03 + t * 0.0018, 1);
+
+  const bars = [
+    { label:'budget_limit_per_run', v:pRun,     lim:'$1.00',  color:'#7c3aed', warn:0.75 },
+    { label:'daily_budget',         v:pDaily,   lim:'$10.00', color:'#06b6d4', warn:0.80 },
+    { label:'monthly_budget',       v:pMonthly, lim:'$50.00', color:'#10b981', warn:0.70 },
   ];
 
   return (
-    <div className="hitl-shell">
-      <div className="engine-header">
-        <div className="flex items-center gap-2"><span className="dot red" /><span className="dot amber" /><span className="dot green" /></div>
-        <span className="engine-title">_check_approval_gate() — state machine</span>
-        <span className="engine-badge amber ml-auto">● gate active</span>
+    <div className="g-shell">
+      <div className="g-bar">
+        <span className="g-dots"><i className="gd r"/><i className="gd y"/><i className="gd g"/></span>
+        <span className="g-title">budget_config — real-time enforcement</span>
+        <span className={`g-badge ${pRun > 0.75 ? 'go' : 'gc'}`}>{pRun > 0.75 ? '⚠ gate pending' : '● enforcing'}</span>
       </div>
 
-      <div className="hitl-steps">
-        {steps.map((s, i) => (
-          <div
-            key={s.label}
-            className="hitl-step"
-            style={{
-              opacity: i <= phase ? 1 : 0.25,
-              transform: i === phase ? 'translateX(6px)' : 'none',
-              transition: 'all 0.5s cubic-bezier(0.16,1,0.3,1)',
-            }}
-          >
-            <div
-              className="hitl-icon"
-              style={{
-                color: i <= phase ? s.color : '#3f3f46',
-                background: i === phase ? `${s.color}18` : 'transparent',
-                borderColor: i <= phase ? `${s.color}40` : '#27272a',
-                boxShadow: i === phase ? `0 0 16px ${s.color}30` : 'none',
-                transition: 'all 0.5s cubic-bezier(0.16,1,0.3,1)',
-              }}
-            >
-              {s.icon}
-            </div>
-            <div>
-              <div className="hitl-label" style={{ color: i <= phase ? (i === phase ? '#fff' : '#a1a1aa') : '#3f3f46' }}>
-                {s.label}
+      {/* Sparkline */}
+      <div style={{ padding:'10px 12px 6px', borderBottom:'1px solid rgba(255,255,255,0.03)' }}>
+        <div style={{ fontSize:9, color:'#3f3f46', fontFamily:'monospace', textTransform:'uppercase', letterSpacing:'0.1em', marginBottom:4 }}>cost_per_run · live</div>
+        <svg viewBox={`0 0 ${Math.max(spikes.length*5,1)} 44`} preserveAspectRatio="none" style={{ width:'100%', height:44, display:'block' }}>
+          <defs>
+            <linearGradient id="bsg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.45"/>
+              <stop offset="100%" stopColor="#7c3aed" stopOpacity="0"/>
+            </linearGradient>
+          </defs>
+          {spikes.length > 1 && <>
+            <polyline
+              points={spikes.map((v,i)=>`${i*5},${44-v*40}`).join(' ')}
+              fill="none" stroke="#7c3aed" strokeWidth="1.5"
+              style={{ filter:'drop-shadow(0 0 3px #7c3aed)' }}
+            />
+            <polygon
+              points={`0,44 ${spikes.map((v,i)=>`${i*5},${44-v*40}`).join(' ')} ${(spikes.length-1)*5},44`}
+              fill="url(#bsg)"
+            />
+            {/* Warn threshold line */}
+            <line x1="0" y1={44-0.75*40} x2={spikes.length*5} y2={44-0.75*40} stroke="#f97316" strokeWidth="0.8" strokeDasharray="4 3" opacity="0.5"/>
+          </>}
+        </svg>
+      </div>
+
+      {/* Budget bars */}
+      <div style={{ padding:'12px 12px', display:'flex', flexDirection:'column', gap:13 }}>
+        {bars.map(b => {
+          const over = b.v >= b.warn;
+          return (
+            <div key={b.label}>
+              <div style={{ display:'flex', justifyContent:'space-between', marginBottom:5, fontFamily:'monospace' }}>
+                <span style={{ fontSize:10, color:'#71717a' }}>{b.label}</span>
+                <span style={{ fontSize:9, color: over?'#f97316':'#3f3f46' }}>{over ? '⚠ GATE PENDING' : `limit: ${b.lim}`}</span>
               </div>
-              {i < steps.length - 1 && (
-                <div className="hitl-connector" style={{ background: i < phase ? `${s.color}50` : '#1c1c1e' }} />
+              <div style={{ position:'relative', height:6, background:'rgba(255,255,255,0.04)', borderRadius:999 }}>
+                <div style={{ height:'100%', width:`${b.v*100}%`, borderRadius:999, transition:'width 0.12s linear', background: over ? 'linear-gradient(90deg,#f97316,#ef4444)' : `linear-gradient(90deg,${b.color},${b.color}cc)`, boxShadow: over ? '0 0 10px #f9731650' : `0 0 7px ${b.color}35` }}/>
+                <div style={{ position:'absolute', left:`${b.warn*100}%`, top:-3, width:1, height:12, borderLeft:`1px dashed ${over?'#f97316':'#3f3f46'}` }}/>
+              </div>
+              <div style={{ textAlign:'right', fontSize:10, color: over?'#f97316':b.color, marginTop:3, fontFamily:'monospace' }}>{(b.v*100).toFixed(1)}%</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Schema */}
+      <div style={{ borderTop:'1px solid rgba(255,255,255,0.03)', padding:'9px 12px', fontFamily:'"JetBrains Mono","Fira Code",monospace', fontSize:10.5, display:'flex', flexDirection:'column', gap:3 }}>
+        <span style={{ color:'#3f3f46' }}># models.py — BudgetConfig</span>
+        {[
+          ['budget_limit_per_run','Float','1.0'],
+          ['daily_budget','Float','10.0'],
+          ['monthly_budget','Float','50.0'],
+        ].map(([k,t,d]) => (
+          <div key={k} style={{ display:'flex', gap:10 }}>
+            <span style={{ color:'#c084fc', minWidth:180 }}>{k}</span>
+            <span style={{ color:'#06b6d4' }}>{t}</span>
+            <span style={{ color:'#52525b' }}>= {d}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════
+   HITL STATE MACHINE
+   _check_approval_gate() → serialize → notify → resume
+══════════════════════════════════════════════ */
+function HITLGraphic() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const iv = setInterval(() => setStep(s => (s + 1) % 6), 1800);
+    return () => clearInterval(iv);
+  }, []);
+
+  const STEPS = [
+    { label:'requiresApproval = True on node',  color:'#f59e0b', sym:'◉' },
+    { label:'_check_approval_gate() triggered', color:'#f97316', sym:'⚑' },
+    { label:'node_results serialized → Firestore', color:'#7c3aed', sym:'⬛' },
+    { label:'run.status = "waiting_approval"',  color:'#ef4444', sym:'⏸' },
+    { label:'notify() → Slack + email + in-app', color:'#06b6d4', sym:'◎' },
+    { label:'POST /approve → idempotent resume',color:'#10b981', sym:'▶' },
+  ];
+
+  return (
+    <div className="g-shell">
+      <div className="g-bar">
+        <span className="g-dots"><i className="gd r"/><i className="gd y"/><i className="gd g"/></span>
+        <span className="g-title">_check_approval_gate() — state machine</span>
+        <span className="g-badge go">● gate active</span>
+      </div>
+
+      <div style={{ padding:'14px 12px', display:'flex', flexDirection:'column', gap:0, fontFamily:'"JetBrains Mono","Fira Code",monospace' }}>
+        {STEPS.map((s, i) => (
+          <div key={s.label} style={{ display:'flex', alignItems:'flex-start', gap:10 }}>
+            <div style={{ display:'flex', flexDirection:'column', alignItems:'center', flexShrink:0 }}>
+              <div style={{
+                width:30, height:30, borderRadius:8, display:'flex', alignItems:'center', justifyContent:'center',
+                fontSize:13, border:`1px solid ${i<=step?`${s.color}45`:'rgba(255,255,255,0.05)'}`,
+                background: i===step?`${s.color}15`:'transparent',
+                color: i<=step ? s.color : '#3f3f46',
+                boxShadow: i===step?`0 0 14px ${s.color}25`:'none',
+                transition:'all 0.45s cubic-bezier(0.16,1,0.3,1)',
+              }}>{s.sym}</div>
+              {i < STEPS.length-1 && (
+                <div style={{ width:1, height:18, background: i<step?`${s.color}40`:'rgba(255,255,255,0.05)', transition:'background 0.5s', margin:'3px 0' }}/>
               )}
+            </div>
+            <div style={{ paddingTop:6 }}>
+              <div style={{
+                fontSize:10.5, lineHeight:1.4,
+                color: i===step?'#e4e4e7': i<step?'#71717a':'#3f3f46',
+                transform: i===step?'translateX(4px)':'translateX(0)',
+                transition:'all 0.45s cubic-bezier(0.16,1,0.3,1)',
+              }}>{s.label}</div>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Idempotency note */}
-      <div className="idempotency-note">
-        <span className="schema-comment">-- concurrent approve safety</span>
-        <span style={{ color: '#a1a1aa' }}>
-          <span style={{ color: '#7c3aed' }}>if</span> approval.status == <span style={{ color: '#10b981' }}>"approved"</span>: <span style={{ color: '#f59e0b' }}>return</span>  <span style={{ color: '#52525b' }}># idempotent</span>
-        </span>
-        <span style={{ color: '#a1a1aa' }}>
-          <span style={{ color: '#7c3aed' }}>run</span>.status = <span style={{ color: '#10b981' }}>"running"</span>; <span style={{ color: '#06b6d4' }}>execute_workflow</span>(run_id)
-        </span>
+      {/* Code snippet */}
+      <div style={{ borderTop:'1px solid rgba(255,255,255,0.03)', padding:'9px 12px', fontFamily:'"JetBrains Mono","Fira Code",monospace', fontSize:10.5, display:'flex', flexDirection:'column', gap:3 }}>
+        <span style={{ color:'#3f3f46' }}># idempotent concurrent safety</span>
+        <span><span style={{ color:'#7c3aed' }}>if</span> approval.status == <span style={{ color:'#10b981' }}>"approved"</span>: <span style={{ color:'#f59e0b' }}>return</span></span>
+        <span>run.status = <span style={{ color:'#10b981' }}>"running"</span>; <span style={{ color:'#06b6d4' }}>execute_workflow</span>(run_id)</span>
       </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────
-   SCROLL PROGRESS BAR
-───────────────────────────────────────────────── */
-function ProgressBar({ progress }: { progress: number }) {
+/* ══════════════════════════════════════════════
+   MEMORY STORE
+   Memory model: type=user/agent/system, recall
+══════════════════════════════════════════════ */
+function MemoryGraphic() {
+  const [active, setActive] = useState(0);
+  const MEMS = [
+    { type:'user',   color:'#3b82f6', key:'customer_pref',   val:'"invoice_email": true, "net_terms": 30' },
+    { type:'agent',  color:'#7c3aed', key:'last_outreach',   val:'"day": "Monday", "open_rate": 0.68' },
+    { type:'system', color:'#10b981', key:'policy_discount', val:'"max_pct": 20, "requires_approval": true' },
+    { type:'user',   color:'#3b82f6', key:'ticket_4821',     val:'"sentiment": "frustrated", "escalated": true' },
+    { type:'agent',  color:'#7c3aed', key:'claude_ctx',      val:'"tokens_budget": 8192, "model": "sonnet-4"' },
+  ];
+  useEffect(() => {
+    const iv = setInterval(() => setActive(a => (a+1) % MEMS.length), 1600);
+    return () => clearInterval(iv);
+  }, []);
+
   return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, height: 2, zIndex: 9998,
-      background: 'rgba(255,255,255,0.04)',
-    }}>
-      <div style={{
-        height: '100%', width: `${progress * 100}%`,
-        background: 'linear-gradient(90deg, #7c3aed, #06b6d4)',
-        boxShadow: '0 0 8px #7c3aed',
-        transition: 'width 0.1s linear',
-      }} />
+    <div className="g-shell">
+      <div className="g-bar">
+        <span className="g-dots"><i className="gd r"/><i className="gd y"/><i className="gd g"/></span>
+        <span className="g-title">memory_store — firestore + vector recall</span>
+        <span className="g-badge" style={{ color:'#c084fc', borderColor:'rgba(192,132,252,0.3)', background:'rgba(192,132,252,0.08)', fontSize:10, padding:'2px 8px', borderRadius:999, border:'1px solid' }}>● indexing</span>
+      </div>
+
+      {/* Type legend */}
+      <div style={{ display:'flex', gap:14, padding:'8px 12px', borderBottom:'1px solid rgba(255,255,255,0.03)', fontFamily:'monospace' }}>
+        {[['user','#3b82f6'],['agent','#7c3aed'],['system','#10b981']].map(([t,c])=>(
+          <div key={t} style={{ display:'flex', alignItems:'center', gap:5 }}>
+            <span style={{ width:6, height:6, borderRadius:'50%', background:c as string, display:'block' }}/>
+            <span style={{ fontSize:10, color:'#52525b' }}>{t}</span>
+          </div>
+        ))}
+        <span style={{ marginLeft:'auto', fontSize:9, color:'#3f3f46' }}>cosine similarity recall</span>
+      </div>
+
+      {/* Memory rows */}
+      <div style={{ padding:'10px 10px', display:'flex', flexDirection:'column', gap:5, fontFamily:'"JetBrains Mono","Fira Code",monospace' }}>
+        {MEMS.map((m, i) => (
+          <div key={m.key} style={{
+            display:'flex', alignItems:'flex-start', gap:8, padding:'8px 10px',
+            borderRadius:8, border:`1px solid ${i===active?`${m.color}35`:'rgba(255,255,255,0.04)'}`,
+            background: i===active?`${m.color}07`:'transparent',
+            transform: i===active?'translateX(3px)':'none',
+            transition:'all 0.4s cubic-bezier(0.16,1,0.3,1)',
+            position:'relative', overflow:'hidden',
+          }}>
+            {i===active && <div style={{ position:'absolute', left:0, top:0, bottom:0, width:2, background:m.color, animation:'gPulse 1s ease-in-out infinite' }}/>}
+            <span style={{ fontSize:9, padding:'2px 6px', borderRadius:4, border:`1px solid ${m.color}25`, background:`${m.color}14`, color:m.color, fontWeight:600, letterSpacing:'0.05em', flexShrink:0 }}>{m.type}</span>
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontSize:10, color: i===active?'#a1a1aa':'#52525b', marginBottom:2 }}>{m.key}</div>
+              <div style={{ fontSize:10, color:'#3f3f46', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                {'{ '}<span style={{ color: i===active?'#71717a':'#3f3f46' }}>{m.val}</span>{' }'}
+              </div>
+            </div>
+            {i===active && <span style={{ fontSize:9, color:m.color, flexShrink:0 }}>← recalled</span>}
+          </div>
+        ))}
+      </div>
+
+      {/* Inject indicator */}
+      <div style={{ borderTop:'1px solid rgba(255,255,255,0.03)', padding:'8px 12px', display:'flex', alignItems:'center', gap:7, fontFamily:'monospace', fontSize:9.5, color:'#3f3f46' }}>
+        <span style={{ color:'#7c3aed' }}>◈</span>
+        auto-injected into system_prompt before every ai_action node
+      </div>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────
+/* ══════════════════════════════════════════════
+   SCROLL PROGRESS LINE
+══════════════════════════════════════════════ */
+function ProgressLine({ scrollY }: { scrollY: number }) {
+  const [pct, setPct] = useState(0);
+  useEffect(() => {
+    const h = document.documentElement;
+    setPct(scrollY / Math.max(h.scrollHeight - h.clientHeight, 1));
+  }, [scrollY]);
+  return (
+    <div style={{ position:'fixed', top:0, left:0, right:0, height:2, zIndex:9998, background:'rgba(255,255,255,0.03)' }}>
+      <div style={{ height:'100%', width:`${pct*100}%`, background:'linear-gradient(90deg,#7c3aed,#06b6d4)', boxShadow:'0 0 8px #7c3aed80', transition:'width 0.12s linear' }}/>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════
    MAIN PAGE
-───────────────────────────────────────────────── */
+══════════════════════════════════════════════ */
 export default function LandingPage() {
   const { guestLogin, loading, error } = useAuthStore();
-  const { progress, scrollY } = useScrollProgress();
+  const scrollY = useScrollY();
+  const heroY = Math.min(scrollY * 0.22, 160);
+  const heroO = Math.max(1 - scrollY / 680, 0);
 
-  const heroParallax = Math.min(scrollY * 0.22, 160);
-  const heroOpacity = Math.max(1 - scrollY / 650, 0);
-
-  const featureCards = useMouseCards();
+  const onCardMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }, []);
 
   return (
     <div className="lp">
-      {/* ── Global styles ── */}
-      <style>{CSS}</style>
+      <style>{GLOBAL_CSS}</style>
+      <ProgressLine scrollY={scrollY} />
+      <div className="grain"/>
+      <LandingNav/>
 
-      {/* Progress bar */}
-      <ProgressBar progress={progress} />
+      {/* ══════ HERO ══════ */}
+      <section className="hero-wrap">
+        <div className="aurora"/>
+        <div className="blob" style={{ width:900,height:900,top:-300,left:'0%', background:'radial-gradient(circle,rgba(124,58,237,0.22),transparent)' }}/>
+        <div className="blob" style={{ width:600,height:600,top:-50,right:'-5%', background:'radial-gradient(circle,rgba(6,182,212,0.13),transparent)' }}/>
+        <div className="blob" style={{ width:500,height:500,bottom:-120,left:'42%', background:'radial-gradient(circle,rgba(168,85,247,0.1),transparent)' }}/>
 
-      {/* Grain */}
-      <div className="grain" />
-
-      <LandingNav />
-
-      {/* ══════════════════════════════════════
-          HERO — one screen, full bleed
-      ══════════════════════════════════════ */}
-      <section className="hero-section">
-        <div className="aurora" />
-        <div className="glow-blob" style={{ width: 800, height: 800, top: -200, left: '5%', background: 'radial-gradient(circle, rgba(124,58,237,0.25), transparent)' }} />
-        <div className="glow-blob" style={{ width: 600, height: 600, top: 0, right: '0%', background: 'radial-gradient(circle, rgba(6,182,212,0.12), transparent)' }} />
-        <div className="glow-blob" style={{ width: 500, height: 500, bottom: -100, left: '45%', background: 'radial-gradient(circle, rgba(168,85,247,0.1), transparent)' }} />
-
-        <div
-          className="hero-content"
-          style={{ transform: `translateY(${heroParallax}px)`, opacity: heroOpacity }}
-        >
+        <div style={{ position:'relative', zIndex:10, textAlign:'center', maxWidth:900, width:'100%', transform:`translateY(${heroY}px)`, opacity:heroO }}>
           <div className="eyebrow">
-            <Sparkles size={10} style={{ color: '#c084fc' }} />
-            Visual workflows &nbsp;·&nbsp; Human approval gates &nbsp;·&nbsp; Real-time cost control
+            <Sparkles size={10} style={{ color:'#c084fc' }}/>
+            Visual workflows · Human approval gates · Real-time cost control
           </div>
 
           <h1 className="hero-h1">
-            <span className="hero-h1-line1">The AI agent platform</span>
-            <span className="hero-h1-line2">you actually control.</span>
+            <span className="h1-sans">The AI agent platform</span>
+            <span className="h1-serif">you actually control.</span>
           </h1>
 
-          <p className="hero-sub">
-            Build, run, and govern AI workflows with a visual canvas, human-in-the-loop gates,
-            per-run budget enforcement, persistent memory, and a company knowledge base.
+          <p className="hero-p">
+            Build and run AI workflows with a visual canvas, human-in-the-loop gates,
+            per-run budget enforcement, persistent agent memory, and a company knowledge base.
             One platform. $29/month.
           </p>
 
-          {error && <div className="error-pill">{error}</div>}
+          {error && <div className="err-pill">{error}</div>}
 
-          <div className="hero-ctas">
-            <Link to="/login" className="cta-primary">
-              Start building free <ArrowRight size={15} className="cta-arrow" />
+          <div className="hero-btns">
+            <Link to="/login" className="btn-white">
+              Start building free <ArrowRight size={14} style={{ transition:'transform 0.3s' }} className="arr"/>
             </Link>
-            <button onClick={() => guestLogin()} disabled={loading} className="cta-secondary">
-              <Play size={13} fill="currentColor" style={{ color: '#c084fc' }} />
-              {loading ? 'Loading…' : 'Try live demo'}
+            <button onClick={()=>guestLogin()} disabled={loading} className="btn-ghost">
+              <Play size={13} fill="currentColor" style={{ color:'#c084fc' }}/>
+              {loading?'Loading…':'Try live demo'}
             </button>
           </div>
-
           <p className="hero-fine">No credit card · Free tier · Deploy in &lt;10 min</p>
         </div>
 
-        <div className="scroll-cue">
-          <ChevronDown size={18} />
-        </div>
+        <div className="scroll-cue"><ChevronDown size={18}/></div>
       </section>
 
-      {/* ══════════════════════════════════════
-          SECTION 1 — EXECUTION ENGINE
-          Represents: engine.py execute_workflow()
-      ══════════════════════════════════════ */}
-      <section className="feature-section">
-        <div className="section-glow" style={{ background: 'radial-gradient(ellipse 70% 50% at 30% 50%, rgba(6,182,212,0.07), transparent)' }} />
-        <div className="feature-layout">
-          <R className="feature-copy" delay={0}>
-            <p className="section-label" style={{ color: '#06b6d4' }}>01 / Workflow Engine</p>
-            <h2 className="section-h2">
-              Topological execution,
-              <br /><em className="section-em">state-serialized at every gate.</em>
-            </h2>
-            <p className="section-body">
-              The engine walks your nodes in dependency order. At every human gate,
-              the <span className="code-inline">node_results</span> dict is fully written to the database —
-              every variable, every token count, every output. The process exits.
-              On approval, state is reconstructed and execution resumes from the exact next node.
-              Idempotent. Concurrent-safe.
-            </p>
-            <div className="feature-tags">
-              {['topological_sort()', '_check_approval_gate()', 'serialize → DB', 'resume exact node'].map(t => (
-                <span key={t} className="ftag">{t}</span>
-              ))}
-            </div>
-          </R>
-          <R className="feature-graphic" delay={120}>
-            <ExecutionEngine />
-          </R>
-        </div>
-      </section>
+      {/* ══════ FEATURE SECTIONS — unified spine ══════ */}
+      <div className="spine-wrap">
+        {/* Vertical spine line */}
+        <div className="spine-line"/>
 
-      <div className="divider" />
+        <FeatureSection
+          num="01" accent="#06b6d4" side="left"
+          label="Workflow Engine"
+          heading={<>Topological execution,<br/><em>state-serialized at every gate.</em></>}
+          body={<>The engine walks nodes in dependency order via <code>_topological_sort()</code>. At every human gate, the entire <code>node_results</code> dict is written to Firestore — every variable, token count, output. Process exits. On approval, state is reconstructed and execution continues from the <em>exact</em> next node. Idempotent. Concurrent-safe.</>}
+          tags={['_topological_sort()','_check_approval_gate()','serialize → DB','idempotent resume']}
+          tagClass="tag-cyan"
+          graphic={<EngineTerminal/>}
+          onMove={onCardMove}
+        />
 
-      {/* ══════════════════════════════════════
-          SECTION 2 — AI SERVICE
-          Represents: ai_service.py call_claude()
-      ══════════════════════════════════════ */}
-      <section className="feature-section reverse">
-        <div className="section-glow" style={{ background: 'radial-gradient(ellipse 70% 50% at 70% 50%, rgba(124,58,237,0.07), transparent)' }} />
-        <div className="feature-layout reverse">
-          <R className="feature-copy" delay={0}>
-            <p className="section-label" style={{ color: '#c084fc' }}>02 / AI Service</p>
-            <h2 className="section-h2">
-              Claude Sonnet primary,
-              <br /><em className="section-em">GPT-4o fallback. BYOK.</em>
-            </h2>
-            <p className="section-body">
-              Each AI node calls <span className="code-inline">call_claude()</span> with your system prompt and
-              accumulated context. Token counts are tracked per node, costs are calculated
-              against the pricing table, and the total is accumulated on the run.
-              Bring your own API key — we use it instead of the platform key.
-            </p>
-            <div className="feature-tags">
-              {['call_claude()', 'calculate_cost()', 'estimate_node_cost()', 'BYOK support'].map(t => (
-                <span key={t} className="ftag ftag-violet">{t}</span>
-              ))}
-            </div>
-          </R>
-          <R className="feature-graphic" delay={120}>
-            <AICallGraphic />
-          </R>
-        </div>
-      </section>
+        <FeatureSection
+          num="02" accent="#c084fc" side="right"
+          label="AI Service"
+          heading={<>Claude Sonnet primary,<br/><em>GPT-4o fallback. BYOK.</em></>}
+          body={<>Each AI node calls <code>call_claude()</code> with your system prompt and accumulated context. Token counts are tracked per node, costs calculated against the live pricing table, and totals accumulated on the run. Bring your own API key — it overrides the platform key entirely.</>}
+          tags={['call_claude()','calculate_cost()','estimate_node_cost()','BYOK support']}
+          tagClass="tag-violet"
+          graphic={<AIServiceGraphic/>}
+          onMove={onCardMove}
+        />
 
-      <div className="divider" />
+        <FeatureSection
+          num="03" accent="#10b981" side="left"
+          label="Cost Control"
+          heading={<>Per-run, daily, monthly.<br/><em>Auto-gate before it blows.</em></>}
+          body={<>The <code>BudgetConfig</code> model stores three independent thresholds. The engine checks all three before and after every AI call. Hit a limit and the run auto-pauses — the same serialization path as HITL. You approve the overage or reject it. Every token, every dollar, tracked.</>}
+          tags={['budget_limit_per_run','daily_budget','monthly_budget','auto-pause gate']}
+          tagClass="tag-green"
+          graphic={<BudgetGraphic/>}
+          onMove={onCardMove}
+        />
 
-      {/* ══════════════════════════════════════
-          SECTION 3 — BUDGET
-          Represents: BudgetConfig model
-      ══════════════════════════════════════ */}
-      <section className="feature-section">
-        <div className="section-glow" style={{ background: 'radial-gradient(ellipse 70% 50% at 30% 50%, rgba(16,185,129,0.06), transparent)' }} />
-        <div className="feature-layout">
-          <R className="feature-copy" delay={0}>
-            <p className="section-label" style={{ color: '#10b981' }}>03 / Cost Control</p>
-            <h2 className="section-h2">
-              Per-run, daily, monthly.
-              <br /><em className="section-em">Auto-gate before it blows.</em>
-            </h2>
-            <p className="section-body">
-              The <span className="code-inline">BudgetConfig</span> model stores three independent thresholds.
-              The engine checks all three before and after every AI call.
-              Hit a limit and the run auto-pauses — same serialization path as HITL.
-              You approve the overage or reject it. Every dollar tracked.
-            </p>
-            <div className="feature-tags">
-              {['budget_limit_per_run', 'daily_budget', 'monthly_budget', 'auto-pause gate'].map(t => (
-                <span key={t} className="ftag ftag-green">{t}</span>
-              ))}
-            </div>
-          </R>
-          <R className="feature-graphic" delay={120}>
-            <BudgetMonitor />
-          </R>
-        </div>
-      </section>
+        <FeatureSection
+          num="04" accent="#f59e0b" side="right"
+          label="Human-in-the-Loop"
+          heading={<>Agent pauses.<br/><em>You decide. It resumes.</em></>}
+          body={<>Toggle <code>requiresApproval</code> on any canvas node. The engine hits the gate, creates an <code>Approval</code> record, notifies via Slack and email with the full run context, and sets <code>run.status = "waiting_approval"</code>. On your approval, execution continues — once, no matter how many people click.</>}
+          tags={['requiresApproval flag','Approval model','notify()','idempotent resume']}
+          tagClass="tag-amber"
+          graphic={<HITLGraphic/>}
+          onMove={onCardMove}
+        />
 
-      <div className="divider" />
+        <FeatureSection
+          num="05" accent="#60a5fa" side="left"
+          label="Agent Memory"
+          heading={<>Three memory types.<br/><em>Auto-recalled into context.</em></>}
+          body={<>The <code>Memory</code> model stores <code>user</code>, <code>agent</code>, and <code>system</code> entries as key-value pairs with vector embeddings in Firestore. Before every AI call, relevant memories are retrieved by cosine similarity and injected into the system prompt automatically.</>}
+          tags={['type: user/agent/system','vector embedding','cosine recall','auto-inject']}
+          tagClass="tag-blue"
+          graphic={<MemoryGraphic/>}
+          onMove={onCardMove}
+        />
+      </div>
 
-      {/* ══════════════════════════════════════
-          SECTION 4 — HITL
-          Represents: _check_approval_gate()
-      ══════════════════════════════════════ */}
-      <section className="feature-section reverse">
-        <div className="section-glow" style={{ background: 'radial-gradient(ellipse 70% 50% at 70% 50%, rgba(245,158,11,0.06), transparent)' }} />
-        <div className="feature-layout reverse">
-          <R className="feature-copy" delay={0}>
-            <p className="section-label" style={{ color: '#f59e0b' }}>04 / Human-in-the-Loop</p>
-            <h2 className="section-h2">
-              Agent pauses.
-              <br /><em className="section-em">You decide. It resumes.</em>
-            </h2>
-            <p className="section-body">
-              Toggle <span className="code-inline">requiresApproval</span> on any node in the canvas.
-              The engine hits the gate, creates an <span className="code-inline">Approval</span> record,
-              notifies via Slack and email with the full run context, and sets
-              <span className="code-inline"> run.status = "waiting_approval"</span>.
-              On your approval, execution continues — once, no matter how many people click.
-            </p>
-            <div className="feature-tags">
-              {['requiresApproval flag', 'Approval model', 'notify()', 'idempotent resume'].map(t => (
-                <span key={t} className="ftag ftag-amber">{t}</span>
-              ))}
-            </div>
-          </R>
-          <R className="feature-graphic" delay={120}>
-            <HITLGraphic />
-          </R>
-        </div>
-      </section>
+      <div className="connector-line"/>
 
-      <div className="divider" />
-
-      {/* ══════════════════════════════════════
-          SECTION 5 — MEMORY
-          Represents: Memory model, auto-recall
-      ══════════════════════════════════════ */}
-      <section className="feature-section">
-        <div className="section-glow" style={{ background: 'radial-gradient(ellipse 70% 50% at 30% 50%, rgba(59,130,246,0.06), transparent)' }} />
-        <div className="feature-layout">
-          <R className="feature-copy" delay={0}>
-            <p className="section-label" style={{ color: '#60a5fa' }}>05 / Agent Memory</p>
-            <h2 className="section-h2">
-              Three memory types.
-              <br /><em className="section-em">Auto-recalled into context.</em>
-            </h2>
-            <p className="section-body">
-              The <span className="code-inline">Memory</span> model stores <span className="code-inline">user</span>,
-              <span className="code-inline"> agent</span>, and <span className="code-inline">system</span> memories
-              as key-value pairs with vector embeddings in Firestore.
-              Before each AI call, relevant memories are retrieved by cosine similarity
-              and injected into the system prompt automatically.
-            </p>
-            <div className="feature-tags">
-              {['type: user/agent/system', 'vector embedding', 'cosine recall', 'auto-inject context'].map(t => (
-                <span key={t} className="ftag ftag-blue">{t}</span>
-              ))}
-            </div>
-          </R>
-          <R className="feature-graphic" delay={120}>
-            <MemoryStore />
-          </R>
-        </div>
-      </section>
-
-      <div className="divider" />
-
-      {/* ══════════════════════════════════════
-          STATS BAND
-      ══════════════════════════════════════ */}
-      <section className="stats-section">
-        <div className="stats-grid">
+      {/* ══════ STATS ══════ */}
+      <section style={{ padding:'5rem 1.5rem' }}>
+        <div className="stats-inner" style={{ maxWidth:960, margin:'0 auto', display:'grid', gridTemplateColumns:'repeat(4,1fr)', border:'1px solid rgba(255,255,255,0.05)', borderRadius:20, overflow:'hidden' }}>
           {[
-            { v: '$0.06', l: 'avg cost per run', c: '#06b6d4' },
-            { v: '~80%', l: 'auto-handled by agents', c: '#7c3aed' },
-            { v: '100%', l: 'sensitive actions reviewed', c: '#f59e0b' },
-            { v: '<10 min', l: 'time to first workflow', c: '#10b981' },
-          ].map((s, i) => (
-            <R key={s.l} delay={i * 80}>
-              <div className="stat-cell">
-                <span className="stat-val" style={{ color: s.c }}>{s.v}</span>
-                <span className="stat-label">{s.l}</span>
+            { v:'$0.06',   l:'avg cost per run',          c:'#06b6d4' },
+            { v:'~80%',    l:'auto-handled by agents',    c:'#7c3aed' },
+            { v:'100%',    l:'sensitive actions reviewed', c:'#f59e0b' },
+            { v:'<10 min', l:'time to first workflow',    c:'#10b981' },
+          ].map((s,i)=>(
+            <R key={s.l} delay={i*70}>
+              <div style={{ display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center', padding:'3rem 1rem', textAlign:'center', borderRight: i < 3 ? '1px solid rgba(255,255,255,0.05)' : 'none' }}>
+                <span style={{ fontSize:'clamp(1.8rem,3vw,2.8rem)', fontWeight:700, letterSpacing:'-0.03em', color:s.c, display:'block', marginBottom:6 }}>{s.v}</span>
+                <span style={{ fontSize:10, color:'#52525b', textTransform:'uppercase', letterSpacing:'0.1em' }}>{s.l}</span>
               </div>
             </R>
           ))}
         </div>
       </section>
 
-      <div className="divider" />
+      <div className="connector-line"/>
 
-      {/* ══════════════════════════════════════
-          COMPARISON TABLE
-      ══════════════════════════════════════ */}
-      <section className="comp-section">
-        <R className="comp-header">
-          <p className="section-label" style={{ color: '#7c3aed', textAlign: 'center' }}>Competition</p>
-          <h2 className="section-h2" style={{ textAlign: 'center' }}>
-            Every competitor is missing pieces.
-            <br /><em className="section-em">We built the complete stack.</em>
-          </h2>
+      {/* ══════ COMPARISON ══════ */}
+      <section style={{ padding:'5rem 1.5rem' }}>
+        <R>
+          <div style={{ textAlign:'center', maxWidth:700, margin:'0 auto 3rem' }}>
+            <p style={{ fontSize:11, textTransform:'uppercase', letterSpacing:'0.2em', color:'#7c3aed', marginBottom:'1rem', fontWeight:600 }}>Competition</p>
+            <h2 className="section-h2">Every competitor is missing pieces.<br/><em className="em-grad">We built the complete stack.</em></h2>
+          </div>
         </R>
-        <R delay={160}>
-          <div className="table-wrap">
-            <table className="comp-table">
+        <R delay={140}>
+          <div style={{ maxWidth:860, margin:'0 auto', border:'1px solid rgba(255,255,255,0.06)', borderRadius:16, overflow:'hidden' }}>
+            <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13, fontFamily:'Inter,system-ui,sans-serif' }}>
               <thead>
-                <tr>
-                  {['Platform', 'Builder', 'HITL', 'Cost', 'Memory', 'Brain', 'Price'].map(h => (
-                    <th key={h}>{h}</th>
+                <tr style={{ background:'rgba(255,255,255,0.015)' }}>
+                  {['Platform','Builder','HITL','Cost','Memory','Brain','Price'].map(h=>(
+                    <th key={h} style={{ padding:'12px 14px', fontSize:10, textTransform:'uppercase', letterSpacing:'0.12em', color:'rgba(255,255,255,0.22)', fontWeight:500, textAlign: h==='Platform'?'left':'center', borderBottom:'1px solid rgba(255,255,255,0.04)' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {[
-                  { name: 'Zapier', b: true, h: false, c: false, m: false, br: false, p: '$29.99+ per-task' },
-                  { name: 'n8n', b: true, h: 'partial', c: false, m: false, br: false, p: '$60+' },
-                  { name: 'Relay.app', b: true, h: true, c: false, m: false, br: false, p: '$138' },
-                  { name: 'Make.com', b: true, h: false, c: false, m: false, br: false, p: '$9+ credits' },
-                ].map(r => (
-                  <tr key={r.name}>
-                    <td className="table-name">{r.name}</td>
-                    {[r.b, r.h, r.c, r.m, r.br].map((v, i) => (
-                      <td key={i} className="table-check">
-                        {v === true ? <Check size={14} className="check-yes" /> :
-                         v === false ? <X size={14} className="check-no" /> :
-                         <span className="check-partial">~</span>}
+                  { n:'Zapier',   b:true, h:false, c:false, m:false, br:false, p:'$29.99+ per-task' },
+                  { n:'n8n',      b:true, h:'~',   c:false, m:false, br:false, p:'$60+' },
+                  { n:'Relay.app',b:true, h:true,  c:false, m:false, br:false, p:'$138' },
+                  { n:'Make.com', b:true, h:false, c:false, m:false, br:false, p:'$9+ credits' },
+                ].map(r=>(
+                  <tr key={r.n} style={{ borderBottom:'1px solid rgba(255,255,255,0.03)' }}>
+                    <td style={{ padding:'12px 14px', color:'#71717a', fontWeight:500 }}>{r.n}</td>
+                    {[r.b,r.h,r.c,r.m,r.br].map((v,i)=>(
+                      <td key={i} style={{ textAlign:'center', padding:'12px 14px' }}>
+                        {v===true?<Check size={14} style={{ color:'#22c55e',margin:'0 auto',display:'block' }}/>:v===false?<X size={14} style={{ color:'#27272a',margin:'0 auto',display:'block' }}/>:<span style={{ color:'#f59e0b',fontSize:12 }}>~</span>}
                       </td>
                     ))}
-                    <td className="table-price">{r.p}</td>
+                    <td style={{ textAlign:'center', padding:'12px 14px', color:'#52525b', fontSize:11 }}>{r.p}</td>
                   </tr>
                 ))}
-                <tr className="table-us">
-                  <td className="table-name" style={{ color: '#fff', fontWeight: 700 }}>
-                    Stryda <span className="you-badge">YOU</span>
+                <tr style={{ borderTop:'1px solid rgba(124,58,237,0.35)', background:'rgba(124,58,237,0.04)' }}>
+                  <td style={{ padding:'12px 14px', color:'#fff', fontWeight:700 }}>
+                    Stryda <span style={{ fontSize:9, background:'#7c3aed', color:'#fff', padding:'2px 6px', borderRadius:4, marginLeft:6, fontWeight:700, letterSpacing:'0.06em' }}>YOU</span>
                   </td>
-                  {[1,2,3,4,5].map(i => (
-                    <td key={i} className="table-check"><Check size={14} className="check-us" /></td>
+                  {[1,2,3,4,5].map(i=>(
+                    <td key={i} style={{ textAlign:'center', padding:'12px 14px' }}><Check size={14} style={{ color:'#4ade80', margin:'0 auto', display:'block' }}/></td>
                   ))}
-                  <td className="table-price" style={{ color: '#fff', fontWeight: 700 }}>$29 flat</td>
+                  <td style={{ textAlign:'center', padding:'12px 14px', color:'#fff', fontWeight:700, fontSize:13 }}>$29 flat</td>
                 </tr>
               </tbody>
             </table>
@@ -930,406 +725,204 @@ export default function LandingPage() {
         </R>
       </section>
 
-      <div className="divider" />
+      <div className="connector-line"/>
 
-      {/* ══════════════════════════════════════
-          FINAL CTA
-      ══════════════════════════════════════ */}
-      <section className="cta-section">
-        <div className="aurora" style={{ opacity: 0.7 }} />
-        <div className="glow-blob" style={{ width: 900, height: 900, bottom: -300, left: '15%', background: 'radial-gradient(circle, rgba(124,58,237,0.2), transparent)' }} />
-        <div className="glow-blob" style={{ width: 600, height: 600, bottom: -200, right: '10%', background: 'radial-gradient(circle, rgba(6,182,212,0.1), transparent)' }} />
+      {/* ══════ CTA ══════ */}
+      <section style={{ position:'relative', padding:'10rem 1.5rem', overflow:'hidden' }}>
+        <div className="aurora" style={{ opacity:0.65 }}/>
+        <div className="blob" style={{ width:900,height:900,bottom:-350,left:'10%', background:'radial-gradient(circle,rgba(124,58,237,0.2),transparent)' }}/>
+        <div className="blob" style={{ width:600,height:600,bottom:-250,right:'5%', background:'radial-gradient(circle,rgba(6,182,212,0.1),transparent)' }}/>
         <R className="cta-content">
-          <div className="eyebrow">
-            <Sparkles size={10} style={{ color: '#c084fc' }} /> Join early access
+          <div className="eyebrow" style={{ marginBottom:'1.5rem' }}>
+            <Sparkles size={10} style={{ color:'#c084fc' }}/> Join early access
           </div>
-          <h2 className="cta-h2">
-            Stop losing money on
-            <br /><em className="section-em">uncontrolled AI agents.</em>
+          <h2 style={{ fontSize:'clamp(2.2rem,5.5vw,4.5rem)', fontWeight:700, lineHeight:1.1, letterSpacing:'-0.03em', color:'#fff', marginBottom:'1.25rem' }}>
+            Stop losing money on<br/>
+            <em style={{ fontFamily:'Georgia,serif', background:'linear-gradient(135deg,#c084fc,#818cf8,#67e8f9)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', backgroundClip:'text' }}>
+              uncontrolled AI agents.
+            </em>
           </h2>
-          <p className="cta-sub">
-            The complete platform — visual builder, HITL gates, budget enforcement,
-            agent memory, company brain. $29/month flat.
+          <p style={{ color:'#71717a', fontSize:'1rem', lineHeight:1.75, fontWeight:300, marginBottom:'2.5rem', maxWidth:560, margin:'0 auto 2.5rem' }}>
+            Visual builder, HITL gates, budget enforcement, agent memory, company brain.
+            One flat price. All five systems. No per-task fees.
           </p>
-          <div className="hero-ctas">
-            <Link to="/login" className="cta-primary">
-              Start building free <ArrowRight size={15} className="cta-arrow" />
+          <div className="hero-btns">
+            <Link to="/login" className="btn-white">
+              Start building free <ArrowRight size={14} className="arr"/>
             </Link>
-            <Link to="/pricing" className="cta-ghost">View pricing</Link>
+            <Link to="/pricing" className="btn-ghost" style={{ textDecoration:'none' }}>View pricing</Link>
           </div>
         </R>
       </section>
 
-      <Footer />
+      <Footer/>
     </div>
   );
 }
 
-/* ─────────────────────────────────────────────────
-   MOUSE-TRACK CARDS HOOK (unused in simplified version)
-───────────────────────────────────────────────── */
-function useMouseCards() {
-  const onMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
-  }, []);
-  return onMove;
+/* ══════════════════════════════════════════════
+   FEATURE SECTION COMPONENT
+══════════════════════════════════════════════ */
+function FeatureSection({ num, accent, side, label, heading, body, tags, tagClass, graphic, onMove }: {
+  num: string; accent: string; side: 'left'|'right';
+  label: string; heading: React.ReactNode; body: React.ReactNode;
+  tags: string[]; tagClass: string; graphic: React.ReactNode;
+  onMove: (e: React.MouseEvent<HTMLDivElement>) => void;
+}) {
+  return (
+    <section style={{ position:'relative', padding:'5rem 1.5rem', overflow:'hidden' }}>
+      <div style={{ position:'absolute', inset:0, background:`radial-gradient(ellipse 65% 50% at ${side==='left'?'18%':'82%'} 50%, ${accent}0b, transparent)`, pointerEvents:'none' }}/>
+      <div className="feat-grid" style={{ maxWidth:1160, margin:'0 auto', display:'grid', gridTemplateColumns:'1fr 1fr', gap:'4.5rem', alignItems:'center', direction: side==='right'?'rtl':'ltr' }}>
+        <div style={{ direction:'ltr' }}>
+          <R>
+            <p style={{ fontSize:11, textTransform:'uppercase', letterSpacing:'0.2em', color:accent, marginBottom:'1rem', fontWeight:600, fontFamily:'Inter,sans-serif' }}>{num} / {label}</p>
+            <h2 className="section-h2" style={{ marginBottom:'1.25rem' }}>{heading}</h2>
+            <p style={{ color:'#71717a', lineHeight:1.75, fontWeight:300, fontSize:'0.95rem', marginBottom:'1.5rem', fontFamily:'Inter,sans-serif' }}>{body}</p>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:7 }}>
+              {tags.map(t=>(
+                <span key={t} className={`tag ${tagClass}`}>{t}</span>
+              ))}
+            </div>
+          </R>
+        </div>
+        <div style={{ direction:'ltr', minWidth:0 }}>
+          <R delay={110}>
+            <div
+              className="g-card"
+              onMouseMove={onMove}
+              style={{ '--acc': accent } as React.CSSProperties}
+            >
+              {graphic}
+            </div>
+          </R>
+        </div>
+      </div>
+    </section>
+  );
 }
 
-/* ─────────────────────────────────────────────────
-   ALL CSS — single source of truth
-───────────────────────────────────────────────── */
-const CSS = `
-/* ── Reset / Root ── */
-.lp { background: #060609; color: #e4e4e7; font-family: 'Inter', system-ui, sans-serif; overflow-x: hidden; }
-.lp ::selection { background: rgba(124,58,237,0.4); color: #fff; }
+/* ══════════════════════════════════════════════
+   GLOBAL CSS
+══════════════════════════════════════════════ */
+const GLOBAL_CSS = `
+/* ─ root ─ */
+.lp { background:#060609; color:#e4e4e7; font-family:'Inter',system-ui,sans-serif; overflow-x:hidden; }
+.lp ::selection { background:rgba(124,58,237,0.4); color:#fff; }
 
-/* ── Grain ── */
-.grain {
-  position: fixed; inset: 0; pointer-events: none; z-index: 9997; opacity: 0.032;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
+/* ─ grain ─ */
+.grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0.03;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
-/* ── Aurora ── */
-.aurora {
-  position: absolute; inset: 0; pointer-events: none;
+/* ─ aurora ─ */
+.aurora { position:absolute; inset:0; pointer-events:none;
   background:
-    radial-gradient(ellipse 90% 70% at 15% 40%, rgba(124,58,237,0.2) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 60% at 85% 20%, rgba(6,182,212,0.13) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 40% at 50% 85%, rgba(168,85,247,0.09) 0%, transparent 60%);
-  animation: auroraShift 14s ease-in-out infinite alternate;
-}
+    radial-gradient(ellipse 90% 70% at 15% 40%, rgba(124,58,237,0.2) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 60% at 85% 20%, rgba(6,182,212,0.13) 0%,transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 85%, rgba(168,85,247,0.09) 0%,transparent 60%);
+  animation:auroraShift 14s ease-in-out infinite alternate; }
 @keyframes auroraShift {
-  0%   { filter: hue-rotate(0deg) brightness(1); }
-  50%  { filter: hue-rotate(18deg) brightness(1.08); }
-  100% { filter: hue-rotate(-12deg) brightness(0.94); }
+  0%   { filter:hue-rotate(0deg) brightness(1); }
+  50%  { filter:hue-rotate(18deg) brightness(1.08); }
+  100% { filter:hue-rotate(-12deg) brightness(0.94); } }
+
+/* ─ blobs ─ */
+.blob { position:absolute; border-radius:50%; filter:blur(90px); pointer-events:none; }
+
+/* ─ connector line ─ */
+.connector-line { height:1px; background:linear-gradient(90deg,transparent,rgba(124,58,237,0.22),rgba(6,182,212,0.14),transparent); max-width:1100px; margin:0 auto; }
+
+/* ─ spine ─ */
+.spine-wrap { position:relative; }
+.spine-line {
+  position:absolute; left:50%; top:0; bottom:0; width:1px;
+  background:linear-gradient(to bottom,
+    transparent 0%,
+    rgba(124,58,237,0.25) 8%,
+    rgba(6,182,212,0.2) 30%,
+    rgba(16,185,129,0.2) 55%,
+    rgba(245,158,11,0.2) 75%,
+    rgba(96,165,250,0.2) 90%,
+    transparent 100%);
+  pointer-events:none;
+}
+@media(max-width:900px){ .spine-line { display:none; } }
+
+/* ─ hero ─ */
+.hero-wrap { position:relative; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6rem 1.5rem 4rem; overflow:hidden; }
+.eyebrow { display:inline-flex; align-items:center; gap:7px; border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.03); border-radius:9999px; padding:6px 18px; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:rgba(228,228,231,0.4); margin-bottom:2.5rem; }
+.hero-h1 { display:flex; flex-direction:column; gap:0.05em; margin-bottom:1.75rem; }
+.h1-sans { font-size:clamp(2.6rem,6.5vw,6rem); font-weight:700; line-height:1.04; letter-spacing:-0.03em; color:#fff; }
+.h1-serif { font-size:clamp(2.8rem,7vw,6.5rem); font-weight:700; line-height:1.04; letter-spacing:-0.03em; font-family:Georgia,serif; font-style:italic; background:linear-gradient(135deg,#c084fc,#818cf8,#67e8f9); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.hero-p { font-size:1.1rem; color:#71717a; line-height:1.72; max-width:640px; margin:0 auto 2.5rem; font-weight:300; }
+.err-pill { background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); color:#f87171; padding:10px 16px; border-radius:12px; font-size:13px; margin-bottom:1.5rem; }
+.hero-btns { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:14px; margin-bottom:1.5rem; }
+.btn-white { display:inline-flex; align-items:center; gap:8px; background:#fff; color:#000; font-weight:600; font-size:15px; padding:14px 32px; border-radius:9999px; text-decoration:none; transition:all 0.3s cubic-bezier(0.16,1,0.3,1); }
+.btn-white:hover { background:#f4f4f5; box-shadow:0 0 60px rgba(124,58,237,0.3); }
+.btn-white:hover .arr { transform:translateX(4px); }
+.arr { transition:transform 0.3s; }
+.btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#d4d4d8; font-weight:500; font-size:15px; padding:14px 28px; border-radius:9999px; cursor:pointer; background:none; border:1px solid rgba(255,255,255,0.11); transition:all 0.3s cubic-bezier(0.16,1,0.3,1); text-decoration:none; }
+.btn-ghost:hover { border-color:rgba(255,255,255,0.22); background:rgba(255,255,255,0.04); }
+.btn-ghost:disabled { opacity:0.5; cursor:not-allowed; }
+.hero-fine { font-size:11px; color:#3f3f46; letter-spacing:0.12em; text-transform:uppercase; }
+.scroll-cue { position:absolute; bottom:2.5rem; left:50%; transform:translateX(-50%); color:#3f3f46; animation:sBounce 2.5s ease-in-out infinite; }
+@keyframes sBounce { 0%,100%{transform:translateX(-50%) translateY(0);opacity:0.35} 50%{transform:translateX(-50%) translateY(8px);opacity:0.8} }
+
+/* ─ section text ─ */
+.section-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
+.section-h2 em, .em-grad { font-family:Georgia,serif; font-style:italic; background:linear-gradient(135deg,#c084fc,#818cf8); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.lp code { font-family:'JetBrains Mono','Fira Code',monospace; font-size:0.82em; color:#c084fc; background:rgba(192,132,252,0.1); border:1px solid rgba(192,132,252,0.18); padding:1px 5px; border-radius:4px; }
+
+/* ─ tags ─ */
+.tag { font-size:10.5px; font-family:monospace; padding:3px 9px; border-radius:5px; border:1px solid; }
+.tag-cyan   { background:rgba(6,182,212,0.08);   border-color:rgba(6,182,212,0.2);   color:#06b6d4; }
+.tag-violet { background:rgba(124,58,237,0.08);  border-color:rgba(124,58,237,0.2);  color:#c084fc; }
+.tag-green  { background:rgba(16,185,129,0.08);  border-color:rgba(16,185,129,0.2);  color:#10b981; }
+.tag-amber  { background:rgba(245,158,11,0.08);  border-color:rgba(245,158,11,0.2);  color:#f59e0b; }
+.tag-blue   { background:rgba(59,130,246,0.08);  border-color:rgba(59,130,246,0.2);  color:#60a5fa; }
+
+/* ─ graphic card wrapper with mouse-glow ─ */
+.g-card { position:relative; border-radius:18px; overflow:hidden; }
+.g-card::after {
+  content:''; position:absolute; inset:-1px; border-radius:19px; pointer-events:none; z-index:2;
+  background:radial-gradient(500px circle at var(--mx,50%) var(--my,50%), rgba(124,58,237,0.1), transparent 55%);
 }
 
-/* ── Blobs ── */
-.glow-blob { position: absolute; border-radius: 50%; filter: blur(90px); pointer-events: none; }
+/* ─ shared graphic shell ─ */
+.g-shell {
+  background:#08080d;
+  border:1px solid rgba(255,255,255,0.08);
+  border-radius:14px; overflow:hidden;
+  font-family:'JetBrains Mono','Fira Code',monospace; font-size:12px;
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.03),
+    0 24px 48px rgba(0,0,0,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.05);
+}
+.g-bar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid rgba(255,255,255,0.05); background:rgba(255,255,255,0.015); }
+.g-dots { display:flex; gap:5px; align-items:center; }
+.gd { display:block; width:11px; height:11px; border-radius:50%; }
+.gd.r { background:#ef4444; opacity:0.7; }
+.gd.y { background:#f59e0b; opacity:0.7; }
+.gd.g { background:#22c55e; opacity:0.7; }
+.g-title { font-size:11px; color:#52525b; flex:1; margin-left:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.g-badge { font-size:10px; padding:2px 8px; border-radius:999px; border:1px solid; font-weight:500; flex-shrink:0; }
+.gm { color:#7c3aed; border-color:rgba(124,58,237,0.3); background:rgba(124,58,237,0.08); }
+.gc { color:#10b981; border-color:rgba(16,185,129,0.3); background:rgba(16,185,129,0.08); }
+.gy { color:#f59e0b; border-color:rgba(245,158,11,0.3); background:rgba(245,158,11,0.08); }
+.go { color:#f97316; border-color:rgba(249,115,22,0.3); background:rgba(249,115,22,0.08); }
+.gi { color:#52525b; border-color:rgba(82,82,91,0.3); background:transparent; }
 
-/* ── Divider ── */
-.divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(124,58,237,0.2), rgba(6,182,212,0.12), transparent); margin: 0 auto; max-width: 1000px; }
+/* ─ animations ─ */
+@keyframes gPulse { 0%,100%{opacity:0.5;transform:scale(0.9)} 50%{opacity:1;transform:scale(1.1)} }
+@keyframes gBlink { 0%,100%{opacity:1} 50%{opacity:0} }
 
-/* ── Hero ── */
-.hero-section {
-  position: relative; min-height: 100vh;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 6rem 1.5rem 4rem; overflow: hidden;
-}
-.hero-content { position: relative; z-index: 10; text-align: center; max-width: 860px; width: 100%; }
-.eyebrow {
-  display: inline-flex; align-items: center; gap: 7px;
-  border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03);
-  border-radius: 9999px; padding: 6px 18px;
-  font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(228,228,231,0.45);
-  margin-bottom: 2.5rem;
-}
-.hero-h1 { display: flex; flex-direction: column; gap: 0.1em; margin-bottom: 2rem; }
-.hero-h1-line1 {
-  font-size: clamp(2.6rem, 6.5vw, 6rem); font-weight: 700;
-  line-height: 1.04; letter-spacing: -0.03em; color: #fff;
-}
-.hero-h1-line2 {
-  font-size: clamp(2.8rem, 7vw, 6.5rem); font-weight: 700;
-  line-height: 1.04; letter-spacing: -0.03em; font-family: Georgia, serif; font-style: italic;
-  background: linear-gradient(135deg, #c084fc, #818cf8, #67e8f9);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-}
-.hero-sub {
-  font-size: 1.1rem; color: #71717a; line-height: 1.7; max-width: 640px; margin: 0 auto 2.5rem;
-  font-weight: 300;
-}
-.error-pill { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2); color: #f87171; padding: 10px 16px; border-radius: 12px; font-size: 13px; margin-bottom: 1.5rem; }
-.hero-ctas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; margin-bottom: 1.5rem; }
-.cta-primary {
-  display: inline-flex; align-items: center; gap: 8px;
-  background: #fff; color: #000; font-weight: 600; font-size: 15px;
-  padding: 14px 32px; border-radius: 9999px; text-decoration: none;
-  transition: all 0.3s cubic-bezier(0.16,1,0.3,1);
-}
-.cta-primary:hover { background: #f4f4f5; box-shadow: 0 0 60px rgba(124,58,237,0.3); }
-.cta-primary:hover .cta-arrow { transform: translateX(4px); }
-.cta-arrow { transition: transform 0.3s; }
-.cta-secondary {
-  display: inline-flex; align-items: center; gap: 8px;
-  color: #d4d4d8; font-weight: 500; font-size: 15px;
-  padding: 14px 28px; border-radius: 9999px; cursor: pointer; background: none;
-  border: 1px solid rgba(255,255,255,0.11);
-  transition: all 0.3s cubic-bezier(0.16,1,0.3,1);
-}
-.cta-secondary:hover { border-color: rgba(255,255,255,0.22); background: rgba(255,255,255,0.04); }
-.cta-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
-.cta-ghost {
-  display: inline-flex; align-items: center; gap: 8px;
-  color: #71717a; font-weight: 500; font-size: 15px;
-  padding: 14px 28px; border-radius: 9999px; text-decoration: none;
-  border: 1px solid rgba(255,255,255,0.08);
-  transition: all 0.3s;
-}
-.cta-ghost:hover { color: #fff; border-color: rgba(255,255,255,0.18); }
-.hero-fine { font-size: 11px; color: #3f3f46; letter-spacing: 0.12em; text-transform: uppercase; }
-.scroll-cue {
-  position: absolute; bottom: 2.5rem; left: 50%; transform: translateX(-50%);
-  color: #3f3f46;
-  animation: scrollBounce 2.5s ease-in-out infinite;
-}
-@keyframes scrollBounce {
-  0%, 100% { transform: translateX(-50%) translateY(0); opacity: 0.4; }
-  50%       { transform: translateX(-50%) translateY(8px); opacity: 0.9; }
-}
+/* ─ cta ─ */
+.cta-content { position:relative; z-index:10; max-width:700px; margin:0 auto; text-align:center; }
 
-/* ── Feature sections ── */
-.feature-section {
-  position: relative; padding: 8rem 1.5rem;
-  overflow: hidden;
+/* ─ responsive ─ */
+@media(max-width:900px){
+  .feat-grid { grid-template-columns:1fr !important; gap:2.5rem !important; direction:ltr !important; }
+  .feat-grid > div { direction:ltr !important; }
+  .stats-inner { grid-template-columns:1fr 1fr !important; }
 }
-.section-glow { position: absolute; inset: 0; pointer-events: none; }
-.feature-layout {
-  max-width: 1160px; margin: 0 auto;
-  display: grid; grid-template-columns: 1fr 1fr; gap: 5rem; align-items: center;
-}
-.feature-layout.reverse { direction: rtl; }
-.feature-layout.reverse > * { direction: ltr; }
-@media (max-width: 900px) {
-  .feature-layout, .feature-layout.reverse { grid-template-columns: 1fr; gap: 2.5rem; direction: ltr; }
-  .feature-layout.reverse > * { direction: ltr; }
-}
-.feature-copy {}
-.feature-graphic { min-width: 0; }
-
-.section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.2em; font-weight: 600; margin-bottom: 1rem; display: block; }
-.section-h2 {
-  font-size: clamp(1.8rem, 3.5vw, 3rem); font-weight: 700;
-  line-height: 1.12; letter-spacing: -0.025em; color: #fff; margin-bottom: 1.25rem;
-}
-.section-em {
-  font-family: Georgia, serif; font-style: italic;
-  background: linear-gradient(135deg, #c084fc, #818cf8);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-}
-.section-body { color: #71717a; line-height: 1.75; font-weight: 300; font-size: 0.95rem; margin-bottom: 1.5rem; }
-.code-inline {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: 0.82em; color: #c084fc;
-  background: rgba(192,132,252,0.1); border: 1px solid rgba(192,132,252,0.18);
-  padding: 1px 5px; border-radius: 4px;
-}
-.feature-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.ftag {
-  font-size: 11px; font-family: monospace;
-  background: rgba(6,182,212,0.08); border: 1px solid rgba(6,182,212,0.2); color: #06b6d4;
-  padding: 4px 10px; border-radius: 6px;
-}
-.ftag-violet { background: rgba(124,58,237,0.08); border-color: rgba(124,58,237,0.2); color: #c084fc; }
-.ftag-green  { background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.2); color: #10b981; }
-.ftag-amber  { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.2); color: #f59e0b; }
-.ftag-blue   { background: rgba(59,130,246,0.08); border-color: rgba(59,130,246,0.2); color: #60a5fa; }
-
-/* ── Shared engine shell ── */
-.engine-shell, .budget-shell, .memory-shell, .ai-shell, .hitl-shell {
-  background: #0a0a0f; border: 1px solid rgba(255,255,255,0.07);
-  border-radius: 16px; overflow: hidden;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: 12px;
-}
-.engine-header {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.05);
-  background: rgba(255,255,255,0.015);
-}
-.engine-title { font-size: 11px; color: #52525b; flex: 1; margin-left: 4px; }
-.engine-badge {
-  font-size: 10px; padding: 2px 8px; border-radius: 999px;
-  border: 1px solid; font-weight: 500;
-}
-.engine-badge.cyan   { color: #06b6d4; border-color: rgba(6,182,212,0.3); background: rgba(6,182,212,0.1); }
-.engine-badge.green  { color: #10b981; border-color: rgba(16,185,129,0.3); background: rgba(16,185,129,0.1); }
-.engine-badge.amber  { color: #f59e0b; border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.1); }
-.engine-badge.violet { color: #c084fc; border-color: rgba(192,132,252,0.3); background: rgba(192,132,252,0.1); }
-.engine-badge.dim    { color: #52525b; border-color: rgba(82,82,91,0.3); background: transparent; }
-.dot { display: block; width: 11px; height: 11px; border-radius: 50%; }
-.dot.red   { background: #ef4444; opacity: 0.7; }
-.dot.amber { background: #f59e0b; opacity: 0.7; }
-.dot.green { background: #22c55e; opacity: 0.7; }
-
-/* ── Pipeline ── */
-.pipeline {
-  display: flex; align-items: center; padding: 20px 16px; gap: 0;
-  overflow-x: auto;
-}
-.pipeline-item { display: flex; align-items: center; }
-.pipeline-node {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 14px; border-radius: 10px; border: 1px solid;
-  min-width: 130px; position: relative; cursor: default;
-}
-.node-icon { font-size: 16px; line-height: 1; }
-.node-label { font-size: 11px; color: #a1a1aa; white-space: nowrap; }
-.node-type  { font-size: 9px; letter-spacing: 0.1em; margin-top: 1px; }
-.node-status-pill {
-  position: absolute; top: -8px; right: -8px;
-  font-size: 9px; padding: 2px 6px; border-radius: 999px; border: 1px solid;
-  display: flex; align-items: center; gap: 3px; font-weight: 600;
-}
-.pulse-dot { width: 5px; height: 5px; border-radius: 50%; animation: pulseDot 1s ease-in-out infinite; }
-@keyframes pulseDot { 0%,100%{opacity:0.5;transform:scale(0.8)} 50%{opacity:1;transform:scale(1.2)} }
-.pipeline-arrow { display: flex; align-items: center; flex-shrink: 0; padding: 0 2px; }
-.arrow-line { width: 28px; height: 1px; }
-
-/* ── Log terminal ── */
-.log-terminal { border-top: 1px solid rgba(255,255,255,0.04); }
-.log-bar {
-  display: flex; align-items: center; gap: 6px; padding: 7px 14px;
-  border-bottom: 1px solid rgba(255,255,255,0.03); background: rgba(255,255,255,0.01);
-}
-.log-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: pulseDot 1.5s ease-in-out infinite; }
-.log-title { font-size: 10px; color: #3f3f46; }
-.log-cost { font-size: 10px; color: #52525b; margin-left: auto; }
-.log-body { padding: 10px 14px; min-height: 140px; max-height: 160px; overflow: hidden; }
-.log-line { font-size: 10.5px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.log-prompt { color: #3f3f46; margin-right: 6px; }
-.log-cursor { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-.cursor-blink { color: #7c3aed; animation: blink 1s step-end infinite; }
-@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
-
-/* ── Budget monitor ── */
-.sparkline-wrap { padding: 12px 16px 6px; border-bottom: 1px solid rgba(255,255,255,0.03); }
-.sparkline-label { font-size: 9px; color: #3f3f46; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
-.budget-bars { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
-.budget-row { display: flex; flex-direction: column; gap: 5px; }
-.budget-meta { display: flex; justify-content: space-between; align-items: center; }
-.budget-name { font-size: 10px; color: #71717a; }
-.budget-limit { font-size: 9px; }
-.budget-track { position: relative; height: 6px; background: rgba(255,255,255,0.04); border-radius: 999px; overflow: visible; }
-.budget-fill { height: 100%; border-radius: 999px; }
-.budget-threshold { position: absolute; top: -3px; width: 1px; height: 12px; border-left: 1px dashed; }
-.budget-pct { font-size: 10px; text-align: right; }
-.schema-snippet {
-  border-top: 1px solid rgba(255,255,255,0.03); padding: 10px 16px;
-  display: flex; flex-direction: column; gap: 3px; font-size: 10.5px;
-}
-.schema-comment { color: #3f3f46; }
-.schema-kw { color: #c084fc; }
-.schema-type { color: #06b6d4; }
-.schema-default { color: #52525b; }
-
-/* ── Memory ── */
-.memory-legend { display: flex; gap: 12px; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.03); }
-.legend-item { display: flex; align-items: center; gap: 5px; }
-.legend-dot { width: 6px; height: 6px; border-radius: 50%; display: block; }
-.legend-label { font-size: 10px; color: #52525b; }
-.memory-rows { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.memory-row {
-  display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
-  border-radius: 8px; border: 1px solid; position: relative; overflow: hidden;
-}
-.memory-type-badge {
-  font-size: 9px; padding: 2px 7px; border-radius: 4px; border: 1px solid;
-  font-weight: 600; letter-spacing: 0.05em; white-space: nowrap; flex-shrink: 0;
-}
-.memory-content { flex: 1; min-width: 0; }
-.memory-key { display: block; font-size: 10px; color: #a1a1aa; margin-bottom: 2px; }
-.memory-value { display: block; font-size: 10px; color: #52525b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.memory-age { font-size: 9px; color: #3f3f46; flex-shrink: 0; }
-.memory-recall-pulse {
-  position: absolute; right: 0; top: 0; bottom: 0; width: 2px;
-  animation: recallPulse 0.8s ease-in-out;
-}
-@keyframes recallPulse { 0%{opacity:0} 50%{opacity:1} 100%{opacity:0} }
-.recall-bar {
-  border-top: 1px solid rgba(255,255,255,0.03); padding: 8px 14px;
-  display: flex; align-items: center; gap: 7px; font-size: 9px; color: #3f3f46;
-}
-.recall-icon { color: #7c3aed; font-size: 11px; }
-
-/* ── AI call graphic ── */
-.model-row { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.03); }
-.model-chip {
-  display: flex; align-items: center; gap: 6px; font-size: 10px; color: #52525b;
-  padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);
-}
-.model-chip.active { color: #a1a1aa; border-color: rgba(192,132,252,0.2); background: rgba(192,132,252,0.05); }
-.model-dot { width: 5px; height: 5px; border-radius: 50%; display: block; flex-shrink: 0; }
-.model-badge { font-size: 8px; padding: 1px 5px; border-radius: 3px; background: rgba(192,132,252,0.15); color: #c084fc; margin-left: 2px; }
-.model-badge.dim { background: rgba(82,82,91,0.15); color: #52525b; }
-.stream-box { margin: 12px; border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; overflow: hidden; }
-.stream-header { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; background: rgba(255,255,255,0.02); font-size: 10px; border-bottom: 1px solid rgba(255,255,255,0.04); }
-.streaming-badge { font-size: 9px; color: #06b6d4; background: rgba(6,182,212,0.1); padding: 2px 7px; border-radius: 4px; animation: streamPulse 1s ease-in-out infinite; }
-.streaming-badge.done { color: #10b981; background: rgba(16,185,129,0.1); animation: none; }
-@keyframes streamPulse { 0%,100%{opacity:0.6} 50%{opacity:1} }
-.stream-content { padding: 10px; font-size: 10.5px; color: #a1a1aa; line-height: 1.6; min-height: 70px; }
-.token-row { display: flex; align-items: flex-end; gap: 10px; padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.03); }
-.token-meter { flex: 1; }
-.token-label { display: block; font-size: 9px; color: #3f3f46; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.08em; }
-.token-bar-track { height: 4px; background: rgba(255,255,255,0.05); border-radius: 999px; overflow: hidden; }
-.token-bar-fill { height: 100%; border-radius: 999px; }
-.token-val { display: block; font-size: 11px; margin-top: 4px; font-weight: 600; }
-.token-cost { text-align: center; }
-.token-cost-val { display: block; font-size: 14px; font-weight: 700; font-family: monospace; }
-.pricing-table { border-top: 1px solid rgba(255,255,255,0.03); padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; }
-.pricing-row { display: flex; gap: 12px; align-items: center; }
-.active-marker { font-size: 9px; color: #52525b; margin-left: auto; }
-
-/* ── HITL ── */
-.hitl-steps { padding: 16px; display: flex; flex-direction: column; gap: 0; }
-.hitl-step { display: flex; align-items: flex-start; gap: 12px; }
-.hitl-icon {
-  width: 32px; height: 32px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 8px; border: 1px solid; font-size: 13px;
-}
-.hitl-label { font-size: 10.5px; padding-top: 6px; line-height: 1.4; }
-.hitl-connector { width: 1px; height: 20px; margin: 4px 0 4px 0; }
-.idempotency-note { border-top: 1px solid rgba(255,255,255,0.03); padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; }
-
-/* ── Stats ── */
-.stats-section { padding: 5rem 1.5rem; }
-.stats-grid {
-  max-width: 960px; margin: 0 auto;
-  display: grid; grid-template-columns: repeat(4, 1fr);
-  border: 1px solid rgba(255,255,255,0.05); border-radius: 20px; overflow: hidden;
-}
-@media (max-width: 700px) { .stats-grid { grid-template-columns: 1fr 1fr; } }
-.stat-cell {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: 3rem 1rem; text-align: center;
-  border-right: 1px solid rgba(255,255,255,0.05);
-}
-.stat-cell:last-child { border-right: none; }
-.stat-val { font-size: clamp(1.8rem, 3vw, 2.8rem); font-weight: 700; letter-spacing: -0.03em; display: block; margin-bottom: 6px; }
-.stat-label { font-size: 11px; color: #52525b; text-transform: uppercase; letter-spacing: 0.1em; }
-
-/* ── Comp table ── */
-.comp-section { padding: 6rem 1.5rem; }
-.comp-header { max-width: 760px; margin: 0 auto 3rem; }
-.table-wrap { max-width: 860px; margin: 0 auto; border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; overflow: hidden; }
-.comp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.comp-table th { padding: 12px 16px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(255,255,255,0.22); font-weight: 500; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.04); background: rgba(255,255,255,0.015); }
-.comp-table th:first-child { text-align: left; }
-.comp-table td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.03); }
-.table-name { color: #71717a; font-weight: 500; text-align: left; }
-.table-check { text-align: center; }
-.table-price { color: #52525b; font-size: 11px; text-align: center; }
-.check-yes { color: #22c55e; margin: 0 auto; display: block; }
-.check-no  { color: #27272a; margin: 0 auto; display: block; }
-.check-partial { color: #f59e0b; font-size: 12px; }
-.check-us  { color: #4ade80; margin: 0 auto; display: block; }
-.table-us { border-top: 1px solid rgba(124,58,237,0.35) !important; background: rgba(124,58,237,0.04); }
-.table-us td { border-bottom: none; }
-.you-badge {
-  font-size: 9px; background: #7c3aed; color: #fff;
-  padding: 2px 6px; border-radius: 4px; margin-left: 6px; font-weight: 700; letter-spacing: 0.06em;
-}
-
-/* ── CTA section ── */
-.cta-section { position: relative; padding: 10rem 1.5rem; overflow: hidden; }
-.cta-content { position: relative; z-index: 10; max-width: 700px; margin: 0 auto; text-align: center; }
-.cta-h2 {
-  font-size: clamp(2.2rem, 5vw, 4.5rem); font-weight: 700;
-  line-height: 1.1; letter-spacing: -0.03em; color: #fff; margin-bottom: 1.25rem;
-  margin-top: 1.5rem;
-}
-.cta-sub { color: #71717a; font-size: 1rem; line-height: 1.7; font-weight: 300; margin-bottom: 2.5rem; }
 `;

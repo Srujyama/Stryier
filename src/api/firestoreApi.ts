@@ -135,45 +135,41 @@ export const firestoreWorkflows = {
     return { message: 'Deleted' };
   },
 
-  run: async (id: string, _input_data: Record<string, unknown> = {}): Promise<RunOut> => {
-    // Get the workflow name
-    const wfSnap = await getDoc(userDoc('workflows', id));
-    const wfName = wfSnap.exists() ? (wfSnap.data() as WorkflowOut).name : 'Workflow';
+  run: async (id: string, input_data: Record<string, unknown> = {}): Promise<RunOut> => {
+    const { backendWorkflows } = await import('./backendApi');
+    // Sync the workflow canvas to the backend Postgres DB so the engine can read it
+    const wfRef = userDoc('workflows', id);
+    const wfSnap = await getDoc(wfRef);
+    if (!wfSnap.exists()) throw new Error('Workflow not found');
+    const wf = normalizeDates({ id: wfSnap.id, ...wfSnap.data() }) as WorkflowOut & { backend_workflow_id?: string };
 
-    const runId = `run-${Date.now()}`;
-    const now = new Date().toISOString();
-    const run: RunOut = {
-      id: runId,
-      workflow_id: id,
-      workflow_name: wfName,
-      status: 'completed',
-      current_node_id: '',
-      input_data: _input_data,
-      output_data: { result: 'Run completed successfully' },
-      node_results: {},
-      total_cost: +(Math.random() * 0.05).toFixed(4),
-      total_input_tokens: Math.floor(Math.random() * 1000) + 200,
-      total_output_tokens: Math.floor(Math.random() * 500) + 100,
-      started_at: now,
-      completed_at: now,
-    };
-    await setDoc(userDoc('runs', runId), run);
-    return run;
+    const backendId = await backendWorkflows.upsert(wf);
+
+    // Cache the backend ID back to Firestore if it's new
+    if (backendId !== wf.backend_workflow_id) {
+      await updateDoc(wfRef, { backend_workflow_id: backendId });
+    }
+
+    return backendWorkflows.run(backendId, input_data);
   },
 
   listRuns: async (id: string): Promise<RunOut[]> => {
-    const snap = await getDocs(
-      query(userCol('runs'), where('workflow_id', '==', id))
-    );
-    return snap.docs.map(d => normalizeDates({ id: d.id, ...d.data() }) as RunOut);
+    const { backendWorkflows } = await import('./backendApi');
+    // Resolve backend_workflow_id if available, otherwise fall back to Firestore ID
+    const wfSnap = await getDoc(userDoc('workflows', id));
+    const backendId = wfSnap.exists()
+      ? ((wfSnap.data() as WorkflowOut & { backend_workflow_id?: string }).backend_workflow_id ?? id)
+      : id;
+    return backendWorkflows.listRuns(backendId);
   },
 
   getRun: async (wfId: string, runId: string): Promise<RunOut> => {
-    const snap = await getDoc(userDoc('runs', runId));
-    if (!snap.exists()) throw new Error('Run not found');
-    const data = snap.data() as RunOut;
-    if (data.workflow_id !== wfId) throw new Error('Run not found for this workflow');
-    return normalizeDates({ ...data, id: snap.id }) as RunOut;
+    const { backendWorkflows } = await import('./backendApi');
+    const wfSnap = await getDoc(userDoc('workflows', wfId));
+    const backendId = wfSnap.exists()
+      ? ((wfSnap.data() as WorkflowOut & { backend_workflow_id?: string }).backend_workflow_id ?? wfId)
+      : wfId;
+    return backendWorkflows.getRun(backendId, runId);
   },
 };
 
