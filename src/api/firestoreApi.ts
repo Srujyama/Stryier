@@ -114,6 +114,8 @@ export const firestoreWorkflows = {
       is_active: data.is_active ?? false,
       is_template: false,
       template_category: '',
+      trigger_type: data.trigger_type || 'manual',
+      cron_expression: data.cron_expression || '',
       created_at: now,
       updated_at: now,
     };
@@ -143,11 +145,17 @@ export const firestoreWorkflows = {
     if (!wfSnap.exists()) throw new Error('Workflow not found');
     const wf = normalizeDates({ id: wfSnap.id, ...wfSnap.data() }) as WorkflowOut & { backend_workflow_id?: string };
 
+    // Always upsert to ensure backend has latest canvas_data
     const backendId = await backendWorkflows.upsert(wf);
 
-    // Cache the backend ID back to Firestore if it's new
+    // Cache the backend ID back to Firestore (with error handling)
     if (backendId !== wf.backend_workflow_id) {
-      await updateDoc(wfRef, { backend_workflow_id: backendId });
+      try {
+        await updateDoc(wfRef, { backend_workflow_id: backendId });
+      } catch (e) {
+        // Non-fatal: ID will be re-synced on next run, but log it
+        if (import.meta.env.DEV) console.warn('[Run] Failed to cache backend ID:', e);
+      }
     }
 
     return backendWorkflows.run(backendId, input_data);
@@ -155,20 +163,40 @@ export const firestoreWorkflows = {
 
   listRuns: async (id: string): Promise<RunOut[]> => {
     const { backendWorkflows } = await import('./backendApi');
-    // Resolve backend_workflow_id if available, otherwise fall back to Firestore ID
-    const wfSnap = await getDoc(userDoc('workflows', id));
-    const backendId = wfSnap.exists()
-      ? ((wfSnap.data() as WorkflowOut & { backend_workflow_id?: string }).backend_workflow_id ?? id)
-      : id;
-    return backendWorkflows.listRuns(backendId);
+    // Resolve backend_workflow_id — if missing, sync the workflow first
+    const wfRef = userDoc('workflows', id);
+    const wfSnap = await getDoc(wfRef);
+    if (!wfSnap.exists()) return [];
+
+    const wfData = wfSnap.data() as WorkflowOut & { backend_workflow_id?: string };
+    let backendId = wfData.backend_workflow_id;
+
+    if (!backendId) {
+      // No cached backend ID — try to sync the workflow to get one
+      try {
+        const wf = normalizeDates({ ...wfData, id: wfSnap.id }) as WorkflowOut & { backend_workflow_id?: string };
+        backendId = await backendWorkflows.upsert(wf);
+        await updateDoc(wfRef, { backend_workflow_id: backendId });
+      } catch {
+        // Backend might be unavailable — return empty runs
+        return [];
+      }
+    }
+
+    try {
+      return await backendWorkflows.listRuns(backendId);
+    } catch {
+      // Backend workflow might not exist yet (never run) — return empty
+      return [];
+    }
   },
 
   getRun: async (wfId: string, runId: string): Promise<RunOut> => {
     const { backendWorkflows } = await import('./backendApi');
     const wfSnap = await getDoc(userDoc('workflows', wfId));
-    const backendId = wfSnap.exists()
-      ? ((wfSnap.data() as WorkflowOut & { backend_workflow_id?: string }).backend_workflow_id ?? wfId)
-      : wfId;
+    if (!wfSnap.exists()) throw new Error('Workflow not found');
+    const backendId = (wfSnap.data() as WorkflowOut & { backend_workflow_id?: string }).backend_workflow_id;
+    if (!backendId) throw new Error('Workflow has not been run yet');
     return backendWorkflows.getRun(backendId, runId);
   },
 };
@@ -197,7 +225,9 @@ export const firestoreDashboard = {
       if (budgetSnap.exists()) {
         budgetLimit = (budgetSnap.data() as BudgetConfigOut).global_monthly_budget || 100;
       }
-    } catch { /* default */ }
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[Dashboard] Budget config load fallback to $100:', e);
+    }
 
     return {
       total_workflows: workflowsList.length,
@@ -253,7 +283,9 @@ export const firestoreApprovals = {
         status: action === 'approve' ? 'completed' : 'cancelled',
         completed_at: now,
       });
-    } catch { /* run may not exist */ }
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[Approvals] Could not update run status (run may not exist):', e);
+    }
 
     return {
       ...normalizeDates({ id: snap.id, ...snap.data() }) as ApprovalOut,
@@ -335,10 +367,36 @@ export const firestoreBudget = {
         spend: +v.spend.toFixed(4),
         run_count: v.count,
       })),
-      per_model: [
-        { provider: 'anthropic', model: 'claude-sonnet-4-20250514', spend: +(totalSpend * 0.72).toFixed(2), input_tokens: 285000, output_tokens: 142000 },
-        { provider: 'anthropic', model: 'claude-3-haiku-20240307', spend: +(totalSpend * 0.28).toFixed(2), input_tokens: 520000, output_tokens: 310000 },
-      ],
+      per_model: (() => {
+        // Aggregate model usage from actual run node_results
+        const modelMap: Record<string, { provider: string; model: string; spend: number; input_tokens: number; output_tokens: number }> = {};
+        for (const run of runs) {
+          if (run.node_results && typeof run.node_results === 'object') {
+            for (const nodeResult of Object.values(run.node_results)) {
+              const nr = nodeResult as { result?: { model?: string; cost?: number; input_tokens?: number; output_tokens?: number } };
+              if (nr.result?.model) {
+                const model = nr.result.model;
+                const provider = model.startsWith('gpt') ? 'openai' : 'anthropic';
+                if (!modelMap[model]) {
+                  modelMap[model] = { provider, model, spend: 0, input_tokens: 0, output_tokens: 0 };
+                }
+                modelMap[model].spend += nr.result.cost || 0;
+                modelMap[model].input_tokens += nr.result.input_tokens || 0;
+                modelMap[model].output_tokens += nr.result.output_tokens || 0;
+              }
+            }
+          }
+        }
+        const models = Object.values(modelMap).map(m => ({
+          ...m,
+          spend: +m.spend.toFixed(4),
+        }));
+        // If no model data available, show total as unknown
+        if (models.length === 0 && totalSpend > 0) {
+          return [{ provider: 'anthropic', model: 'claude-sonnet-4-20250514', spend: +totalSpend.toFixed(2), input_tokens: 0, output_tokens: 0 }];
+        }
+        return models;
+      })(),
       daily_spend: Object.entries(dailyMap).map(([date, spend]) => ({ date, spend: +spend.toFixed(4) })),
     };
   },
@@ -444,13 +502,17 @@ export const firestoreWebhooks = {
 
   create: async (name: string, _workflow_id?: string): Promise<WebhookEndpointOut> => {
     const id = `wh-${Date.now()}`;
-    const slug = `wh_${Math.random().toString(36).slice(2, 10)}`;
+    const slugBytes = new Uint8Array(12);
+    crypto.getRandomValues(slugBytes);
+    const slug = `wh_${Array.from(slugBytes, b => b.toString(36).padStart(2, '0')).join('').slice(0, 16)}`;
+    const secretBytes = new Uint8Array(32);
+    crypto.getRandomValues(secretBytes);
     const endpoint: WebhookEndpointOut = {
       id,
       name,
       slug,
       url: `/hooks/${slug}`,
-      secret: `secret-${Math.random().toString(36).slice(2, 18)}`,
+      secret: Array.from(secretBytes, b => b.toString(16).padStart(2, '0')).join(''),
       is_active: true,
       events_count: 0,
       last_triggered_at: null,
@@ -477,11 +539,14 @@ export const firestorePlatformKeys = {
 
   create: async (name: string = 'Default'): Promise<PlatformKeyOut> => {
     const id = `pk-${Date.now()}`;
+    const keyBytes = new Uint8Array(32);
+    crypto.getRandomValues(keyBytes);
+    const rawKeySuffix = Array.from(keyBytes, b => b.toString(36).padStart(2, '0')).join('').slice(0, 40);
     const key: PlatformKeyOut = {
       id,
       name,
-      key_prefix: `stryda_live_${Math.random().toString(36).slice(2, 6)}`,
-      raw_key: `stryda_live_${Math.random().toString(36).slice(2, 34)}`,
+      key_prefix: `stryda_live_${rawKeySuffix.slice(0, 4)}`,
+      raw_key: `stryda_live_${rawKeySuffix}`,
       last_used_at: null,
       created_at: new Date().toISOString(),
     };
@@ -536,23 +601,54 @@ export const firestoreIntegrations = {
     return { status: 'connected', app_id };
   },
 
-  getOAuthUrl: async (_app_id: string, _redirect_uri: string): Promise<{ authorize_url: string }> => {
-    return { authorize_url: '#demo-oauth' };
+  getOAuthUrl: async (app_id: string, redirect_uri: string): Promise<{ authorize_url: string }> => {
+    // Attempt to get a real OAuth URL from the backend
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/integrations/${app_id}/oauth-url?redirect_uri=${encodeURIComponent(redirect_uri)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // Backend unavailable — fall through
+    }
+    // If backend is unavailable or OAuth is not configured, inform the user
+    throw new Error(`OAuth for ${app_id} is not yet configured. Please connect using an API key instead, or contact support.`);
   },
 
-  oauthCallback: async (app_id: string, _code: string, _redirect_uri: string): Promise<{ status: string; app_id: string }> => {
-    const id = `conn-${Date.now()}`;
-    const conn: AppConnection = {
-      id,
-      provider: app_id,
-      status: 'connected',
-      scopes: 'read,write',
-      metadata: {},
-      connected_at: new Date().toISOString(),
-      token_expires_at: null,
-    };
-    await setDoc(userDoc('connections', id), conn);
-    return { status: 'connected', app_id };
+  oauthCallback: async (app_id: string, code: string, redirect_uri: string): Promise<{ status: string; app_id: string }> => {
+    // Forward callback to backend for token exchange
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/integrations/${app_id}/oauth-callback`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, redirect_uri }),
+      });
+      if (res.ok) {
+        const result = await res.json();
+        // Store connection locally too
+        const id = `conn-${Date.now()}`;
+        const conn: AppConnection = {
+          id,
+          provider: app_id,
+          status: 'connected',
+          scopes: result.scopes || 'read,write',
+          metadata: {},
+          connected_at: new Date().toISOString(),
+          token_expires_at: result.token_expires_at || null,
+        };
+        await setDoc(userDoc('connections', id), conn);
+        return { status: 'connected', app_id };
+      }
+      throw new Error('OAuth callback failed');
+    } catch (e) {
+      throw new Error(`OAuth connection for ${app_id} failed: ${(e as Error).message}`);
+    }
   },
 
   disconnect: async (app_id: string): Promise<{ status: string; app_id: string }> => {
@@ -609,6 +705,34 @@ export const firestoreSettings = {
   },
 
   setProviderKey: async (provider: string, _api_key: string): Promise<ProviderKeyOut> => {
+    // Save to backend (Postgres) so the execution engine and test endpoint can use it
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/auth/provider-keys`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, api_key: _api_key }),
+      });
+      if (res.ok) {
+        const backendResult = await res.json();
+        // Also cache in Firestore for display
+        const entry: ProviderKeyOut = {
+          id: backendResult.id || `pk-${provider}-${Date.now()}`,
+          provider,
+          key_prefix: _api_key.slice(0, 8) + '...',
+          is_valid: true,
+          last_tested_at: new Date().toISOString(),
+          created_at: backendResult.created_at || new Date().toISOString(),
+        };
+        await setDoc(userDoc('providerKeys', entry.id), entry);
+        return entry;
+      }
+    } catch {
+      // Backend unavailable — save to Firestore only (key won't be testable)
+    }
+
+    // Fallback: save to Firestore only
     const id = `pk-${provider}-${Date.now()}`;
     const entry: ProviderKeyOut = {
       id,
@@ -622,12 +746,59 @@ export const firestoreSettings = {
     return entry;
   },
 
-  testProviderKey: async (_provider: string): Promise<{ valid: boolean; error?: string }> => {
-    return { valid: true };
+  testProviderKey: async (provider: string): Promise<{ valid: boolean; error?: string }> => {
+    // Try to validate via the backend first
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/auth/provider-keys/${provider}/test`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+      const data = await res.json().catch(() => ({}));
+      return { valid: false, error: data.detail || 'Validation failed' };
+    } catch {
+      // Backend unavailable — validate key format locally
+      const keys = await getAllDocs<ProviderKeyOut>('providerKeys');
+      const key = keys.find(k => k.provider === provider);
+      if (!key) return { valid: false, error: 'No key found for this provider' };
+
+      // Basic format validation
+      if (provider === 'anthropic' && !key.key_prefix.startsWith('sk-ant')) {
+        return { valid: false, error: 'Invalid Anthropic key format (should start with sk-ant)' };
+      }
+      if (provider === 'openai' && !key.key_prefix.startsWith('sk-')) {
+        return { valid: false, error: 'Invalid OpenAI key format (should start with sk-)' };
+      }
+      return { valid: true };
+    }
   },
 
   getProviderKeys: async (): Promise<ProviderKeyOut[]> => {
     return getAllDocs<ProviderKeyOut>('providerKeys');
+  },
+
+  sendTeamInvite: async (email: string): Promise<void> => {
+    const uid = getUid();
+    const id = `invite-${Date.now()}`;
+    await setDoc(doc(db, 'users', uid, 'teamInvites', id), {
+      id,
+      email,
+      status: 'pending',
+      invited_at: new Date().toISOString(),
+      invited_by: auth.currentUser?.email || 'unknown',
+    });
+  },
+
+  getTeamInvites: async (): Promise<string[]> => {
+    const snap = await getDocs(collection(db, 'users', getUid(), 'teamInvites'));
+    return snap.docs
+      .map(d => d.data() as { email: string; status: string })
+      .filter(inv => inv.status === 'pending')
+      .map(inv => inv.email);
   },
 
   exportData: async (): Promise<Record<string, unknown>> => {
@@ -641,9 +812,22 @@ export const firestoreSettings = {
   },
 
   deleteAccount: async (): Promise<{ message: string }> => {
-    // Just remove user doc — full deletion would require Cloud Functions
-    await deleteDoc(doc(db, 'users', getUid()));
-    return { message: 'Account data deleted' };
+    const uid = getUid();
+    // Delete all user subcollections before removing the user doc
+    const subcollections = ['workflows', 'runs', 'approvals', 'memories', 'webhooks', 'platformKeys', 'connections', 'notifications', 'providerKeys'];
+    for (const sub of subcollections) {
+      const snap = await getDocs(collection(db, 'users', uid, sub));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+    // Delete budget config
+    try { await deleteDoc(doc(db, 'users', uid, 'budget', 'config')); } catch { /* may not exist */ }
+    // Delete user doc
+    await deleteDoc(doc(db, 'users', uid));
+    return { message: 'Account and all associated data deleted' };
   },
 };
 
@@ -661,16 +845,16 @@ export async function createUserProfile(): Promise<void> {
     const userSnap = await getDoc(userRef);
     exists = userSnap.exists();
   } catch (e) {
-    console.warn('[Firestore] Could not read user profile (will create):', e);
+    if (import.meta.env.DEV) console.warn('[Firestore] Could not read user profile (will create):', e);
   }
 
   if (exists) {
-    console.log('[Firestore] User profile already exists for', uid);
+    if (import.meta.env.DEV) console.log('[Firestore] User profile already exists for', uid);
     return;
   }
 
   // Step 2: Create user profile doc
-  console.log('[Firestore] Creating user profile for', uid);
+  if (import.meta.env.DEV) console.log('[Firestore] Creating user profile for', uid);
   await setDoc(userRef, {
     uid,
     email: auth.currentUser?.email || null,
@@ -680,7 +864,7 @@ export async function createUserProfile(): Promise<void> {
     dataSeeded: false,
     createdAt: new Date().toISOString(),
   });
-  console.log('[Firestore] User profile doc written successfully');
+  if (import.meta.env.DEV) console.log('[Firestore] User profile doc written successfully');
 
   // Step 3: Seed default budget config
   await setDoc(doc(db, 'users', uid, 'budget', 'config'), {
@@ -689,7 +873,7 @@ export async function createUserProfile(): Promise<void> {
     alert_threshold_pct: 80,
     current_month_spend: 0,
   });
-  console.log('[Firestore] Budget config seeded');
+  if (import.meta.env.DEV) console.log('[Firestore] Budget config seeded');
 
   // Step 4: Seed global templates if empty
   try {
@@ -701,13 +885,13 @@ export async function createUserProfile(): Promise<void> {
         batch.set(doc(db, 'templates', t.id), { ...t });
       }
       await batch.commit();
-      console.log('[Firestore] Templates seeded');
+      if (import.meta.env.DEV) console.log('[Firestore] Templates seeded');
     }
   } catch (e) {
-    console.warn('[Firestore] Template seeding failed (non-fatal):', e);
+    if (import.meta.env.DEV) console.warn('[Firestore] Template seeding failed (non-fatal):', e);
   }
 
-  console.log('[Firestore] User profile created for', uid);
+  if (import.meta.env.DEV) console.log('[Firestore] User profile created for', uid);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -743,7 +927,7 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
     userSnap = await getDoc(userRef);
   } catch (e) {
     // If we can't even read the user doc, create it first
-    console.warn('[Firestore] Could not read user doc, creating it:', e);
+    if (import.meta.env.DEV) console.warn('[Firestore] Could not read user doc, creating it:', e);
     await setDoc(userRef, {
       uid,
       email: auth.currentUser?.email || null,
@@ -792,7 +976,7 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
   }
 
   await batch.commit();
-  console.log('[Firestore] Demo data seeded for guest user', uid);
+  if (import.meta.env.DEV) console.log('[Firestore] Demo data seeded for guest user', uid);
 
   // Step 5: Seed global templates separately
   try {
@@ -806,6 +990,6 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
       await tBatch.commit();
     }
   } catch (e) {
-    console.warn('[Firestore] Template seeding failed (non-fatal):', e);
+    if (import.meta.env.DEV) console.warn('[Firestore] Template seeding failed (non-fatal):', e);
   }
 }

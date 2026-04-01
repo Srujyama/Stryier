@@ -10,7 +10,7 @@ const ago = (hours: number) => new Date(Date.now() - hours * 3600000).toISOStrin
 export const DEMO_WORKFLOWS: WorkflowOut[] = [
   {
     id: 'wf-refund', name: 'Customer Refund Agent', description: 'Automatically processes customer refund requests. AI reads the ticket, decides validity, processes with human approval.',
-    budget_limit_per_run: 0.50, monthly_budget: 25.0, is_active: true, is_template: false, template_category: '',
+    budget_limit_per_run: 0.50, monthly_budget: 25.0, is_active: true, is_template: false, template_category: '', trigger_type: 'manual', cron_expression: '',
     created_at: ago(480), updated_at: ago(2),
     canvas_data: {
       nodes: [
@@ -28,7 +28,7 @@ export const DEMO_WORKFLOWS: WorkflowOut[] = [
   },
   {
     id: 'wf-moderation', name: 'Content Moderation Pipeline', description: 'AI reviews user-generated content for policy violations. Flags borderline content for human review.',
-    budget_limit_per_run: 0.25, monthly_budget: 50.0, is_active: true, is_template: false, template_category: '',
+    budget_limit_per_run: 0.25, monthly_budget: 50.0, is_active: true, is_template: false, template_category: '', trigger_type: 'manual', cron_expression: '',
     created_at: ago(360), updated_at: ago(5),
     canvas_data: {
       nodes: [
@@ -45,7 +45,7 @@ export const DEMO_WORKFLOWS: WorkflowOut[] = [
   },
   {
     id: 'wf-leads', name: 'Lead Qualification Agent', description: 'AI scores incoming leads, enriches data, and routes qualified leads to sales with human approval.',
-    budget_limit_per_run: 0.75, monthly_budget: 100.0, is_active: false, is_template: false, template_category: '',
+    budget_limit_per_run: 0.75, monthly_budget: 100.0, is_active: false, is_template: false, template_category: '', trigger_type: 'manual', cron_expression: '',
     created_at: ago(240), updated_at: ago(12),
     canvas_data: {
       nodes: [

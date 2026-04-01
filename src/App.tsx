@@ -1,6 +1,7 @@
 import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
+import ErrorBoundary from './components/common/ErrorBoundary';
 
 // Eagerly loaded — needed on first paint for every user
 import AppLayout from './components/layout/AppLayout';
@@ -74,6 +75,7 @@ function AppInit({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return (
+    <ErrorBoundary>
     <BrowserRouter>
       <ScrollToTop />
       <AppInit>
@@ -116,5 +118,6 @@ export default function App() {
         </Suspense>
       </AppInit>
     </BrowserRouter>
+    </ErrorBoundary>
   );
 }

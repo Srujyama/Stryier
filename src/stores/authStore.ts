@@ -87,12 +87,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         // Guest users get demo data seeded; real users get a clean profile
         if (fbUser.isAnonymous) {
           seedDemoDataIfNeeded()
-            .then(() => console.log('[Firestore] Demo data seeded for guest', fbUser.uid))
-            .catch(e => console.error('[Firestore] Seed error:', e));
+            .then(() => log('seed', 'Demo data seeded for guest', fbUser.uid))
+            .catch(e => log('seed', 'Seed error:', e));
         } else {
           createUserProfile()
-            .then(() => console.log('[Firestore] User profile ensured for', fbUser.uid))
-            .catch((e: Error) => console.error('[Firestore] Profile error:', e));
+            .then(() => log('profile', 'User profile ensured for', fbUser.uid))
+            .catch((e: Error) => log('profile', 'Profile error:', e));
         }
       } else {
         log('onAuthStateChanged', 'NO USER (signed out)');
