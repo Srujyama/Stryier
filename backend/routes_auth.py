@@ -271,6 +271,8 @@ async def test_provider_key(
     is_valid = False
     error_msg = ""
 
+    logger.info(f"Testing {provider} key: {api_key[:12]}...{api_key[-4:]}")
+
     try:
         import httpx
         async with httpx.AsyncClient(timeout=15) as client:
@@ -290,7 +292,13 @@ async def test_provider_key(
                 )
                 is_valid = resp.status_code == 200
                 if not is_valid:
-                    error_msg = f"API returned {resp.status_code}"
+                    try:
+                        body = resp.json()
+                        detail = body.get("error", {}).get("message", resp.text[:200])
+                    except Exception:
+                        detail = resp.text[:200]
+                    error_msg = f"Anthropic API {resp.status_code}: {detail}"
+                    logger.warning(f"Anthropic key test failed: {error_msg}")
             else:  # openai
                 resp = await client.get(
                     "https://api.openai.com/v1/models",
@@ -298,7 +306,7 @@ async def test_provider_key(
                 )
                 is_valid = resp.status_code == 200
                 if not is_valid:
-                    error_msg = f"API returned {resp.status_code}"
+                    error_msg = f"OpenAI API {resp.status_code}: {resp.text[:200]}"
     except Exception as e:
         error_msg = str(e)
 
