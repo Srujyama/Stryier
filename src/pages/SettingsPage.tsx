@@ -419,10 +419,22 @@ export default function SettingsPage() {
   // API Keys
   const [anthropicKey, setAnthropicKey] = useState('');
   const [openaiKey, setOpenaiKey] = useState('');
+  const [anthropicSaved, setAnthropicSaved] = useState(false);
+  const [openaiSaved, setOpenaiSaved] = useState(false);
   const [showAnthropic, setShowAnthropic] = useState(false);
   const [showOpenai, setShowOpenai] = useState(false);
   const [anthropicTesting, setAnthropicTesting] = useState(false);
   const [openaiTesting, setOpenaiTesting] = useState(false);
+
+  // Load saved provider keys on mount
+  useEffect(() => {
+    api.settings.getProviderKeys?.().then(keys => {
+      const anthKey = keys?.find((k: { provider: string }) => k.provider === 'anthropic');
+      const oaiKey = keys?.find((k: { provider: string }) => k.provider === 'openai');
+      if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
+      if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Danger
   const [confirmDelete, setConfirmDelete] = useState('');
@@ -459,7 +471,15 @@ export default function SettingsPage() {
   const handleKeySave = async (provider: 'anthropic' | 'openai') => {
     const key = provider === 'anthropic' ? anthropicKey : openaiKey;
     if (!key) return;
-    try { await api.settings.setProviderKey(provider, key); showToast('success', `${provider} key saved`); }
+    // Don't re-save if user hasn't changed the key (it's showing the prefix)
+    if (provider === 'anthropic' && anthropicSaved && key.includes('...')) return;
+    if (provider === 'openai' && openaiSaved && key.includes('...')) return;
+    try {
+      await api.settings.setProviderKey(provider, key);
+      if (provider === 'anthropic') setAnthropicSaved(true);
+      else setOpenaiSaved(true);
+      showToast('success', `${provider} key saved`);
+    }
     catch (e) { showToast('error', (e as Error).message); }
   };
 
@@ -593,7 +613,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="relative">
-                <Input type={showAnthropic ? 'text' : 'password'} value={anthropicKey} onChange={e => setAnthropicKey(e.target.value)} placeholder="sk-ant-api03-..." className="pr-10 font-mono" />
+                <Input type={showAnthropic ? 'text' : 'password'} value={anthropicKey} onChange={e => { setAnthropicKey(e.target.value); setAnthropicSaved(false); }} placeholder="sk-ant-api03-..." className="pr-10 font-mono" />
+                {anthropicSaved && <p className="text-[10px] text-success mt-1">Key saved and encrypted on server</p>}
                 <button onClick={() => setShowAnthropic(!showAnthropic)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                   {showAnthropic ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
@@ -617,7 +638,8 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="relative">
-                <Input type={showOpenai ? 'text' : 'password'} value={openaiKey} onChange={e => setOpenaiKey(e.target.value)} placeholder="sk-proj-..." className="pr-10 font-mono" />
+                <Input type={showOpenai ? 'text' : 'password'} value={openaiKey} onChange={e => { setOpenaiKey(e.target.value); setOpenaiSaved(false); }} placeholder="sk-proj-..." className="pr-10 font-mono" />
+                {openaiSaved && <p className="text-[10px] text-success mt-1">Key saved and encrypted on server</p>}
                 <button onClick={() => setShowOpenai(!showOpenai)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                   {showOpenai ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
