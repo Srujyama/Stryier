@@ -705,6 +705,34 @@ export const firestoreSettings = {
   },
 
   setProviderKey: async (provider: string, _api_key: string): Promise<ProviderKeyOut> => {
+    // Save to backend (Postgres) so the execution engine and test endpoint can use it
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/auth/provider-keys`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, api_key: _api_key }),
+      });
+      if (res.ok) {
+        const backendResult = await res.json();
+        // Also cache in Firestore for display
+        const entry: ProviderKeyOut = {
+          id: backendResult.id || `pk-${provider}-${Date.now()}`,
+          provider,
+          key_prefix: _api_key.slice(0, 8) + '...',
+          is_valid: true,
+          last_tested_at: new Date().toISOString(),
+          created_at: backendResult.created_at || new Date().toISOString(),
+        };
+        await setDoc(userDoc('providerKeys', entry.id), entry);
+        return entry;
+      }
+    } catch {
+      // Backend unavailable — save to Firestore only (key won't be testable)
+    }
+
+    // Fallback: save to Firestore only
     const id = `pk-${provider}-${Date.now()}`;
     const entry: ProviderKeyOut = {
       id,
