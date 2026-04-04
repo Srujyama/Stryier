@@ -3,6 +3,7 @@ import {
   Plug, Search, Check, ExternalLink, X,
   Key, ArrowRight, Globe, Loader2, Unplug, Clock,
 } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { CatalogApp, AppConnection, CategoryCount } from '../api/client';
 
@@ -79,6 +80,7 @@ export default function ConnectionsPage() {
   }, [search, fetchData]);
 
   const handleConnect = async (app: CatalogApp) => {
+    if (!guardDemo('connect integrations')) return;
     // API key apps → show modal for key entry
     if (app.auth_type === 'api_key') {
       setApiKeyModal(app);
@@ -117,6 +119,7 @@ export default function ConnectionsPage() {
   };
 
   const handleApiKeySubmit = async () => {
+    if (!guardDemo('connect integrations')) return;
     if (!apiKeyModal || !apiKeyValue.trim()) return;
     setConnectingId(apiKeyModal.id);
     try {
@@ -133,6 +136,7 @@ export default function ConnectionsPage() {
   };
 
   const handleDisconnect = async (appId: string) => {
+    if (!guardDemo('disconnect integrations')) return;
     setDisconnectingId(appId);
     try {
       await integrationsApi.disconnect(appId);

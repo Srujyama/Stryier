@@ -566,6 +566,25 @@ export const firestorePlatformKeys = {
 
 export const firestoreIntegrations = {
   catalog: async (params?: { category?: string; search?: string; popular_only?: boolean }): Promise<CatalogApp[]> => {
+    // Try backend first (has 200+ integrations)
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const qp = new URLSearchParams();
+      if (params?.category) qp.set('category', params.category);
+      if (params?.search) qp.set('search', params.search);
+      const res = await fetch(`${backendUrl}/api/integrations/catalog?${qp}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        let items: CatalogApp[] = await res.json();
+        if (params?.popular_only) items = items.filter(a => a.is_popular);
+        return items;
+      }
+    } catch {
+      // Backend unavailable — fall through to static catalog
+    }
+    // Fallback to static catalog
     let items = [...CATALOG];
     if (params?.category) items = items.filter(a => a.category === params.category);
     if (params?.search) {
@@ -577,6 +596,17 @@ export const firestoreIntegrations = {
   },
 
   categories: async (): Promise<CategoryCount[]> => {
+    // Try backend first
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/integrations/categories`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) return res.json();
+    } catch {
+      // Fall through
+    }
     const cats: Record<string, number> = {};
     CATALOG.forEach(a => { cats[a.category] = (cats[a.category] || 0) + 1; });
     return Object.entries(cats).map(([name, count]) => ({ name, count }));

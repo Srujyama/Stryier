@@ -9,12 +9,12 @@ interface RecentRunsPanelProps {
 }
 
 const statusColors: Record<string, string> = {
-  running: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
-  completed: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-  failed: 'text-red-400 bg-red-500/10 border-red-500/20',
+  running: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+  completed: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+  failed: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
   cancelled: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
-  paused_hitl: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
-  paused_budget: 'text-orange-400 bg-orange-500/10 border-orange-500/20',
+  paused_hitl: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+  paused_budget: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
 };
 
 function StatusIcon({ status }: { status: string }) {
@@ -33,14 +33,14 @@ export default function RecentRunsPanel({ runs }: RecentRunsPanelProps) {
     <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-500">
       <div className="p-5 border-b border-white/5">
         <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
-          <Activity size={14} className="text-emerald-400" />
+          <Activity size={14} className="text-zinc-400" />
           Recent Runs
         </h2>
       </div>
       <div className="divide-y divide-white/5">
         {runs.length === 0 ? (
           <div className="p-10 text-center">
-            <Play size={32} className="text-violet-500/30 mx-auto mb-3" />
+            <Play size={32} className="text-zinc-500/30 mx-auto mb-3" />
             <p className="text-sm text-zinc-500">No runs yet</p>
           </div>
         ) : (

@@ -10,7 +10,7 @@ export default function SpendByWorkflow({ perWorkflow }: SpendByWorkflowProps) {
     <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-400">
       <div className="p-5 border-b border-white/5">
         <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
-          <TrendingUp size={14} className="text-indigo-400" /> Spend by Workflow
+          <TrendingUp size={14} className="text-zinc-400" /> Spend by Workflow
         </h2>
       </div>
       <div className="divide-y divide-white/5">

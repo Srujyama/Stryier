@@ -243,20 +243,20 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Label</label>
           <input value={label} onChange={(e) => setLabel(e.target.value)}
-            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
         </div>
 
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Description</label>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2}
-            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none"
+            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
             placeholder="What does this step do?" />
         </div>
 
         {/* ── Trigger Fields ── */}
         {nodeType === 'trigger' && (
-          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
               <Zap size={12} /> Trigger Type
             </div>
 
@@ -270,7 +270,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <button key={t.value} onClick={() => setTriggerType(t.value)}
                   className={clsx('flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-medium rounded-lg border transition-colors flex-1 justify-center',
                     triggerType === t.value
-                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                      ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
                       : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
                   <t.icon size={10} /> {t.label}
                 </button>
@@ -280,10 +280,10 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             {/* Manual trigger info */}
             {triggerType === 'manual' && (
               <div className="space-y-2">
-                <p className="text-[10px] text-amber-500/60">
+                <p className="text-[10px] text-zinc-500/60">
                   Triggered via the <strong>Run</strong> button in the editor or workflow list.
                 </p>
-                <p className="text-[9px] text-amber-500/40">
+                <p className="text-[9px] text-zinc-500/40">
                   The trigger node passes an empty payload (or the data you provide in the Run dialog) to the next node as context.
                 </p>
               </div>
@@ -295,14 +295,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {webhookEndpoint ? (
                   <>
                     <div>
-                      <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Webhook URL</label>
+                      <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Webhook URL</label>
                       <div className="flex items-center gap-1">
-                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-amber-500/20 rounded-lg px-2 py-1.5 text-amber-200 font-mono truncate">
+                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-zinc-300 font-mono truncate">
                           {window.location.origin}/hooks/{webhookEndpoint.slug}
                         </code>
                         <button
                           onClick={() => copyToClipboard(`${window.location.origin}/hooks/${webhookEndpoint.slug}`, 'url')}
-                          className="p-1.5 hover:bg-amber-500/10 rounded-lg text-amber-400 transition-colors shrink-0"
+                          className="p-1.5 hover:bg-zinc-500/10 rounded-lg text-zinc-400 transition-colors shrink-0"
                           title="Copy URL"
                         >
                           {copiedField === 'url' ? <Check size={12} /> : <Copy size={12} />}
@@ -310,36 +310,36 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                       </div>
                     </div>
                     <div>
-                      <label className="block text-[10px] font-medium text-amber-400/70 mb-1">HMAC Secret</label>
+                      <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">HMAC Secret</label>
                       <div className="flex items-center gap-1">
-                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-amber-500/20 rounded-lg px-2 py-1.5 text-amber-200/50 font-mono truncate">
+                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-zinc-300/50 font-mono truncate">
                           {webhookEndpoint.secret.slice(0, 12)}...
                         </code>
                         <button
                           onClick={() => copyToClipboard(webhookEndpoint.secret, 'secret')}
-                          className="p-1.5 hover:bg-amber-500/10 rounded-lg text-amber-400 transition-colors shrink-0"
+                          className="p-1.5 hover:bg-zinc-500/10 rounded-lg text-zinc-400 transition-colors shrink-0"
                           title="Copy secret"
                         >
                           {copiedField === 'secret' ? <Check size={12} /> : <Copy size={12} />}
                         </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 text-[10px] text-amber-500/50">
+                    <div className="flex items-center gap-2 text-[10px] text-zinc-500/50">
                       <Link2 size={9} />
                       {webhookEndpoint.events_count} events received
                       {webhookEndpoint.last_triggered_at && <> &middot; Last: {new Date(webhookEndpoint.last_triggered_at).toLocaleDateString()}</>}
                     </div>
-                    <p className="text-[9px] text-amber-500/40">
+                    <p className="text-[9px] text-zinc-500/40">
                       External services POST JSON to this URL. The payload becomes the trigger context passed to subsequent nodes. Add header <code className="bg-zinc-800/50 px-1 rounded">x-stryda-signature</code> for HMAC verification.
                     </p>
                   </>
                 ) : (
                   <div className="text-center py-2">
-                    <p className="text-[10px] text-amber-500/60 mb-2">Generate a unique webhook URL for this workflow</p>
+                    <p className="text-[10px] text-zinc-500/60 mb-2">Generate a unique webhook URL for this workflow</p>
                     <button
                       onClick={handleCreateWebhook}
                       disabled={creatingWebhook}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-[11px] font-medium hover:bg-amber-500/30 transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-500/20 text-zinc-400 border border-zinc-500/30 rounded-lg text-[11px] font-medium hover:bg-zinc-500/30 transition-colors disabled:opacity-50"
                     >
                       {creatingWebhook ? <><Loader2 size={10} className="animate-spin" /> Creating...</> : <><Globe size={10} /> Generate Webhook URL</>}
                     </button>
@@ -351,18 +351,18 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             {/* API trigger */}
             {triggerType === 'api' && (
               <div className="space-y-2.5">
-                <p className="text-[10px] text-amber-500/60">
+                <p className="text-[10px] text-zinc-500/60">
                   Trigger this workflow programmatically with a Platform API Key.
                 </p>
                 <div>
-                  <label className="block text-[10px] font-medium text-amber-400/70 mb-1">API Endpoint</label>
+                  <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">API Endpoint</label>
                   <div className="flex items-center gap-1">
-                    <code className="flex-1 text-[10px] bg-zinc-800/50 border border-amber-500/20 rounded-lg px-2 py-1.5 text-amber-200 font-mono truncate">
+                    <code className="flex-1 text-[10px] bg-zinc-800/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-zinc-300 font-mono truncate">
                       POST /api/v1/workflows/{'{ID}'}/run
                     </code>
                     <button
                       onClick={() => copyToClipboard(`POST ${window.location.origin}/api/v1/workflows/${nodeId.replace('node-', '')}/run`, 'api')}
-                      className="p-1.5 hover:bg-amber-500/10 rounded-lg text-amber-400 transition-colors shrink-0"
+                      className="p-1.5 hover:bg-zinc-500/10 rounded-lg text-zinc-400 transition-colors shrink-0"
                       title="Copy"
                     >
                       {copiedField === 'api' ? <Check size={12} /> : <Copy size={12} />}
@@ -370,9 +370,9 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Example cURL</label>
-                  <div className="bg-zinc-800/50 border border-amber-500/20 rounded-lg p-2">
-                    <code className="text-[9px] text-amber-200/70 font-mono whitespace-pre-wrap break-all">
+                  <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Example cURL</label>
+                  <div className="bg-zinc-800/50 border border-zinc-500/20 rounded-lg p-2">
+                    <code className="text-[9px] text-zinc-300/70 font-mono whitespace-pre-wrap break-all">
 {`curl -X POST \\
   ${window.location.origin}/api/v1/workflows/YOUR_ID/run \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
@@ -381,7 +381,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                     </code>
                   </div>
                 </div>
-                <p className="text-[9px] text-amber-500/40">
+                <p className="text-[9px] text-zinc-500/40">
                   Create a Platform API Key in <strong>Settings</strong> to authenticate. The request body becomes the trigger context.
                 </p>
               </div>
@@ -397,7 +397,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <Bot size={11} /> AI Model
               </label>
               <select value={model} onChange={(e) => setModel(e.target.value)}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none">
+                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none">
                 {MODELS.map((m) => <option key={m.value} value={m.value}>{m.label} ({m.cost})</option>)}
               </select>
             </div>
@@ -405,14 +405,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">System Prompt</label>
               <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={3}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none"
+                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="You are a helpful AI assistant..." />
             </div>
 
             <div>
               <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Prompt</label>
               <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none"
+                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="What should this AI step do? Use {{nodeId}} to reference previous outputs." />
               <p className="text-[10px] text-zinc-600 mt-1">Context from previous nodes is automatically injected.</p>
             </div>
@@ -422,7 +422,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <DollarSign size={11} /> Max Tokens
               </label>
               <input type="number" value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} min={100} max={4096}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -430,14 +430,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Temperature</label>
                 <input type="number" value={temperature ?? ''} onChange={(e) => setTemperature(e.target.value ? Number(e.target.value) : undefined)}
                   min={0} max={1} step={0.1} placeholder="Default"
-                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
                 <p className="text-[9px] text-zinc-600 mt-0.5">0 = precise, 1 = creative</p>
               </div>
               <div>
                 <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Top P</label>
                 <input type="number" value={topP ?? ''} onChange={(e) => setTopP(e.target.value ? Number(e.target.value) : undefined)}
                   min={0} max={1} step={0.1} placeholder="Default"
-                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
                 <p className="text-[9px] text-zinc-600 mt-0.5">Nucleus sampling</p>
               </div>
             </div>
@@ -446,58 +446,58 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Condition Fields ── */}
         {nodeType === 'condition' && (
-          <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-400">
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
               <GitBranch size={12} /> Condition Logic
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Field / Variable</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field / Variable</label>
               <input value={conditionField} onChange={(e) => setConditionField(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. ai-1.text, trigger-1.amount" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Operator</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Operator</label>
               <select value={conditionOp} onChange={(e) => setConditionOp(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none">
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none">
                 {CONDITION_OPS.map(op => <option key={op.value} value={op.value}>{op.label}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Value</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Value</label>
               <input value={conditionValue} onChange={(e) => setConditionValue(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none"
                 placeholder="Expected value to compare against" />
             </div>
-            <p className="text-[9px] text-orange-500/50">If true, continues to the next connected node. If false, the branch is skipped.</p>
+            <p className="text-[9px] text-zinc-500/50">If true, continues to the next connected node. If false, the branch is skipped.</p>
           </div>
         )}
 
         {/* ── Webhook Fields ── */}
         {nodeType === 'webhook' && (
-          <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400">
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
               <Globe size={12} /> HTTP Request
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">URL</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">URL</label>
               <input value={url} onChange={(e) => setUrl(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="https://api.example.com/endpoint" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Method</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Method</label>
               <div className="flex gap-1">
                 {HTTP_METHODS.map(m => (
                   <button key={m} onClick={() => setMethod(m)}
                     className={clsx('px-2 py-1 text-[10px] font-mono rounded-lg border transition-colors',
-                      method === m ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                      method === m ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
                     {m}
                   </button>
                 ))}
               </div>
             </div>
-            <p className="text-[9px] text-blue-500/50">Request body is automatically populated with context from previous nodes.</p>
+            <p className="text-[9px] text-zinc-500/50">Request body is automatically populated with context from previous nodes.</p>
           </div>
         )}
 
@@ -527,34 +527,34 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Output Fields ── */}
         {nodeType === 'output' && (
-          <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
               <ArrowRight size={12} /> Output Configuration
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Completion Message</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Completion Message</label>
               <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-emerald-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none resize-none"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="Workflow completed successfully" />
             </div>
-            <p className="text-[9px] text-emerald-500/50">All accumulated context from previous nodes will be included in the output.</p>
+            <p className="text-[9px] text-zinc-500/50">All accumulated context from previous nodes will be included in the output.</p>
           </div>
         )}
 
         {/* ── Schedule Fields ── */}
         {nodeType === 'schedule' && (
-          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400"><CalendarClock size={12} /> Schedule</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><CalendarClock size={12} /> Schedule</div>
             <div>
-              <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Cron Expression</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cron Expression</label>
               <input value={cronExpression} onChange={(e) => setCronExpression(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-amber-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="0 9 * * *" />
             </div>
             <div className="flex gap-1 flex-wrap">
               {[{ label: 'Every min', value: '* * * * *' }, { label: 'Hourly', value: '0 * * * *' }, { label: 'Daily 9am', value: '0 9 * * *' }, { label: 'Weekly', value: '0 9 * * 1' }].map(p => (
                 <button key={p.value} onClick={() => setCronExpression(p.value)}
-                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors', cronExpression === p.value ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{p.label}</button>
+                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors', cronExpression === p.value ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{p.label}</button>
               ))}
             </div>
           </div>
@@ -562,18 +562,18 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Switch Fields ── */}
         {nodeType === 'switch' && (
-          <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-400"><Split size={12} /> Switch Logic</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Split size={12} /> Switch Logic</div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Field to switch on</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field to switch on</label>
               <input value={switchField} onChange={(e) => setSwitchField(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. status, category" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Cases (comma-separated)</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cases (comma-separated)</label>
               <input value={switchCases} onChange={(e) => setSwitchCases(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none"
                 placeholder="approved, rejected, pending" />
             </div>
           </div>
@@ -581,15 +581,15 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Loop Fields ── */}
         {nodeType === 'loop' && (
-          <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-yellow-400"><Repeat size={12} /> Loop</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Repeat size={12} /> Loop</div>
             <div>
-              <label className="block text-[10px] font-medium text-yellow-400/70 mb-1">Source array / field</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Source array / field</label>
               <input value={loopSource} onChange={(e) => setLoopSource(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-yellow-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-yellow-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. items, records" />
             </div>
-            <p className="text-[9px] text-yellow-500/50">Each item in the array will be processed by the connected nodes.</p>
+            <p className="text-[9px] text-zinc-500/50">Each item in the array will be processed by the connected nodes.</p>
           </div>
         )}
 
@@ -620,23 +620,23 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Error Handler Fields ── */}
         {nodeType === 'error_handler' && (
-          <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-red-400"><ShieldAlert size={12} /> Error Handler</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ShieldAlert size={12} /> Error Handler</div>
             <div>
-              <label className="block text-[10px] font-medium text-red-400/70 mb-1">On error</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">On error</label>
               <div className="flex gap-1">
                 {['retry', 'skip', 'stop', 'fallback'].map(a => (
                   <button key={a} onClick={() => setErrorAction(a)}
                     className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
-                      errorAction === a ? 'bg-red-500/20 text-red-400 border-red-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{a}</button>
+                      errorAction === a ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{a}</button>
                 ))}
               </div>
             </div>
             {errorAction === 'retry' && (
               <div>
-                <label className="block text-[10px] font-medium text-red-400/70 mb-1">Retry count</label>
+                <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Retry count</label>
                 <input type="number" value={retryCount} onChange={(e) => setRetryCount(Number(e.target.value))} min={1} max={10}
-                  className="w-full px-2 py-1.5 bg-zinc-800/50 border border-red-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-red-500 outline-none" />
+                  className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
               </div>
             )}
           </div>
@@ -666,86 +666,86 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Slack Fields ── */}
         {nodeType === 'slack' && (
-          <div className="bg-violet-500/5 border border-violet-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-400"><Hash size={12} /> Slack</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Hash size={12} /> Slack</div>
             <div>
-              <label className="block text-[10px] font-medium text-violet-400/70 mb-1">Channel</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Channel</label>
               <input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-violet-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-violet-500 outline-none font-mono" placeholder="#general" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="#general" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-violet-400/70 mb-1">Message</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={slackMessage} onChange={(e) => setSlackMessage(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-violet-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-violet-500 outline-none resize-none" placeholder="Message text..." />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Message text..." />
             </div>
           </div>
         )}
 
         {/* ── Database Fields ── */}
         {nodeType === 'database' && (
-          <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400"><Database size={12} /> Database</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Database size={12} /> Database</div>
             <div>
-              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Operation</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Operation</label>
               <div className="flex gap-1">
                 {['select', 'insert', 'update', 'delete'].map(op => (
                   <button key={op} onClick={() => setDbOperation(op)}
                     className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors uppercase flex-1 font-mono',
-                      dbOperation === op ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{op}</button>
+                      dbOperation === op ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{op}</button>
                 ))}
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Table</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Table</label>
               <input value={dbTable} onChange={(e) => setDbTable(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-emerald-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none font-mono" placeholder="users" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="users" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-emerald-400/70 mb-1">Query / Filter</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Query / Filter</label>
               <textarea value={dbQuery} onChange={(e) => setDbQuery(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-emerald-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-emerald-500 outline-none resize-none font-mono" placeholder="WHERE status = 'active'" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono" placeholder="WHERE status = 'active'" />
             </div>
           </div>
         )}
 
         {/* ── Google Sheets Fields ── */}
         {nodeType === 'google_sheets' && (
-          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-green-400"><Table2 size={12} /> Google Sheets</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Table2 size={12} /> Google Sheets</div>
             <div>
-              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Action</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Action</label>
               <select value={sheetAction} onChange={(e) => setSheetAction(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none">
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none">
                 <option value="read_rows">Read Rows</option><option value="append_row">Append Row</option>
                 <option value="update_row">Update Row</option><option value="clear">Clear Range</option>
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Sheet ID</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Sheet ID</label>
               <input value={sheetId} onChange={(e) => setSheetId(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none font-mono" placeholder="1BxiMVs0XRA..." />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="1BxiMVs0XRA..." />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Range</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Range</label>
               <input value={sheetRange} onChange={(e) => setSheetRange(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none font-mono" placeholder="Sheet1!A1:D10" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="Sheet1!A1:D10" />
             </div>
           </div>
         )}
 
         {/* ── API Response Fields ── */}
         {nodeType === 'api_response' && (
-          <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400"><Reply size={12} /> API Response</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Reply size={12} /> API Response</div>
             <div>
-              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Status Code</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Status Code</label>
               <input type="number" value={statusCode} onChange={(e) => setStatusCode(Number(e.target.value))} min={100} max={599}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Response Body Template</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Response Body Template</label>
               <textarea value={responseBody} onChange={(e) => setResponseBody(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none font-mono" placeholder='{"status": "ok", "data": {{result}}}' />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono" placeholder='{"status": "ok", "data": {{result}}}' />
             </div>
           </div>
         )}
@@ -769,26 +769,26 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Code Fields ── */}
         {nodeType === 'code' && (
-          <div className="bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-yellow-400"><Code2 size={12} /> Code ({codeLanguage})</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Code2 size={12} /> Code ({codeLanguage})</div>
             <div>
-              <label className="block text-[10px] font-medium text-yellow-400/70 mb-1">Code</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Code</label>
               <textarea value={codeBody} onChange={(e) => setCodeBody(e.target.value)} rows={8}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-yellow-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-yellow-500 outline-none resize-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
                 placeholder="// input contains previous node data&#10;return input;" spellCheck={false} />
             </div>
-            <p className="text-[9px] text-yellow-500/50">Access previous node output via <code className="bg-zinc-800/50 px-1 rounded">input</code>. Return the result.</p>
+            <p className="text-[9px] text-zinc-500/50">Access previous node output via <code className="bg-zinc-800/50 px-1 rounded">input</code>. Return the result.</p>
           </div>
         )}
 
         {/* ── JSON Parse Fields ── */}
         {nodeType === 'json_parse' && (
-          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400"><Braces size={12} /> JSON</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Braces size={12} /> JSON</div>
             <div>
-              <label className="block text-[10px] font-medium text-amber-400/70 mb-1">JSONPath or Expression</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">JSONPath or Expression</label>
               <textarea value={jsonExpression} onChange={(e) => setJsonExpression(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-amber-500 outline-none resize-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
                 placeholder="$.data.items or build JSON here" />
             </div>
           </div>
@@ -796,103 +796,103 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── Text Template Fields ── */}
         {nodeType === 'text_template' && (
-          <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-400"><Type size={12} /> Template</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Type size={12} /> Template</div>
             <div>
-              <label className="block text-[10px] font-medium text-indigo-400/70 mb-1">Template Body</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Template Body</label>
               <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={4}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-indigo-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="Hello {{name}}, your order {{orderId}} is ready." />
             </div>
-            <p className="text-[9px] text-indigo-500/50">Use {'{{variable}}'} to insert values from previous nodes.</p>
+            <p className="text-[9px] text-zinc-500/50">Use {'{{variable}}'} to insert values from previous nodes.</p>
           </div>
         )}
 
         {/* ── Math Fields ── */}
         {nodeType === 'math' && (
-          <div className="bg-cyan-500/5 border border-cyan-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-400"><Calculator size={12} /> Math</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Calculator size={12} /> Math</div>
             <div>
-              <label className="block text-[10px] font-medium text-cyan-400/70 mb-1">Expression</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Expression</label>
               <input value={mathExpression} onChange={(e) => setMathExpression(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-cyan-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-cyan-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="price * quantity * 1.08" />
             </div>
-            <p className="text-[9px] text-cyan-500/50">Supports +, -, *, /, %, and references to variables.</p>
+            <p className="text-[9px] text-zinc-500/50">Supports +, -, *, /, %, and references to variables.</p>
           </div>
         )}
 
         {/* ── SMS Fields ── */}
         {nodeType === 'sms' && (
-          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-green-400"><Smartphone size={12} /> SMS</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Smartphone size={12} /> SMS</div>
             <div>
-              <label className="block text-[10px] font-medium text-green-400/70 mb-1">To (phone number)</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">To (phone number)</label>
               <input value={smsTo} onChange={(e) => setSmsTo(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none font-mono" placeholder="+1234567890" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="+1234567890" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Message</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={smsBody} onChange={(e) => setSmsBody(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-green-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-green-500 outline-none resize-none" placeholder="SMS message..." />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="SMS message..." />
             </div>
           </div>
         )}
 
         {/* ── Discord Fields ── */}
         {nodeType === 'discord' && (
-          <div className="bg-indigo-500/5 border border-indigo-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-400"><MessageCircle size={12} /> Discord</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><MessageCircle size={12} /> Discord</div>
             <div>
-              <label className="block text-[10px] font-medium text-indigo-400/70 mb-1">Webhook URL</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Webhook URL</label>
               <input value={discordWebhookUrl} onChange={(e) => setDiscordWebhookUrl(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-indigo-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-indigo-500 outline-none font-mono" placeholder="https://discord.com/api/webhooks/..." />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="https://discord.com/api/webhooks/..." />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-indigo-400/70 mb-1">Message</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={discordMessage} onChange={(e) => setDiscordMessage(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-indigo-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-indigo-500 outline-none resize-none" placeholder="Discord message..." />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Discord message..." />
             </div>
           </div>
         )}
 
         {/* ── Push Notification Fields ── */}
         {nodeType === 'push_notification' && (
-          <div className="bg-orange-500/5 border border-orange-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-orange-400"><Bell size={12} /> Push Notification</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Bell size={12} /> Push Notification</div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Title</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Title</label>
               <input value={pushTitle} onChange={(e) => setPushTitle(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none" placeholder="Notification title" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" placeholder="Notification title" />
             </div>
             <div>
-              <label className="block text-[10px] font-medium text-orange-400/70 mb-1">Body</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Body</label>
               <textarea value={pushBody} onChange={(e) => setPushBody(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-orange-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-orange-500 outline-none resize-none" placeholder="Notification body..." />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Notification body..." />
             </div>
           </div>
         )}
 
         {/* ── File Upload Fields ── */}
         {nodeType === 'file_upload' && (
-          <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-400"><Upload size={12} /> File Upload</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Upload size={12} /> File Upload</div>
             <div>
-              <label className="block text-[10px] font-medium text-blue-400/70 mb-1">Destination Path</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Destination Path</label>
               <input value={uploadPath} onChange={(e) => setUploadPath(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-blue-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-blue-500 outline-none font-mono" placeholder="uploads/documents/" />
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="uploads/documents/" />
             </div>
           </div>
         )}
 
         {/* ── PDF Generate Fields ── */}
         {nodeType === 'pdf_generate' && (
-          <div className="bg-red-500/5 border border-red-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-red-400"><FileDown size={12} /> PDF Generator</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><FileDown size={12} /> PDF Generator</div>
             <div>
-              <label className="block text-[10px] font-medium text-red-400/70 mb-1">HTML Template</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">HTML Template</label>
               <textarea value={pdfTemplate} onChange={(e) => setPdfTemplate(e.target.value)} rows={4}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-red-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-red-500 outline-none resize-none font-mono"
+                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
                 placeholder="<h1>Invoice</h1><p>{{details}}</p>" />
             </div>
           </div>
@@ -900,15 +900,15 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── CSV Parse Fields ── */}
         {nodeType === 'csv_parse' && (
-          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-green-400"><FileSpreadsheet size={12} /> CSV Parse</div>
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><FileSpreadsheet size={12} /> CSV Parse</div>
             <div>
-              <label className="block text-[10px] font-medium text-green-400/70 mb-1">Delimiter</label>
+              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Delimiter</label>
               <div className="flex gap-1">
                 {[',', ';', '\\t', '|'].map(d => (
                   <button key={d} onClick={() => setCsvDelimiter(d)}
                     className={clsx('px-3 py-1 text-[10px] rounded-lg border transition-colors font-mono',
-                      csvDelimiter === d ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{d === '\\t' ? 'TAB' : d}</button>
+                      csvDelimiter === d ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{d === '\\t' ? 'TAB' : d}</button>
                 ))}
               </div>
             </div>
@@ -961,44 +961,44 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
         {/* ── HITL Approval Gate ── */}
         {!isTrigger && (
-          <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3">
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={requiresApproval} onChange={(e) => setRequiresApproval(e.target.checked)}
-                className="rounded border-amber-500/30 text-amber-600 focus:ring-amber-500 bg-zinc-800" />
-              <Shield size={13} className="text-amber-400" />
-              <span className="text-xs font-semibold text-amber-300">Require Human Approval</span>
+                className="rounded border-zinc-500/30 text-zinc-500 focus:ring-zinc-500 bg-zinc-800" />
+              <Shield size={13} className="text-zinc-400" />
+              <span className="text-xs font-semibold text-zinc-400">Require Human Approval</span>
             </label>
-            <p className="text-[10px] text-amber-500/60 mt-1.5 ml-7">
+            <p className="text-[10px] text-zinc-500/60 mt-1.5 ml-7">
               Pauses execution and waits for approval before continuing. Creates an approval request with full context.
             </p>
             {requiresApproval && (
               <div className="mt-3 space-y-3">
                 <div>
-                  <label className="block text-[10px] font-medium text-amber-400/70 mb-1">Review Message</label>
+                  <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Review Message</label>
                   <input value={approvalMessage} onChange={(e) => setApprovalMessage(e.target.value)}
-                    className="w-full px-2 py-1.5 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-amber-200 focus:ring-2 focus:ring-amber-500 outline-none"
+                    className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-zinc-300 focus:ring-2 focus:ring-zinc-500 outline-none"
                     placeholder="Review before proceeding..." />
                 </div>
 
                 {/* Timeout configuration */}
                 <div className="bg-zinc-800/30 rounded-lg p-2.5 space-y-2">
-                  <label className="block text-[10px] font-medium text-amber-400/60">
+                  <label className="block text-[10px] font-medium text-zinc-400/60">
                     Auto-expire after (0 = never)
                   </label>
                   <div className="flex items-center gap-2">
                     <input type="number" value={timeoutMinutes} onChange={(e) => setTimeoutMinutes(Math.max(0, Number(e.target.value)))} min={0}
-                      className="w-20 px-2 py-1 bg-zinc-800/50 border border-amber-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-amber-500 outline-none" />
+                      className="w-20 px-2 py-1 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
                     <span className="text-[10px] text-zinc-500">minutes</span>
                   </div>
                   {timeoutMinutes > 0 && (
                     <div>
-                      <label className="block text-[10px] font-medium text-amber-400/60 mb-1">On timeout</label>
+                      <label className="block text-[10px] font-medium text-zinc-400/60 mb-1">On timeout</label>
                       <div className="flex gap-1">
                         {(['reject', 'approve', 'skip'] as const).map(action => (
                           <button key={action} onClick={() => setTimeoutAction(action)}
                             className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize',
                               timeoutAction === action
-                                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
                                 : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
                             {action === 'skip' ? 'Skip step' : `Auto-${action}`}
                           </button>
@@ -1008,7 +1008,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                   )}
                 </div>
 
-                <p className="text-[9px] text-amber-500/40">
+                <p className="text-[9px] text-zinc-500/40">
                   The reviewer will see all context accumulated up to this point, including AI outputs and costs.
                 </p>
               </div>
@@ -1020,15 +1020,15 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       {/* Footer: Save + Delete */}
       <div className="p-4 border-t border-white/5 space-y-2">
         <button onClick={save}
-          className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all">
+          className="w-full bg-gradient-to-r from-zinc-500 to-zinc-500 text-white py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-zinc-500/25 transition-all">
           Save Changes
         </button>
         <button onClick={handleDelete}
           className={clsx(
             'w-full flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-medium transition-all',
             confirmDelete
-              ? 'bg-red-600 text-white'
-              : 'text-zinc-600 hover:text-red-400 hover:bg-red-500/10',
+              ? 'bg-zinc-500 text-white'
+              : 'text-zinc-600 hover:text-zinc-400 hover:bg-zinc-500/10',
           )}>
           <Trash2 size={12} />
           {confirmDelete ? 'Click again to confirm delete' : 'Delete Node'}

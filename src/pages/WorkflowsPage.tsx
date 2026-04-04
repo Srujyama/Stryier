@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GitBranch, Plus, Play, Shield, Trash2, ArrowRight, Loader2, Search, Copy } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -41,6 +42,7 @@ export default function WorkflowsPage() {
 
   const handleDuplicate = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!guardDemo('create workflows')) return;
     setDuplicatingId(id);
     try {
       const wf = items.find(w => w.id === id);
@@ -56,6 +58,7 @@ export default function WorkflowsPage() {
   };
 
   const handleCreate = async () => {
+    if (!guardDemo('create workflows')) return;
     if (!newName.trim()) return;
     setCreating(true);
     try {
@@ -67,6 +70,7 @@ export default function WorkflowsPage() {
 
   const handleRun = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!guardDemo('run workflows')) return;
     setRunningId(id);
     try { await api.workflows.run(id); fetchAll(); } finally { setRunningId(null); }
   };
@@ -77,6 +81,7 @@ export default function WorkflowsPage() {
   };
 
   const handleDeleteConfirm = async () => {
+    if (!guardDemo('delete workflows')) return;
     if (!confirmDeleteId) return;
     setDeletingId(confirmDeleteId);
     setConfirmDeleteId(null);

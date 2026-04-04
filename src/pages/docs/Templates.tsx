@@ -31,7 +31,7 @@ const templates = [
     id: 'support-triage',
     name: 'Customer Support Triage',
     icon: Headphones,
-    color: 'bg-violet-500/10 text-violet-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     category: 'Support',
     nodes: 5,
     costPerRun: '$0.003',
@@ -44,7 +44,7 @@ const templates = [
     id: 'content-moderation',
     name: 'Content Moderation Pipeline',
     icon: Shield,
-    color: 'bg-red-500/10 text-red-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     category: 'Moderation',
     nodes: 7,
     costPerRun: '$0.012',
@@ -57,7 +57,7 @@ const templates = [
     id: 'lead-scoring',
     name: 'Lead Scoring & Routing',
     icon: TrendingUp,
-    color: 'bg-emerald-500/10 text-emerald-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     category: 'Sales',
     nodes: 6,
     costPerRun: '$0.008',
@@ -70,7 +70,7 @@ const templates = [
     id: 'document-summarizer',
     name: 'Document Summarizer',
     icon: FileSearch,
-    color: 'bg-blue-500/10 text-blue-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     category: 'Productivity',
     nodes: 4,
     costPerRun: '$0.015',
@@ -83,7 +83,7 @@ const templates = [
     id: 'blog-writer',
     name: 'Blog Post Generator',
     icon: PenTool,
-    color: 'bg-pink-500/10 text-pink-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     category: 'Content',
     nodes: 6,
     costPerRun: '$0.045',
@@ -96,7 +96,7 @@ const templates = [
     id: 'translation',
     name: 'Multi-Language Translation',
     icon: Globe,
-    color: 'bg-amber-500/10 text-amber-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     category: 'Localization',
     nodes: 5,
     costPerRun: '$0.020',
@@ -140,8 +140,8 @@ export default function Templates() {
               key={item.title}
               className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-400" />
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-zinc-400" />
               </div>
               <h3 className="text-sm font-semibold text-white">{item.title}</h3>
               <p className="text-sm text-zinc-500">{item.desc}</p>
@@ -249,11 +249,11 @@ export default function Templates() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 mt-3 p-3 bg-violet-500/100/[0.06] border border-violet-500/20 rounded-lg">
-                <Clock size={14} className="text-violet-500 mt-0.5 shrink-0" />
+              <div className="flex items-start gap-2 mt-3 p-3 bg-zinc-500/100/[0.06] border border-zinc-500/20 rounded-lg">
+                <Clock size={14} className="text-zinc-500 mt-0.5 shrink-0" />
                 <div>
-                  <span className="text-xs font-semibold text-violet-400">HITL Configuration: </span>
-                  <span className="text-xs text-violet-400">{template.hitl}</span>
+                  <span className="text-xs font-semibold text-zinc-400">HITL Configuration: </span>
+                  <span className="text-xs text-zinc-400">{template.hitl}</span>
                 </div>
               </div>
             </div>
@@ -271,23 +271,23 @@ export default function Templates() {
 
         <ol className="space-y-2 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Open the workflow you want to template in the editor.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Click <strong>Settings &gt; Publish as Template</strong>.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Add a name, description, category, and estimated cost per run.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">4</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">4</span>
             <span>Choose visibility: <strong>Private</strong> (your team only) or <strong>Public</strong> (community catalog).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">5</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">5</span>
             <span>Click <strong>Publish</strong>. Your template is now available for instantiation.</span>
           </li>
         </ol>
@@ -327,7 +327,7 @@ POST /api/v1/templates
         </Link>
         <Link
           to="/docs"
-          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
         >
           Back to Introduction
         </Link>

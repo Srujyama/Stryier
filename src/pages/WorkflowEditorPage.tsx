@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { guardDemo } from '../lib/demoGuard';
 import {
   ArrowLeft, Play, Settings, AlertCircle, Check,
   Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
@@ -12,12 +13,12 @@ import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
 import clsx from 'clsx';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Check }> = {
-  running: { label: 'Running', color: 'text-blue-400 bg-blue-500/10 border-blue-500/20', icon: Activity },
-  completed: { label: 'Completed', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', icon: CheckCircle2 },
-  failed: { label: 'Failed', color: 'text-red-400 bg-red-500/10 border-red-500/20', icon: XCircle },
+  running: { label: 'Running', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: Activity },
+  completed: { label: 'Completed', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: CheckCircle2 },
+  failed: { label: 'Failed', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: XCircle },
   cancelled: { label: 'Cancelled', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: XCircle },
-  paused_hitl: { label: 'Awaiting Approval', color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', icon: Pause },
-  paused_budget: { label: 'Budget Exceeded', color: 'text-orange-400 bg-orange-500/10 border-orange-500/20', icon: DollarSign },
+  paused_hitl: { label: 'Awaiting Approval', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: Pause },
+  paused_budget: { label: 'Budget Exceeded', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: DollarSign },
 };
 
 export default function WorkflowEditorPage() {
@@ -81,6 +82,7 @@ export default function WorkflowEditorPage() {
   }, [showRuns, fetchRuns, runs, pollCount]);
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
+    if (!guardDemo('save workflows')) return;
     if (!id) return;
     setSaving(true);
     try {
@@ -93,6 +95,7 @@ export default function WorkflowEditorPage() {
   };
 
   const handleRun = async () => {
+    if (!guardDemo('run workflows')) return;
     if (!id) return;
     try {
       const run = await api.workflows.run(id);
@@ -120,7 +123,7 @@ export default function WorkflowEditorPage() {
     return (
       <div className="flex items-center justify-center h-screen bg-[#0f0f17]">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-10 h-10 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm text-zinc-500">Loading workflow...</p>
         </div>
       </div>
@@ -150,8 +153,8 @@ export default function WorkflowEditorPage() {
 
         {/* Run status toast */}
         {runStatus && (
-          <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right">
-            <div className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
+          <div className="flex items-center gap-2 bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right">
+            <div className="w-2 h-2 bg-zinc-400 rounded-full animate-pulse" />
             Run started: {runStatus}
           </div>
         )}
@@ -160,7 +163,7 @@ export default function WorkflowEditorPage() {
         {toast && (
           <div className={clsx(
             'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right',
-            toast.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400',
+            toast.type === 'error' ? 'bg-zinc-500/10 border border-zinc-500/20 text-zinc-400' : 'bg-zinc-500/10 border border-zinc-500/20 text-zinc-400',
           )}>
             {toast.type === 'error' ? <AlertCircle size={12} /> : <Check size={12} />}
             {toast.message}
@@ -172,7 +175,7 @@ export default function WorkflowEditorPage() {
             onClick={() => { setShowRuns(!showRuns); if (!showRuns) fetchRuns(); }}
             className={clsx(
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
-              showRuns ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
+              showRuns ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
             )}
           >
             <List size={13} /> Runs
@@ -181,14 +184,14 @@ export default function WorkflowEditorPage() {
             onClick={() => setShowSettings(!showSettings)}
             className={clsx(
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
-              showSettings ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
+              showSettings ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
             )}
           >
             <Settings size={13} /> Settings
           </button>
           <button
             onClick={handleRun}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-emerald-600/25 transition-all"
+            className="flex items-center gap-1.5 bg-gradient-to-r from-zinc-600 to-zinc-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-zinc-600/25 transition-all"
           >
             <Play size={13} /> Run
           </button>
@@ -204,7 +207,7 @@ export default function WorkflowEditorPage() {
               <div className="flex items-center gap-2">
                 <span className="text-sm text-zinc-400">$</span>
                 <input type="number" value={monthlyBudget} onChange={(e) => setMonthlyBudget(Math.max(0, Number(e.target.value)))} min={0}
-                  className="w-24 px-3 py-1.5 bg-zinc-800 border border-white/10 rounded-lg text-sm text-white focus:ring-2 focus:ring-violet-500 outline-none" />
+                  className="w-24 px-3 py-1.5 bg-zinc-800 border border-white/10 rounded-lg text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
               </div>
             </div>
             <div>
@@ -216,7 +219,7 @@ export default function WorkflowEditorPage() {
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Status</label>
-              <span className={`text-sm font-medium ${current.is_active ? 'text-emerald-400' : 'text-zinc-500'}`}>
+              <span className={`text-sm font-medium ${current.is_active ? 'text-zinc-400' : 'text-zinc-500'}`}>
                 {current.is_active ? 'Active' : 'Draft'}
               </span>
             </div>
@@ -240,7 +243,7 @@ export default function WorkflowEditorPage() {
                   } finally { setSaving(false); }
                 }}
                 disabled={saving}
-                className="flex items-center gap-1.5 px-4 py-2 bg-violet-600 text-white text-xs font-medium rounded-lg hover:bg-violet-500 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-2 bg-zinc-600 text-white text-xs font-medium rounded-lg hover:bg-zinc-500 transition-colors disabled:opacity-50"
               >
                 {saving ? 'Saving...' : 'Save Settings'}
               </button>
@@ -275,7 +278,7 @@ export default function WorkflowEditorPage() {
             {/* Run detail view */}
             {selectedRun ? (
               <div className="flex-1 overflow-y-auto">
-                <button onClick={() => setSelectedRun(null)} className="flex items-center gap-1 px-4 py-2 text-xs text-violet-400 hover:text-violet-300">
+                <button onClick={() => setSelectedRun(null)} className="flex items-center gap-1 px-4 py-2 text-xs text-zinc-400 hover:text-zinc-400">
                   <ArrowLeft size={10} /> Back to list
                 </button>
                 <div className="px-4 pb-4 space-y-4">
@@ -331,7 +334,7 @@ export default function WorkflowEditorPage() {
                               <div className="flex items-center justify-between mb-1">
                                 <span className="text-[11px] font-mono text-zinc-300">{nodeId}</span>
                                 <span className={clsx('text-[10px] font-medium',
-                                  r.status === 'completed' ? 'text-emerald-400' : r.status === 'failed' ? 'text-red-400' : 'text-zinc-500'
+                                  r.status === 'completed' ? 'text-zinc-400' : r.status === 'failed' ? 'text-zinc-400' : 'text-zinc-500'
                                 )}>{r.status}</span>
                               </div>
                               {r.result?.text && (
@@ -363,7 +366,7 @@ export default function WorkflowEditorPage() {
               <div className="flex-1 overflow-y-auto">
                 {runsLoading && runs.length === 0 && (
                   <div className="flex items-center justify-center py-12">
-                    <div className="w-6 h-6 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-6 h-6 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
                   </div>
                 )}
                 {!runsLoading && runs.length === 0 && (

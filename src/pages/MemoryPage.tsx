@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Database, Search, Plus, Trash2, Clock, User, Bot, Tag, Brain, Loader2, X } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { MemoryOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -40,6 +41,7 @@ export default function MemoryPage() {
   useEffect(() => { setLoading(true); fetchMemories(); }, [fetchMemories]);
 
   const handleAdd = async () => {
+    if (!guardDemo('create memories')) return;
     if (!newContent.trim()) return;
     setAdding(true);
     try {
@@ -51,6 +53,7 @@ export default function MemoryPage() {
   };
 
   const handleDelete = async (id: string) => {
+    if (!guardDemo('delete memories')) return;
     const prev = [...memories];
     setMemories(m => m.filter(x => x.id !== id));
     setConfirmDeleteId(null);
