@@ -5,6 +5,7 @@ import {
   Eye, EyeOff, Save, TestTube, ExternalLink, Trash2, Download,
   Mail, Crown, Check, X, Plus, Loader2,
 } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { useAuthStore } from '../stores/authStore';
 import { useApi } from '../api/useApi';
 import {
@@ -51,6 +52,7 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleInvite = async () => {
+    if (!guardDemo('send team invites')) return;
     if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
       showToast('error', 'Please enter a valid email address');
       return;
@@ -153,6 +155,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreate = async () => {
+    if (!guardDemo('create platform API keys')) return;
     setCreating(true);
     try {
       const key = await api.platformKeys.create(newKeyName || 'Default');
@@ -165,6 +168,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   };
 
   const handleRevoke = async (id: string) => {
+    if (!guardDemo('revoke platform API keys')) return;
     try {
       await api.platformKeys.revoke(id);
       setKeys(prev => prev.filter(k => k.id !== id));
@@ -442,6 +446,7 @@ export default function SettingsPage() {
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   const handleProfileSave = async () => {
+    if (!guardDemo('update settings')) return;
     setProfileSaving(true);
     try {
       if (firebaseUser && profileName !== firebaseUser.displayName) await firebaseUpdateProfile(firebaseUser, { displayName: profileName });
@@ -452,6 +457,7 @@ export default function SettingsPage() {
   };
 
   const handlePasswordChange = async () => {
+    if (!guardDemo('update settings')) return;
     if (!newPassword || newPassword.length < 8) { showToast('error', 'Password must be at least 8 characters'); return; }
     if (newPassword !== confirmPassword) { showToast('error', 'Passwords do not match'); return; }
     if (!firebaseUser?.email) { showToast('error', 'Password change requires an email account'); return; }
@@ -469,6 +475,7 @@ export default function SettingsPage() {
   };
 
   const handleKeySave = async (provider: 'anthropic' | 'openai') => {
+    if (!guardDemo('save API keys')) return;
     const key = provider === 'anthropic' ? anthropicKey : openaiKey;
     if (!key) return;
     // Don't re-save if user hasn't changed the key (it's showing the prefix)
@@ -507,6 +514,7 @@ export default function SettingsPage() {
   };
 
   const handleDeleteAccount = async () => {
+    if (!guardDemo('delete account')) return;
     if (confirmDelete !== 'delete my account') return;
     setDeletingAccount(true);
     try {

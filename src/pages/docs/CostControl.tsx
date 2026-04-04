@@ -67,8 +67,8 @@ export default function CostControl() {
               key={item.title}
               className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-400" />
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-zinc-400" />
               </div>
               <h3 className="text-sm font-semibold text-white">{item.title}</h3>
               <p className="text-sm text-zinc-500">{item.desc}</p>
@@ -173,15 +173,15 @@ export default function CostControl() {
         <h3 className="text-lg font-semibold text-white mt-6">Via the UI</h3>
         <ol className="space-y-2 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Navigate to <strong>Cost Control</strong> in the sidebar or open a workflow's settings.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Set the <strong>Per-run budget</strong> (e.g. $0.50) and/or <strong>Daily budget</strong> (e.g. $10.00).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Optionally enable <strong>spending alerts</strong> at custom thresholds (e.g. notify at 80%).</span>
           </li>
         </ol>
@@ -221,19 +221,19 @@ export default function CostControl() {
           {[
             {
               icon: AlertTriangle,
-              iconColor: 'text-amber-500',
+              iconColor: 'text-zinc-500',
               title: 'Warning threshold (configurable, default 80%)',
               desc: 'Sends a notification to configured channels. Execution continues normally.',
             },
             {
               icon: Pause,
-              iconColor: 'text-orange-500',
+              iconColor: 'text-zinc-500',
               title: 'Critical threshold (configurable, default 95%)',
               desc: 'Sends an urgent notification. Execution still continues but you should review.',
             },
             {
               icon: Shield,
-              iconColor: 'text-red-500',
+              iconColor: 'text-zinc-500',
               title: 'Cap reached (100%)',
               desc: 'Execution is halted automatically. No further AI calls are made. A final notification is sent with the execution details.',
             },
@@ -278,7 +278,7 @@ export default function CostControl() {
             },
           ].map((item, i) => (
             <div key={i} className="flex gap-3 items-start">
-              <div className="w-1.5 h-1.5 rounded-full bg-violet-500/100 mt-2 shrink-0" />
+              <div className="w-1.5 h-1.5 rounded-full bg-zinc-500/100 mt-2 shrink-0" />
               <div>
                 <h3 className="text-sm font-semibold text-white">{item.title}</h3>
                 <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
@@ -299,7 +299,7 @@ export default function CostControl() {
         </Link>
         <Link
           to="/docs/api"
-          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
         >
           Next: API Reference
           <ArrowRight size={14} />

@@ -20,10 +20,10 @@ export default function AuthPage() {
   };
 
   const features = [
-    { icon: GitBranch, label: 'Visual workflow builder', color: '#7c3aed' },
-    { icon: Shield, label: 'Human-in-the-loop gates', color: '#f59e0b' },
-    { icon: DollarSign, label: 'Real-time cost control', color: '#10b981' },
-    { icon: Database, label: 'Persistent agent memory', color: '#3b82f6' },
+    { icon: GitBranch, label: 'Visual workflow builder', color: '#a1a1aa' },
+    { icon: Shield, label: 'Human-in-the-loop gates', color: '#a1a1aa' },
+    { icon: DollarSign, label: 'Real-time cost control', color: '#a1a1aa' },
+    { icon: Database, label: 'Persistent agent memory', color: '#a1a1aa' },
   ];
 
   return (
@@ -34,12 +34,12 @@ export default function AuthPage() {
           color: #e4e4e7;
           font-family: 'Inter', system-ui, -apple-system, sans-serif;
         }
-        .auth-root ::selection { background: rgba(124,58,237,0.4); color: white; }
+        .auth-root ::selection { background: rgba(255,255,255,0.4); color: white; }
 
         .auth-aurora {
           position: absolute; inset: 0; pointer-events: none;
           background:
-            radial-gradient(ellipse 70% 80% at 15% 50%, rgba(124,58,237,0.2) 0%, transparent 60%),
+            radial-gradient(ellipse 70% 80% at 15% 50%, rgba(255,255,255,0.2) 0%, transparent 60%),
             radial-gradient(ellipse 50% 60% at 85% 20%, rgba(6,182,212,0.1) 0%, transparent 60%),
             radial-gradient(ellipse 40% 50% at 50% 90%, rgba(168,85,247,0.08) 0%, transparent 60%);
         }
@@ -64,8 +64,8 @@ export default function AuthPage() {
         }
         .auth-input::placeholder { color: rgba(255,255,255,0.2); }
         .auth-input:focus {
-          border-color: rgba(124,58,237,0.5);
-          box-shadow: 0 0 0 3px rgba(124,58,237,0.1);
+          border-color: rgba(255,255,255,0.5);
+          box-shadow: 0 0 0 3px rgba(255,255,255,0.1);
         }
 
         .left-panel-grid {
@@ -107,7 +107,7 @@ export default function AuthPage() {
 
         {/* Center content */}
         <div>
-          <p className="text-[11px] text-violet-400 uppercase tracking-[0.2em] font-medium mb-6">AI Workflow Platform</p>
+          <p className="text-[11px] text-zinc-400 uppercase tracking-[0.2em] font-medium mb-6">AI Workflow Platform</p>
           <h2 className="font-bold text-white leading-[1.1] mb-8" style={{ fontSize: 'clamp(2rem, 3vw, 3.2rem)', fontFamily: 'Georgia, serif', fontStyle: 'italic' }}>
             Build AI workflows<br />your team actually<br />trusts.
           </h2>
@@ -121,8 +121,8 @@ export default function AuthPage() {
                   <f.icon size={14} style={{ color: f.color }} />
                 </div>
                 <span className="text-sm text-zinc-400" style={{ fontWeight: 300 }}>{f.label}</span>
-                <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center" style={{ background: '#10b98115' }}>
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center" style={{ background: '#a1a1aa15' }}>
+                  <div className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
                 </div>
               </div>
             ))}
@@ -163,9 +163,9 @@ export default function AuthPage() {
                 <p className="text-sm text-zinc-600 mb-8">Choose how you want to sign in</p>
 
                 {error && (
-                  <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3">
+                  <div className="bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3">
                     <span>{error}</span>
-                    <button onClick={clearError} className="text-xs text-red-500/60 hover:text-red-400 underline shrink-0">dismiss</button>
+                    <button onClick={clearError} className="text-xs text-zinc-500/60 hover:text-zinc-400 underline shrink-0">dismiss</button>
                   </div>
                 )}
 
@@ -175,11 +175,11 @@ export default function AuthPage() {
                   disabled={loading}
                   className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-semibold text-white mb-3 transition-all duration-300 disabled:opacity-50"
                   style={{
-                    background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-                    boxShadow: '0 0 0 1px rgba(124,58,237,0.3), 0 8px 32px rgba(124,58,237,0.2)',
+                    background: 'rgba(255,255,255,0.06)',
+                    boxShadow: '0 0 0 1px rgba(255,255,255,0.3), 0 8px 32px rgba(255,255,255,0.2)',
                   }}
-                  onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 0 0 1px rgba(124,58,237,0.5), 0 12px 40px rgba(124,58,237,0.35)')}
-                  onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 0 0 1px rgba(124,58,237,0.3), 0 8px 32px rgba(124,58,237,0.2)')}
+                  onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 0 0 1px rgba(255,255,255,0.5), 0 12px 40px rgba(255,255,255,0.35)')}
+                  onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 0 0 1px rgba(255,255,255,0.3), 0 8px 32px rgba(255,255,255,0.2)')}
                 >
                   <Play size={14} fill="white" />
                   {loading ? 'Setting up demo…' : 'Try Demo — no signup needed'}
@@ -241,7 +241,7 @@ export default function AuthPage() {
                 </p>
 
                 {error && (
-                  <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl mb-5 text-sm">{error}</div>
+                  <div className="bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 px-4 py-3 rounded-xl mb-5 text-sm">{error}</div>
                 )}
 
                 <form onSubmit={handleEmailSubmit} className="space-y-3">
@@ -263,8 +263,8 @@ export default function AuthPage() {
                     type="submit" disabled={loading}
                     className="w-full py-3.5 rounded-xl font-semibold text-white transition-all duration-300 disabled:opacity-50 mt-1"
                     style={{
-                      background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-                      boxShadow: '0 0 0 1px rgba(124,58,237,0.3), 0 8px 32px rgba(124,58,237,0.2)',
+                      background: 'rgba(255,255,255,0.06)',
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.3), 0 8px 32px rgba(255,255,255,0.2)',
                     }}
                   >
                     {loading ? 'Loading…' : mode === 'login' ? 'Sign In' : 'Create Account'}
@@ -275,7 +275,7 @@ export default function AuthPage() {
                   {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
                   <button
                     onClick={() => { clearError(); setMode(mode === 'login' ? 'register' : 'login'); }}
-                    className="text-violet-400 hover:text-violet-300 transition-colors"
+                    className="text-zinc-400 hover:text-zinc-300 transition-colors"
                   >
                     {mode === 'login' ? 'Sign up' : 'Sign in'}
                   </button>

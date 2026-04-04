@@ -28,20 +28,20 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
   return (
     <div className="absolute top-4 right-4 z-10 bg-zinc-900/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/10 p-4 w-60">
       <div className="flex items-center gap-2 mb-3">
-        <DollarSign size={14} className="text-emerald-400" />
+        <DollarSign size={14} className="text-zinc-400" />
         <p className="text-xs font-semibold text-white">Cost Estimate</p>
       </div>
 
       <div className="mb-3">
         <div className="flex items-center justify-between mb-1.5">
           <span className="text-[10px] text-zinc-500">Per run estimate</span>
-          <span className={clsx('text-sm font-bold font-mono', overBudget ? 'text-red-400' : 'text-emerald-400')}>
+          <span className={clsx('text-sm font-bold font-mono', overBudget ? 'text-zinc-400' : 'text-zinc-400')}>
             ${estimatedCost.toFixed(3)}
           </span>
         </div>
         <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
           <div
-            className={clsx('h-full rounded-full transition-all', overBudget ? 'bg-red-500' : 'bg-gradient-to-r from-emerald-500 to-teal-500')}
+            className={clsx('h-full rounded-full transition-all', overBudget ? 'bg-zinc-500' : 'bg-gradient-to-r from-zinc-500 to-zinc-500')}
             style={{ width: `${Math.min(utilization, 100)}%` }}
           />
         </div>
@@ -55,12 +55,12 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
         <input
           type="range" min={0.05} max={5} step={0.05} value={budgetLimit}
           onChange={(e) => onBudgetChange(Number(e.target.value))}
-          className="w-full accent-violet-500"
+          className="w-full accent-zinc-500"
         />
       </div>
 
       {overBudget && (
-        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-1.5 rounded-lg">
+        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-400 bg-zinc-500/10 border border-zinc-500/20 px-2 py-1.5 rounded-lg">
           <AlertTriangle size={10} /> Exceeds budget — auto-pauses for approval
         </div>
       )}

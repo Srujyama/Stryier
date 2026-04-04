@@ -577,6 +577,1874 @@ APP_CATALOG: list[AppDefinition] = [
         auth_type="none",
         actions=[AppAction(key="schedule_run", label="Scheduled Run", description="Run at a specified interval", type="trigger")],
     ),
+
+    # ──────────── Communication (additional) ────────────
+    AppDefinition(
+        id="zoom", name="Zoom", description="Schedule meetings, manage webinars, send chat messages",
+        category="Communication", icon_url="https://cdn.simpleicons.org/zoom", color="#0B5CFF",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://zoom.us/oauth/authorize",
+        oauth_token_url="https://zoom.us/oauth/token",
+        oauth_scopes=["meeting:write", "user:read"],
+        base_url="https://api.zoom.us/v2",
+        actions=[
+            AppAction(key="create_meeting", label="Create Meeting", description="Schedule a new Zoom meeting"),
+            AppAction(key="list_recordings", label="List Recordings", description="Get cloud recordings for a user"),
+            AppAction(key="new_meeting", label="New Meeting", description="Triggers when a new meeting starts", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="whatsapp_business", name="WhatsApp Business", description="Send template messages and manage conversations",
+        category="Communication", icon_url="https://cdn.simpleicons.org/whatsapp", color="#25D366",
+        auth_type="api_key",
+        api_key_url="https://business.facebook.com",
+        base_url="https://graph.facebook.com/v18.0",
+        actions=[
+            AppAction(key="send_message", label="Send Message", description="Send a WhatsApp message to a phone number"),
+            AppAction(key="send_template", label="Send Template Message", description="Send a pre-approved template message"),
+        ],
+    ),
+    AppDefinition(
+        id="telegram", name="Telegram", description="Send messages and manage bots via the Telegram Bot API",
+        category="Communication", icon_url="https://cdn.simpleicons.org/telegram", color="#26A5E4",
+        auth_type="api_key",
+        api_key_url="https://core.telegram.org/bots#botfather",
+        base_url="https://api.telegram.org",
+        actions=[
+            AppAction(key="send_message", label="Send Message", description="Send a message to a chat"),
+            AppAction(key="new_message", label="New Message", description="Triggers when a new message is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="ringcentral", name="RingCentral", description="Make calls, send SMS, and manage communications",
+        category="Communication", icon_url="https://cdn.simpleicons.org/ringcentral", color="#F80000",
+        auth_type="oauth2",
+        oauth_authorize_url="https://platform.ringcentral.com/restapi/oauth/authorize",
+        oauth_token_url="https://platform.ringcentral.com/restapi/oauth/token",
+        base_url="https://platform.ringcentral.com/restapi/v1.0",
+        actions=[
+            AppAction(key="send_sms", label="Send SMS", description="Send an SMS message"),
+            AppAction(key="make_call", label="Make Call", description="Initiate a phone call via RingOut"),
+        ],
+    ),
+    AppDefinition(
+        id="vonage", name="Vonage", description="Send SMS, voice calls, and messaging via Vonage APIs",
+        category="Communication", icon_url="https://cdn.simpleicons.org/vonage", color="#FFFFFF",
+        auth_type="api_key",
+        api_key_url="https://dashboard.nexmo.com",
+        base_url="https://api.nexmo.com",
+        actions=[
+            AppAction(key="send_sms", label="Send SMS", description="Send an SMS message"),
+        ],
+    ),
+    AppDefinition(
+        id="lark", name="Lark", description="Send messages and manage tasks in Lark workspace",
+        category="Communication", icon_url="https://cdn.simpleicons.org/lark", color="#00D6B9",
+        auth_type="oauth2",
+        oauth_authorize_url="https://open.larksuite.com/open-apis/authen/v1/authorize",
+        oauth_token_url="https://open.larksuite.com/open-apis/authen/v1/access_token",
+        base_url="https://open.larksuite.com/open-apis",
+        actions=[
+            AppAction(key="send_message", label="Send Message", description="Send a message to a chat"),
+        ],
+    ),
+
+    # ──────────── Email (additional) ────────────
+    AppDefinition(
+        id="mailgun", name="Mailgun", description="Send transactional emails and manage mailing lists",
+        category="Email", icon_url="https://cdn.simpleicons.org/mailgun", color="#F06B66",
+        auth_type="api_key",
+        api_key_url="https://app.mailgun.com/settings/api_security",
+        base_url="https://api.mailgun.net/v3",
+        actions=[
+            AppAction(key="send_email", label="Send Email", description="Send a transactional email"),
+            AppAction(key="add_to_list", label="Add to Mailing List", description="Add a member to a mailing list"),
+        ],
+    ),
+    AppDefinition(
+        id="postmark", name="Postmark", description="Send and receive transactional emails with high deliverability",
+        category="Email", icon_url="https://cdn.simpleicons.org/postmark", color="#FFDE00",
+        auth_type="api_key",
+        api_key_header="X-Postmark-Server-Token",
+        api_key_url="https://account.postmarkapp.com",
+        base_url="https://api.postmarkapp.com",
+        actions=[
+            AppAction(key="send_email", label="Send Email", description="Send a transactional email"),
+        ],
+    ),
+    AppDefinition(
+        id="convertkit", name="ConvertKit", description="Manage email subscribers, sequences, and broadcasts",
+        category="Email", icon_url="https://cdn.simpleicons.org/convertkit", color="#FB6970",
+        auth_type="api_key",
+        api_key_url="https://app.convertkit.com/account/edit",
+        base_url="https://api.convertkit.com/v3",
+        actions=[
+            AppAction(key="add_subscriber", label="Add Subscriber", description="Add or update a subscriber"),
+            AppAction(key="add_to_sequence", label="Add to Sequence", description="Subscribe a user to an email sequence"),
+            AppAction(key="new_subscriber", label="New Subscriber", description="Triggers when a new subscriber is added", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="drip", name="Drip", description="E-commerce CRM and email marketing automation",
+        category="Email", icon_url="https://cdn.simpleicons.org/drip", color="#6C3FC5",
+        auth_type="api_key",
+        api_key_url="https://www.getdrip.com/user/edit",
+        base_url="https://api.getdrip.com/v2",
+        actions=[
+            AppAction(key="create_subscriber", label="Create/Update Subscriber", description="Create or update a subscriber"),
+            AppAction(key="record_event", label="Record Event", description="Record a custom event for a subscriber"),
+        ],
+    ),
+    AppDefinition(
+        id="activecampaign", name="ActiveCampaign", description="Email marketing, automation, and CRM platform",
+        category="Email", icon_url="https://cdn.simpleicons.org/activecampaign", color="#004CFF",
+        auth_type="api_key",
+        api_key_url="https://www.activecampaign.com",
+        base_url="https://youraccountname.api-us1.com/api/3",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+            AppAction(key="add_tag", label="Add Tag", description="Add a tag to a contact"),
+            AppAction(key="new_contact", label="New Contact", description="Triggers when a new contact is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="constant_contact", name="Constant Contact", description="Email marketing and online survey tool",
+        category="Email", icon_url="https://cdn.simpleicons.org/constantcontact", color="#0054A6",
+        auth_type="oauth2",
+        oauth_authorize_url="https://authz.constantcontact.com/oauth2/default/v1/authorize",
+        oauth_token_url="https://authz.constantcontact.com/oauth2/default/v1/token",
+        base_url="https://api.cc.email/v3",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Add a new contact to your account"),
+        ],
+    ),
+    AppDefinition(
+        id="campaign_monitor", name="Campaign Monitor", description="Email marketing with beautiful templates",
+        category="Email", icon_url="https://cdn.simpleicons.org/campaignmonitor", color="#509CF6",
+        auth_type="api_key",
+        api_key_url="https://www.campaignmonitor.com",
+        base_url="https://api.createsend.com/api/v3.3",
+        actions=[
+            AppAction(key="add_subscriber", label="Add Subscriber", description="Add a subscriber to a list"),
+        ],
+    ),
+    AppDefinition(
+        id="brevo", name="Brevo (ex-Sendinblue)", description="Email, SMS, and marketing automation platform",
+        category="Email", icon_url="https://cdn.simpleicons.org/brevo", color="#0B996E",
+        auth_type="api_key",
+        api_key_header="api-key",
+        api_key_url="https://app.brevo.com/settings/keys/api",
+        base_url="https://api.brevo.com/v3",
+        actions=[
+            AppAction(key="send_email", label="Send Transactional Email", description="Send a transactional email"),
+            AppAction(key="create_contact", label="Create Contact", description="Create or update a contact"),
+        ],
+    ),
+    AppDefinition(
+        id="aws_ses", name="AWS SES", description="Scalable email sending via Amazon Simple Email Service",
+        category="Email", icon_url="https://cdn.simpleicons.org/amazonses", color="#DD344C",
+        auth_type="api_key",
+        api_key_url="https://console.aws.amazon.com/iam",
+        base_url="https://email.us-east-1.amazonaws.com",
+        actions=[
+            AppAction(key="send_email", label="Send Email", description="Send an email via SES"),
+        ],
+    ),
+
+    # ──────────── Productivity (additional) ────────────
+    AppDefinition(
+        id="monday_com", name="Monday.com", description="Work OS for managing projects, tasks, and workflows",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/mondaydotcom", color="#FF3D57",
+        auth_type="api_key", is_popular=True,
+        api_key_url="https://monday.com",
+        base_url="https://api.monday.com/v2",
+        actions=[
+            AppAction(key="create_item", label="Create Item", description="Create a new item in a board"),
+            AppAction(key="update_item", label="Update Item", description="Update column values on an item"),
+            AppAction(key="new_item", label="New Item", description="Triggers when a new item is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="clickup", name="ClickUp", description="Project management with tasks, docs, goals, and whiteboards",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/clickup", color="#7B68EE",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://app.clickup.com/api",
+        oauth_token_url="https://api.clickup.com/api/v2/oauth/token",
+        base_url="https://api.clickup.com/api/v2",
+        actions=[
+            AppAction(key="create_task", label="Create Task", description="Create a new task in a list"),
+            AppAction(key="update_task", label="Update Task", description="Update an existing task"),
+            AppAction(key="new_task", label="New Task", description="Triggers when a new task is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="basecamp", name="Basecamp", description="Project management and team communication tool",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/basecamp", color="#1D2D35",
+        auth_type="oauth2",
+        oauth_authorize_url="https://launchpad.37signals.com/authorization/new",
+        oauth_token_url="https://launchpad.37signals.com/authorization/token",
+        base_url="https://3.basecampapi.com",
+        actions=[
+            AppAction(key="create_todo", label="Create To-Do", description="Create a new to-do item"),
+            AppAction(key="create_message", label="Create Message", description="Post a message to a message board"),
+        ],
+    ),
+    AppDefinition(
+        id="coda", name="Coda", description="All-in-one doc that combines documents, spreadsheets, and apps",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/coda", color="#F46A54",
+        auth_type="api_key",
+        api_key_url="https://coda.io/account",
+        base_url="https://coda.io/apis/v1",
+        actions=[
+            AppAction(key="add_row", label="Add Row", description="Add a new row to a table"),
+            AppAction(key="update_row", label="Update Row", description="Update an existing row"),
+        ],
+    ),
+    AppDefinition(
+        id="smartsheet", name="Smartsheet", description="Collaborative work management and automation platform",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/smartsheet", color="#44546A",
+        auth_type="api_key",
+        api_key_url="https://app.smartsheet.com/b/home",
+        base_url="https://api.smartsheet.com/2.0",
+        actions=[
+            AppAction(key="add_row", label="Add Row", description="Add a new row to a sheet"),
+            AppAction(key="update_row", label="Update Row", description="Update an existing row"),
+        ],
+    ),
+    AppDefinition(
+        id="miro", name="Miro", description="Visual collaboration platform for distributed teams",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/miro", color="#FFD02F",
+        auth_type="oauth2",
+        oauth_authorize_url="https://miro.com/oauth/authorize",
+        oauth_token_url="https://api.miro.com/v1/oauth/token",
+        base_url="https://api.miro.com/v2",
+        actions=[
+            AppAction(key="create_board", label="Create Board", description="Create a new Miro board"),
+            AppAction(key="create_sticky", label="Create Sticky Note", description="Add a sticky note to a board"),
+        ],
+    ),
+    AppDefinition(
+        id="confluence", name="Confluence", description="Team workspace for documentation and knowledge sharing",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/confluence", color="#172B4D",
+        auth_type="oauth2",
+        oauth_authorize_url="https://auth.atlassian.com/authorize",
+        oauth_token_url="https://auth.atlassian.com/oauth/token",
+        base_url="https://your-domain.atlassian.net/wiki/rest/api",
+        actions=[
+            AppAction(key="create_page", label="Create Page", description="Create a new Confluence page"),
+            AppAction(key="update_page", label="Update Page", description="Update an existing page"),
+        ],
+    ),
+    AppDefinition(
+        id="google_calendar", name="Google Calendar", description="Manage events, calendars, and scheduling",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/googlecalendar", color="#4285F4",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        oauth_token_url="https://oauth2.googleapis.com/token",
+        oauth_scopes=["https://www.googleapis.com/auth/calendar"],
+        base_url="https://www.googleapis.com/calendar/v3",
+        actions=[
+            AppAction(key="create_event", label="Create Event", description="Create a new calendar event"),
+            AppAction(key="new_event", label="New Event", description="Triggers when a new event is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="microsoft_planner", name="Microsoft Planner", description="Task management for Microsoft 365 teams",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/microsoft", color="#0078D4",
+        auth_type="oauth2",
+        oauth_authorize_url="https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        oauth_token_url="https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        base_url="https://graph.microsoft.com/v1.0",
+        actions=[
+            AppAction(key="create_task", label="Create Task", description="Create a new Planner task"),
+        ],
+    ),
+    AppDefinition(
+        id="evernote", name="Evernote", description="Note-taking and organization tool",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/evernote", color="#00A82D",
+        auth_type="oauth2",
+        oauth_authorize_url="https://www.evernote.com/OAuth.action",
+        oauth_token_url="https://www.evernote.com/oauth",
+        base_url="https://api.evernote.com",
+        actions=[
+            AppAction(key="create_note", label="Create Note", description="Create a new note"),
+        ],
+    ),
+    AppDefinition(
+        id="bear", name="Bear", description="Elegant markdown note-taking app for Apple devices",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/bear", color="#C86442",
+        auth_type="api_key",
+        base_url="https://bear.app",
+        actions=[
+            AppAction(key="create_note", label="Create Note", description="Create a new note in Bear"),
+        ],
+    ),
+    AppDefinition(
+        id="obsidian", name="Obsidian", description="Knowledge base and note-taking with linked markdown files",
+        category="Productivity", icon_url="https://cdn.simpleicons.org/obsidian", color="#7C3AED",
+        auth_type="api_key",
+        base_url="https://obsidian.md",
+        actions=[
+            AppAction(key="create_note", label="Create Note", description="Create a new markdown note"),
+        ],
+    ),
+
+    # ──────────── CRM (additional) ────────────
+    AppDefinition(
+        id="zoho_crm", name="Zoho CRM", description="Customer relationship management for sales teams",
+        category="CRM", icon_url="https://cdn.simpleicons.org/zoho", color="#E42527",
+        auth_type="oauth2",
+        oauth_authorize_url="https://accounts.zoho.com/oauth/v2/auth",
+        oauth_token_url="https://accounts.zoho.com/oauth/v2/token",
+        base_url="https://www.zohoapis.com/crm/v2",
+        actions=[
+            AppAction(key="create_record", label="Create Record", description="Create a new record in any module"),
+            AppAction(key="update_record", label="Update Record", description="Update an existing record"),
+            AppAction(key="new_record", label="New Record", description="Triggers when a new record is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="close", name="Close", description="CRM built for inside sales teams with calling and email",
+        category="CRM", icon_url="https://cdn.simpleicons.org/close", color="#6540D7",
+        auth_type="api_key",
+        api_key_url="https://app.close.com/settings",
+        base_url="https://api.close.com/api/v1",
+        actions=[
+            AppAction(key="create_lead", label="Create Lead", description="Create a new lead"),
+            AppAction(key="create_activity", label="Log Activity", description="Log an activity on a lead"),
+        ],
+    ),
+    AppDefinition(
+        id="copper", name="Copper", description="CRM built for Google Workspace with deep Gmail integration",
+        category="CRM", icon_url="https://cdn.simpleicons.org/copper", color="#F36C21",
+        auth_type="api_key",
+        api_key_url="https://app.copper.com",
+        base_url="https://api.copper.com/developer_api/v1",
+        actions=[
+            AppAction(key="create_person", label="Create Person", description="Create a new person record"),
+            AppAction(key="create_opportunity", label="Create Opportunity", description="Create a new opportunity"),
+        ],
+    ),
+    AppDefinition(
+        id="freshsales", name="Freshsales", description="AI-powered CRM for sales teams by Freshworks",
+        category="CRM", icon_url="https://cdn.simpleicons.org/freshworks", color="#F36C21",
+        auth_type="api_key",
+        api_key_url="https://www.freshworks.com",
+        base_url="https://domain.freshsales.io/api",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+            AppAction(key="create_deal", label="Create Deal", description="Create a new deal"),
+        ],
+    ),
+    AppDefinition(
+        id="keap", name="Keap (Infusionsoft)", description="CRM, sales, and marketing automation for small businesses",
+        category="CRM", icon_url="https://cdn.simpleicons.org/keap", color="#159B6D",
+        auth_type="oauth2",
+        oauth_authorize_url="https://accounts.infusionsoft.com/app/oauth/authorize",
+        oauth_token_url="https://api.infusionsoft.com/token",
+        base_url="https://api.infusionsoft.com/crm/rest/v1",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+            AppAction(key="apply_tag", label="Apply Tag", description="Apply a tag to a contact"),
+        ],
+    ),
+    AppDefinition(
+        id="insightly", name="Insightly", description="CRM and project management for growing businesses",
+        category="CRM", icon_url="https://cdn.simpleicons.org/insightly", color="#2196F3",
+        auth_type="api_key",
+        api_key_url="https://crm.insightly.com/users/usersettings",
+        base_url="https://api.insightly.com/v3.1",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+        ],
+    ),
+    AppDefinition(
+        id="agile_crm", name="Agile CRM", description="All-in-one CRM with sales, marketing, and service",
+        category="CRM", icon_url="https://cdn.simpleicons.org/agile", color="#1797C0",
+        auth_type="api_key",
+        api_key_url="https://www.agilecrm.com",
+        base_url="https://domain.agilecrm.com/dev/api",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+        ],
+    ),
+    AppDefinition(
+        id="capsule_crm", name="Capsule CRM", description="Simple and smart online CRM",
+        category="CRM", icon_url="https://cdn.simpleicons.org/capsule", color="#1A8BCB",
+        auth_type="oauth2",
+        oauth_authorize_url="https://api.capsulecrm.com/oauth/authorise",
+        oauth_token_url="https://api.capsulecrm.com/oauth/token",
+        base_url="https://api.capsulecrm.com/api/v2",
+        actions=[
+            AppAction(key="create_party", label="Create Party", description="Create a new person or organization"),
+        ],
+    ),
+
+    # ──────────── Developer (additional) ────────────
+    AppDefinition(
+        id="bitbucket", name="Bitbucket", description="Git repository hosting and CI/CD by Atlassian",
+        category="Developer", icon_url="https://cdn.simpleicons.org/bitbucket", color="#0052CC",
+        auth_type="oauth2",
+        oauth_authorize_url="https://bitbucket.org/site/oauth2/authorize",
+        oauth_token_url="https://bitbucket.org/site/oauth2/access_token",
+        base_url="https://api.bitbucket.org/2.0",
+        actions=[
+            AppAction(key="create_issue", label="Create Issue", description="Create a new issue in a repository"),
+            AppAction(key="new_push", label="New Push", description="Triggers when code is pushed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="sentry", name="Sentry", description="Application monitoring and error tracking",
+        category="Developer", icon_url="https://cdn.simpleicons.org/sentry", color="#362D59",
+        auth_type="api_key",
+        api_key_url="https://sentry.io/settings/account/api/auth-tokens/",
+        base_url="https://sentry.io/api/0",
+        actions=[
+            AppAction(key="create_issue", label="Create Issue", description="Create a new issue"),
+            AppAction(key="new_error", label="New Error", description="Triggers on a new unresolved error", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="datadog", name="Datadog", description="Cloud monitoring, APM, and log management",
+        category="Developer", icon_url="https://cdn.simpleicons.org/datadog", color="#632CA6",
+        auth_type="api_key",
+        api_key_url="https://app.datadoghq.com/organization-settings/api-keys",
+        base_url="https://api.datadoghq.com/api/v1",
+        actions=[
+            AppAction(key="post_event", label="Post Event", description="Post an event to Datadog"),
+            AppAction(key="submit_metrics", label="Submit Metrics", description="Submit custom metrics"),
+        ],
+    ),
+    AppDefinition(
+        id="new_relic", name="New Relic", description="Full-stack observability platform",
+        category="Developer", icon_url="https://cdn.simpleicons.org/newrelic", color="#1CE783",
+        auth_type="api_key",
+        api_key_url="https://one.newrelic.com/admin-portal/api-keys",
+        base_url="https://api.newrelic.com/v2",
+        actions=[
+            AppAction(key="create_dashboard", label="Create Dashboard", description="Create a new dashboard"),
+        ],
+    ),
+    AppDefinition(
+        id="circleci", name="CircleCI", description="Continuous integration and delivery platform",
+        category="Developer", icon_url="https://cdn.simpleicons.org/circleci", color="#343434",
+        auth_type="api_key",
+        api_key_url="https://app.circleci.com/settings/user/tokens",
+        base_url="https://circleci.com/api/v2",
+        actions=[
+            AppAction(key="trigger_pipeline", label="Trigger Pipeline", description="Trigger a new pipeline run"),
+            AppAction(key="pipeline_completed", label="Pipeline Completed", description="Triggers when a pipeline completes", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="travis_ci", name="Travis CI", description="Continuous integration for open source and private projects",
+        category="Developer", icon_url="https://cdn.simpleicons.org/travisci", color="#3EAAAF",
+        auth_type="api_key",
+        api_key_url="https://app.travis-ci.com/account/preferences",
+        base_url="https://api.travis-ci.com",
+        actions=[
+            AppAction(key="trigger_build", label="Trigger Build", description="Trigger a new build"),
+        ],
+    ),
+    AppDefinition(
+        id="jenkins", name="Jenkins", description="Open-source automation server for CI/CD",
+        category="Developer", icon_url="https://cdn.simpleicons.org/jenkins", color="#D24939",
+        auth_type="api_key",
+        base_url="https://your-jenkins.com/api",
+        actions=[
+            AppAction(key="trigger_build", label="Trigger Build", description="Trigger a Jenkins job build"),
+        ],
+    ),
+    AppDefinition(
+        id="render", name="Render", description="Unified cloud to build and run apps and websites",
+        category="Developer", icon_url="https://cdn.simpleicons.org/render", color="#46E3B7",
+        auth_type="api_key",
+        api_key_url="https://dashboard.render.com/u/settings#api-keys",
+        base_url="https://api.render.com/v1",
+        actions=[
+            AppAction(key="deploy_service", label="Deploy Service", description="Trigger a deploy for a service"),
+        ],
+    ),
+    AppDefinition(
+        id="railway", name="Railway", description="Infrastructure platform for deploying apps instantly",
+        category="Developer", icon_url="https://cdn.simpleicons.org/railway", color="#0B0D0E",
+        auth_type="api_key",
+        api_key_url="https://railway.app/account/tokens",
+        base_url="https://backboard.railway.app/graphql/v2",
+        actions=[
+            AppAction(key="deploy", label="Deploy", description="Trigger a deployment"),
+        ],
+    ),
+    AppDefinition(
+        id="netlify", name="Netlify", description="Web development platform for deploying modern web projects",
+        category="Developer", icon_url="https://cdn.simpleicons.org/netlify", color="#00C7B7",
+        auth_type="oauth2",
+        oauth_authorize_url="https://app.netlify.com/authorize",
+        oauth_token_url="https://api.netlify.com/oauth/token",
+        base_url="https://api.netlify.com/api/v1",
+        actions=[
+            AppAction(key="create_deploy", label="Create Deploy", description="Trigger a new deploy"),
+            AppAction(key="deploy_succeeded", label="Deploy Succeeded", description="Triggers on successful deploy", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="digitalocean", name="DigitalOcean", description="Cloud infrastructure provider for developers",
+        category="Developer", icon_url="https://cdn.simpleicons.org/digitalocean", color="#0080FF",
+        auth_type="api_key",
+        api_key_url="https://cloud.digitalocean.com/account/api/tokens",
+        base_url="https://api.digitalocean.com/v2",
+        actions=[
+            AppAction(key="create_droplet", label="Create Droplet", description="Create a new droplet"),
+        ],
+    ),
+    AppDefinition(
+        id="heroku", name="Heroku", description="Cloud platform for building, running, and scaling apps",
+        category="Developer", icon_url="https://cdn.simpleicons.org/heroku", color="#430098",
+        auth_type="oauth2",
+        oauth_authorize_url="https://id.heroku.com/oauth/authorize",
+        oauth_token_url="https://id.heroku.com/oauth/token",
+        base_url="https://api.heroku.com",
+        actions=[
+            AppAction(key="deploy", label="Deploy", description="Deploy an application"),
+        ],
+    ),
+    AppDefinition(
+        id="terraform_cloud", name="Terraform Cloud", description="Infrastructure as code collaboration platform",
+        category="Developer", icon_url="https://cdn.simpleicons.org/terraform", color="#844FBA",
+        auth_type="api_key",
+        api_key_url="https://app.terraform.io/app/settings/tokens",
+        base_url="https://app.terraform.io/api/v2",
+        actions=[
+            AppAction(key="create_run", label="Create Run", description="Queue a new plan and apply run"),
+        ],
+    ),
+
+    # ──────────── Databases ────────────
+    AppDefinition(
+        id="postgresql", name="PostgreSQL", description="Connect and query PostgreSQL databases",
+        category="Databases", icon_url="https://cdn.simpleicons.org/postgresql", color="#4169E1",
+        auth_type="api_key",
+        base_url="",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Execute a SQL query"),
+            AppAction(key="insert_row", label="Insert Row", description="Insert a new row into a table"),
+        ],
+    ),
+    AppDefinition(
+        id="mysql", name="MySQL", description="Connect and query MySQL databases",
+        category="Databases", icon_url="https://cdn.simpleicons.org/mysql", color="#4479A1",
+        auth_type="api_key",
+        base_url="",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Execute a SQL query"),
+            AppAction(key="insert_row", label="Insert Row", description="Insert a new row into a table"),
+        ],
+    ),
+    AppDefinition(
+        id="redis", name="Redis", description="In-memory data store used as database, cache, and broker",
+        category="Databases", icon_url="https://cdn.simpleicons.org/redis", color="#FF4438",
+        auth_type="api_key",
+        base_url="",
+        actions=[
+            AppAction(key="set_value", label="Set Value", description="Set a key-value pair"),
+            AppAction(key="get_value", label="Get Value", description="Get the value of a key"),
+        ],
+    ),
+    AppDefinition(
+        id="amazon_dynamodb", name="Amazon DynamoDB", description="Fully managed NoSQL database by AWS",
+        category="Databases", icon_url="https://cdn.simpleicons.org/amazondynamodb", color="#4053D6",
+        auth_type="api_key",
+        api_key_url="https://console.aws.amazon.com/iam",
+        base_url="https://dynamodb.us-east-1.amazonaws.com",
+        actions=[
+            AppAction(key="put_item", label="Put Item", description="Add or replace an item in a table"),
+            AppAction(key="query", label="Query", description="Query items from a table"),
+        ],
+    ),
+    AppDefinition(
+        id="snowflake", name="Snowflake", description="Cloud data platform for analytics and data warehousing",
+        category="Databases", icon_url="https://cdn.simpleicons.org/snowflake", color="#29B5E8",
+        auth_type="api_key",
+        base_url="https://account.snowflakecomputing.com/api/v2",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Execute a SQL query"),
+        ],
+    ),
+    AppDefinition(
+        id="bigquery", name="BigQuery", description="Google Cloud serverless data warehouse",
+        category="Databases", icon_url="https://cdn.simpleicons.org/googlebigquery", color="#669DF6",
+        auth_type="oauth2",
+        oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        oauth_token_url="https://oauth2.googleapis.com/token",
+        base_url="https://bigquery.googleapis.com/bigquery/v2",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Run a BigQuery SQL query"),
+        ],
+    ),
+    AppDefinition(
+        id="elasticsearch", name="Elasticsearch", description="Distributed search and analytics engine",
+        category="Databases", icon_url="https://cdn.simpleicons.org/elasticsearch", color="#005571",
+        auth_type="api_key",
+        base_url="https://your-cluster.es.io",
+        actions=[
+            AppAction(key="index_document", label="Index Document", description="Add or update a document"),
+            AppAction(key="search", label="Search", description="Search for documents"),
+        ],
+    ),
+    AppDefinition(
+        id="fauna", name="Fauna", description="Distributed serverless database with native GraphQL",
+        category="Databases", icon_url="https://cdn.simpleicons.org/fauna", color="#3A1AB6",
+        auth_type="api_key",
+        api_key_url="https://dashboard.fauna.com",
+        base_url="https://db.fauna.com",
+        actions=[
+            AppAction(key="create_document", label="Create Document", description="Create a new document in a collection"),
+        ],
+    ),
+    AppDefinition(
+        id="cockroachdb", name="CockroachDB", description="Distributed SQL database for cloud-native apps",
+        category="Databases", icon_url="https://cdn.simpleicons.org/cockroachdb", color="#6933FF",
+        auth_type="api_key",
+        api_key_url="https://cockroachlabs.cloud",
+        base_url="https://cockroachlabs.cloud/api",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Execute a SQL query"),
+        ],
+    ),
+    AppDefinition(
+        id="planetscale", name="PlanetScale", description="Serverless MySQL-compatible database platform",
+        category="Databases", icon_url="https://cdn.simpleicons.org/planetscale", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://app.planetscale.com",
+        base_url="https://api.planetscale.com/v1",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Execute a SQL query"),
+        ],
+    ),
+    AppDefinition(
+        id="neon", name="Neon", description="Serverless Postgres with branching and autoscaling",
+        category="Databases", icon_url="https://cdn.simpleicons.org/neon", color="#00E599",
+        auth_type="api_key",
+        api_key_url="https://console.neon.tech/app/settings/api-keys",
+        base_url="https://console.neon.tech/api/v2",
+        actions=[
+            AppAction(key="run_query", label="Run Query", description="Execute a SQL query on a branch"),
+        ],
+    ),
+
+    # ──────────── Payments (additional) ────────────
+    AppDefinition(
+        id="square", name="Square", description="Payment processing, POS, and business management",
+        category="Payments", icon_url="https://cdn.simpleicons.org/square", color="#3E4348",
+        auth_type="oauth2",
+        oauth_authorize_url="https://connect.squareup.com/oauth2/authorize",
+        oauth_token_url="https://connect.squareup.com/oauth2/token",
+        base_url="https://connect.squareup.com/v2",
+        actions=[
+            AppAction(key="create_payment", label="Create Payment", description="Process a payment"),
+            AppAction(key="create_invoice", label="Create Invoice", description="Create a new invoice"),
+        ],
+    ),
+    AppDefinition(
+        id="braintree", name="Braintree", description="Payment platform by PayPal for online and mobile commerce",
+        category="Payments", icon_url="https://cdn.simpleicons.org/braintree", color="#003366",
+        auth_type="api_key",
+        api_key_url="https://www.braintreegateway.com",
+        base_url="https://payments.braintree-api.com/graphql",
+        actions=[
+            AppAction(key="create_transaction", label="Create Transaction", description="Process a payment transaction"),
+        ],
+    ),
+    AppDefinition(
+        id="recurly", name="Recurly", description="Subscription billing and revenue management",
+        category="Payments", icon_url="https://cdn.simpleicons.org/recurly", color="#F56B2A",
+        auth_type="api_key",
+        api_key_url="https://app.recurly.com",
+        base_url="https://v3.recurly.com",
+        actions=[
+            AppAction(key="create_subscription", label="Create Subscription", description="Create a new subscription"),
+            AppAction(key="new_subscription", label="New Subscription", description="Triggers on new subscription", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="chargebee", name="Chargebee", description="Subscription billing and revenue operations",
+        category="Payments", icon_url="https://cdn.simpleicons.org/chargebee", color="#FF6600",
+        auth_type="api_key",
+        api_key_url="https://www.chargebee.com",
+        base_url="https://site.chargebee.com/api/v2",
+        actions=[
+            AppAction(key="create_subscription", label="Create Subscription", description="Create a new subscription"),
+            AppAction(key="create_invoice", label="Create Invoice", description="Create a new invoice"),
+        ],
+    ),
+    AppDefinition(
+        id="paddle", name="Paddle", description="Payment infrastructure for SaaS companies",
+        category="Payments", icon_url="https://cdn.simpleicons.org/paddle", color="#FFCE00",
+        auth_type="api_key",
+        api_key_url="https://vendors.paddle.com/authentication",
+        base_url="https://api.paddle.com",
+        actions=[
+            AppAction(key="create_product", label="Create Product", description="Create a new product"),
+            AppAction(key="new_payment", label="New Payment", description="Triggers on a successful payment", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="lemonsqueezy", name="LemonSqueezy", description="Payments, tax, and subscriptions for software companies",
+        category="Payments", icon_url="https://cdn.simpleicons.org/lemonsqueezy", color="#FFC233",
+        auth_type="api_key",
+        api_key_url="https://app.lemonsqueezy.com/settings/api",
+        base_url="https://api.lemonsqueezy.com/v1",
+        actions=[
+            AppAction(key="create_checkout", label="Create Checkout", description="Create a checkout link"),
+        ],
+    ),
+    AppDefinition(
+        id="plaid", name="Plaid", description="Financial data connectivity for banking and fintech",
+        category="Payments", icon_url="https://cdn.simpleicons.org/plaid", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://dashboard.plaid.com/developers/keys",
+        base_url="https://production.plaid.com",
+        actions=[
+            AppAction(key="get_transactions", label="Get Transactions", description="Retrieve account transactions"),
+        ],
+    ),
+    AppDefinition(
+        id="wise", name="Wise", description="International money transfers and multi-currency accounts",
+        category="Payments", icon_url="https://cdn.simpleicons.org/wise", color="#9FE870",
+        auth_type="api_key",
+        api_key_url="https://wise.com/settings/api-tokens",
+        base_url="https://api.transferwise.com/v2",
+        actions=[
+            AppAction(key="create_transfer", label="Create Transfer", description="Create a new money transfer"),
+        ],
+    ),
+
+    # ──────────── Marketing (additional) ────────────
+    AppDefinition(
+        id="klaviyo", name="Klaviyo", description="Marketing automation for e-commerce email and SMS",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/klaviyo", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://www.klaviyo.com/account#api-keys-tab",
+        base_url="https://a.klaviyo.com/api",
+        actions=[
+            AppAction(key="add_profile", label="Add/Update Profile", description="Create or update a profile"),
+            AppAction(key="track_event", label="Track Event", description="Track a custom event"),
+        ],
+    ),
+    AppDefinition(
+        id="customer_io", name="Customer.io", description="Messaging platform for marketing automation",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/customerdotio", color="#1AB394",
+        auth_type="api_key",
+        api_key_url="https://fly.customer.io/settings/api_credentials",
+        base_url="https://track.customer.io/api/v1",
+        actions=[
+            AppAction(key="identify_customer", label="Identify Customer", description="Create or update a customer"),
+            AppAction(key="track_event", label="Track Event", description="Track a customer event"),
+        ],
+    ),
+    AppDefinition(
+        id="braze", name="Braze", description="Customer engagement platform for messaging at scale",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/braze", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://dashboard.braze.com",
+        base_url="https://rest.iad-01.braze.com",
+        actions=[
+            AppAction(key="track_user", label="Track User", description="Track user attributes and events"),
+            AppAction(key="send_message", label="Send Message", description="Send a triggered campaign message"),
+        ],
+    ),
+    AppDefinition(
+        id="iterable", name="Iterable", description="Cross-channel marketing platform for growth",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/iterable", color="#5B47DB",
+        auth_type="api_key",
+        api_key_url="https://app.iterable.com/settings/apiKeys",
+        base_url="https://api.iterable.com/api",
+        actions=[
+            AppAction(key="update_user", label="Update User", description="Update a user profile"),
+            AppAction(key="track_event", label="Track Event", description="Track a custom event"),
+        ],
+    ),
+    AppDefinition(
+        id="marketo", name="Marketo", description="Enterprise marketing automation by Adobe",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/marketo", color="#5C4C9F",
+        auth_type="oauth2",
+        oauth_authorize_url="https://identity.marketo.com/oauth/authorize",
+        oauth_token_url="https://identity.marketo.com/oauth/token",
+        base_url="https://your-instance.mktorest.com/rest",
+        actions=[
+            AppAction(key="create_lead", label="Create/Update Lead", description="Create or update a lead record"),
+        ],
+    ),
+    AppDefinition(
+        id="pardot", name="Pardot", description="B2B marketing automation by Salesforce",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/salesforce", color="#00A1E0",
+        auth_type="oauth2",
+        oauth_authorize_url="https://login.salesforce.com/services/oauth2/authorize",
+        oauth_token_url="https://login.salesforce.com/services/oauth2/token",
+        base_url="https://pi.pardot.com/api",
+        actions=[
+            AppAction(key="create_prospect", label="Create Prospect", description="Create a new prospect"),
+        ],
+    ),
+    AppDefinition(
+        id="autopilot", name="Autopilot", description="Visual marketing automation and customer journey builder",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/autopilot", color="#4AC2E0",
+        auth_type="api_key",
+        api_key_url="https://app.autopilothq.com",
+        base_url="https://api2.autopilothq.com/v1",
+        actions=[
+            AppAction(key="add_contact", label="Add Contact", description="Add or update a contact"),
+        ],
+    ),
+    AppDefinition(
+        id="beehiiv", name="Beehiiv", description="Newsletter platform for creators and publishers",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/beehiiv", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://app.beehiiv.com/settings/integrations",
+        base_url="https://api.beehiiv.com/v2",
+        actions=[
+            AppAction(key="create_subscriber", label="Create Subscriber", description="Add a new subscriber"),
+        ],
+    ),
+    AppDefinition(
+        id="substack", name="Substack", description="Platform for independent writers and newsletters",
+        category="Marketing", icon_url="https://cdn.simpleicons.org/substack", color="#FF6719",
+        auth_type="api_key",
+        base_url="https://substack.com/api/v1",
+        actions=[
+            AppAction(key="new_post", label="New Post", description="Triggers when a new post is published", type="trigger"),
+        ],
+    ),
+
+    # ──────────── Social (additional) ────────────
+    AppDefinition(
+        id="youtube", name="YouTube", description="Video platform for uploading, sharing, and analytics",
+        category="Social", icon_url="https://cdn.simpleicons.org/youtube", color="#FF0000",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        oauth_token_url="https://oauth2.googleapis.com/token",
+        oauth_scopes=["https://www.googleapis.com/auth/youtube"],
+        base_url="https://www.googleapis.com/youtube/v3",
+        actions=[
+            AppAction(key="upload_video", label="Upload Video", description="Upload a video to YouTube"),
+            AppAction(key="new_video", label="New Video", description="Triggers when a new video is uploaded", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="tiktok", name="TikTok", description="Short-form video platform for creators and brands",
+        category="Social", icon_url="https://cdn.simpleicons.org/tiktok", color="#000000",
+        auth_type="oauth2",
+        oauth_authorize_url="https://www.tiktok.com/auth/authorize/",
+        oauth_token_url="https://open-api.tiktok.com/oauth/access_token/",
+        base_url="https://open-api.tiktok.com",
+        actions=[
+            AppAction(key="post_video", label="Post Video", description="Publish a video to TikTok"),
+        ],
+    ),
+    AppDefinition(
+        id="pinterest", name="Pinterest", description="Visual discovery and bookmarking platform",
+        category="Social", icon_url="https://cdn.simpleicons.org/pinterest", color="#BD081C",
+        auth_type="oauth2",
+        oauth_authorize_url="https://api.pinterest.com/oauth/",
+        oauth_token_url="https://api.pinterest.com/v5/oauth/token",
+        base_url="https://api.pinterest.com/v5",
+        actions=[
+            AppAction(key="create_pin", label="Create Pin", description="Create a new pin on a board"),
+        ],
+    ),
+    AppDefinition(
+        id="reddit", name="Reddit", description="Social news and discussion platform",
+        category="Social", icon_url="https://cdn.simpleicons.org/reddit", color="#FF4500",
+        auth_type="oauth2",
+        oauth_authorize_url="https://www.reddit.com/api/v1/authorize",
+        oauth_token_url="https://www.reddit.com/api/v1/access_token",
+        base_url="https://oauth.reddit.com/api",
+        actions=[
+            AppAction(key="submit_post", label="Submit Post", description="Submit a new post to a subreddit"),
+            AppAction(key="new_post", label="New Post in Subreddit", description="Triggers on a new post in a subreddit", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="buffer", name="Buffer", description="Social media scheduling and publishing platform",
+        category="Social", icon_url="https://cdn.simpleicons.org/buffer", color="#231F20",
+        auth_type="oauth2",
+        oauth_authorize_url="https://bufferapp.com/oauth2/authorize",
+        oauth_token_url="https://api.bufferapp.com/1/oauth2/token.json",
+        base_url="https://api.bufferapp.com/1",
+        actions=[
+            AppAction(key="create_update", label="Create Post", description="Schedule a social media post"),
+        ],
+    ),
+    AppDefinition(
+        id="hootsuite", name="Hootsuite", description="Social media management and scheduling",
+        category="Social", icon_url="https://cdn.simpleicons.org/hootsuite", color="#143059",
+        auth_type="oauth2",
+        oauth_authorize_url="https://platform.hootsuite.com/oauth2/auth",
+        oauth_token_url="https://platform.hootsuite.com/oauth2/token",
+        base_url="https://platform.hootsuite.com/v1",
+        actions=[
+            AppAction(key="schedule_message", label="Schedule Message", description="Schedule a social media message"),
+        ],
+    ),
+    AppDefinition(
+        id="later", name="Later", description="Visual social media planning and scheduling",
+        category="Social", icon_url="https://cdn.simpleicons.org/later", color="#000000",
+        auth_type="oauth2",
+        base_url="https://api.later.com/v1",
+        actions=[
+            AppAction(key="schedule_post", label="Schedule Post", description="Schedule a social media post"),
+        ],
+    ),
+    AppDefinition(
+        id="mastodon", name="Mastodon", description="Decentralized open-source social network",
+        category="Social", icon_url="https://cdn.simpleicons.org/mastodon", color="#6364FF",
+        auth_type="oauth2",
+        oauth_authorize_url="https://mastodon.social/oauth/authorize",
+        oauth_token_url="https://mastodon.social/oauth/token",
+        base_url="https://mastodon.social/api/v1",
+        actions=[
+            AppAction(key="post_status", label="Post Status", description="Publish a new status/toot"),
+        ],
+    ),
+
+    # ──────────── E-commerce (additional) ────────────
+    AppDefinition(
+        id="bigcommerce", name="BigCommerce", description="E-commerce platform for online stores",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/bigcommerce", color="#121118",
+        auth_type="oauth2",
+        oauth_authorize_url="https://login.bigcommerce.com/oauth2/authorize",
+        oauth_token_url="https://login.bigcommerce.com/oauth2/token",
+        base_url="https://api.bigcommerce.com/stores/{store_hash}/v3",
+        actions=[
+            AppAction(key="create_product", label="Create Product", description="Create a new product"),
+            AppAction(key="new_order", label="New Order", description="Triggers when a new order is placed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="magento", name="Magento", description="Open-source e-commerce platform by Adobe",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/magento", color="#EE672F",
+        auth_type="oauth2",
+        base_url="https://your-store.com/rest/V1",
+        actions=[
+            AppAction(key="create_product", label="Create Product", description="Create a new product"),
+            AppAction(key="new_order", label="New Order", description="Triggers when a new order is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="etsy", name="Etsy", description="Marketplace for handmade, vintage, and unique goods",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/etsy", color="#F16521",
+        auth_type="oauth2",
+        oauth_authorize_url="https://www.etsy.com/oauth/connect",
+        oauth_token_url="https://api.etsy.com/v3/public/oauth/token",
+        base_url="https://openapi.etsy.com/v3",
+        actions=[
+            AppAction(key="create_listing", label="Create Listing", description="Create a new product listing"),
+            AppAction(key="new_order", label="New Order", description="Triggers when a new order is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="amazon_seller", name="Amazon Seller", description="Sell products on the Amazon marketplace",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/amazon", color="#FF9900",
+        auth_type="oauth2",
+        oauth_authorize_url="https://sellercentral.amazon.com/apps/authorize/consent",
+        oauth_token_url="https://api.amazon.com/auth/o2/token",
+        base_url="https://sellingpartnerapi-na.amazon.com",
+        actions=[
+            AppAction(key="new_order", label="New Order", description="Triggers when a new order is placed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="squarespace_commerce", name="Squarespace Commerce", description="E-commerce built into Squarespace websites",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/squarespace", color="#000000",
+        auth_type="oauth2",
+        oauth_authorize_url="https://login.squarespace.com/api/1/login/oauth/provider/authorize",
+        oauth_token_url="https://login.squarespace.com/api/1/login/oauth/provider/tokens",
+        base_url="https://api.squarespace.com/1.0",
+        actions=[
+            AppAction(key="new_order", label="New Order", description="Triggers when a new order is placed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="gumroad", name="Gumroad", description="Sell digital products directly to your audience",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/gumroad", color="#36A9AE",
+        auth_type="oauth2",
+        oauth_authorize_url="https://gumroad.com/oauth/authorize",
+        oauth_token_url="https://api.gumroad.com/oauth/token",
+        base_url="https://api.gumroad.com/v2",
+        actions=[
+            AppAction(key="new_sale", label="New Sale", description="Triggers when a new sale occurs", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="lemonsqueezy_ecom", name="LemonSqueezy", description="Payments, tax, and subscriptions for digital products",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/lemonsqueezy", color="#FFC233",
+        auth_type="api_key",
+        api_key_url="https://app.lemonsqueezy.com/settings/api",
+        base_url="https://api.lemonsqueezy.com/v1",
+        actions=[
+            AppAction(key="new_order", label="New Order", description="Triggers when a new order is placed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="printful", name="Printful", description="Print-on-demand and dropshipping service",
+        category="E-commerce", icon_url="https://cdn.simpleicons.org/printful", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://www.printful.com/dashboard/developer/api",
+        base_url="https://api.printful.com",
+        actions=[
+            AppAction(key="create_order", label="Create Order", description="Create a new fulfillment order"),
+        ],
+    ),
+
+    # ──────────── Support (additional) ────────────
+    AppDefinition(
+        id="help_scout", name="Help Scout", description="Customer service platform with shared inboxes",
+        category="Support", icon_url="https://cdn.simpleicons.org/helpscout", color="#1292EE",
+        auth_type="oauth2",
+        oauth_authorize_url="https://secure.helpscout.net/authentication/authorizeClientApplication",
+        oauth_token_url="https://api.helpscout.net/v2/oauth2/token",
+        base_url="https://api.helpscout.net/v2",
+        actions=[
+            AppAction(key="create_conversation", label="Create Conversation", description="Create a new conversation"),
+            AppAction(key="new_conversation", label="New Conversation", description="Triggers on a new conversation", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="front", name="Front", description="Shared inbox and customer communication platform",
+        category="Support", icon_url="https://cdn.simpleicons.org/front", color="#001B38",
+        auth_type="oauth2",
+        oauth_authorize_url="https://app.frontapp.com/oauth/authorize",
+        oauth_token_url="https://app.frontapp.com/oauth/token",
+        base_url="https://api2.frontapp.com",
+        actions=[
+            AppAction(key="send_message", label="Send Message", description="Send a message from a channel"),
+            AppAction(key="new_message", label="New Message", description="Triggers on a new inbound message", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="livechat", name="LiveChat", description="Online customer service with live chat support",
+        category="Support", icon_url="https://cdn.simpleicons.org/livechat", color="#FFD000",
+        auth_type="oauth2",
+        oauth_authorize_url="https://accounts.livechat.com/oauth/authorize",
+        oauth_token_url="https://accounts.livechat.com/oauth/token",
+        base_url="https://api.livechatinc.com/v3.5",
+        actions=[
+            AppAction(key="send_event", label="Send Event", description="Send an event to a chat"),
+        ],
+    ),
+    AppDefinition(
+        id="drift", name="Drift", description="Conversational marketing and sales platform",
+        category="Support", icon_url="https://cdn.simpleicons.org/drift", color="#0176FF",
+        auth_type="oauth2",
+        oauth_authorize_url="https://dev.drift.com/authorize",
+        oauth_token_url="https://driftapi.com/oauth2/token",
+        base_url="https://driftapi.com",
+        actions=[
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+        ],
+    ),
+    AppDefinition(
+        id="crisp", name="Crisp", description="All-in-one business messaging platform",
+        category="Support", icon_url="https://cdn.simpleicons.org/crisp", color="#0082FF",
+        auth_type="api_key",
+        api_key_url="https://app.crisp.chat/settings/tokens/",
+        base_url="https://api.crisp.chat/v1",
+        actions=[
+            AppAction(key="send_message", label="Send Message", description="Send a message in a conversation"),
+        ],
+    ),
+    AppDefinition(
+        id="olark", name="Olark", description="Live chat software for sales and customer support",
+        category="Support", icon_url="https://cdn.simpleicons.org/olark", color="#55B146",
+        auth_type="api_key",
+        base_url="https://api.olark.com/1",
+        actions=[
+            AppAction(key="send_notification", label="Send Notification", description="Send a targeted chat notification"),
+        ],
+    ),
+    AppDefinition(
+        id="tawk_to", name="Tawk.to", description="Free live chat and messaging for websites",
+        category="Support", icon_url="https://cdn.simpleicons.org/tawkto", color="#03C853",
+        auth_type="api_key",
+        api_key_url="https://dashboard.tawk.to",
+        base_url="https://api.tawk.to/v1",
+        actions=[
+            AppAction(key="new_chat", label="New Chat", description="Triggers when a new chat starts", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="freshchat", name="Freshchat", description="Modern messaging for customer engagement by Freshworks",
+        category="Support", icon_url="https://cdn.simpleicons.org/freshworks", color="#F36C21",
+        auth_type="api_key",
+        api_key_url="https://www.freshworks.com",
+        base_url="https://domain.freshchat.com/v2",
+        actions=[
+            AppAction(key="send_message", label="Send Message", description="Send a message to a conversation"),
+        ],
+    ),
+
+    # ──────────── HR & People ────────────
+    AppDefinition(
+        id="bamboohr", name="BambooHR", description="HR software for small and medium businesses",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/bamboohr", color="#73C41D",
+        auth_type="api_key",
+        api_key_url="https://www.bamboohr.com",
+        base_url="https://api.bamboohr.com/api/gateway.php/{company}/v1",
+        actions=[
+            AppAction(key="create_employee", label="Create Employee", description="Add a new employee record"),
+            AppAction(key="new_employee", label="New Employee", description="Triggers when a new employee is added", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="gusto", name="Gusto", description="Payroll, benefits, and HR platform for businesses",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/gusto", color="#F45D48",
+        auth_type="oauth2",
+        oauth_authorize_url="https://api.gusto.com/oauth/authorize",
+        oauth_token_url="https://api.gusto.com/oauth/token",
+        base_url="https://api.gusto.com/v1",
+        actions=[
+            AppAction(key="create_employee", label="Create Employee", description="Create a new employee"),
+        ],
+    ),
+    AppDefinition(
+        id="workday", name="Workday", description="Enterprise HR, finance, and planning platform",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/workday", color="#0875E1",
+        auth_type="oauth2",
+        base_url="https://wd2-impl-services1.workday.com/ccx/api/v1",
+        actions=[
+            AppAction(key="create_worker", label="Create Worker", description="Create a new worker record"),
+        ],
+    ),
+    AppDefinition(
+        id="rippling", name="Rippling", description="Unified workforce management for HR, IT, and finance",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/rippling", color="#FED100",
+        auth_type="oauth2",
+        base_url="https://api.rippling.com",
+        actions=[
+            AppAction(key="create_employee", label="Create Employee", description="Create a new employee"),
+        ],
+    ),
+    AppDefinition(
+        id="deel", name="Deel", description="Global payroll and compliance for remote teams",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/deel", color="#15357A",
+        auth_type="api_key",
+        api_key_url="https://app.deel.com",
+        base_url="https://api.deel.com/rest/v2",
+        actions=[
+            AppAction(key="create_contract", label="Create Contract", description="Create a new contractor agreement"),
+        ],
+    ),
+    AppDefinition(
+        id="adp", name="ADP", description="Human capital management and payroll services",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/adp", color="#D0271D",
+        auth_type="oauth2",
+        base_url="https://api.adp.com",
+        actions=[
+            AppAction(key="get_workers", label="Get Workers", description="Retrieve worker information"),
+        ],
+    ),
+    AppDefinition(
+        id="lattice", name="Lattice", description="People management platform for performance and engagement",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/lattice", color="#6C47FF",
+        auth_type="api_key",
+        api_key_url="https://app.lattice.com",
+        base_url="https://api.lattice.com/v1",
+        actions=[
+            AppAction(key="create_goal", label="Create Goal", description="Create a new goal for an employee"),
+        ],
+    ),
+    AppDefinition(
+        id="culture_amp", name="Culture Amp", description="Employee experience platform for engagement and performance",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/cultureamp", color="#7B2D8E",
+        auth_type="api_key",
+        base_url="https://api.cultureamp.com/v1",
+        actions=[
+            AppAction(key="get_surveys", label="Get Surveys", description="Retrieve engagement survey results"),
+        ],
+    ),
+    AppDefinition(
+        id="fifteen_five", name="15Five", description="Performance management with continuous feedback",
+        category="HR & People", icon_url="https://cdn.simpleicons.org/15five", color="#3CC28A",
+        auth_type="api_key",
+        api_key_url="https://app.15five.com",
+        base_url="https://my.15five.com/api/public",
+        actions=[
+            AppAction(key="create_high_five", label="Create High Five", description="Give a colleague a high five"),
+        ],
+    ),
+
+    # ──────────── Storage & Files ────────────
+    AppDefinition(
+        id="dropbox", name="Dropbox", description="Cloud file storage, sync, and sharing",
+        category="Storage & Files", icon_url="https://cdn.simpleicons.org/dropbox", color="#0061FF",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://www.dropbox.com/oauth2/authorize",
+        oauth_token_url="https://api.dropboxapi.com/oauth2/token",
+        base_url="https://api.dropboxapi.com/2",
+        actions=[
+            AppAction(key="upload_file", label="Upload File", description="Upload a file to Dropbox"),
+            AppAction(key="new_file", label="New File", description="Triggers when a new file is added", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="box", name="Box", description="Cloud content management and file sharing platform",
+        category="Storage & Files", icon_url="https://cdn.simpleicons.org/box", color="#0061D5",
+        auth_type="oauth2",
+        oauth_authorize_url="https://account.box.com/api/oauth2/authorize",
+        oauth_token_url="https://api.box.com/oauth2/token",
+        base_url="https://api.box.com/2.0",
+        actions=[
+            AppAction(key="upload_file", label="Upload File", description="Upload a file to Box"),
+            AppAction(key="new_file", label="New File", description="Triggers when a new file is uploaded", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="onedrive", name="OneDrive", description="Microsoft cloud storage and file synchronization",
+        category="Storage & Files", icon_url="https://cdn.simpleicons.org/microsoftonedrive", color="#0078D4",
+        auth_type="oauth2",
+        oauth_authorize_url="https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        oauth_token_url="https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        base_url="https://graph.microsoft.com/v1.0/me/drive",
+        actions=[
+            AppAction(key="upload_file", label="Upload File", description="Upload a file to OneDrive"),
+            AppAction(key="new_file", label="New File", description="Triggers when a new file is added", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="google_cloud_storage", name="Google Cloud Storage", description="Object storage for any amount of data",
+        category="Storage & Files", icon_url="https://cdn.simpleicons.org/googlecloud", color="#4285F4",
+        auth_type="oauth2",
+        oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        oauth_token_url="https://oauth2.googleapis.com/token",
+        base_url="https://storage.googleapis.com/storage/v1",
+        actions=[
+            AppAction(key="upload_object", label="Upload Object", description="Upload an object to a bucket"),
+        ],
+    ),
+    AppDefinition(
+        id="backblaze_b2", name="Backblaze B2", description="Affordable cloud object storage",
+        category="Storage & Files", icon_url="https://cdn.simpleicons.org/backblaze", color="#E21E29",
+        auth_type="api_key",
+        api_key_url="https://secure.backblaze.com/app_keys.htm",
+        base_url="https://api.backblazeb2.com/b2api/v2",
+        actions=[
+            AppAction(key="upload_file", label="Upload File", description="Upload a file to a B2 bucket"),
+        ],
+    ),
+    AppDefinition(
+        id="wasabi", name="Wasabi", description="Hot cloud storage with no egress fees",
+        category="Storage & Files", icon_url="https://cdn.simpleicons.org/wasabi", color="#56B946",
+        auth_type="api_key",
+        api_key_url="https://console.wasabisys.com",
+        base_url="https://s3.wasabisys.com",
+        actions=[
+            AppAction(key="upload_object", label="Upload Object", description="Upload an object to a bucket"),
+        ],
+    ),
+
+    # ──────────── Forms & Surveys ────────────
+    AppDefinition(
+        id="typeform", name="Typeform", description="Beautiful online forms, surveys, and quizzes",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/typeform", color="#262627",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://api.typeform.com/oauth/authorize",
+        oauth_token_url="https://api.typeform.com/oauth/token",
+        base_url="https://api.typeform.com",
+        actions=[
+            AppAction(key="new_response", label="New Response", description="Triggers when a new form response is submitted", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="jotform", name="JotForm", description="Easy-to-use online form builder",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/jotform", color="#0A1551",
+        auth_type="api_key",
+        api_key_url="https://www.jotform.com/myaccount/api",
+        base_url="https://api.jotform.com",
+        actions=[
+            AppAction(key="new_submission", label="New Submission", description="Triggers when a new submission is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="google_forms", name="Google Forms", description="Free online forms and surveys by Google",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/googleforms", color="#7A1FA2",
+        auth_type="oauth2",
+        oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
+        oauth_token_url="https://oauth2.googleapis.com/token",
+        base_url="https://forms.googleapis.com/v1",
+        actions=[
+            AppAction(key="new_response", label="New Response", description="Triggers when a new form response is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="surveymonkey", name="SurveyMonkey", description="Online survey and questionnaire platform",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/surveymonkey", color="#00BF6F",
+        auth_type="oauth2",
+        oauth_authorize_url="https://api.surveymonkey.com/oauth/authorize",
+        oauth_token_url="https://api.surveymonkey.com/oauth/token",
+        base_url="https://api.surveymonkey.com/v3",
+        actions=[
+            AppAction(key="new_response", label="New Response", description="Triggers when a new survey response is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="tally", name="Tally", description="Simple and free form builder",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/tally", color="#000000",
+        auth_type="api_key",
+        base_url="https://api.tally.so",
+        actions=[
+            AppAction(key="new_submission", label="New Submission", description="Triggers when a new submission is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="paperform", name="Paperform", description="Smart forms for landing pages, payments, and scheduling",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/paperform", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://paperform.co/account/developer",
+        base_url="https://api.paperform.co/v1",
+        actions=[
+            AppAction(key="new_submission", label="New Submission", description="Triggers when a new form submission is received", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="formspark", name="Formspark", description="Simple form backend for static sites",
+        category="Forms & Surveys", icon_url="https://cdn.simpleicons.org/formspark", color="#F4B942",
+        auth_type="api_key",
+        base_url="https://submit-form.com",
+        actions=[
+            AppAction(key="new_submission", label="New Submission", description="Triggers when a new form is submitted", type="trigger"),
+        ],
+    ),
+
+    # ──────────── Scheduling ────────────
+    AppDefinition(
+        id="calendly", name="Calendly", description="Online scheduling and appointment booking",
+        category="Scheduling", icon_url="https://cdn.simpleicons.org/calendly", color="#006BFF",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://auth.calendly.com/oauth/authorize",
+        oauth_token_url="https://auth.calendly.com/oauth/token",
+        base_url="https://api.calendly.com",
+        actions=[
+            AppAction(key="new_event", label="New Event", description="Triggers when a new event is scheduled", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="cal_com", name="Cal.com", description="Open-source scheduling infrastructure",
+        category="Scheduling", icon_url="https://cdn.simpleicons.org/caldotcom", color="#292929",
+        auth_type="api_key",
+        api_key_url="https://app.cal.com/settings/developer/api-keys",
+        base_url="https://api.cal.com/v1",
+        actions=[
+            AppAction(key="new_booking", label="New Booking", description="Triggers when a new booking is made", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="acuity_scheduling", name="Acuity Scheduling", description="Online appointment scheduling by Squarespace",
+        category="Scheduling", icon_url="https://cdn.simpleicons.org/acuityscheduling", color="#3E8ACC",
+        auth_type="oauth2",
+        oauth_authorize_url="https://acuityscheduling.com/oauth2/authorize",
+        oauth_token_url="https://acuityscheduling.com/oauth2/token",
+        base_url="https://acuityscheduling.com/api/v1",
+        actions=[
+            AppAction(key="new_appointment", label="New Appointment", description="Triggers on a new appointment", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="savvycal", name="SavvyCal", description="Scheduling tool that prioritizes finding the best time",
+        category="Scheduling", icon_url="https://cdn.simpleicons.org/savvycal", color="#1A56DB",
+        auth_type="api_key",
+        base_url="https://api.savvycal.com/v1",
+        actions=[
+            AppAction(key="new_event", label="New Event", description="Triggers when a new event is booked", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="doodle", name="Doodle", description="Group scheduling and meeting polls",
+        category="Scheduling", icon_url="https://cdn.simpleicons.org/doodle", color="#4353FF",
+        auth_type="api_key",
+        base_url="https://doodle.com/api/v2.0",
+        actions=[
+            AppAction(key="create_poll", label="Create Poll", description="Create a new scheduling poll"),
+        ],
+    ),
+    AppDefinition(
+        id="reclaim_ai", name="Reclaim.ai", description="AI-powered calendar and time management",
+        category="Scheduling", icon_url="https://cdn.simpleicons.org/reclaim", color="#4285F4",
+        auth_type="api_key",
+        api_key_url="https://app.reclaim.ai/settings/integrations",
+        base_url="https://api.app.reclaim.ai/api",
+        actions=[
+            AppAction(key="create_task", label="Create Task", description="Create a new task to be scheduled"),
+        ],
+    ),
+
+    # ──────────── Accounting & Finance ────────────
+    AppDefinition(
+        id="quickbooks", name="QuickBooks", description="Accounting software for small businesses by Intuit",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/quickbooks", color="#2CA01C",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://appcenter.intuit.com/connect/oauth2",
+        oauth_token_url="https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
+        base_url="https://quickbooks.api.intuit.com/v3",
+        actions=[
+            AppAction(key="create_invoice", label="Create Invoice", description="Create a new invoice"),
+            AppAction(key="create_customer", label="Create Customer", description="Create a new customer record"),
+            AppAction(key="new_invoice", label="New Invoice", description="Triggers when a new invoice is created", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="xero", name="Xero", description="Cloud-based accounting software for small businesses",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/xero", color="#13B5EA",
+        auth_type="oauth2",
+        oauth_authorize_url="https://login.xero.com/identity/connect/authorize",
+        oauth_token_url="https://identity.xero.com/connect/token",
+        base_url="https://api.xero.com/api.xro/2.0",
+        actions=[
+            AppAction(key="create_invoice", label="Create Invoice", description="Create a new sales invoice"),
+            AppAction(key="create_contact", label="Create Contact", description="Create a new contact"),
+        ],
+    ),
+    AppDefinition(
+        id="freshbooks", name="FreshBooks", description="Cloud accounting and invoicing for freelancers",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/freshbooks", color="#0075DD",
+        auth_type="oauth2",
+        oauth_authorize_url="https://auth.freshbooks.com/oauth/authorize",
+        oauth_token_url="https://api.freshbooks.com/auth/oauth/token",
+        base_url="https://api.freshbooks.com/accounting/account/{account_id}",
+        actions=[
+            AppAction(key="create_invoice", label="Create Invoice", description="Create a new invoice"),
+            AppAction(key="create_client", label="Create Client", description="Create a new client"),
+        ],
+    ),
+    AppDefinition(
+        id="wave", name="Wave", description="Free invoicing and accounting for small businesses",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/wave", color="#2E3191",
+        auth_type="oauth2",
+        oauth_authorize_url="https://api.waveapps.com/oauth2/authorize/",
+        oauth_token_url="https://api.waveapps.com/oauth2/token/",
+        base_url="https://gql.waveapps.com/graphql/public",
+        actions=[
+            AppAction(key="create_invoice", label="Create Invoice", description="Create a new invoice"),
+        ],
+    ),
+    AppDefinition(
+        id="bench", name="Bench", description="Online bookkeeping service for small businesses",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/bench", color="#000000",
+        auth_type="api_key",
+        base_url="https://api.bench.co/v1",
+        actions=[
+            AppAction(key="get_financials", label="Get Financials", description="Retrieve financial reports"),
+        ],
+    ),
+    AppDefinition(
+        id="brex", name="Brex", description="Financial stack for growing businesses with corporate cards",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/brex", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://dashboard.brex.com/settings/developer",
+        base_url="https://platform.brexapis.com",
+        actions=[
+            AppAction(key="create_expense", label="Create Expense", description="Create a new expense"),
+            AppAction(key="new_transaction", label="New Transaction", description="Triggers on a new card transaction", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="ramp", name="Ramp", description="Corporate card and spend management platform",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/ramp", color="#76FC8F",
+        auth_type="api_key",
+        api_key_url="https://app.ramp.com/settings/developer",
+        base_url="https://api.ramp.com/developer/v1",
+        actions=[
+            AppAction(key="new_transaction", label="New Transaction", description="Triggers on a new card transaction", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="mercury", name="Mercury", description="Banking for startups and scaling businesses",
+        category="Accounting & Finance", icon_url="https://cdn.simpleicons.org/mercury", color="#3D00FF",
+        auth_type="api_key",
+        api_key_url="https://app.mercury.com/settings/tokens",
+        base_url="https://backend.mercury.com/api/v1",
+        actions=[
+            AppAction(key="get_transactions", label="Get Transactions", description="Retrieve account transactions"),
+        ],
+    ),
+
+    # ──────────── Legal & Documents ────────────
+    AppDefinition(
+        id="docusign", name="DocuSign", description="Electronic signature and agreement management platform",
+        category="Legal & Documents", icon_url="https://cdn.simpleicons.org/docusign", color="#FFCC22",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://account-d.docusign.com/oauth/auth",
+        oauth_token_url="https://account-d.docusign.com/oauth/token",
+        base_url="https://na4.docusign.net/restapi/v2.1",
+        actions=[
+            AppAction(key="send_envelope", label="Send Envelope", description="Create and send an envelope for signing"),
+            AppAction(key="envelope_completed", label="Envelope Completed", description="Triggers when signing is completed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="pandadoc", name="PandaDoc", description="Document automation for proposals, quotes, and contracts",
+        category="Legal & Documents", icon_url="https://cdn.simpleicons.org/pandadoc", color="#4FCC5A",
+        auth_type="oauth2",
+        oauth_authorize_url="https://app.pandadoc.com/oauth2/authorize",
+        oauth_token_url="https://api.pandadoc.com/oauth2/access_token",
+        base_url="https://api.pandadoc.com/public/v1",
+        actions=[
+            AppAction(key="create_document", label="Create Document", description="Create a new document from a template"),
+            AppAction(key="document_completed", label="Document Completed", description="Triggers when a document is completed", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="hellosign", name="HelloSign", description="E-signature solution by Dropbox",
+        category="Legal & Documents", icon_url="https://cdn.simpleicons.org/hellosign", color="#00B2E2",
+        auth_type="api_key",
+        api_key_url="https://app.hellosign.com/home/myAccount",
+        base_url="https://api.hellosign.com/v3",
+        actions=[
+            AppAction(key="send_signature_request", label="Send Signature Request", description="Send a document for e-signature"),
+        ],
+    ),
+    AppDefinition(
+        id="contractbook", name="Contractbook", description="Contract lifecycle management platform",
+        category="Legal & Documents", icon_url="https://cdn.simpleicons.org/contractbook", color="#465AFF",
+        auth_type="api_key",
+        api_key_url="https://app.contractbook.com",
+        base_url="https://api.contractbook.com/v1",
+        actions=[
+            AppAction(key="create_contract", label="Create Contract", description="Create a new contract from a template"),
+        ],
+    ),
+    AppDefinition(
+        id="ironclad", name="Ironclad", description="Digital contracting platform for legal teams",
+        category="Legal & Documents", icon_url="https://cdn.simpleicons.org/ironclad", color="#000000",
+        auth_type="api_key",
+        base_url="https://ironcladapp.com/public/api/v1",
+        actions=[
+            AppAction(key="create_workflow", label="Create Workflow", description="Launch a new contract workflow"),
+        ],
+    ),
+
+    # ──────────── Video & Media ────────────
+    AppDefinition(
+        id="loom", name="Loom", description="Video messaging and screen recording for work",
+        category="Video & Media", icon_url="https://cdn.simpleicons.org/loom", color="#625DF5",
+        auth_type="oauth2",
+        oauth_authorize_url="https://www.loom.com/oauth/authorize",
+        oauth_token_url="https://www.loom.com/oauth/token",
+        base_url="https://developer.loom.com/v1",
+        actions=[
+            AppAction(key="new_video", label="New Video", description="Triggers when a new video is recorded", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="wistia", name="Wistia", description="Video hosting and analytics for business",
+        category="Video & Media", icon_url="https://cdn.simpleicons.org/wistia", color="#54BBFF",
+        auth_type="api_key",
+        api_key_url="https://my.wistia.com/account/api",
+        base_url="https://api.wistia.com/v1",
+        actions=[
+            AppAction(key="upload_video", label="Upload Video", description="Upload a video to Wistia"),
+            AppAction(key="new_video", label="New Video", description="Triggers when a new video is added", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="vimeo", name="Vimeo", description="Video hosting, sharing, and streaming platform",
+        category="Video & Media", icon_url="https://cdn.simpleicons.org/vimeo", color="#1AB7EA",
+        auth_type="oauth2",
+        oauth_authorize_url="https://api.vimeo.com/oauth/authorize",
+        oauth_token_url="https://api.vimeo.com/oauth/access_token",
+        base_url="https://api.vimeo.com",
+        actions=[
+            AppAction(key="upload_video", label="Upload Video", description="Upload a video to Vimeo"),
+        ],
+    ),
+    AppDefinition(
+        id="mux", name="Mux", description="Video infrastructure API for developers",
+        category="Video & Media", icon_url="https://cdn.simpleicons.org/mux", color="#FF2D55",
+        auth_type="api_key",
+        api_key_url="https://dashboard.mux.com/settings/access-tokens",
+        base_url="https://api.mux.com",
+        actions=[
+            AppAction(key="create_asset", label="Create Asset", description="Upload a video asset"),
+            AppAction(key="asset_ready", label="Asset Ready", description="Triggers when a video is ready to stream", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="cloudinary", name="Cloudinary", description="Cloud-based image and video management platform",
+        category="Video & Media", icon_url="https://cdn.simpleicons.org/cloudinary", color="#3448C5",
+        auth_type="api_key",
+        api_key_url="https://console.cloudinary.com/settings/api-keys",
+        base_url="https://api.cloudinary.com/v1_1",
+        actions=[
+            AppAction(key="upload_image", label="Upload Image", description="Upload an image or video"),
+            AppAction(key="transform", label="Transform", description="Apply transformations to a media asset"),
+        ],
+    ),
+    AppDefinition(
+        id="imgix", name="Imgix", description="Real-time image processing and CDN",
+        category="Video & Media", icon_url="https://cdn.simpleicons.org/imgix", color="#FF2243",
+        auth_type="api_key",
+        api_key_url="https://dashboard.imgix.com/api-keys",
+        base_url="https://api.imgix.com/api/v1",
+        actions=[
+            AppAction(key="purge_image", label="Purge Image", description="Purge an image from the CDN cache"),
+        ],
+    ),
+
+    # ──────────── AI & ML (additional) ────────────
+    AppDefinition(
+        id="cohere", name="Cohere", description="Enterprise AI platform for text generation and embeddings",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/cohere", color="#39594D",
+        auth_type="api_key",
+        api_key_url="https://dashboard.cohere.com/api-keys",
+        base_url="https://api.cohere.ai/v1",
+        actions=[
+            AppAction(key="generate_text", label="Generate Text", description="Generate text using Cohere models"),
+            AppAction(key="embed", label="Create Embeddings", description="Generate text embeddings"),
+        ],
+    ),
+    AppDefinition(
+        id="mistral_ai", name="Mistral AI", description="Open and frontier AI models for developers",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/mistral", color="#FF7000",
+        auth_type="api_key",
+        api_key_url="https://console.mistral.ai/api-keys",
+        base_url="https://api.mistral.ai/v1",
+        actions=[
+            AppAction(key="chat_completion", label="Chat Completion", description="Generate a chat completion"),
+        ],
+    ),
+    AppDefinition(
+        id="hugging_face", name="Hugging Face", description="ML model hub and inference API",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/huggingface", color="#FFD21E",
+        auth_type="api_key",
+        api_key_url="https://huggingface.co/settings/tokens",
+        base_url="https://api-inference.huggingface.co",
+        actions=[
+            AppAction(key="run_inference", label="Run Inference", description="Run inference on a hosted model"),
+        ],
+    ),
+    AppDefinition(
+        id="stability_ai", name="Stability AI", description="Open generative AI for image, video, and language",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/stabilityai", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://platform.stability.ai/account/keys",
+        base_url="https://api.stability.ai/v1",
+        actions=[
+            AppAction(key="generate_image", label="Generate Image", description="Generate an image from a text prompt"),
+        ],
+    ),
+    AppDefinition(
+        id="perplexity", name="Perplexity", description="AI-powered answer engine with citations",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/perplexity", color="#1FB8CD",
+        auth_type="api_key",
+        api_key_url="https://www.perplexity.ai/settings/api",
+        base_url="https://api.perplexity.ai",
+        actions=[
+            AppAction(key="chat_completion", label="Chat Completion", description="Generate a grounded answer with sources"),
+        ],
+    ),
+    AppDefinition(
+        id="google_gemini", name="Google Gemini", description="Multimodal AI models by Google DeepMind",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/googlegemini", color="#8E75B2",
+        auth_type="api_key",
+        api_key_url="https://aistudio.google.com/app/apikey",
+        base_url="https://generativelanguage.googleapis.com/v1",
+        actions=[
+            AppAction(key="generate_content", label="Generate Content", description="Generate text or multimodal content"),
+        ],
+    ),
+    AppDefinition(
+        id="groq", name="Groq", description="Ultra-fast AI inference on LPU hardware",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/groq", color="#F55036",
+        auth_type="api_key",
+        api_key_url="https://console.groq.com/keys",
+        base_url="https://api.groq.com/openai/v1",
+        actions=[
+            AppAction(key="chat_completion", label="Chat Completion", description="Run a fast chat completion"),
+        ],
+    ),
+    AppDefinition(
+        id="together_ai", name="Together AI", description="Cloud platform for running open-source AI models",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/together", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://api.together.xyz/settings/api-keys",
+        base_url="https://api.together.xyz/v1",
+        actions=[
+            AppAction(key="chat_completion", label="Chat Completion", description="Generate a chat completion"),
+        ],
+    ),
+    AppDefinition(
+        id="deepgram", name="Deepgram", description="AI speech recognition and transcription API",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/deepgram", color="#13EF93",
+        auth_type="api_key",
+        api_key_url="https://console.deepgram.com",
+        base_url="https://api.deepgram.com/v1",
+        actions=[
+            AppAction(key="transcribe", label="Transcribe Audio", description="Transcribe an audio file or stream"),
+        ],
+    ),
+    AppDefinition(
+        id="assembly_ai", name="AssemblyAI", description="AI-powered audio transcription and understanding",
+        category="AI & ML", icon_url="https://cdn.simpleicons.org/assemblyai", color="#000000",
+        auth_type="api_key",
+        api_key_url="https://www.assemblyai.com/app/account",
+        base_url="https://api.assemblyai.com/v2",
+        actions=[
+            AppAction(key="transcribe", label="Transcribe Audio", description="Transcribe an audio file"),
+            AppAction(key="summarize", label="Summarize", description="Generate a summary of transcribed content"),
+        ],
+    ),
+
+    # ──────────── No-code & Website ────────────
+    AppDefinition(
+        id="webflow", name="Webflow", description="Visual website builder and CMS",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/webflow", color="#4353FF",
+        auth_type="oauth2", is_popular=True,
+        oauth_authorize_url="https://webflow.com/oauth/authorize",
+        oauth_token_url="https://api.webflow.com/oauth/access_token",
+        base_url="https://api.webflow.com/v2",
+        actions=[
+            AppAction(key="create_item", label="Create CMS Item", description="Create a new CMS collection item"),
+            AppAction(key="update_item", label="Update CMS Item", description="Update an existing CMS item"),
+            AppAction(key="new_form", label="New Form Submission", description="Triggers on a new form submission", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="bubble", name="Bubble", description="No-code platform for building web applications",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/bubble", color="#0015FF",
+        auth_type="api_key",
+        base_url="https://your-app.bubbleapps.io/api/1.1",
+        actions=[
+            AppAction(key="create_thing", label="Create Thing", description="Create a new database entry"),
+        ],
+    ),
+    AppDefinition(
+        id="retool", name="Retool", description="Low-code platform for building internal tools",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/retool", color="#3D3D3D",
+        auth_type="api_key",
+        api_key_url="https://retool.com/",
+        base_url="https://api.retool.com/api/v1",
+        actions=[
+            AppAction(key="trigger_workflow", label="Trigger Workflow", description="Trigger a Retool workflow"),
+        ],
+    ),
+    AppDefinition(
+        id="framer", name="Framer", description="Website builder with design and CMS capabilities",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/framer", color="#0055FF",
+        auth_type="api_key",
+        base_url="https://api.framer.com/v1",
+        actions=[
+            AppAction(key="create_item", label="Create CMS Item", description="Add a new item to a CMS collection"),
+        ],
+    ),
+    AppDefinition(
+        id="wordpress", name="WordPress", description="Content management system powering the web",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/wordpress", color="#21759B",
+        auth_type="api_key", is_popular=True,
+        base_url="https://your-site.com/wp-json/wp/v2",
+        actions=[
+            AppAction(key="create_post", label="Create Post", description="Create a new blog post"),
+            AppAction(key="update_post", label="Update Post", description="Update an existing post"),
+            AppAction(key="new_post", label="New Post", description="Triggers when a new post is published", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="ghost", name="Ghost", description="Professional publishing platform for creators",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/ghost", color="#15171A",
+        auth_type="api_key",
+        api_key_url="https://your-site.ghost.io/ghost/#/settings/integrations",
+        base_url="https://your-site.ghost.io/ghost/api/v3",
+        actions=[
+            AppAction(key="create_post", label="Create Post", description="Create a new blog post"),
+            AppAction(key="new_post", label="New Post", description="Triggers when a new post is published", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="sanity", name="Sanity", description="Structured content platform and headless CMS",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/sanity", color="#F03E2F",
+        auth_type="api_key",
+        api_key_url="https://www.sanity.io/manage",
+        base_url="https://projectid.api.sanity.io/v2021-06-07",
+        actions=[
+            AppAction(key="create_document", label="Create Document", description="Create a new content document"),
+            AppAction(key="update_document", label="Update Document", description="Update an existing document"),
+        ],
+    ),
+    AppDefinition(
+        id="contentful", name="Contentful", description="API-first content management platform",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/contentful", color="#2478CC",
+        auth_type="api_key",
+        api_key_url="https://app.contentful.com/account/profile/cma_tokens",
+        base_url="https://api.contentful.com",
+        actions=[
+            AppAction(key="create_entry", label="Create Entry", description="Create a new content entry"),
+            AppAction(key="publish_entry", label="Publish Entry", description="Publish a content entry"),
+        ],
+    ),
+    AppDefinition(
+        id="strapi", name="Strapi", description="Open-source headless CMS for building APIs",
+        category="No-code & Website", icon_url="https://cdn.simpleicons.org/strapi", color="#4945FF",
+        auth_type="api_key",
+        base_url="https://your-strapi.com/api",
+        actions=[
+            AppAction(key="create_entry", label="Create Entry", description="Create a new content entry"),
+            AppAction(key="update_entry", label="Update Entry", description="Update an existing entry"),
+        ],
+    ),
+
+    # ──────────── Security ────────────
+    AppDefinition(
+        id="onepassword", name="1Password", description="Password manager and secure credential storage",
+        category="Security", icon_url="https://cdn.simpleicons.org/1password", color="#3B66BC",
+        auth_type="api_key",
+        api_key_url="https://my.1password.com/developer",
+        base_url="https://events.1password.com/api/v1",
+        actions=[
+            AppAction(key="get_item", label="Get Item", description="Retrieve a vault item"),
+            AppAction(key="create_item", label="Create Item", description="Create a new vault item"),
+        ],
+    ),
+    AppDefinition(
+        id="okta", name="Okta", description="Identity and access management platform",
+        category="Security", icon_url="https://cdn.simpleicons.org/okta", color="#007DC1",
+        auth_type="api_key",
+        api_key_url="https://your-org.okta.com/admin/access/api/tokens",
+        base_url="https://your-org.okta.com/api/v1",
+        actions=[
+            AppAction(key="create_user", label="Create User", description="Create a new user"),
+            AppAction(key="assign_group", label="Assign to Group", description="Assign a user to a group"),
+        ],
+    ),
+    AppDefinition(
+        id="auth0", name="Auth0", description="Authentication and authorization platform by Okta",
+        category="Security", icon_url="https://cdn.simpleicons.org/auth0", color="#EB5424",
+        auth_type="api_key",
+        api_key_url="https://manage.auth0.com",
+        base_url="https://your-tenant.auth0.com/api/v2",
+        actions=[
+            AppAction(key="create_user", label="Create User", description="Create a new user"),
+            AppAction(key="assign_role", label="Assign Role", description="Assign a role to a user"),
+        ],
+    ),
+    AppDefinition(
+        id="snyk", name="Snyk", description="Developer security platform for finding and fixing vulnerabilities",
+        category="Security", icon_url="https://cdn.simpleicons.org/snyk", color="#4C4A73",
+        auth_type="api_key",
+        api_key_url="https://app.snyk.io/account",
+        base_url="https://api.snyk.io/v1",
+        actions=[
+            AppAction(key="test_project", label="Test Project", description="Run a security test on a project"),
+            AppAction(key="new_vulnerability", label="New Vulnerability", description="Triggers on a new vulnerability found", type="trigger"),
+        ],
+    ),
+    AppDefinition(
+        id="vault", name="Vault by HashiCorp", description="Secrets management and data protection",
+        category="Security", icon_url="https://cdn.simpleicons.org/vault", color="#FFEC6E",
+        auth_type="api_key",
+        base_url="https://your-vault.com/v1",
+        actions=[
+            AppAction(key="read_secret", label="Read Secret", description="Read a secret from a path"),
+            AppAction(key="write_secret", label="Write Secret", description="Write a secret to a path"),
+        ],
+    ),
 ]
 
 

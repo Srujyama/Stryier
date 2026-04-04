@@ -15,12 +15,12 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
     <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-400">
       <div className="flex items-center justify-between p-5 border-b border-white/5">
         <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
-          <Shield size={14} className="text-amber-400" />
+          <Shield size={14} className="text-zinc-400" />
           Pending Approvals
         </h2>
         <button
           onClick={() => navigate('/approvals')}
-          className="text-xs text-violet-400 hover:text-violet-300 flex items-center gap-1"
+          className="text-xs text-zinc-400 hover:text-zinc-300 flex items-center gap-1"
         >
           View all <ArrowRight size={10} />
         </button>
@@ -28,7 +28,7 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
       <div className="divide-y divide-white/5">
         {approvals.length === 0 ? (
           <div className="p-10 text-center">
-            <CheckCircle size={32} className="text-emerald-500/30 mx-auto mb-3" />
+            <CheckCircle size={32} className="text-zinc-500/30 mx-auto mb-3" />
             <p className="text-sm text-zinc-500">All clear</p>
           </div>
         ) : (
@@ -39,7 +39,7 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
                   <span
                     className={clsx(
                       'text-[10px] font-semibold px-1.5 py-0.5 rounded-full',
-                      a.reason === 'hitl_gate' ? 'bg-amber-500/10 text-amber-400' : 'bg-red-500/10 text-red-400',
+                      a.reason === 'hitl_gate' ? 'bg-zinc-500/10 text-zinc-400' : 'bg-zinc-500/10 text-zinc-400',
                     )}
                   >
                     {a.reason === 'hitl_gate' ? 'HITL' : 'BUDGET'}
@@ -54,13 +54,13 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
                 <div className="flex gap-1.5 ml-3 shrink-0">
                   <button
                     onClick={() => onDecision(a.id, 'approve')}
-                    className="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs rounded-lg hover:bg-emerald-500/20 font-medium"
+                    className="px-3 py-1.5 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 text-xs rounded-lg hover:bg-zinc-500/20 font-medium"
                   >
                     Approve
                   </button>
                   <button
                     onClick={() => onDecision(a.id, 'reject')}
-                    className="px-3 py-1.5 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-lg hover:bg-red-500/20 font-medium"
+                    className="px-3 py-1.5 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 text-xs rounded-lg hover:bg-zinc-500/20 font-medium"
                   >
                     Reject
                   </button>

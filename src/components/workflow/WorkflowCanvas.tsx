@@ -38,8 +38,8 @@ let nodeIdCounter = 100;
 const defaultEdgeOptions = {
   type: 'smoothstep',
   animated: true,
-  style: { stroke: '#6366f1', strokeWidth: 2 },
-  markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: '#6366f1' },
+  style: { stroke: '#71717a', strokeWidth: 2 },
+  markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: '#71717a' },
 };
 
 export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit: initBudget, onSave, saving }: Props) {
@@ -457,14 +457,14 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           multiSelectionKeyCode="Shift"
           snapToGrid
           snapGrid={[20, 20]}
-          connectionLineStyle={{ stroke: '#8b5cf6', strokeWidth: 2 }}
+          connectionLineStyle={{ stroke: '#a1a1aa', strokeWidth: 2 }}
           connectionLineType={ConnectionLineType.SmoothStep}
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1a1a2e" />
           <Controls position="bottom-left" showInteractive={false} />
           <MiniMap
-            nodeColor={() => '#6366f1'}
+            nodeColor={() => '#71717a'}
             maskColor="rgba(0,0,0,0.7)"
             style={{ background: '#0c0c14', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 12 }}
             position="bottom-right"
@@ -508,7 +508,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
             className={clsx(
               'px-8 py-3 rounded-xl font-semibold shadow-xl transition-all',
               hasChanges
-                ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-violet-600/25 hover:shadow-2xl hover:shadow-violet-600/30'
+                ? 'bg-gradient-to-r from-zinc-600 to-zinc-600 text-white shadow-zinc-600/25 hover:shadow-2xl hover:shadow-zinc-600/30'
                 : 'bg-zinc-800/80 text-zinc-400 shadow-none',
               saving && 'opacity-50 cursor-not-allowed',
             )}

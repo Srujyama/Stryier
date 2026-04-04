@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Shield, Clock, Loader2, CheckCircle2, XCircle, DollarSign } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { ApprovalOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -34,6 +35,7 @@ export default function ApprovalsPage() {
   useEffect(() => { load(); }, []);
 
   const handleDecision = async (id: string, action: 'approve' | 'reject') => {
+    if (!guardDemo('approve requests')) return;
     setDecidingId(id);
     try {
       await api.approvals.decide(id, action);
