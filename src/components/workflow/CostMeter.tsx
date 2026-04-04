@@ -26,10 +26,10 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
   const utilization = budgetLimit > 0 ? (estimatedCost / budgetLimit) * 100 : 0;
 
   return (
-    <div className="absolute top-4 right-4 z-10 bg-zinc-900/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/10 p-4 w-60">
+    <div className="absolute top-4 right-4 z-10 bg-card/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-border p-4 w-60">
       <div className="flex items-center gap-2 mb-3">
-        <DollarSign size={14} className="text-zinc-400" />
-        <p className="text-xs font-semibold text-white">Cost Estimate</p>
+        <DollarSign size={14} className="text-muted-foreground" />
+        <p className="text-xs font-semibold text-foreground">Cost Estimate</p>
       </div>
 
       <div className="mb-3">
@@ -39,7 +39,7 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
             ${estimatedCost.toFixed(3)}
           </span>
         </div>
-        <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+        <div className="h-1.5 bg-muted rounded-full overflow-hidden">
           <div
             className={clsx('h-full rounded-full transition-all', overBudget ? 'bg-zinc-500' : 'bg-gradient-to-r from-zinc-500 to-zinc-500')}
             style={{ width: `${Math.min(utilization, 100)}%` }}
@@ -66,7 +66,7 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
       )}
 
       {aiNodes.length > 0 && (
-        <div className="mt-3 pt-3 border-t border-white/5">
+        <div className="mt-3 pt-3 border-t border-border/50">
           <p className="text-[10px] text-zinc-600 mb-1.5">AI Nodes ({aiNodes.length})</p>
           {aiNodes.map((n) => (
             <div key={n.id} className="flex items-center justify-between text-[10px] py-0.5">

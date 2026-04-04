@@ -147,7 +147,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
             <Icon size={14} className={colors.iconText} />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-white truncate">{d.label || 'Untitled'}</p>
+            <p className="text-sm font-semibold text-foreground truncate">{d.label || 'Untitled'}</p>
             <p className="text-[10px] text-zinc-500">{TYPE_LABELS[nodeType] || nodeType}</p>
           </div>
         </div>
@@ -177,7 +177,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
         {/* AI model badge */}
         {isAI && d.model && (
           <div className="flex items-center gap-1.5 mt-1.5 mb-1">
-            <div className="text-[10px] text-zinc-500 bg-zinc-800/70 px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-mono">
+            <div className="text-[10px] text-zinc-500 bg-muted/70 px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-mono">
               <Bot size={9} className="text-zinc-600" />
               {d.model.includes('claude') ? 'Claude' : d.model.includes('dall') ? 'DALL-E' : 'GPT'}
               <span className="text-zinc-600">·</span>
@@ -300,7 +300,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
 
         {/* Delay preview */}
         {nodeType === 'delay' && d.seconds && (
-          <div className="text-[10px] text-zinc-400 bg-zinc-800/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
+          <div className="text-[10px] text-zinc-400 bg-muted/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
             <Clock size={9} /> {Number(d.seconds) >= 60 ? `${Number(d.seconds) / 60}m` : `${d.seconds}s`} wait
           </div>
         )}
@@ -314,7 +314,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
 
         {/* Logger preview */}
         {nodeType === 'logger' && d.logLevel && (
-          <div className="text-[10px] text-zinc-400 bg-zinc-800/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
+          <div className="text-[10px] text-zinc-400 bg-muted/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
             <ScrollText size={9} /> {String(d.logLevel).toUpperCase()}
           </div>
         )}
