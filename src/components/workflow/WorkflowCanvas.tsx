@@ -38,8 +38,8 @@ let nodeIdCounter = 100;
 const defaultEdgeOptions = {
   type: 'smoothstep',
   animated: true,
-  style: { stroke: '#71717a', strokeWidth: 2 },
-  markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: '#71717a' },
+  style: { stroke: 'var(--color-border)', strokeWidth: 2 },
+  markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: 'var(--color-border)' },
 };
 
 export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit: initBudget, onSave, saving }: Props) {
@@ -461,7 +461,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           connectionLineType={ConnectionLineType.SmoothStep}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#1a1a2e" />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1} className="!fill-muted-foreground/10" />
           <Controls position="bottom-left" showInteractive={false} />
           <MiniMap
             nodeColor={() => '#71717a'}
@@ -480,24 +480,24 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
 
         {/* Bottom toolbar */}
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-zinc-800/90 backdrop-blur-sm rounded-xl border border-white/10 shadow-xl px-1">
-            <button onClick={undo} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Undo (⌘Z)">
+          <div className="flex items-center gap-1 bg-card/90 backdrop-blur-sm rounded-xl border border-border shadow-xl px-1">
+            <button onClick={undo} className="p-2.5 text-muted-foreground hover:text-foreground transition-colors" title="Undo (⌘Z)">
               <Undo2 size={14} />
             </button>
-            <button onClick={redo} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Redo (⌘⇧Z)">
+            <button onClick={redo} className="p-2.5 text-muted-foreground hover:text-foreground transition-colors" title="Redo (⌘⇧Z)">
               <Redo2 size={14} />
             </button>
-            <div className="w-px h-5 bg-white/10" />
-            <button onClick={copySelectedNodes} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Copy (⌘C)">
+            <div className="w-px h-5 bg-border" />
+            <button onClick={copySelectedNodes} className="p-2.5 text-muted-foreground hover:text-foreground transition-colors" title="Copy (⌘C)">
               <Copy size={14} />
             </button>
-            <button onClick={pasteNodes} className="p-2.5 text-zinc-400 hover:text-zinc-200 transition-colors" title="Paste (⌘V)">
+            <button onClick={pasteNodes} className="p-2.5 text-muted-foreground hover:text-foreground transition-colors" title="Paste (⌘V)">
               <Clipboard size={14} />
             </button>
           </div>
           <button
             onClick={autoLayout}
-            className="flex items-center gap-2 px-4 py-3 bg-zinc-800/90 backdrop-blur-sm text-zinc-300 rounded-xl text-sm font-medium border border-white/10 hover:bg-zinc-700/90 transition-all shadow-xl"
+            className="flex items-center gap-2 px-4 py-3 bg-card/90 backdrop-blur-sm text-foreground rounded-xl text-sm font-medium border border-border hover:bg-accent transition-all shadow-xl"
             title="Auto-align nodes"
           >
             <AlignCenter size={14} /> Auto Layout
@@ -508,8 +508,8 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
             className={clsx(
               'px-8 py-3 rounded-xl font-semibold shadow-xl transition-all',
               hasChanges
-                ? 'bg-gradient-to-r from-zinc-600 to-zinc-600 text-white shadow-zinc-600/25 hover:shadow-2xl hover:shadow-zinc-600/30'
-                : 'bg-zinc-800/80 text-zinc-400 shadow-none',
+                ? 'bg-foreground text-background hover:opacity-90'
+                : 'bg-muted text-muted-foreground shadow-none',
               saving && 'opacity-50 cursor-not-allowed',
             )}
           >
@@ -519,8 +519,8 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
 
         {/* Selection hint */}
         {selectedEdges.length > 0 && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-zinc-900/90 backdrop-blur-sm border border-white/10 rounded-xl px-4 py-2 text-xs text-zinc-400">
-            {selectedEdges.length} edge{selectedEdges.length > 1 ? 's' : ''} selected — press <kbd className="bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-300 font-mono">Delete</kbd> to remove
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-card/90 backdrop-blur-sm border border-border rounded-xl px-4 py-2 text-xs text-muted-foreground">
+            {selectedEdges.length} edge{selectedEdges.length > 1 ? 's' : ''} selected — press <kbd className="bg-muted px-1.5 py-0.5 rounded text-foreground font-mono">Delete</kbd> to remove
           </div>
         )}
       </div>

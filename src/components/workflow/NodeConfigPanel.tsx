@@ -226,14 +226,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   };
 
   return (
-    <div className="w-80 bg-[#0c0c14] border-l border-white/5 overflow-y-auto flex flex-col animate-slide-in-right">
+    <div className="w-80 bg-card border-l border-border/50 overflow-y-auto flex flex-col animate-slide-in-right">
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-white/5">
+      <div className="flex items-center justify-between p-4 border-b border-border/50">
         <div>
-          <h3 className="font-semibold text-white text-sm">Configure Node</h3>
+          <h3 className="font-semibold text-foreground text-sm">Configure Node</h3>
           <p className="text-[10px] text-zinc-600 mt-0.5">{NODE_TYPE_LABELS[nodeType] || nodeType}</p>
         </div>
-        <button onClick={onClose} className="p-1 hover:bg-white/5 rounded-lg text-zinc-500 hover:text-white transition-colors">
+        <button onClick={onClose} className="p-1 hover:bg-accent/50 rounded-lg text-zinc-500 hover:text-foreground transition-colors">
           <X size={14} />
         </button>
       </div>
@@ -243,13 +243,13 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Label</label>
           <input value={label} onChange={(e) => setLabel(e.target.value)}
-            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+            className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
         </div>
 
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Description</label>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2}
-            className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
+            className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
             placeholder="What does this step do?" />
         </div>
 
@@ -271,7 +271,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                   className={clsx('flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-medium rounded-lg border transition-colors flex-1 justify-center',
                     triggerType === t.value
                       ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
-                      : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                      : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>
                   <t.icon size={10} /> {t.label}
                 </button>
               ))}
@@ -297,7 +297,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                     <div>
                       <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Webhook URL</label>
                       <div className="flex items-center gap-1">
-                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-zinc-300 font-mono truncate">
+                        <code className="flex-1 text-[10px] bg-muted/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-foreground font-mono truncate">
                           {window.location.origin}/hooks/{webhookEndpoint.slug}
                         </code>
                         <button
@@ -312,7 +312,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                     <div>
                       <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">HMAC Secret</label>
                       <div className="flex items-center gap-1">
-                        <code className="flex-1 text-[10px] bg-zinc-800/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-zinc-300/50 font-mono truncate">
+                        <code className="flex-1 text-[10px] bg-muted/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-foreground/50 font-mono truncate">
                           {webhookEndpoint.secret.slice(0, 12)}...
                         </code>
                         <button
@@ -330,7 +330,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                       {webhookEndpoint.last_triggered_at && <> &middot; Last: {new Date(webhookEndpoint.last_triggered_at).toLocaleDateString()}</>}
                     </div>
                     <p className="text-[9px] text-zinc-500/40">
-                      External services POST JSON to this URL. The payload becomes the trigger context passed to subsequent nodes. Add header <code className="bg-zinc-800/50 px-1 rounded">x-stryda-signature</code> for HMAC verification.
+                      External services POST JSON to this URL. The payload becomes the trigger context passed to subsequent nodes. Add header <code className="bg-muted/50 px-1 rounded">x-stryda-signature</code> for HMAC verification.
                     </p>
                   </>
                 ) : (
@@ -357,7 +357,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <div>
                   <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">API Endpoint</label>
                   <div className="flex items-center gap-1">
-                    <code className="flex-1 text-[10px] bg-zinc-800/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-zinc-300 font-mono truncate">
+                    <code className="flex-1 text-[10px] bg-muted/50 border border-zinc-500/20 rounded-lg px-2 py-1.5 text-foreground font-mono truncate">
                       POST /api/v1/workflows/{'{ID}'}/run
                     </code>
                     <button
@@ -371,8 +371,8 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 </div>
                 <div>
                   <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Example cURL</label>
-                  <div className="bg-zinc-800/50 border border-zinc-500/20 rounded-lg p-2">
-                    <code className="text-[9px] text-zinc-300/70 font-mono whitespace-pre-wrap break-all">
+                  <div className="bg-muted/50 border border-zinc-500/20 rounded-lg p-2">
+                    <code className="text-[9px] text-foreground/70 font-mono whitespace-pre-wrap break-all">
 {`curl -X POST \\
   ${window.location.origin}/api/v1/workflows/YOUR_ID/run \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
@@ -397,7 +397,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <Bot size={11} /> AI Model
               </label>
               <select value={model} onChange={(e) => setModel(e.target.value)}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none">
+                className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none">
                 {MODELS.map((m) => <option key={m.value} value={m.value}>{m.label} ({m.cost})</option>)}
               </select>
             </div>
@@ -405,14 +405,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">System Prompt</label>
               <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={3}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
+                className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="You are a helpful AI assistant..." />
             </div>
 
             <div>
               <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Prompt</label>
               <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
+                className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="What should this AI step do? Use {{nodeId}} to reference previous outputs." />
               <p className="text-[10px] text-zinc-600 mt-1">Context from previous nodes is automatically injected.</p>
             </div>
@@ -422,7 +422,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <DollarSign size={11} /> Max Tokens
               </label>
               <input type="number" value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} min={100} max={4096}
-                className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -430,14 +430,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Temperature</label>
                 <input type="number" value={temperature ?? ''} onChange={(e) => setTemperature(e.target.value ? Number(e.target.value) : undefined)}
                   min={0} max={1} step={0.1} placeholder="Default"
-                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                  className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
                 <p className="text-[9px] text-zinc-600 mt-0.5">0 = precise, 1 = creative</p>
               </div>
               <div>
                 <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Top P</label>
                 <input type="number" value={topP ?? ''} onChange={(e) => setTopP(e.target.value ? Number(e.target.value) : undefined)}
                   min={0} max={1} step={0.1} placeholder="Default"
-                  className="w-full px-3 py-2 bg-zinc-800/50 border border-white/10 rounded-xl text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                  className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
                 <p className="text-[9px] text-zinc-600 mt-0.5">Nucleus sampling</p>
               </div>
             </div>
@@ -453,20 +453,20 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field / Variable</label>
               <input value={conditionField} onChange={(e) => setConditionField(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. ai-1.text, trigger-1.amount" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Operator</label>
               <select value={conditionOp} onChange={(e) => setConditionOp(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none">
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none">
                 {CONDITION_OPS.map(op => <option key={op.value} value={op.value}>{op.label}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Value</label>
               <input value={conditionValue} onChange={(e) => setConditionValue(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none"
                 placeholder="Expected value to compare against" />
             </div>
             <p className="text-[9px] text-zinc-500/50">If true, continues to the next connected node. If false, the branch is skipped.</p>
@@ -482,7 +482,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">URL</label>
               <input value={url} onChange={(e) => setUrl(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="https://api.example.com/endpoint" />
             </div>
             <div>
@@ -491,7 +491,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {HTTP_METHODS.map(m => (
                   <button key={m} onClick={() => setMethod(m)}
                     className={clsx('px-2 py-1 text-[10px] font-mono rounded-lg border transition-colors',
-                      method === m ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                      method === m ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>
                     {m}
                   </button>
                 ))}
@@ -510,13 +510,13 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Seconds</label>
               <input type="number" value={seconds} onChange={(e) => setSeconds(Math.max(1, Number(e.target.value)))} min={1} max={300}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
             </div>
             <div className="flex gap-1.5">
               {[5, 15, 30, 60, 120, 300].map(s => (
                 <button key={s} onClick={() => setSeconds(s)}
                   className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors',
-                    seconds === s ? 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-600 border-zinc-700 hover:text-zinc-400')}>
+                    seconds === s ? 'bg-zinc-500/20 text-foreground border-zinc-500/30' : 'bg-muted/50 text-zinc-600 border-border hover:text-zinc-400')}>
                   {s < 60 ? `${s}s` : `${s / 60}m`}
                 </button>
               ))}
@@ -534,7 +534,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Completion Message</label>
               <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="Workflow completed successfully" />
             </div>
             <p className="text-[9px] text-zinc-500/50">All accumulated context from previous nodes will be included in the output.</p>
@@ -548,13 +548,13 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cron Expression</label>
               <input value={cronExpression} onChange={(e) => setCronExpression(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="0 9 * * *" />
             </div>
             <div className="flex gap-1 flex-wrap">
               {[{ label: 'Every min', value: '* * * * *' }, { label: 'Hourly', value: '0 * * * *' }, { label: 'Daily 9am', value: '0 9 * * *' }, { label: 'Weekly', value: '0 9 * * 1' }].map(p => (
                 <button key={p.value} onClick={() => setCronExpression(p.value)}
-                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors', cronExpression === p.value ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{p.label}</button>
+                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors', cronExpression === p.value ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>{p.label}</button>
               ))}
             </div>
           </div>
@@ -567,13 +567,13 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field to switch on</label>
               <input value={switchField} onChange={(e) => setSwitchField(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. status, category" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cases (comma-separated)</label>
               <input value={switchCases} onChange={(e) => setSwitchCases(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none"
                 placeholder="approved, rejected, pending" />
             </div>
           </div>
@@ -586,7 +586,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Source array / field</label>
               <input value={loopSource} onChange={(e) => setLoopSource(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. items, records" />
             </div>
             <p className="text-[9px] text-zinc-500/50">Each item in the array will be processed by the connected nodes.</p>
@@ -600,20 +600,20 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Field</label>
               <input value={filterField} onChange={(e) => setFilterField(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-lime-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-lime-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-lime-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-lime-500 outline-none font-mono"
                 placeholder="e.g. status, amount" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Operator</label>
               <select value={filterOp} onChange={(e) => setFilterOp(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-lime-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-lime-500 outline-none">
+                className="w-full px-2 py-1.5 bg-muted/50 border border-lime-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-lime-500 outline-none">
                 {CONDITION_OPS.map(op => <option key={op.value} value={op.value}>{op.label}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Value</label>
               <input value={filterValue} onChange={(e) => setFilterValue(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-lime-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-lime-500 outline-none" placeholder="Value to match" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-lime-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-lime-500 outline-none" placeholder="Value to match" />
             </div>
           </div>
         )}
@@ -628,7 +628,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {['retry', 'skip', 'stop', 'fallback'].map(a => (
                   <button key={a} onClick={() => setErrorAction(a)}
                     className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
-                      errorAction === a ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{a}</button>
+                      errorAction === a ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>{a}</button>
                 ))}
               </div>
             </div>
@@ -636,7 +636,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               <div>
                 <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Retry count</label>
                 <input type="number" value={retryCount} onChange={(e) => setRetryCount(Number(e.target.value))} min={1} max={10}
-                  className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                  className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
               </div>
             )}
           </div>
@@ -649,17 +649,17 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">To</label>
               <input value={emailTo} onChange={(e) => setEmailTo(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none" placeholder="recipient@example.com" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-sky-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-sky-500 outline-none" placeholder="recipient@example.com" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Subject</label>
               <input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none" placeholder="Email subject" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-sky-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-sky-500 outline-none" placeholder="Email subject" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Body</label>
               <textarea value={emailBody} onChange={(e) => setEmailBody(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none resize-none" placeholder="Email body..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-sky-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-sky-500 outline-none resize-none" placeholder="Email body..." />
             </div>
           </div>
         )}
@@ -671,12 +671,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Channel</label>
               <input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="#general" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="#general" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={slackMessage} onChange={(e) => setSlackMessage(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Message text..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Message text..." />
             </div>
           </div>
         )}
@@ -691,19 +691,19 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {['select', 'insert', 'update', 'delete'].map(op => (
                   <button key={op} onClick={() => setDbOperation(op)}
                     className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors uppercase flex-1 font-mono',
-                      dbOperation === op ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{op}</button>
+                      dbOperation === op ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>{op}</button>
                 ))}
               </div>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Table</label>
               <input value={dbTable} onChange={(e) => setDbTable(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="users" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="users" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Query / Filter</label>
               <textarea value={dbQuery} onChange={(e) => setDbQuery(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono" placeholder="WHERE status = 'active'" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono" placeholder="WHERE status = 'active'" />
             </div>
           </div>
         )}
@@ -715,7 +715,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Action</label>
               <select value={sheetAction} onChange={(e) => setSheetAction(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none">
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none">
                 <option value="read_rows">Read Rows</option><option value="append_row">Append Row</option>
                 <option value="update_row">Update Row</option><option value="clear">Clear Range</option>
               </select>
@@ -723,12 +723,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Sheet ID</label>
               <input value={sheetId} onChange={(e) => setSheetId(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="1BxiMVs0XRA..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="1BxiMVs0XRA..." />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Range</label>
               <input value={sheetRange} onChange={(e) => setSheetRange(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="Sheet1!A1:D10" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="Sheet1!A1:D10" />
             </div>
           </div>
         )}
@@ -740,12 +740,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Status Code</label>
               <input type="number" value={statusCode} onChange={(e) => setStatusCode(Number(e.target.value))} min={100} max={599}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Response Body Template</label>
               <textarea value={responseBody} onChange={(e) => setResponseBody(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono" placeholder='{"status": "ok", "data": {{result}}}' />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono" placeholder='{"status": "ok", "data": {{result}}}' />
             </div>
           </div>
         )}
@@ -757,12 +757,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Name</label>
               <input value={variableName} onChange={(e) => setVariableName(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none font-mono" placeholder="myVariable" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-sky-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-sky-500 outline-none font-mono" placeholder="myVariable" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Value</label>
               <input value={variableValue} onChange={(e) => setVariableValue(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-sky-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-sky-500 outline-none" placeholder="Value or expression" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-sky-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-sky-500 outline-none" placeholder="Value or expression" />
             </div>
           </div>
         )}
@@ -774,10 +774,10 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Code</label>
               <textarea value={codeBody} onChange={(e) => setCodeBody(e.target.value)} rows={8}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
                 placeholder="// input contains previous node data&#10;return input;" spellCheck={false} />
             </div>
-            <p className="text-[9px] text-zinc-500/50">Access previous node output via <code className="bg-zinc-800/50 px-1 rounded">input</code>. Return the result.</p>
+            <p className="text-[9px] text-zinc-500/50">Access previous node output via <code className="bg-muted/50 px-1 rounded">input</code>. Return the result.</p>
           </div>
         )}
 
@@ -788,7 +788,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">JSONPath or Expression</label>
               <textarea value={jsonExpression} onChange={(e) => setJsonExpression(e.target.value)} rows={3}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
                 placeholder="$.data.items or build JSON here" />
             </div>
           </div>
@@ -801,7 +801,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Template Body</label>
               <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={4}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="Hello {{name}}, your order {{orderId}} is ready." />
             </div>
             <p className="text-[9px] text-zinc-500/50">Use {'{{variable}}'} to insert values from previous nodes.</p>
@@ -815,7 +815,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Expression</label>
               <input value={mathExpression} onChange={(e) => setMathExpression(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="price * quantity * 1.08" />
             </div>
             <p className="text-[9px] text-zinc-500/50">Supports +, -, *, /, %, and references to variables.</p>
@@ -829,12 +829,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">To (phone number)</label>
               <input value={smsTo} onChange={(e) => setSmsTo(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="+1234567890" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="+1234567890" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={smsBody} onChange={(e) => setSmsBody(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="SMS message..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="SMS message..." />
             </div>
           </div>
         )}
@@ -846,12 +846,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Webhook URL</label>
               <input value={discordWebhookUrl} onChange={(e) => setDiscordWebhookUrl(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="https://discord.com/api/webhooks/..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="https://discord.com/api/webhooks/..." />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={discordMessage} onChange={(e) => setDiscordMessage(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Discord message..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Discord message..." />
             </div>
           </div>
         )}
@@ -863,12 +863,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Title</label>
               <input value={pushTitle} onChange={(e) => setPushTitle(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" placeholder="Notification title" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" placeholder="Notification title" />
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Body</label>
               <textarea value={pushBody} onChange={(e) => setPushBody(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Notification body..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Notification body..." />
             </div>
           </div>
         )}
@@ -880,7 +880,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Destination Path</label>
               <input value={uploadPath} onChange={(e) => setUploadPath(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="uploads/documents/" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="uploads/documents/" />
             </div>
           </div>
         )}
@@ -892,7 +892,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">HTML Template</label>
               <textarea value={pdfTemplate} onChange={(e) => setPdfTemplate(e.target.value)} rows={4}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none font-mono"
                 placeholder="<h1>Invoice</h1><p>{{details}}</p>" />
             </div>
           </div>
@@ -908,7 +908,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {[',', ';', '\\t', '|'].map(d => (
                   <button key={d} onClick={() => setCsvDelimiter(d)}
                     className={clsx('px-3 py-1 text-[10px] rounded-lg border transition-colors font-mono',
-                      csvDelimiter === d ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>{d === '\\t' ? 'TAB' : d}</button>
+                      csvDelimiter === d ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>{d === '\\t' ? 'TAB' : d}</button>
                 ))}
               </div>
             </div>
@@ -925,14 +925,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {['debug', 'info', 'warn', 'error'].map(l => (
                   <button key={l} onClick={() => setLogLevel(l)}
                     className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
-                      logLevel === l ? 'bg-zinc-500/20 text-zinc-300 border-zinc-500/30' : 'bg-zinc-800/50 text-zinc-600 border-zinc-700 hover:text-zinc-400')}>{l}</button>
+                      logLevel === l ? 'bg-zinc-500/20 text-foreground border-zinc-500/30' : 'bg-muted/50 text-zinc-600 border-border hover:text-zinc-400')}>{l}</button>
                 ))}
               </div>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Message</label>
               <textarea value={logMessage} onChange={(e) => setLogMessage(e.target.value)} rows={2}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Log message or expression..." />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none" placeholder="Log message or expression..." />
             </div>
           </div>
         )}
@@ -947,14 +947,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 {['get', 'set', 'delete'].map(a => (
                   <button key={a} onClick={() => setCacheAction(a)}
                     className={clsx('px-3 py-1 text-[10px] rounded-lg border transition-colors capitalize flex-1',
-                      cacheAction === a ? 'bg-slate-500/20 text-slate-300 border-slate-500/30' : 'bg-zinc-800/50 text-zinc-600 border-zinc-700 hover:text-zinc-400')}>{a}</button>
+                      cacheAction === a ? 'bg-slate-500/20 text-slate-300 border-slate-500/30' : 'bg-muted/50 text-zinc-600 border-border hover:text-zinc-400')}>{a}</button>
                 ))}
               </div>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-slate-400/70 mb-1">Key</label>
               <input value={cacheKey} onChange={(e) => setCacheKey(e.target.value)}
-                className="w-full px-2 py-1.5 bg-zinc-800/50 border border-slate-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-slate-500 outline-none font-mono" placeholder="cache_key" />
+                className="w-full px-2 py-1.5 bg-muted/50 border border-slate-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-slate-500 outline-none font-mono" placeholder="cache_key" />
             </div>
           </div>
         )}
@@ -964,7 +964,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={requiresApproval} onChange={(e) => setRequiresApproval(e.target.checked)}
-                className="rounded border-zinc-500/30 text-zinc-500 focus:ring-zinc-500 bg-zinc-800" />
+                className="rounded border-zinc-500/30 text-zinc-500 focus:ring-zinc-500 bg-muted" />
               <Shield size={13} className="text-zinc-400" />
               <span className="text-xs font-semibold text-zinc-400">Require Human Approval</span>
             </label>
@@ -976,18 +976,18 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <div>
                   <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Review Message</label>
                   <input value={approvalMessage} onChange={(e) => setApprovalMessage(e.target.value)}
-                    className="w-full px-2 py-1.5 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-zinc-300 focus:ring-2 focus:ring-zinc-500 outline-none"
+                    className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none"
                     placeholder="Review before proceeding..." />
                 </div>
 
                 {/* Timeout configuration */}
-                <div className="bg-zinc-800/30 rounded-lg p-2.5 space-y-2">
+                <div className="bg-muted/30 rounded-lg p-2.5 space-y-2">
                   <label className="block text-[10px] font-medium text-zinc-400/60">
                     Auto-expire after (0 = never)
                   </label>
                   <div className="flex items-center gap-2">
                     <input type="number" value={timeoutMinutes} onChange={(e) => setTimeoutMinutes(Math.max(0, Number(e.target.value)))} min={0}
-                      className="w-20 px-2 py-1 bg-zinc-800/50 border border-zinc-500/20 rounded-lg text-xs text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                      className="w-20 px-2 py-1 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
                     <span className="text-[10px] text-zinc-500">minutes</span>
                   </div>
                   {timeoutMinutes > 0 && (
@@ -999,7 +999,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                             className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors capitalize',
                               timeoutAction === action
                                 ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
-                                : 'bg-zinc-800/50 text-zinc-500 border-zinc-700 hover:text-zinc-300')}>
+                                : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>
                             {action === 'skip' ? 'Skip step' : `Auto-${action}`}
                           </button>
                         ))}
@@ -1018,16 +1018,16 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       </div>
 
       {/* Footer: Save + Delete */}
-      <div className="p-4 border-t border-white/5 space-y-2">
+      <div className="p-4 border-t border-border/50 space-y-2">
         <button onClick={save}
-          className="w-full bg-gradient-to-r from-zinc-500 to-zinc-500 text-white py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-zinc-500/25 transition-all">
+          className="w-full bg-gradient-to-r from-zinc-500 to-zinc-500 text-foreground py-2.5 rounded-xl text-sm font-semibold hover:shadow-lg hover:shadow-zinc-500/25 transition-all">
           Save Changes
         </button>
         <button onClick={handleDelete}
           className={clsx(
             'w-full flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-medium transition-all',
             confirmDelete
-              ? 'bg-zinc-500 text-white'
+              ? 'bg-zinc-500 text-foreground'
               : 'text-zinc-600 hover:text-zinc-400 hover:bg-zinc-500/10',
           )}>
           <Trash2 size={12} />

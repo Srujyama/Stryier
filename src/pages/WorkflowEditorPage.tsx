@@ -133,8 +133,8 @@ export default function WorkflowEditorPage() {
   return (
     <div className="h-screen flex flex-col bg-[#0d0d14]">
       {/* Header bar */}
-      <div className="bg-[#0c0c14] border-b border-white/5 px-4 py-3 flex items-center gap-4 shrink-0">
-        <button onClick={() => navigate('/workflows')} className="p-1.5 hover:bg-white/5 rounded-lg text-zinc-500 hover:text-white transition-colors">
+      <div className="bg-card border-b border-border px-4 py-3 flex items-center gap-4 shrink-0">
+        <button onClick={() => navigate('/workflows')} className="p-1.5 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
           <ArrowLeft size={18} />
         </button>
 
@@ -146,7 +146,7 @@ export default function WorkflowEditorPage() {
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="text-base font-semibold text-white bg-transparent border-none outline-none w-full"
+            className="text-base font-semibold text-foreground bg-transparent border-none outline-none w-full"
           />
           <p className="text-[11px] text-zinc-600">{current.description || 'Visual workflow editor'}</p>
         </div>
@@ -175,7 +175,7 @@ export default function WorkflowEditorPage() {
             onClick={() => { setShowRuns(!showRuns); if (!showRuns) fetchRuns(); }}
             className={clsx(
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
-              showRuns ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
+              showRuns ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
             )}
           >
             <List size={13} /> Runs
@@ -184,14 +184,14 @@ export default function WorkflowEditorPage() {
             onClick={() => setShowSettings(!showSettings)}
             className={clsx(
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
-              showSettings ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/5',
+              showSettings ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
             )}
           >
             <Settings size={13} /> Settings
           </button>
           <button
             onClick={handleRun}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-zinc-600 to-zinc-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-zinc-600/25 transition-all"
+            className="flex items-center gap-1.5 bg-gradient-to-r from-zinc-600 to-zinc-600 text-foreground px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-zinc-600/25 transition-all"
           >
             <Play size={13} /> Run
           </button>
@@ -200,14 +200,14 @@ export default function WorkflowEditorPage() {
 
       {/* Settings panel */}
       {showSettings && (
-        <div className="bg-zinc-900/80 border-b border-white/5 px-6 py-4 animate-slide-in-right">
+        <div className="bg-card/90 border-b border-border px-6 py-4 animate-slide-in-right">
           <div className="flex items-center gap-8">
             <div>
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Monthly Budget</label>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-zinc-400">$</span>
                 <input type="number" value={monthlyBudget} onChange={(e) => setMonthlyBudget(Math.max(0, Number(e.target.value)))} min={0}
-                  className="w-24 px-3 py-1.5 bg-zinc-800 border border-white/10 rounded-lg text-sm text-white focus:ring-2 focus:ring-zinc-500 outline-none" />
+                  className="w-24 px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
               </div>
             </div>
             <div>
@@ -243,7 +243,7 @@ export default function WorkflowEditorPage() {
                   } finally { setSaving(false); }
                 }}
                 disabled={saving}
-                className="flex items-center gap-1.5 px-4 py-2 bg-zinc-600 text-white text-xs font-medium rounded-lg hover:bg-zinc-500 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-2 bg-foreground text-foreground text-xs font-medium rounded-lg hover:bg-zinc-500 transition-colors disabled:opacity-50"
               >
                 {saving ? 'Saving...' : 'Save Settings'}
               </button>
@@ -267,10 +267,10 @@ export default function WorkflowEditorPage() {
 
         {/* Runs panel */}
         {showRuns && (
-          <div className="w-80 bg-[#0c0c14] border-l border-white/5 flex flex-col animate-slide-in-right overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-white/5">
-              <h3 className="text-sm font-semibold text-white">Run History</h3>
-              <button onClick={() => { setShowRuns(false); setSelectedRun(null); }} className="p-1 hover:bg-white/5 rounded-lg text-zinc-500 hover:text-white transition-colors">
+          <div className="w-80 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground">Run History</h3>
+              <button onClick={() => { setShowRuns(false); setSelectedRun(null); }} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
                 <X size={14} />
               </button>
             </div>
@@ -296,21 +296,21 @@ export default function WorkflowEditorPage() {
 
                   {/* Stats */}
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                    <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Cost</p>
-                      <p className="text-sm font-mono text-white">${selectedRun.total_cost.toFixed(4)}</p>
+                      <p className="text-sm font-mono text-foreground">${selectedRun.total_cost.toFixed(4)}</p>
                     </div>
-                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                    <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Duration</p>
-                      <p className="text-sm font-mono text-white">{formatDuration(selectedRun.started_at, selectedRun.completed_at)}</p>
+                      <p className="text-sm font-mono text-foreground">{formatDuration(selectedRun.started_at, selectedRun.completed_at)}</p>
                     </div>
-                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                    <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Input Tokens</p>
-                      <p className="text-sm font-mono text-white">{selectedRun.total_input_tokens.toLocaleString()}</p>
+                      <p className="text-sm font-mono text-foreground">{selectedRun.total_input_tokens.toLocaleString()}</p>
                     </div>
-                    <div className="bg-zinc-900/50 rounded-lg p-3">
+                    <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Output Tokens</p>
-                      <p className="text-sm font-mono text-white">{selectedRun.total_output_tokens.toLocaleString()}</p>
+                      <p className="text-sm font-mono text-foreground">{selectedRun.total_output_tokens.toLocaleString()}</p>
                     </div>
                   </div>
 
@@ -330,7 +330,7 @@ export default function WorkflowEditorPage() {
                         {Object.entries(selectedRun.node_results).map(([nodeId, result]) => {
                           const r = result as { status?: string; result?: { text?: string; cost?: number } };
                           return (
-                            <div key={nodeId} className="bg-zinc-900/50 rounded-lg p-2.5">
+                            <div key={nodeId} className="bg-muted/50 rounded-lg p-2.5">
                               <div className="flex items-center justify-between mb-1">
                                 <span className="text-[11px] font-mono text-zinc-300">{nodeId}</span>
                                 <span className={clsx('text-[10px] font-medium',
@@ -383,7 +383,7 @@ export default function WorkflowEditorPage() {
                     <button
                       key={run.id}
                       onClick={() => setSelectedRun(run)}
-                      className="w-full p-4 border-b border-white/5 hover:bg-white/[0.02] transition-colors text-left group"
+                      className="w-full p-4 border-b border-border hover:bg-accent/50 transition-colors text-left group"
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <div className={`flex items-center gap-1.5 text-[11px] font-medium border px-2 py-0.5 rounded-full ${cfg.color}`}>
