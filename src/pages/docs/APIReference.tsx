@@ -30,10 +30,10 @@ function Endpoint({
   curlExample?: string;
 }) {
   const methodColors: Record<string, string> = {
-    GET: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-    POST: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-    PATCH: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-    DELETE: 'bg-red-500/10 text-red-400 border-red-500/20',
+    GET: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+    POST: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+    PATCH: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+    DELETE: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
   };
 
   return (
@@ -138,8 +138,8 @@ export default function APIReference() {
               key={item.title}
               className="flex-1 border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-400" />
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-zinc-400" />
               </div>
               <h3 className="text-sm font-semibold text-white">{item.title}</h3>
               <p className="text-sm text-zinc-500">{item.desc}</p>
@@ -451,7 +451,7 @@ export default function APIReference() {
         </Link>
         <Link
           to="/docs/integrations"
-          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
         >
           Next: Integrations
           <ArrowRight size={14} />

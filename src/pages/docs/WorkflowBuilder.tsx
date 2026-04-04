@@ -17,7 +17,7 @@ const nodeTypes = [
   {
     name: 'Trigger',
     icon: Zap,
-    color: 'bg-amber-500/10 text-amber-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'The entry point of every workflow. A trigger defines how the workflow is invoked.',
     details:
@@ -26,7 +26,7 @@ const nodeTypes = [
   {
     name: 'AI Action',
     icon: Brain,
-    color: 'bg-violet-500/10 text-violet-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'Sends a prompt to an LLM and returns the raw response text.',
     details:
@@ -35,7 +35,7 @@ const nodeTypes = [
   {
     name: 'AI Decision',
     icon: GitBranch,
-    color: 'bg-emerald-500/10 text-emerald-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'Uses an LLM to choose between two or more branches based on input data.',
     details:
@@ -44,7 +44,7 @@ const nodeTypes = [
   {
     name: 'AI Transform',
     icon: ArrowRightLeft,
-    color: 'bg-blue-500/10 text-blue-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'Transforms input data using an LLM — summarize, extract, translate, or reformat.',
     details:
@@ -53,7 +53,7 @@ const nodeTypes = [
   {
     name: 'Condition',
     icon: Filter,
-    color: 'bg-orange-500/10 text-orange-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'Deterministic if/else branching without calling an LLM.',
     details:
@@ -62,7 +62,7 @@ const nodeTypes = [
   {
     name: 'Output',
     icon: Send,
-    color: 'bg-pink-500/10 text-pink-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'The terminal node that defines what the workflow returns.',
     details:
@@ -71,7 +71,7 @@ const nodeTypes = [
   {
     name: 'Webhook',
     icon: Webhook,
-    color: 'bg-cyan-500/10 text-cyan-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     description:
       'Makes an HTTP request to an external service mid-workflow.',
     details:
@@ -305,7 +305,7 @@ Started at: {{$run.started_at}}`}
         <div />
         <Link
           to="/docs/human-in-the-loop"
-          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
         >
           Next: Human-in-the-Loop
           <ArrowRight size={14} />

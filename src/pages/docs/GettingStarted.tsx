@@ -57,7 +57,7 @@ export default function GettingStarted() {
       {/* Hero */}
       <div>
         <div className="flex items-center gap-2 mb-3">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-violet-500/10 text-violet-400 rounded-full">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-zinc-500/10 text-zinc-400 rounded-full">
             <Sparkles size={12} />
             v2.4 Released
           </span>
@@ -98,8 +98,8 @@ export default function GettingStarted() {
               key={item.title}
               className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-400" />
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-zinc-400" />
               </div>
               <h3 className="text-sm font-semibold text-white">{item.title}</h3>
               <p className="text-sm text-zinc-500">{item.desc}</p>
@@ -154,7 +154,7 @@ export default function GettingStarted() {
             },
           ].map((item) => (
             <li key={item.step} className="flex gap-4">
-              <div className="w-8 h-8 shrink-0 rounded-full bg-violet-600 text-white flex items-center justify-center text-sm font-bold">
+              <div className="w-8 h-8 shrink-0 rounded-full bg-zinc-500 text-white flex items-center justify-center text-sm font-bold">
                 {item.step}
               </div>
               <div>
@@ -174,18 +174,18 @@ export default function GettingStarted() {
             <Link
               key={link.to}
               to={link.to}
-              className="group border border-white/10 rounded-xl p-5 hover:border-violet-500/30 hover:shadow-sm transition-all duration-200"
+              className="group border border-white/10 rounded-xl p-5 hover:border-zinc-500/30 hover:shadow-sm transition-all duration-200"
             >
               <div className="flex items-start justify-between">
-                <div className="w-10 h-10 rounded-lg bg-white/[0.03] group-hover:bg-violet-500/100/10 flex items-center justify-center transition-colors">
+                <div className="w-10 h-10 rounded-lg bg-white/[0.03] group-hover:bg-zinc-500/100/10 flex items-center justify-center transition-colors">
                   <link.icon
                     size={20}
-                    className="text-zinc-600 group-hover:text-violet-400 transition-colors"
+                    className="text-zinc-600 group-hover:text-zinc-400 transition-colors"
                   />
                 </div>
                 <ArrowRight
                   size={16}
-                  className="text-zinc-700 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all"
+                  className="text-zinc-700 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all"
                 />
               </div>
               <h3 className="mt-3 text-sm font-semibold text-white">{link.title}</h3>

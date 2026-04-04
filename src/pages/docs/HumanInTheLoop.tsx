@@ -76,8 +76,8 @@ export default function HumanInTheLoop() {
               key={item.title}
               className="border border-white/10 rounded-xl p-4 space-y-2"
             >
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                <item.icon size={18} className="text-violet-400" />
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <item.icon size={18} className="text-zinc-400" />
               </div>
               <h3 className="text-sm font-semibold text-white">{item.title}</h3>
               <p className="text-sm text-zinc-500">{item.desc}</p>
@@ -94,23 +94,23 @@ export default function HumanInTheLoop() {
         </p>
         <ol className="space-y-3 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Click a node on the canvas to open its configuration panel.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Scroll to the <strong>Approval</strong> section and toggle <strong>Require Approval</strong> on.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Choose who can approve: <strong>Any team member</strong>, <strong>Specific users</strong>, or <strong>Roles</strong> (admin, reviewer).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">4</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">4</span>
             <span>Optionally set a <strong>timeout</strong> with an auto-action (approve, reject, or skip).</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">5</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">5</span>
             <span>Configure <strong>notifications</strong>: Slack channel, email recipients, or both.</span>
           </li>
         </ol>
@@ -128,13 +128,13 @@ export default function HumanInTheLoop() {
           {[
             {
               icon: Clock,
-              iconColor: 'text-amber-500',
+              iconColor: 'text-zinc-500',
               title: 'Execution pauses',
               desc: 'The workflow enters a "waiting_for_approval" state. All downstream nodes are held.',
             },
             {
               icon: Bell,
-              iconColor: 'text-blue-500',
+              iconColor: 'text-zinc-500',
               title: 'Notification sent',
               desc: 'Configured reviewers receive a notification via Slack, email, or both with a direct link to the approval page.',
             },
@@ -146,13 +146,13 @@ export default function HumanInTheLoop() {
             },
             {
               icon: CheckCircle2,
-              iconColor: 'text-emerald-500',
+              iconColor: 'text-zinc-500',
               title: 'Approve',
               desc: 'The reviewer accepts the output as-is. Execution resumes with the original output.',
             },
             {
               icon: XCircle,
-              iconColor: 'text-red-500',
+              iconColor: 'text-zinc-500',
               title: 'Reject',
               desc: 'The reviewer rejects the output. Execution stops, and the workflow status becomes "rejected". You can optionally configure a fallback branch for rejected nodes.',
             },
@@ -283,7 +283,7 @@ export default function HumanInTheLoop() {
             },
           ].map((item, i) => (
             <div key={i} className="flex gap-3 items-start">
-              <div className="w-1.5 h-1.5 rounded-full bg-violet-500/100 mt-2 shrink-0" />
+              <div className="w-1.5 h-1.5 rounded-full bg-zinc-500/100 mt-2 shrink-0" />
               <div>
                 <h3 className="text-sm font-semibold text-white">{item.title}</h3>
                 <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
@@ -304,7 +304,7 @@ export default function HumanInTheLoop() {
         </Link>
         <Link
           to="/docs/cost-control"
-          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
         >
           Next: Cost Control
           <ArrowRight size={14} />

@@ -72,7 +72,7 @@ function SidebarLink({
         clsx(
           'flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-all duration-200',
           isActive
-            ? 'bg-violet-500/10 text-violet-400 font-medium'
+            ? 'bg-zinc-500/10 text-zinc-400 font-medium'
             : 'text-zinc-500 hover:text-white hover:bg-white/[0.04]'
         )
       }
@@ -95,9 +95,9 @@ export default function DocsLayout() {
     })?.label ?? 'Docs';
 
   return (
-    <div className="min-h-screen bg-[#050508]">
+    <div className="min-h-screen bg-[#09090b]">
       {/* Top bar */}
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#050508]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-white/[0.05] bg-[#09090b]/90 backdrop-blur-md">
         <div className="max-w-[90rem] mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-2 group">
@@ -116,7 +116,7 @@ export default function DocsLayout() {
                 placeholder="Search docs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-64 pl-9 pr-3 py-1.5 text-sm border border-white/[0.06] rounded-lg bg-white/[0.03] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500/30 transition-all"
+                className="w-64 pl-9 pr-3 py-1.5 text-sm border border-white/[0.06] rounded-lg bg-white/[0.03] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-zinc-500/30 focus:border-zinc-500/30 transition-all"
               />
               <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-zinc-600 bg-white/[0.04] border border-white/[0.06] rounded px-1.5 py-0.5">
                 /
@@ -124,7 +124,7 @@ export default function DocsLayout() {
             </div>
             <Link
               to="/dashboard"
-              className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-violet-400 transition-colors"
+              className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-400 transition-colors"
             >
               Go to app
               <ExternalLink size={13} />
@@ -167,7 +167,7 @@ export default function DocsLayout() {
           {/* Breadcrumb */}
           <div className="border-b border-white/[0.04] px-8 py-3">
             <div className="flex items-center gap-1.5 text-sm text-zinc-600">
-              <Link to="/docs" className="hover:text-violet-400 transition-colors">
+              <Link to="/docs" className="hover:text-zinc-400 transition-colors">
                 Docs
               </Link>
               {breadcrumbLabel !== 'Introduction' && breadcrumbLabel !== 'Docs' && (

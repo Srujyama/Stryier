@@ -19,7 +19,7 @@ function R({ children, delay = 0, className = '' }: { children: React.ReactNode;
   return (
     <div ref={ref} className={className} style={{
       opacity: v ? 1 : 0,
-      transform: v ? 'translateY(0)' : 'translateY(32px)',
+      transform: v ? 'translateY(0)' : 'translateY(20px)',
       transition: `opacity 0.9s cubic-bezier(0.16,1,0.3,1) ${delay}ms, transform 0.9s cubic-bezier(0.16,1,0.3,1) ${delay}ms`,
     }}>{children}</div>
   );
@@ -33,18 +33,18 @@ function BuildGraphic() {
     return () => clearInterval(iv);
   }, []);
   const nodes = [
-    { icon: Zap,       label:'webhook_trigger', color:'#06b6d4' },
-    { icon: GitBranch, label:'ai_decision',     color:'#7c3aed' },
-    { icon: Shield,    label:'hitl_gate',        color:'#f59e0b' },
-    { icon: DollarSign,label:'budget_check',     color:'#10b981' },
-    { icon: CheckCircle,label:'output_email',   color:'#a855f7' },
+    { icon: Zap,       label:'webhook_trigger', color:'#d4d4d8' },
+    { icon: GitBranch, label:'ai_decision',     color:'#a1a1aa' },
+    { icon: Shield,    label:'hitl_gate',        color:'#a1a1aa' },
+    { icon: DollarSign,label:'budget_check',     color:'#d4d4d8' },
+    { icon: CheckCircle,label:'output_email',   color:'#a1a1aa' },
   ];
   return (
-    <div style={{ background:'#08080d', border:'1px solid rgba(255,255,255,0.07)', borderRadius:16, padding:20, boxShadow:'0 24px 48px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.04)', fontFamily:'monospace' }}>
+    <div style={{ background:'#0f0f11', border:'1px solid rgba(255,255,255,0.07)', borderRadius:16, padding:20, boxShadow:'0 24px 48px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.04)', fontFamily:'monospace' }}>
       <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:16 }}>
-        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#ef4444', opacity:0.7 }}/>
-        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#f59e0b', opacity:0.7 }}/>
-        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#22c55e', opacity:0.7 }}/>
+        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#71717a', opacity:0.7 }}/>
+        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#52525b', opacity:0.7 }}/>
+        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#a1a1aa', opacity:0.7 }}/>
         <span style={{ fontSize:10, color:'#3f3f46', marginLeft:6 }}>workflow_canvas.tsx</span>
       </div>
       {nodes.map((n, i) => (
@@ -58,8 +58,8 @@ function BuildGraphic() {
             transition: 'all 0.4s cubic-bezier(0.16,1,0.3,1)',
           }}>
             <n.icon size={13} style={{ color: i <= step ? n.color : '#3f3f46', transition:'color 0.4s', flexShrink:0 }}/>
-            <span style={{ fontSize:11, color: i <= step ? '#e4e4e7' : '#3f3f46', transition:'color 0.4s' }}>{n.label}</span>
-            {i < step && <span style={{ marginLeft:'auto', fontSize:9, color:'#10b981' }}>✓</span>}
+            <span style={{ fontSize:11, color: i <= step ? '#a1a1aa' : '#3f3f46', transition:'color 0.4s' }}>{n.label}</span>
+            {i < step && <span style={{ marginLeft:'auto', fontSize:9, color:'#d4d4d8' }}>✓</span>}
             {i === step && <span style={{ marginLeft:'auto', fontSize:9, color:n.color, animation:'hiw-pulse 1s ease-in-out infinite' }}>◉ active</span>}
           </div>
           {i < nodes.length - 1 && (
@@ -72,7 +72,7 @@ function BuildGraphic() {
       <div style={{ marginTop:14, padding:'8px 12px', background:'rgba(255,255,255,0.02)', borderRadius:8, border:'1px solid rgba(255,255,255,0.04)' }}>
         <div style={{ display:'flex', justifyContent:'space-between', fontSize:10, color:'#52525b' }}>
           <span>est_cost_per_run</span>
-          <span style={{ color:'#10b981' }}>$0.0063</span>
+          <span style={{ color:'#d4d4d8' }}>$0.0063</span>
         </div>
       </div>
     </div>
@@ -84,9 +84,9 @@ function AnalogyGraphic() {
   return (
     <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:12 }}>
       {[
-        { title:'Job description', sub:'What to do', icon:'📋', color:'#3b82f6', desc:"You define every step. That's the workflow builder." },
-        { title:'Decision authority', sub:'What needs your OK', icon:'✋', color:'#7c3aed', desc:"You choose what requires approval. That's HITL." },
-        { title:'Spending limit', sub:'How much to spend', icon:'💳', color:'#10b981', desc:"You set the budget. That's cost control." },
+        { title:'Job description', sub:'What to do', icon:'📋', color:'#a1a1aa', desc:"You define every step. That's the workflow builder." },
+        { title:'Decision authority', sub:'What needs your OK', icon:'✋', color:'#a1a1aa', desc:"You choose what requires approval. That's HITL." },
+        { title:'Spending limit', sub:'How much to spend', icon:'💳', color:'#d4d4d8', desc:"You set the budget. That's cost control." },
       ].map(a => (
         <div key={a.title} style={{ background:`${a.color}08`, border:`1px solid ${a.color}22`, borderRadius:14, padding:'18px 16px', textAlign:'center' }}>
           <div style={{ fontSize:24, marginBottom:10 }}>{a.icon}</div>
@@ -101,25 +101,25 @@ function AnalogyGraphic() {
 
 const STEPS = [
   {
-    num:'01', icon: GitBranch, accent:'#06b6d4',
+    num:'01', icon: GitBranch, accent:'#d4d4d8',
     title:'Open the canvas',
     desc:'Drag trigger, AI, decision, and output nodes onto a visual editor. Connect them with arrows. Each node is a step — AI call, webhook, condition, approval gate. Your workflow takes shape in seconds.',
     detail:'No code required · Snap-to-grid · Minimap for large workflows',
   },
   {
-    num:'02', icon: Shield, accent:'#f59e0b',
+    num:'02', icon: Shield, accent:'#a1a1aa',
     title:'Set approval gates',
     desc:'Click any node. Toggle "Require Human Approval." Choose who gets notified and what context they see. The engine will pause there, serialize full state, and wait for your response before continuing.',
     detail:'requiresApproval flag · Slack + email · timeout policies',
   },
   {
-    num:'03', icon: DollarSign, accent:'#10b981',
+    num:'03', icon: DollarSign, accent:'#d4d4d8',
     title:'Set the budget',
     desc:'The cost meter updates live as you add nodes. Set a per-run cap. If a run exceeds it, the agent auto-pauses — using the same HITL path. You approve the overage or reject it. Every dollar tracked.',
     detail:'budget_limit_per_run · daily_budget · monthly_budget',
   },
   {
-    num:'04', icon: Eye, accent:'#7c3aed',
+    num:'04', icon: Eye, accent:'#a1a1aa',
     title:'Deploy & watch',
     desc:'Hit deploy. Your agent is live, controlled, and budgeted. Watch it work from the unified dashboard. Every run, every approval, every cost visible in real time. Take action from anywhere.',
     detail:'Live run monitoring · approval dashboard · cost analytics',
@@ -127,12 +127,12 @@ const STEPS = [
 ];
 
 const USE_CASES = [
-  { title:'Customer support',   color:'#3b82f6', desc:'AI triages tickets, drafts responses, escalates to humans for complex issues. Stryda ensures it asks before sending anything to a customer.' },
-  { title:'Sales ops',          color:'#7c3aed', desc:'AI qualifies leads, enriches data, drafts outreach. Stryda caps spend and requires approval before sending emails.' },
-  { title:'Content moderation', color:'#f59e0b', desc:'AI reviews user-generated content. Borderline cases go to a human reviewer. 100% of sensitive content gets a second look.' },
-  { title:'Invoice processing', color:'#10b981', desc:'AI reads invoices, routes payments. Stryda requires human approval for anything above your threshold.' },
-  { title:'Employee onboarding',color:'#06b6d4', desc:'AI generates personalized onboarding plans. Stryda lets HR review before sending to new hires.' },
-  { title:'Data enrichment',    color:'#a855f7', desc:'AI researches companies and contacts. Stryda tracks API costs per record and pauses if spend spikes.' },
+  { title:'Customer support',   color:'#a1a1aa', desc:'AI triages tickets, drafts responses, escalates to humans for complex issues. Stryda ensures it asks before sending anything to a customer.' },
+  { title:'Sales ops',          color:'#a1a1aa', desc:'AI qualifies leads, enriches data, drafts outreach. Stryda caps spend and requires approval before sending emails.' },
+  { title:'Content moderation', color:'#a1a1aa', desc:'AI reviews user-generated content. Borderline cases go to a human reviewer. 100% of sensitive content gets a second look.' },
+  { title:'Invoice processing', color:'#d4d4d8', desc:'AI reads invoices, routes payments. Stryda requires human approval for anything above your threshold.' },
+  { title:'Employee onboarding',color:'#d4d4d8', desc:'AI generates personalized onboarding plans. Stryda lets HR review before sending to new hires.' },
+  { title:'Data enrichment',    color:'#a1a1aa', desc:'AI researches companies and contacts. Stryda tracks API costs per record and pauses if spend spikes.' },
 ];
 
 export default function HowItWorksPage() {
@@ -146,8 +146,8 @@ export default function HowItWorksPage() {
       {/* Hero */}
       <section className="hiw-hero">
         <div className="hiw-aurora"/>
-        <div className="hiw-blob" style={{ width:700, height:700, top:-200, left:'5%', background:'radial-gradient(circle,rgba(124,58,237,0.18),transparent)' }}/>
-        <div className="hiw-blob" style={{ width:500, height:500, top:0, right:'5%', background:'radial-gradient(circle,rgba(6,182,212,0.1),transparent)' }}/>
+        <div className="hiw-blob" style={{ width:700, height:700, top:-200, left:'5%', background:'radial-gradient(circle,rgba(161,161,170,0.15),transparent)' }}/>
+        <div className="hiw-blob" style={{ width:500, height:500, top:0, right:'5%', background:'radial-gradient(circle,rgba(212,212,216,0.1),transparent)' }}/>
         <R className="hiw-hero-inner">
           <p className="hiw-eyebrow">How it works</p>
           <h1 className="hiw-h1">From zero to deployed<br/><em>in 5 minutes.</em></h1>
@@ -203,7 +203,7 @@ export default function HowItWorksPage() {
       <div className="hiw-divider-accent"/>
       <section className="hiw-usecases">
         <R className="hiw-uc-header">
-          <p className="hiw-eyebrow" style={{ color:'#06b6d4' }}>Use cases</p>
+          <p className="hiw-eyebrow" style={{ color:'#d4d4d8' }}>Use cases</p>
           <h2 className="hiw-h2">Built for real work.</h2>
         </R>
         <div className="hiw-uc-grid">
@@ -223,7 +223,7 @@ export default function HowItWorksPage() {
       <div className="hiw-divider-accent"/>
       <section className="hiw-cta">
         <div className="hiw-aurora" style={{ opacity:0.55 }}/>
-        <div className="hiw-blob" style={{ width:800, height:800, bottom:-300, left:'15%', background:'radial-gradient(circle,rgba(124,58,237,0.18),transparent)' }}/>
+        <div className="hiw-blob" style={{ width:800, height:800, bottom:-300, left:'15%', background:'radial-gradient(circle,rgba(161,161,170,0.15),transparent)' }}/>
         <R className="hiw-cta-inner">
           <h2 className="hiw-h2">See it for yourself.</h2>
           <p className="hiw-lead" style={{ marginBottom:'2rem' }}>Pre-loaded with real workflows, approvals, and cost data. No signup needed.</p>
@@ -242,26 +242,24 @@ export default function HowItWorksPage() {
 }
 
 const PAGE_CSS = `
-.hiw { background:#060609; color:#e4e4e7; font-family:'Inter',system-ui,sans-serif; overflow-x:hidden; }
-.hiw ::selection { background:rgba(124,58,237,0.4); color:#fff; }
-.grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0.03; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.hiw-aurora { position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 80% 60% at 20% 40%,rgba(124,58,237,0.17) 0%,transparent 60%),radial-gradient(ellipse 60% 50% at 80% 20%,rgba(6,182,212,0.1) 0%,transparent 60%); animation:hiwAurora 14s ease-in-out infinite alternate; }
-@keyframes hiwAurora { 0%{filter:hue-rotate(0deg)} 100%{filter:hue-rotate(20deg)} }
-.hiw-blob { position:absolute; border-radius:50%; filter:blur(90px); pointer-events:none; }
+.hiw { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
+.hiw ::selection { background:rgba(255,255,255,0.15); color:#fff; }
+.grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
+.hiw-aurora { display:none; }
+.hiw-blob { display:none; }
 .hiw-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.05),transparent); max-width:800px; margin:0 auto; }
-.hiw-divider-accent { height:1px; background:linear-gradient(90deg,transparent,rgba(124,58,237,0.2),rgba(6,182,212,0.12),transparent); max-width:1100px; margin:0 auto; }
+.hiw-divider-accent { height:1px; background:linear-gradient(90deg,transparent,rgba(161,161,170,0.2),transparent); max-width:1100px; margin:0 auto; }
 
 .hiw-hero { position:relative; padding:7rem 1.5rem 5rem; text-align:center; overflow:hidden; }
 .hiw-hero-inner { position:relative; z-index:10; max-width:700px; margin:0 auto; }
-.hiw-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#c084fc; margin-bottom:1rem; }
+.hiw-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#a1a1aa; margin-bottom:1rem; }
 .hiw-h1 { font-size:clamp(2.2rem,5vw,4.5rem); font-weight:700; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
-.hiw-h1 em { font-family:Georgia,serif; font-style:italic; background:linear-gradient(135deg,#c084fc,#818cf8,#67e8f9); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+.hiw-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#d4d4d8; }
 .hiw-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
 .hiw-lead { font-size:1rem; color:#71717a; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; }
 
 .hiw-steps-wrap { position:relative; }
-.hiw-spine { position:absolute; left:50%; top:0; bottom:0; width:1px; background:linear-gradient(to bottom,transparent,rgba(124,58,237,0.2) 10%,rgba(6,182,212,0.15) 50%,rgba(168,85,247,0.15) 80%,transparent); pointer-events:none; }
-@media(max-width:900px){.hiw-spine{display:none;}}
+.hiw-spine { display:none; }
 
 .hiw-step-section { position:relative; padding:5rem 1.5rem; overflow:hidden; }
 .hiw-step-grid { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; gap:4.5rem; align-items:center; }
@@ -293,7 +291,7 @@ const PAGE_CSS = `
 .hiw-cta { position:relative; padding:8rem 1.5rem; text-align:center; overflow:hidden; }
 .hiw-cta-inner { position:relative; z-index:10; max-width:560px; margin:0 auto; }
 .hiw-cta-btn { display:inline-flex; align-items:center; gap:8px; background:#fff; color:#000; font-weight:700; font-size:15px; padding:14px 32px; border-radius:9999px; cursor:pointer; border:none; transition:all 0.3s; }
-.hiw-cta-btn:hover { background:#f4f4f5; box-shadow:0 0 60px rgba(124,58,237,0.3); }
+.hiw-cta-btn:hover { background:#f4f4f5; box-shadow:0 0 60px rgba(161,161,170,0.3); }
 .hiw-cta-btn:disabled { opacity:0.5; cursor:not-allowed; }
 @keyframes hiw-pulse { 0%,100%{opacity:0.6} 50%{opacity:1} }
 `;

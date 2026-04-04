@@ -376,6 +376,105 @@ async def _check_budgets(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Generic Integration Executor
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _execute_generic_integration(
+    node_type: str,
+    data: dict,
+    context: dict,
+    workflow: "Workflow",
+    db: "AsyncSession",
+) -> dict | None:
+    """Generic executor for any integration in the catalog.
+
+    Looks up the app in the catalog, retrieves stored credentials,
+    and makes authenticated HTTP API calls based on the action config.
+    Returns None if the node_type isn't a known integration.
+    """
+    from integrations_catalog import get_app
+
+    app = get_app(node_type)
+    if app is None:
+        return None
+
+    # Get stored credentials for this integration
+    creds = await _get_integration_credentials(str(workflow.user_id), node_type, db)
+    if not creds:
+        return {
+            "type": node_type,
+            "status": "error",
+            "error": f"No credentials found for {app.name}. Connect it in Settings → Connections.",
+        }
+
+    action_key = data.get("action", "")
+    action_data = data.get("action_data", {})
+
+    # Template any context variables into action_data
+    for key, val in action_data.items():
+        if isinstance(val, str) and "{{" in val:
+            for ctx_key, ctx_val in context.items():
+                val = val.replace(f"{{{{{ctx_key}}}}}", str(ctx_val) if not isinstance(ctx_val, str) else ctx_val)
+            action_data[key] = val
+
+    import httpx
+
+    # Build authenticated request
+    headers = {"Content-Type": "application/json"}
+    access_token = creds.get("access_token", "")
+
+    if app.auth_type == "oauth2":
+        headers["Authorization"] = f"Bearer {access_token}"
+    elif app.auth_type == "api_key":
+        header_name = app.api_key_header or "Authorization"
+        if header_name == "Authorization":
+            headers["Authorization"] = f"Bearer {access_token}"
+        else:
+            headers[header_name] = access_token
+
+    # Determine endpoint and method from action
+    base_url = app.base_url.rstrip("/")
+    endpoint = action_data.pop("_endpoint", f"/{action_key}")
+    method = action_data.pop("_method", "POST").upper()
+    url = f"{base_url}{endpoint}" if not endpoint.startswith("http") else endpoint
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            if method == "GET":
+                resp = await client.get(url, headers=headers, params=action_data)
+            elif method == "POST":
+                resp = await client.post(url, headers=headers, json=action_data)
+            elif method == "PUT":
+                resp = await client.put(url, headers=headers, json=action_data)
+            elif method == "PATCH":
+                resp = await client.patch(url, headers=headers, json=action_data)
+            elif method == "DELETE":
+                resp = await client.delete(url, headers=headers, params=action_data)
+            else:
+                resp = await client.post(url, headers=headers, json=action_data)
+
+        result_body = {}
+        try:
+            result_body = resp.json()
+        except Exception:
+            result_body = {"raw": resp.text[:2000]}
+
+        return {
+            "type": node_type,
+            "app": app.name,
+            "action": action_key,
+            "status": "success" if resp.is_success else "error",
+            "status_code": resp.status_code,
+            "response": result_body,
+        }
+    except httpx.TimeoutException:
+        return {"type": node_type, "app": app.name, "status": "error", "error": "Request timed out (30s)"}
+    except Exception as e:
+        logger.error(f"Generic integration error for {app.name}: {e}")
+        return {"type": node_type, "app": app.name, "status": "error", "error": str(e)}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Node Execution
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -466,6 +565,10 @@ async def _execute_node(
         return _execute_csv_parse(data, context)
 
     else:
+        # Try generic integration executor for any app in the catalog
+        result = await _execute_generic_integration(node_type, data, context, workflow, db)
+        if result is not None:
+            return result
         logger.warning(f"Unknown node type '{node_type}' — passing through")
         return {"type": node_type, "status": "passthrough", "data": data}
 

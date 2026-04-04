@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DollarSign, Settings, Loader2, Save } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { SpendSummary, BudgetConfigOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -33,6 +34,7 @@ export default function CostControlPage() {
   useEffect(() => { loadData(); }, []);
 
   const saveBudget = async () => {
+    if (!guardDemo('update budget settings')) return;
     if (newBudget < 0) { setSaveError('Budget cannot be negative'); return; }
     if (newThreshold < 0 || newThreshold > 100) { setSaveError('Threshold must be between 0 and 100'); return; }
     setSaving(true);

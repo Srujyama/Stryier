@@ -27,7 +27,7 @@ const integrations = [
   {
     name: 'Slack',
     icon: MessageSquare,
-    color: 'bg-purple-500/10 text-purple-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     status: 'Generally available',
     description:
       'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.',
@@ -35,7 +35,7 @@ const integrations = [
   {
     name: 'Email (SMTP / SendGrid)',
     icon: Mail,
-    color: 'bg-blue-500/10 text-blue-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     status: 'Generally available',
     description:
       'Send transactional emails from workflow outputs. Supports custom SMTP or SendGrid as the delivery provider.',
@@ -43,7 +43,7 @@ const integrations = [
   {
     name: 'Webhooks (Inbound)',
     icon: Webhook,
-    color: 'bg-emerald-500/10 text-emerald-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     status: 'Generally available',
     description:
       'Receive external events to trigger workflows. Each workflow with a webhook trigger gets a unique URL.',
@@ -51,7 +51,7 @@ const integrations = [
   {
     name: 'HTTP Requests (Outbound)',
     icon: Globe,
-    color: 'bg-orange-500/10 text-orange-400',
+    color: 'bg-zinc-500/10 text-zinc-400',
     status: 'Generally available',
     description:
       'Make arbitrary HTTP requests to any REST API mid-workflow. Use the Webhook node for full control over method, headers, and body.',
@@ -90,7 +90,7 @@ export default function Integrations() {
                     {integration.name}
                   </h3>
                 </div>
-                <span className="flex items-center gap-1 text-xs font-medium text-emerald-400">
+                <span className="flex items-center gap-1 text-xs font-medium text-zinc-400">
                   <CheckCircle2 size={12} />
                   {integration.status}
                 </span>
@@ -104,8 +104,8 @@ export default function Integrations() {
       {/* Slack */}
       <section className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center">
-            <MessageSquare size={18} className="text-purple-400" />
+          <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+            <MessageSquare size={18} className="text-zinc-400" />
           </div>
           <h2 className="text-2xl font-semibold text-white">Slack</h2>
         </div>
@@ -113,15 +113,15 @@ export default function Integrations() {
         <h3 className="text-lg font-semibold text-white">Setup</h3>
         <ol className="space-y-2 text-sm text-zinc-400">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">1</span>
             <span>Go to <strong>Settings &gt; Integrations &gt; Slack</strong> and click <strong>Connect</strong>.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">2</span>
             <span>Authorize the Stryda Slack app in your workspace. It requests <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">chat:write</code>, <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">incoming-webhook</code>, and <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">commands</code> scopes.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">3</span>
             <span>Select a default channel for notifications. You can override this per-workflow.</span>
           </li>
         </ol>
@@ -187,8 +187,8 @@ export default function Integrations() {
       {/* Email */}
       <section className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center">
-            <Mail size={18} className="text-blue-400" />
+          <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+            <Mail size={18} className="text-zinc-400" />
           </div>
           <h2 className="text-2xl font-semibold text-white">Email</h2>
         </div>
@@ -239,8 +239,8 @@ export default function Integrations() {
       {/* Webhooks */}
       <section className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-            <Webhook size={18} className="text-emerald-400" />
+          <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+            <Webhook size={18} className="text-zinc-400" />
           </div>
           <h2 className="text-2xl font-semibold text-white">Webhooks (Inbound)</h2>
         </div>
@@ -311,8 +311,8 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
       {/* HTTP Requests */}
       <section className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-orange-500/10 flex items-center justify-center">
-            <Globe size={18} className="text-orange-400" />
+          <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+            <Globe size={18} className="text-zinc-400" />
           </div>
           <h2 className="text-2xl font-semibold text-white">HTTP Requests (Outbound)</h2>
         </div>
@@ -412,7 +412,7 @@ curl -X POST https://api.stryda.io/v1/secrets \\
         </Link>
         <Link
           to="/docs/templates"
-          className="flex items-center gap-2 text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
         >
           Next: Templates
           <ArrowRight size={14} />
