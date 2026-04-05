@@ -127,9 +127,13 @@ export const firestoreWorkflows = {
     const ref = userDoc('workflows', id);
     const snap = await getDoc(ref);
     if (!snap.exists()) throw new Error('Workflow not found');
-    const updates = { ...data, updated_at: new Date().toISOString() };
-    await updateDoc(ref, updates);
-    return normalizeDates({ id: snap.id, ...snap.data(), ...updates }) as WorkflowOut;
+    // Strip undefined values — Firestore rejects them
+    const clean: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined) clean[k] = v;
+    }
+    await updateDoc(ref, clean);
+    return normalizeDates({ id: snap.id, ...snap.data(), ...clean }) as WorkflowOut;
   },
 
   delete: async (id: string): Promise<{ message: string }> => {
