@@ -23,10 +23,10 @@ export default function BudgetBar({ spend }: BudgetBarProps) {
           className={clsx(
             'h-full rounded-full transition-all duration-1000',
             spend.utilization_pct > 90
-              ? 'bg-gradient-to-r from-zinc-500 to-zinc-500'
+              ? 'bg-gradient-to-r from-red-500 to-red-400'
               : spend.utilization_pct > 70
-                ? 'bg-gradient-to-r from-zinc-500 to-zinc-500'
-                : 'bg-gradient-to-r from-zinc-500 to-zinc-500',
+                ? 'bg-gradient-to-r from-amber-500 to-amber-400'
+                : 'bg-gradient-to-r from-emerald-500 to-emerald-400',
           )}
           style={{ width: `${Math.min(spend.utilization_pct, 100)}%` }}
         />

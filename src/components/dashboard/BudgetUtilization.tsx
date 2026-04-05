@@ -21,16 +21,16 @@ export default function BudgetUtilization({ stats }: BudgetUtilizationProps) {
           className={clsx(
             'h-full rounded-full transition-all duration-1000',
             stats.budget_utilization_pct > 90
-              ? 'bg-gradient-to-r from-zinc-500 to-zinc-500'
+              ? 'bg-gradient-to-r from-red-500 to-red-400'
               : stats.budget_utilization_pct > 70
-                ? 'bg-gradient-to-r from-zinc-500 to-zinc-500'
-                : 'bg-gradient-to-r from-zinc-500 to-zinc-500',
+                ? 'bg-gradient-to-r from-amber-500 to-amber-400'
+                : 'bg-gradient-to-r from-emerald-500 to-emerald-400',
           )}
           style={{ width: `${Math.min(stats.budget_utilization_pct, 100)}%` }}
         />
       </div>
       {stats.budget_utilization_pct > 80 && (
-        <div className="flex items-center gap-1.5 text-xs text-zinc-400 mt-2">
+        <div className="flex items-center gap-1.5 text-xs text-amber-400 mt-2">
           <AlertTriangle size={12} />
           {stats.budget_utilization_pct.toFixed(0)}% of monthly budget consumed
         </div>
