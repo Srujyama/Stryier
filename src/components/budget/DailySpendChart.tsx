@@ -11,8 +11,8 @@ export default function DailySpendChart({ dailySpend }: DailySpendChartProps) {
   const maxSpend = Math.max(...dailySpend.map((x) => x.spend), 0.01);
 
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl p-5 mt-6 animate-fade-in-up delay-500">
-      <h2 className="font-semibold text-white mb-4 text-sm flex items-center gap-2">
+    <div className="bg-background/50 border border-border rounded-2xl p-5 mt-6 animate-fade-in-up delay-500">
+      <h2 className="font-semibold text-foreground mb-4 text-sm flex items-center gap-2">
         <BarChart3 size={14} className="text-zinc-400" /> Daily Spend
       </h2>
       <div className="flex items-end gap-1.5 h-32">

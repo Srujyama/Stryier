@@ -12,9 +12,9 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
   const navigate = useNavigate();
 
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-400">
-      <div className="flex items-center justify-between p-5 border-b border-white/5">
-        <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
+    <div className="bg-background/50 border border-border rounded-2xl overflow-hidden animate-fade-in-up delay-400">
+      <div className="flex items-center justify-between p-5 border-b border-border">
+        <h2 className="font-semibold text-foreground flex items-center gap-2 text-sm">
           <Shield size={14} className="text-zinc-400" />
           Pending Approvals
         </h2>

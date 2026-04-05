@@ -95,7 +95,7 @@ async def delete_memory(
     if not memory:
         raise HTTPException(status_code=404, detail="Memory not found")
 
-    await db.delete(memory)
+    db.delete(memory)
     await db.commit()
     return {"message": "Deleted"}
 

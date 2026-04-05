@@ -30,9 +30,9 @@ function StatusIcon({ status }: { status: string }) {
 
 export default function RecentRunsPanel({ runs }: RecentRunsPanelProps) {
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-500">
-      <div className="p-5 border-b border-white/5">
-        <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
+    <div className="bg-background/50 border border-border rounded-2xl overflow-hidden animate-fade-in-up delay-500">
+      <div className="p-5 border-b border-border">
+        <h2 className="font-semibold text-foreground flex items-center gap-2 text-sm">
           <Activity size={14} className="text-zinc-400" />
           Recent Runs
         </h2>
@@ -50,7 +50,7 @@ export default function RecentRunsPanel({ runs }: RecentRunsPanelProps) {
                 <div
                   className={clsx(
                     'w-8 h-8 rounded-lg flex items-center justify-center border',
-                    statusColors[r.status] || 'bg-zinc-800 border-zinc-700',
+                    statusColors[r.status] || 'bg-muted border-border',
                   )}
                 >
                   <StatusIcon status={r.status} />

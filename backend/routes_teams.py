@@ -121,6 +121,6 @@ async def remove_member(
     if member.role == "owner":
         raise HTTPException(status_code=400, detail="Cannot remove the team owner")
 
-    await db.delete(member)
+    db.delete(member)
     await db.commit()
     return {"status": "removed"}

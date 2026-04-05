@@ -7,9 +7,9 @@ interface SpendByModelProps {
 
 export default function SpendByModel({ perModel }: SpendByModelProps) {
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-500">
-      <div className="p-5 border-b border-white/5">
-        <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
+    <div className="bg-background/50 border border-border rounded-2xl overflow-hidden animate-fade-in-up delay-500">
+      <div className="p-5 border-b border-border">
+        <h2 className="font-semibold text-foreground flex items-center gap-2 text-sm">
           <DollarSign size={14} className="text-zinc-400" /> Spend by Model
         </h2>
       </div>
@@ -25,7 +25,7 @@ export default function SpendByModel({ perModel }: SpendByModelProps) {
                   {m.provider} · {(m.input_tokens + m.output_tokens).toLocaleString()} tokens
                 </p>
               </div>
-              <span className="text-sm font-bold font-mono text-white">${m.spend.toFixed(4)}</span>
+              <span className="text-sm font-bold font-mono text-foreground">${m.spend.toFixed(4)}</span>
             </div>
           ))
         )}

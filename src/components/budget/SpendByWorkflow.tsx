@@ -7,9 +7,9 @@ interface SpendByWorkflowProps {
 
 export default function SpendByWorkflow({ perWorkflow }: SpendByWorkflowProps) {
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl overflow-hidden animate-fade-in-up delay-400">
-      <div className="p-5 border-b border-white/5">
-        <h2 className="font-semibold text-white flex items-center gap-2 text-sm">
+    <div className="bg-background/50 border border-border rounded-2xl overflow-hidden animate-fade-in-up delay-400">
+      <div className="p-5 border-b border-border">
+        <h2 className="font-semibold text-foreground flex items-center gap-2 text-sm">
           <TrendingUp size={14} className="text-zinc-400" /> Spend by Workflow
         </h2>
       </div>
@@ -23,7 +23,7 @@ export default function SpendByWorkflow({ perWorkflow }: SpendByWorkflowProps) {
                 <p className="text-sm font-medium text-zinc-200">{w.workflow_name}</p>
                 <p className="text-[10px] text-zinc-600">{w.run_count} runs</p>
               </div>
-              <span className="text-sm font-bold font-mono text-white">${w.spend.toFixed(4)}</span>
+              <span className="text-sm font-bold font-mono text-foreground">${w.spend.toFixed(4)}</span>
             </div>
           ))
         )}
