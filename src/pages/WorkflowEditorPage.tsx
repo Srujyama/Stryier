@@ -13,12 +13,12 @@ import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
 import clsx from 'clsx';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Check }> = {
-  running: { label: 'Running', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: Activity },
-  completed: { label: 'Completed', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: CheckCircle2 },
-  failed: { label: 'Failed', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: XCircle },
+  running: { label: 'Running', color: 'text-blue-400 bg-blue-500/10 border-blue-500/20', icon: Activity },
+  completed: { label: 'Completed', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', icon: CheckCircle2 },
+  failed: { label: 'Failed', color: 'text-red-400 bg-red-500/10 border-red-500/20', icon: XCircle },
   cancelled: { label: 'Cancelled', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: XCircle },
-  paused_hitl: { label: 'Awaiting Approval', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: Pause },
-  paused_budget: { label: 'Budget Exceeded', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20', icon: DollarSign },
+  paused_hitl: { label: 'Awaiting Approval', color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', icon: Pause },
+  paused_budget: { label: 'Budget Exceeded', color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', icon: DollarSign },
 };
 
 export default function WorkflowEditorPage() {
@@ -163,7 +163,7 @@ export default function WorkflowEditorPage() {
         {toast && (
           <div className={clsx(
             'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right',
-            toast.type === 'error' ? 'bg-zinc-500/10 border border-zinc-500/20 text-zinc-400' : 'bg-zinc-500/10 border border-zinc-500/20 text-zinc-400',
+            toast.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400',
           )}>
             {toast.type === 'error' ? <AlertCircle size={12} /> : <Check size={12} />}
             {toast.message}
@@ -191,7 +191,7 @@ export default function WorkflowEditorPage() {
           </button>
           <button
             onClick={handleRun}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-zinc-600 to-zinc-600 text-foreground px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-zinc-600/25 transition-all"
+            className="flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-violet-500 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all"
           >
             <Play size={13} /> Run
           </button>
@@ -334,7 +334,7 @@ export default function WorkflowEditorPage() {
                               <div className="flex items-center justify-between mb-1">
                                 <span className="text-[11px] font-mono text-zinc-300">{nodeId}</span>
                                 <span className={clsx('text-[10px] font-medium',
-                                  r.status === 'completed' ? 'text-zinc-400' : r.status === 'failed' ? 'text-zinc-400' : 'text-zinc-500'
+                                  r.status === 'completed' ? 'text-emerald-400' : r.status === 'failed' ? 'text-red-400' : 'text-zinc-500'
                                 )}>{r.status}</span>
                               </div>
                               {r.result?.text && (
