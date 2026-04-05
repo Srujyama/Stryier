@@ -120,7 +120,7 @@ export default function NodePalette({ onAddNode }: Props) {
       <div className="absolute top-4 left-4 z-10">
         <button
           onClick={() => setCollapsed(false)}
-          className="bg-zinc-900/90 backdrop-blur-sm rounded-xl shadow-2xl border border-white/10 p-2.5 text-zinc-400 hover:text-white transition-colors"
+          className="bg-card/90 backdrop-blur-sm rounded-xl shadow-2xl border border-border p-2.5 text-zinc-400 hover:text-foreground transition-colors"
           title="Show node palette"
         >
           <ChevronDown size={16} />
@@ -130,8 +130,8 @@ export default function NodePalette({ onAddNode }: Props) {
   }
 
   return (
-    <div className="absolute top-4 left-4 z-10 bg-zinc-900/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-white/10 w-56">
-      <div className="flex items-center justify-between px-3 py-2.5 border-b border-white/5">
+    <div className="absolute top-4 left-4 z-10 bg-card/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-border w-56">
+      <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
         <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Add Node</p>
         <button onClick={() => setCollapsed(true)} className="text-zinc-600 hover:text-zinc-300 transition-colors">
           <ChevronUp size={12} />
@@ -144,7 +144,7 @@ export default function NodePalette({ onAddNode }: Props) {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search nodes..."
-          className="w-full px-2.5 py-1.5 bg-zinc-800/50 border border-white/10 rounded-lg text-[11px] text-white placeholder-zinc-600 focus:ring-1 focus:ring-zinc-500 outline-none"
+          className="w-full px-2.5 py-1.5 bg-muted/50 border border-border rounded-lg text-[11px] text-foreground placeholder-zinc-600 focus:ring-1 focus:ring-zinc-500 outline-none"
         />
       </div>
 

@@ -202,7 +202,7 @@ async def delete_webhook(
     if not endpoint:
         raise HTTPException(status_code=404, detail="Webhook not found")
 
-    await db.delete(endpoint)
+    db.delete(endpoint)
     await db.commit()
     return {"status": "deleted"}
 
@@ -270,7 +270,7 @@ async def revoke_api_key(
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
 
-    await db.delete(key)
+    db.delete(key)
     await db.commit()
     return {"status": "revoked"}
 

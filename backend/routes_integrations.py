@@ -30,7 +30,6 @@ async def list_catalog(
     category: str | None = None,
     search: str | None = None,
     popular_only: bool = False,
-    user: User = Depends(get_current_user),
 ):
     apps = get_all_apps()
     if category:
@@ -59,7 +58,7 @@ async def list_catalog(
 
 
 @router.get("/categories")
-async def list_categories(user: User = Depends(get_current_user)):
+async def list_categories():
     cats = get_categories()
     apps = get_all_apps()
     return [{"name": c, "count": len([a for a in apps if a.category == c])} for c in cats]
@@ -245,6 +244,6 @@ async def disconnect_app(
     if not integration:
         raise HTTPException(status_code=404, detail="Connection not found")
 
-    await db.delete(integration)
+    db.delete(integration)
     await db.commit()
     return {"status": "disconnected", "app_id": app_id}

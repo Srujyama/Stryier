@@ -8,15 +8,15 @@ interface BudgetUtilizationProps {
 
 export default function BudgetUtilization({ stats }: BudgetUtilizationProps) {
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl p-5 mb-8 animate-fade-in-up delay-300">
+    <div className="bg-background/50 border border-border rounded-2xl p-5 mb-8 animate-fade-in-up delay-300">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <TrendingUp size={16} className="text-zinc-400" />
-          <span className="text-sm font-semibold text-white">Budget Utilization</span>
+          <span className="text-sm font-semibold text-foreground">Budget Utilization</span>
         </div>
         <span className="text-sm font-mono text-zinc-400">{stats.budget_utilization_pct.toFixed(1)}%</span>
       </div>
-      <div className="h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+      <div className="h-2.5 bg-muted rounded-full overflow-hidden">
         <div
           className={clsx(
             'h-full rounded-full transition-all duration-1000',
