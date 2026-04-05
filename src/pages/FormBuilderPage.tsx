@@ -1,0 +1,726 @@
+import { useEffect, useState, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, Save, Loader2, Plus, X, GripVertical, Copy, Check,
+  Settings, Hammer, Share2, Eye, ChevronDown, ChevronRight, ToggleLeft, ToggleRight,
+} from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
+import { auth } from '../lib/firebase';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
+
+// ── Types ──
+
+interface FormField {
+  id: string;
+  label: string;
+  type: string;
+  required: boolean;
+  placeholder: string;
+  options: string;
+}
+
+interface FormData {
+  id: string;
+  name: string;
+  description: string;
+  slug: string;
+  is_active: boolean;
+  submission_count: number;
+  fields: FormField[];
+  primary_color: string;
+  submit_text: string;
+  success_message: string;
+  connected_table_id: string;
+  connected_workflow_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface Submission {
+  id: string;
+  data: Record<string, unknown>;
+  visitor_info: Record<string, unknown>;
+  created_at: string;
+}
+
+interface TableItem { id: string; name: string; }
+interface WorkflowItem { id: string; name: string; }
+
+// ── API helper ──
+
+const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Not authenticated');
+  const res = await fetch(`${backendUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(options.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(body || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+// ── Field type config ──
+
+const FIELD_TYPES = [
+  { value: 'text', label: 'Text' },
+  { value: 'email', label: 'Email' },
+  { value: 'number', label: 'Number' },
+  { value: 'textarea', label: 'Textarea' },
+  { value: 'select', label: 'Select' },
+  { value: 'checkbox', label: 'Checkbox' },
+  { value: 'date', label: 'Date' },
+  { value: 'file', label: 'File' },
+  { value: 'url', label: 'URL' },
+  { value: 'phone', label: 'Phone' },
+];
+
+type Tab = 'build' | 'settings' | 'share';
+
+const TABS: { key: Tab; label: string; icon: typeof Settings }[] = [
+  { key: 'build', label: 'Build', icon: Hammer },
+  { key: 'settings', label: 'Settings', icon: Settings },
+  { key: 'share', label: 'Share', icon: Share2 },
+];
+
+function newFieldId() {
+  return 'fld_' + Math.random().toString(36).slice(2, 10);
+}
+
+// ── Component ──
+
+export default function FormBuilderPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState<FormData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState<Tab>('build');
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
+
+  // Build tab state
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [fields, setFields] = useState<FormField[]>([]);
+
+  // Settings tab state
+  const [primaryColor, setPrimaryColor] = useState('#3B82F6');
+  const [submitText, setSubmitText] = useState('Submit');
+  const [successMessage, setSuccessMessage] = useState('Thank you for your submission!');
+  const [connectedTableId, setConnectedTableId] = useState('');
+  const [connectedWorkflowId, setConnectedWorkflowId] = useState('');
+  const [isActive, setIsActive] = useState(true);
+
+  // Settings tab data
+  const [tables, setTables] = useState<TableItem[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
+
+  // Share tab state
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [submissionCount, setSubmissionCount] = useState(0);
+  const [expandedSubmission, setExpandedSubmission] = useState<string | null>(null);
+
+  // Drag state
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 3000);
+  }, []);
+
+  // Load form
+  useEffect(() => {
+    if (!id) return;
+    setLoading(true);
+    apiFetch<FormData>(`/api/forms/${id}`)
+      .then((f) => {
+        setForm(f);
+        setName(f.name);
+        setDescription(f.description);
+        setFields(f.fields || []);
+        setPrimaryColor(f.primary_color || '#3B82F6');
+        setSubmitText(f.submit_text || 'Submit');
+        setSuccessMessage(f.success_message || 'Thank you for your submission!');
+        setConnectedTableId(f.connected_table_id || '');
+        setConnectedWorkflowId(f.connected_workflow_id || '');
+        setIsActive(f.is_active);
+        setSubmissionCount(f.submission_count || 0);
+      })
+      .catch((e) => {
+        showToast('error', `Failed to load form: ${(e as Error).message}`);
+        setTimeout(() => navigate('/forms'), 2000);
+      })
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Load tables and workflows for settings
+  useEffect(() => {
+    apiFetch<TableItem[]>('/api/tables').then(setTables).catch(() => setTables([]));
+    apiFetch<WorkflowItem[]>('/api/workflows').then((wfs) => setWorkflows(wfs.map(w => ({ id: w.id, name: w.name })))).catch(() => setWorkflows([]));
+  }, []);
+
+  // Load submissions when share tab opens
+  useEffect(() => {
+    if (activeTab !== 'share' || !id) return;
+    apiFetch<{ submissions: Submission[]; total: number }>(`/api/forms/${id}/submissions?limit=20`)
+      .then((res) => {
+        setSubmissions(res.submissions);
+        setSubmissionCount(res.total);
+      })
+      .catch(() => setSubmissions([]));
+  }, [activeTab, id]);
+
+  // Save handlers
+  const handleSaveBuild = async () => {
+    if (!guardDemo('save forms')) return;
+    if (!id) return;
+    setSaving(true);
+    try {
+      const updated = await apiFetch<FormData>(`/api/forms/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name, description, fields }),
+      });
+      setForm(updated);
+      showToast('success', 'Form saved');
+    } catch (e) {
+      showToast('error', `Save failed: ${(e as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    if (!guardDemo('save forms')) return;
+    if (!id) return;
+    setSaving(true);
+    try {
+      const updated = await apiFetch<FormData>(`/api/forms/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          primary_color: primaryColor,
+          submit_text: submitText,
+          success_message: successMessage,
+          connected_table_id: connectedTableId,
+          connected_workflow_id: connectedWorkflowId,
+          is_active: isActive,
+        }),
+      });
+      setForm(updated);
+      showToast('success', 'Settings saved');
+    } catch (e) {
+      showToast('error', `Save failed: ${(e as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Field manipulation
+  const addField = () => {
+    setFields([...fields, {
+      id: newFieldId(),
+      label: 'New Field',
+      type: 'text',
+      required: false,
+      placeholder: '',
+      options: '',
+    }]);
+  };
+
+  const updateField = (idx: number, patch: Partial<FormField>) => {
+    setFields(fields.map((f, i) => i === idx ? { ...f, ...patch } : f));
+  };
+
+  const removeField = (idx: number) => {
+    setFields(fields.filter((_, i) => i !== idx));
+  };
+
+  // Drag-to-reorder
+  const handleDragStart = (idx: number) => setDragIndex(idx);
+  const handleDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    if (dragIndex === null || dragIndex === idx) return;
+    const newFields = [...fields];
+    const [moved] = newFields.splice(dragIndex, 1);
+    newFields.splice(idx, 0, moved);
+    setFields(newFields);
+    setDragIndex(idx);
+  };
+  const handleDragEnd = () => setDragIndex(null);
+
+  // Copy helpers
+  const publicUrl = form ? `${backendUrl}/api/f/${form.slug}` : '';
+  const formPageUrl = form ? `https://stryda.ai/api/f/${form.slug}` : '';
+  const embedCode = form ? `<iframe src="${formPageUrl}" width="100%" height="600" frameborder="0"></iframe>` : '';
+
+  const copyToClipboard = (text: string, type: 'url' | 'embed') => {
+    navigator.clipboard.writeText(text);
+    if (type === 'url') { setCopiedUrl(true); setTimeout(() => setCopiedUrl(false), 2000); }
+    else { setCopiedEmbed(true); setTimeout(() => setCopiedEmbed(false), 2000); }
+  };
+
+  if (loading || !form) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 size={24} className="animate-spin text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Loading form...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <div className="bg-card border-b border-border px-6 py-3 flex items-center gap-4 sticky top-0 z-40">
+        <button onClick={() => navigate('/forms')} className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft size={18} />
+        </button>
+
+        <div className="flex-1 min-w-0">
+          <h1 className="text-base font-semibold truncate">{form.name}</h1>
+          <p className="text-[11px] text-muted-foreground">{form.slug}</p>
+        </div>
+
+        {/* Toast */}
+        {toast && (
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-fade-in ${
+            toast.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+          }`}>
+            {toast.type === 'error' ? <X size={12} /> : <Check size={12} />}
+            {toast.message}
+          </div>
+        )}
+
+        <Badge variant={isActive ? 'success' : 'secondary'}>{isActive ? 'Active' : 'Inactive'}</Badge>
+      </div>
+
+      {/* Tab bar */}
+      <div className="border-b border-border bg-card">
+        <div className="max-w-6xl mx-auto px-6 flex gap-0">
+          {TABS.map(tab => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
+                  activeTab === tab.key
+                    ? 'text-blue-400 border-blue-400'
+                    : 'text-muted-foreground border-transparent hover:text-foreground hover:border-border'
+                }`}
+              >
+                <Icon size={14} />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tab content */}
+      <div className="max-w-6xl mx-auto px-6 py-8">
+        {/* ══════════════════════════════════════════════ */}
+        {/* BUILD TAB                                      */}
+        {/* ══════════════════════════════════════════════ */}
+        {activeTab === 'build' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {/* Left: Builder */}
+            <div className="space-y-6">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Form Name</label>
+                  <Input value={name} onChange={e => setName(e.target.value)} placeholder="Form name" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Description</label>
+                  <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe what this form is for..." rows={2} />
+                </div>
+              </div>
+
+              {/* Fields */}
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Fields</label>
+                  <span className="text-xs text-muted-foreground">{fields.length} field{fields.length !== 1 ? 's' : ''}</span>
+                </div>
+
+                <div className="space-y-3">
+                  {fields.map((field, idx) => (
+                    <div
+                      key={field.id}
+                      draggable
+                      onDragStart={() => handleDragStart(idx)}
+                      onDragOver={(e) => handleDragOver(e, idx)}
+                      onDragEnd={handleDragEnd}
+                      className={`border border-border rounded-lg p-4 bg-card transition-all ${
+                        dragIndex === idx ? 'opacity-50 border-blue-500' : ''
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="cursor-grab active:cursor-grabbing mt-2 text-muted-foreground hover:text-foreground">
+                          <GripVertical size={14} />
+                        </div>
+                        <div className="flex-1 space-y-3">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[10px] text-muted-foreground mb-1">Label</label>
+                              <Input
+                                value={field.label}
+                                onChange={e => updateField(idx, { label: e.target.value })}
+                                placeholder="Field label"
+                                className="text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-muted-foreground mb-1">Type</label>
+                              <select
+                                value={field.type}
+                                onChange={e => updateField(idx, { type: e.target.value })}
+                                className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-blue-500/30 outline-none"
+                              >
+                                {FIELD_TYPES.map(ft => (
+                                  <option key={ft.value} value={ft.value}>{ft.label}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[10px] text-muted-foreground mb-1">Placeholder</label>
+                              <Input
+                                value={field.placeholder}
+                                onChange={e => updateField(idx, { placeholder: e.target.value })}
+                                placeholder="Placeholder text"
+                                className="text-sm"
+                              />
+                            </div>
+                            <div className="flex items-end">
+                              <button
+                                onClick={() => updateField(idx, { required: !field.required })}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                                  field.required
+                                    ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                    : 'bg-muted text-muted-foreground border border-border'
+                                }`}
+                              >
+                                {field.required ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
+                                Required
+                              </button>
+                            </div>
+                          </div>
+
+                          {field.type === 'select' && (
+                            <div>
+                              <label className="block text-[10px] text-muted-foreground mb-1">Options (one per line)</label>
+                              <Textarea
+                                value={field.options}
+                                onChange={e => updateField(idx, { options: e.target.value })}
+                                placeholder={"Option 1\nOption 2\nOption 3"}
+                                rows={3}
+                                className="text-sm"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          onClick={() => removeField(idx)}
+                          className="p-1.5 hover:bg-destructive/10 rounded-lg text-muted-foreground hover:text-destructive transition-colors mt-1"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <Button variant="outline" onClick={addField} className="w-full mt-4 border-dashed">
+                  <Plus size={14} /> Add Field
+                </Button>
+              </div>
+
+              <Button onClick={handleSaveBuild} disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700">
+                {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Form</>}
+              </Button>
+            </div>
+
+            {/* Right: Live Preview */}
+            <div className="lg:sticky lg:top-24 lg:self-start">
+              <div className="flex items-center gap-2 mb-3">
+                <Eye size={14} className="text-muted-foreground" />
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Live Preview</span>
+              </div>
+              <Card className="overflow-hidden">
+                <div className="p-6 border-b border-border" style={{ backgroundColor: primaryColor + '10' }}>
+                  <h2 className="text-lg font-semibold" style={{ color: primaryColor }}>{name || 'Untitled Form'}</h2>
+                  {description && <p className="text-sm text-muted-foreground mt-1">{description}</p>}
+                </div>
+                <div className="p-6 space-y-4">
+                  {fields.length === 0 && (
+                    <p className="text-sm text-muted-foreground text-center py-8">Add fields to see a preview</p>
+                  )}
+                  {fields.map((field) => (
+                    <div key={field.id}>
+                      <label className="block text-sm font-medium mb-1.5">
+                        {field.label}
+                        {field.required && <span className="text-red-400 ml-0.5">*</span>}
+                      </label>
+                      {field.type === 'textarea' ? (
+                        <textarea
+                          placeholder={field.placeholder}
+                          rows={3}
+                          disabled
+                          className="w-full px-3 py-2 bg-muted/50 border border-border rounded-md text-sm text-muted-foreground resize-none"
+                        />
+                      ) : field.type === 'select' ? (
+                        <select disabled className="w-full h-9 px-3 bg-muted/50 border border-border rounded-md text-sm text-muted-foreground">
+                          <option value="">Select an option...</option>
+                          {field.options?.split('\n').filter(Boolean).map((opt, i) => (
+                            <option key={i}>{opt.trim()}</option>
+                          ))}
+                        </select>
+                      ) : field.type === 'checkbox' ? (
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" disabled className="rounded border-border" />
+                          <span className="text-sm text-muted-foreground">{field.placeholder || field.label}</span>
+                        </label>
+                      ) : (
+                        <input
+                          type={field.type === 'email' ? 'email' : field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'url' ? 'url' : field.type === 'phone' ? 'tel' : 'text'}
+                          placeholder={field.placeholder}
+                          disabled
+                          className="w-full h-9 px-3 bg-muted/50 border border-border rounded-md text-sm text-muted-foreground"
+                        />
+                      )}
+                    </div>
+                  ))}
+                  {fields.length > 0 && (
+                    <button
+                      disabled
+                      className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-colors"
+                      style={{ backgroundColor: primaryColor }}
+                    >
+                      {submitText || 'Submit'}
+                    </button>
+                  )}
+                </div>
+              </Card>
+            </div>
+          </div>
+        )}
+
+        {/* ══════════════════════════════════════════════ */}
+        {/* SETTINGS TAB                                   */}
+        {/* ══════════════════════════════════════════════ */}
+        {activeTab === 'settings' && (
+          <div className="max-w-xl space-y-8">
+            {/* Appearance */}
+            <div>
+              <h3 className="text-sm font-semibold mb-4">Appearance</h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Primary Color</label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      value={primaryColor}
+                      onChange={e => setPrimaryColor(e.target.value)}
+                      className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent"
+                    />
+                    <Input value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} placeholder="#3B82F6" className="font-mono w-32" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Submit Button Text</label>
+                  <Input value={submitText} onChange={e => setSubmitText(e.target.value)} placeholder="Submit" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Success Message</label>
+                  <Textarea value={successMessage} onChange={e => setSuccessMessage(e.target.value)} placeholder="Thank you for your submission!" rows={2} />
+                </div>
+              </div>
+            </div>
+
+            {/* Connections */}
+            <div>
+              <h3 className="text-sm font-semibold mb-4">Connections</h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Connect to Table</label>
+                  <select
+                    value={connectedTableId}
+                    onChange={e => setConnectedTableId(e.target.value)}
+                    className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-blue-500/30 outline-none"
+                  >
+                    <option value="">None</option>
+                    {tables.map(t => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-muted-foreground mt-1">Submissions will be saved as rows in this table</p>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Connect to Workflow</label>
+                  <select
+                    value={connectedWorkflowId}
+                    onChange={e => setConnectedWorkflowId(e.target.value)}
+                    className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-blue-500/30 outline-none"
+                  >
+                    <option value="">None</option>
+                    {workflows.map(w => (
+                      <option key={w.id} value={w.id}>{w.name}</option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-muted-foreground mt-1">This workflow will run on every form submission</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Status */}
+            <div>
+              <h3 className="text-sm font-semibold mb-4">Status</h3>
+              <button
+                onClick={() => setIsActive(!isActive)}
+                className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors w-full ${
+                  isActive
+                    ? 'bg-emerald-500/5 border-emerald-500/20 text-emerald-400'
+                    : 'bg-muted/50 border-border text-muted-foreground'
+                }`}
+              >
+                {isActive ? <ToggleRight size={20} /> : <ToggleLeft size={20} />}
+                <div className="text-left">
+                  <p className="text-sm font-medium">{isActive ? 'Active' : 'Inactive'}</p>
+                  <p className="text-[10px] opacity-70">{isActive ? 'Form is live and accepting submissions' : 'Form is paused and not accepting submissions'}</p>
+                </div>
+              </button>
+            </div>
+
+            <Button onClick={handleSaveSettings} disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700">
+              {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Settings</>}
+            </Button>
+          </div>
+        )}
+
+        {/* ══════════════════════════════════════════════ */}
+        {/* SHARE TAB                                      */}
+        {/* ══════════════════════════════════════════════ */}
+        {activeTab === 'share' && (
+          <div className="max-w-2xl space-y-8">
+            {/* Public URL */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Public Form URL</h3>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 px-3 py-2 bg-muted rounded-lg text-sm text-foreground font-mono truncate border border-border">
+                  {formPageUrl}
+                </code>
+                <Button variant="outline" size="sm" onClick={() => copyToClipboard(formPageUrl, 'url')}>
+                  {copiedUrl ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  {copiedUrl ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Embed code */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Embed Code</h3>
+              <div className="relative">
+                <pre className="px-4 py-3 bg-muted rounded-lg text-xs text-foreground font-mono overflow-x-auto border border-border whitespace-pre-wrap break-all">
+                  {embedCode}
+                </pre>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => copyToClipboard(embedCode, 'embed')}
+                  className="absolute top-2 right-2"
+                >
+                  {copiedEmbed ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                </Button>
+              </div>
+            </div>
+
+            {/* QR Code placeholder */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">QR Code</h3>
+              <div className="w-40 h-40 bg-muted border border-border rounded-lg flex items-center justify-center">
+                <div className="text-center">
+                  <div className="grid grid-cols-5 gap-0.5 w-20 h-20 mx-auto">
+                    {Array.from({ length: 25 }).map((_, i) => (
+                      <div key={i} className={`w-full aspect-square rounded-[1px] ${Math.random() > 0.4 ? 'bg-foreground' : 'bg-transparent'}`} />
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground mt-2">QR Code</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Submission stats */}
+            <div>
+              <h3 className="text-sm font-semibold mb-3">Submissions</h3>
+              <div className="flex items-center gap-6 mb-6">
+                <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-5 py-4">
+                  <p className="text-2xl font-bold text-blue-400">{submissionCount}</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Total Submissions</p>
+                </div>
+              </div>
+
+              {/* Recent submissions */}
+              {submissions.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recent Submissions</p>
+                  {submissions.map((sub) => (
+                    <div key={sub.id} className="border border-border rounded-lg overflow-hidden">
+                      <button
+                        onClick={() => setExpandedSubmission(expandedSubmission === sub.id ? null : sub.id)}
+                        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-accent/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          {expandedSubmission === sub.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(sub.created_at).toLocaleString()}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground font-mono">{sub.id.slice(0, 8)}</span>
+                      </button>
+                      {expandedSubmission === sub.id && (
+                        <div className="px-4 pb-4 border-t border-border bg-muted/30">
+                          <div className="pt-3 space-y-2">
+                            {Object.entries(sub.data).map(([key, value]) => (
+                              <div key={key} className="flex items-start gap-2">
+                                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider min-w-[80px] pt-0.5">{key}</span>
+                                <span className="text-xs text-foreground">{String(value)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No submissions yet</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

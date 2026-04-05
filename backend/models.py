@@ -21,6 +21,11 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[str] = mapped_column(String(255), default="")
     avatar_url: Mapped[str] = mapped_column(String(500), default="")
+    # Billing
+    plan: Mapped[str] = mapped_column(String(20), default="free")  # free, starter, pro, team, enterprise
+    stripe_customer_id: Mapped[str] = mapped_column(String(100), default="")
+    stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
+    billing_email: Mapped[str] = mapped_column(String(255), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     workflows: Mapped[list["Workflow"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
@@ -54,6 +59,8 @@ class Workflow(Base):
     trigger_type: Mapped[str] = mapped_column(String(50), default="manual")  # manual, webhook, cron, api
     cron_expression: Mapped[str] = mapped_column(String(100), default="")
     webhook_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("webhook_endpoints.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    published_canvas_data: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -297,3 +304,224 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="notifications")
+
+
+# ── Chatbots ──
+
+class Chatbot(Base):
+    """AI chatbot that can be embedded on any website."""
+    __tablename__ = "chatbots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), default="My Chatbot")
+    instructions: Mapped[str] = mapped_column(Text, default="You are a helpful assistant.")
+    model: Mapped[str] = mapped_column(String(100), default="claude-sonnet-4-20250514")
+    welcome_message: Mapped[str] = mapped_column(String(500), default="Hi! How can I help you today?")
+    placeholder_text: Mapped[str] = mapped_column(String(255), default="Type a message...")
+    # Appearance
+    primary_color: Mapped[str] = mapped_column(String(10), default="#7C3AED")
+    position: Mapped[str] = mapped_column(String(20), default="bottom-right")
+    avatar_url: Mapped[str] = mapped_column(String(500), default="")
+    # Knowledge base
+    knowledge_text: Mapped[str] = mapped_column(Text, default="")
+    knowledge_urls: Mapped[dict] = mapped_column(JSON, default=list)
+    # Behavior
+    max_tokens: Mapped[int] = mapped_column(Integer, default=1024)
+    temperature: Mapped[float] = mapped_column(Float, default=0.7)
+    # Connected integrations for escalation
+    connected_integrations: Mapped[dict] = mapped_column(JSON, default=list)
+    # Status
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    embed_id: Mapped[str] = mapped_column(String(20), unique=True, default=lambda: "cb_" + new_id()[:12])
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    conversations: Mapped[list["ChatbotConversation"]] = relationship(back_populates="chatbot", cascade="all, delete-orphan")
+
+
+class ChatbotConversation(Base):
+    """A conversation between a visitor and a chatbot."""
+    __tablename__ = "chatbot_conversations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    chatbot_id: Mapped[str] = mapped_column(String(36), ForeignKey("chatbots.id"), nullable=False)
+    session_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    messages: Mapped[dict] = mapped_column(JSON, default=list)
+    visitor_info: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    chatbot: Mapped["Chatbot"] = relationship(back_populates="conversations")
+
+
+# ── AI Agents ──
+
+class Agent(Base):
+    """Autonomous AI agent that can take actions across connected apps."""
+    __tablename__ = "agents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), default="My Agent")
+    goal: Mapped[str] = mapped_column(Text, default="")
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    model: Mapped[str] = mapped_column(String(100), default="claude-sonnet-4-20250514")
+    # Tool access
+    allowed_integrations: Mapped[dict] = mapped_column(JSON, default=list)
+    allowed_actions: Mapped[dict] = mapped_column(JSON, default=list)
+    # Guardrails
+    require_approval: Mapped[bool] = mapped_column(Boolean, default=False)
+    max_actions_per_run: Mapped[int] = mapped_column(Integer, default=10)
+    max_cost_per_run: Mapped[float] = mapped_column(Float, default=1.0)
+    # Trigger
+    trigger_type: Mapped[str] = mapped_column(String(20), default="manual")
+    cron_expression: Mapped[str] = mapped_column(String(100), default="")
+    # Status
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    runs: Mapped[list["AgentRun"]] = relationship(back_populates="agent", cascade="all, delete-orphan")
+
+
+class AgentRun(Base):
+    """A single execution of an AI agent."""
+    __tablename__ = "agent_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    agent_id: Mapped[str] = mapped_column(String(36), ForeignKey("agents.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="running")
+    trigger: Mapped[str] = mapped_column(String(20), default="manual")
+    input_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    steps: Mapped[dict] = mapped_column(JSON, default=list)
+    total_steps: Mapped[int] = mapped_column(Integer, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    agent: Mapped["Agent"] = relationship(back_populates="runs")
+
+
+# ── Tables (Spreadsheet Database) ──
+
+class Table(Base):
+    """User-created database table for storing structured data."""
+    __tablename__ = "tables"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), default="Untitled Table")
+    description: Mapped[str] = mapped_column(Text, default="")
+    fields: Mapped[dict] = mapped_column(JSON, default=list)  # [{id, name, type, required, default}]
+    views: Mapped[dict] = mapped_column(JSON, default=list)   # [{id, name, filters, sort, hidden_fields}]
+    record_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    records: Mapped[list["TableRecord"]] = relationship(back_populates="table", cascade="all, delete-orphan")
+
+
+class TableRecord(Base):
+    """A single row in a user table."""
+    __tablename__ = "table_records"
+    __table_args__ = (Index("ix_table_records_table", "table_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    table_id: Mapped[str] = mapped_column(String(36), ForeignKey("tables.id"), nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)  # {field_id: value}
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    table: Mapped["Table"] = relationship(back_populates="records")
+
+
+# ── Forms ──
+
+class Form(Base):
+    """User-created form that collects data and triggers workflows."""
+    __tablename__ = "forms"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), default="Untitled Form")
+    description: Mapped[str] = mapped_column(Text, default="")
+    fields: Mapped[dict] = mapped_column(JSON, default=list)  # [{id, label, type, required, options, placeholder}]
+    # Appearance
+    primary_color: Mapped[str] = mapped_column(String(10), default="#7C3AED")
+    submit_text: Mapped[str] = mapped_column(String(100), default="Submit")
+    success_message: Mapped[str] = mapped_column(String(500), default="Thank you for your submission!")
+    # Connected table + workflow
+    connected_table_id: Mapped[str] = mapped_column(String(36), default="")
+    connected_workflow_id: Mapped[str] = mapped_column(String(36), default="")
+    # Status
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    slug: Mapped[str] = mapped_column(String(30), unique=True, default=lambda: "f_" + new_id()[:12])
+    submission_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    submissions: Mapped[list["FormSubmission"]] = relationship(back_populates="form", cascade="all, delete-orphan")
+
+
+class FormSubmission(Base):
+    """A single form submission from a visitor."""
+    __tablename__ = "form_submissions"
+    __table_args__ = (Index("ix_form_submissions_form", "form_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    form_id: Mapped[str] = mapped_column(String(36), ForeignKey("forms.id"), nullable=False)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)  # {field_id: value}
+    visitor_info: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    form: Mapped["Form"] = relationship(back_populates="submissions")
+
+
+# ── Billing ──
+
+class Subscription(Base):
+    """Stripe subscription tracking."""
+    __tablename__ = "subscriptions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    plan: Mapped[str] = mapped_column(String(20), nullable=False)  # starter, pro, team, enterprise
+    status: Mapped[str] = mapped_column(String(30), default="active")  # active, canceled, past_due, trialing
+    stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
+    stripe_price_id: Mapped[str] = mapped_column(String(100), default="")
+    current_period_start: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class Invoice(Base):
+    """Payment/invoice history."""
+    __tablename__ = "invoices"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    stripe_invoice_id: Mapped[str] = mapped_column(String(100), default="")
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="usd")
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, paid, failed
+    description: Mapped[str] = mapped_column(String(500), default="")
+    invoice_url: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# ── Plan limits (lookup table) ──
+PLAN_LIMITS = {
+    "free":       {"workflows": 5,    "runs_per_month": 100,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3},
+    "starter":    {"workflows": 20,   "runs_per_month": 1000,  "team_members": 1,  "chatbots": 3,  "agents": 3,  "tables": 10, "forms": 10},
+    "pro":        {"workflows": 999,  "runs_per_month": 10000, "team_members": 5,  "chatbots": 10, "agents": 10, "tables": 50, "forms": 50},
+    "team":       {"workflows": 999,  "runs_per_month": 99999, "team_members": 20, "chatbots": 50, "agents": 50, "tables": 999,"forms": 999},
+    "enterprise": {"workflows": 999,  "runs_per_month": 99999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999},
+}

@@ -1,0 +1,316 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+from database import get_db
+from models import User, Table, TableRecord, new_id
+from auth import get_current_user
+
+router = APIRouter(prefix="/api/tables", tags=["tables"])
+
+
+# ── List tables ──
+@router.get("")
+async def list_tables(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    search: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    q = select(Table).where(Table.user_id == user.id)
+    if search:
+        q = q.where(
+            Table.name.ilike(f"%{search}%") | Table.description.ilike(f"%{search}%")
+        )
+    q = q.order_by(Table.updated_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
+    tables = result.scalars().all()
+
+    # Attach live record counts
+    out = []
+    for t in tables:
+        count_q = select(func.count()).select_from(TableRecord).where(TableRecord.table_id == t.id)
+        count_result = await db.execute(count_q)
+        record_count = count_result.scalar() or 0
+        out.append({
+            "id": t.id,
+            "name": t.name,
+            "description": t.description,
+            "fields": t.fields,
+            "views": t.views,
+            "record_count": record_count,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+        })
+    return out
+
+
+def _table_dict(t: Table, record_count: int = 0) -> dict:
+    return {
+        "id": t.id,
+        "name": t.name,
+        "description": t.description,
+        "fields": t.fields,
+        "views": t.views,
+        "record_count": record_count,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+    }
+
+
+def _record_dict(r: TableRecord) -> dict:
+    return {
+        "id": r.id,
+        "table_id": r.table_id,
+        "data": r.data,
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+        "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+    }
+
+
+# ── Create table ──
+@router.post("")
+async def create_table(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    t = Table(
+        id=new_id(),
+        user_id=user.id,
+        name=req.get("name", "Untitled Table"),
+        description=req.get("description", ""),
+        fields=req.get("fields", []),
+        views=req.get("views", []),
+    )
+    db.add(t)
+    await db.commit()
+    await db.refresh(t)
+    return _table_dict(t, 0)
+
+
+# ── Get table ──
+@router.get("/{table_id}")
+async def get_table(
+    table_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    count_result = await db.execute(
+        select(func.count()).select_from(TableRecord).where(TableRecord.table_id == t.id)
+    )
+    record_count = count_result.scalar() or 0
+    return _table_dict(t, record_count)
+
+
+# ── Update table ──
+@router.put("/{table_id}")
+async def update_table(
+    table_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    for field in ("name", "description", "fields", "views"):
+        if field in req:
+            setattr(t, field, req[field])
+
+    await db.commit()
+    await db.refresh(t)
+
+    count_result = await db.execute(
+        select(func.count()).select_from(TableRecord).where(TableRecord.table_id == t.id)
+    )
+    record_count = count_result.scalar() or 0
+    return _table_dict(t, record_count)
+
+
+# ── Delete table ──
+@router.delete("/{table_id}")
+async def delete_table(
+    table_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    await db.delete(t)
+    await db.commit()
+    return {"message": "Deleted"}
+
+
+# ── List records ──
+@router.get("/{table_id}/records")
+async def list_records(
+    table_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    sort_field: str | None = Query(None),
+    sort_dir: str | None = Query("asc"),
+):
+    # Verify ownership
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    q = select(TableRecord).where(TableRecord.table_id == table_id)
+    q = q.order_by(TableRecord.created_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
+    records = result.scalars().all()
+
+    # Total count for pagination
+    count_result = await db.execute(
+        select(func.count()).select_from(TableRecord).where(TableRecord.table_id == table_id)
+    )
+    total = count_result.scalar() or 0
+
+    return {
+        "records": [_record_dict(r) for r in records],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+# ── Create record ──
+@router.post("/{table_id}/records")
+async def create_record(
+    table_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    record = TableRecord(
+        id=new_id(),
+        table_id=table_id,
+        data=req.get("data", {}),
+    )
+    db.add(record)
+    await db.commit()
+    await db.refresh(record)
+    return _record_dict(record)
+
+
+# ── Update record ──
+@router.put("/{table_id}/records/{record_id}")
+async def update_record(
+    table_id: str,
+    record_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Verify ownership
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    result = await db.execute(
+        select(TableRecord).where(TableRecord.id == record_id, TableRecord.table_id == table_id)
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+
+    if "data" in req:
+        # Merge new data with existing
+        merged = {**(record.data or {}), **req["data"]}
+        record.data = merged
+
+    await db.commit()
+    await db.refresh(record)
+    return _record_dict(record)
+
+
+# ── Delete record ──
+@router.delete("/{table_id}/records/{record_id}")
+async def delete_record(
+    table_id: str,
+    record_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    result = await db.execute(
+        select(TableRecord).where(TableRecord.id == record_id, TableRecord.table_id == table_id)
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+
+    await db.delete(record)
+    await db.commit()
+    return {"message": "Deleted"}
+
+
+# ── Bulk create records ──
+@router.post("/{table_id}/records/bulk")
+async def bulk_create_records(
+    table_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    items = req.get("records", [])
+    if not isinstance(items, list):
+        raise HTTPException(status_code=400, detail="'records' must be a list")
+    if len(items) > 500:
+        raise HTTPException(status_code=400, detail="Max 500 records per bulk request")
+
+    created = []
+    for item in items:
+        record = TableRecord(
+            id=new_id(),
+            table_id=table_id,
+            data=item.get("data", {}) if isinstance(item, dict) else {},
+        )
+        db.add(record)
+        created.append(record)
+
+    await db.commit()
+    for r in created:
+        await db.refresh(r)
+
+    return {"created": len(created), "records": [_record_dict(r) for r in created]}

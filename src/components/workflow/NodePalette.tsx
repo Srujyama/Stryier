@@ -8,7 +8,7 @@ import {
   Variable, Code2, Braces, Type, Calculator,
   MessageCircle, Bell, Smartphone,
   Upload, FileDown, FileSpreadsheet,
-  ScrollText, Archive,
+  ScrollText, Archive, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -40,6 +40,7 @@ const NODE_TEMPLATES: NodeTemplate[] = [
 
   // ── Logic ──
   { type: 'condition', label: 'Condition', icon: GitBranch, category: 'logic', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Branch on value' },
+  { type: 'paths', label: 'Paths', icon: GitBranch, category: 'logic', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Multi-branch conditional routing' },
   { type: 'switch', label: 'Switch', icon: Split, category: 'logic', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Multi-way branching' },
   { type: 'loop', label: 'Loop', icon: Repeat, category: 'logic', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Iterate over items' },
   { type: 'filter', label: 'Filter', icon: Filter, category: 'logic', color: 'text-blue-400 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20', description: 'Filter items by condition' },
@@ -62,6 +63,9 @@ const NODE_TEMPLATES: NodeTemplate[] = [
   { type: 'json_parse', label: 'JSON Parse', icon: Braces, category: 'data', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Parse or build JSON' },
   { type: 'text_template', label: 'Text Template', icon: Type, category: 'data', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Compose text from template' },
   { type: 'math', label: 'Math', icon: Calculator, category: 'data', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Math operations on values' },
+  { type: 'formatter', label: 'Formatter', icon: Type, category: 'data', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Text, number, date transforms' },
+  { type: 'lookup_table', label: 'Lookup Table', icon: Search, category: 'data', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Map values to other values' },
+  { type: 'sub_workflow', label: 'Sub-Workflow', icon: GitBranch, category: 'data', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Call another workflow' },
 
   // ── Communication ──
   { type: 'sms', label: 'Send SMS', icon: Smartphone, category: 'communication', color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/30 hover:bg-zinc-500/20', description: 'Send SMS via Twilio' },

@@ -1,0 +1,622 @@
+import { useEffect, useState, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft, Save, Loader2, Settings, BookOpen, Palette, Rocket,
+  Copy, Check, Send, Bot, ToggleLeft, ToggleRight, MessageSquare,
+} from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
+import { auth } from '../lib/firebase';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
+
+interface Chatbot {
+  id: string;
+  name: string;
+  instructions: string;
+  model: string;
+  is_active: boolean;
+  welcome_message: string;
+  knowledge: string;
+  primary_color: string;
+  position: 'bottom-right' | 'bottom-left';
+  avatar_url: string;
+  embed_id: string;
+  conversation_count: number;
+  created_at: string;
+}
+
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Not authenticated');
+  const res = await fetch(`${backendUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(options.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(body || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+const MODELS = [
+  { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
+  { value: 'gpt-4o', label: 'GPT-4o' },
+  { value: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+  { value: 'claude-haiku-3-20250722', label: 'Claude Haiku 3' },
+];
+
+type Tab = 'setup' | 'knowledge' | 'appearance' | 'deploy';
+
+const TABS: { key: Tab; label: string; icon: typeof Settings }[] = [
+  { key: 'setup', label: 'Setup', icon: Settings },
+  { key: 'knowledge', label: 'Knowledge', icon: BookOpen },
+  { key: 'appearance', label: 'Appearance', icon: Palette },
+  { key: 'deploy', label: 'Deploy', icon: Rocket },
+];
+
+export default function ChatbotEditorPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+
+  const [chatbot, setChatbot] = useState<Chatbot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState<Tab>('setup');
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Form state
+  const [name, setName] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [model, setModel] = useState('claude-sonnet-4-20250514');
+  const [welcomeMessage, setWelcomeMessage] = useState('');
+  const [knowledge, setKnowledge] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('#7c3aed');
+  const [position, setPosition] = useState<'bottom-right' | 'bottom-left'>('bottom-right');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [isActive, setIsActive] = useState(false);
+
+  // Test chat state
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatSending, setChatSending] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Clipboard state
+  const [copied, setCopied] = useState(false);
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!id) return;
+    setLoading(true);
+    apiFetch<Chatbot>(`/api/chatbots/${id}`)
+      .then((data) => {
+        setChatbot(data);
+        setName(data.name || '');
+        setInstructions(data.instructions || '');
+        setModel(data.model || 'claude-sonnet-4-20250514');
+        setWelcomeMessage(data.welcome_message || '');
+        setKnowledge(data.knowledge || '');
+        setPrimaryColor(data.primary_color || '#7c3aed');
+        setPosition(data.position || 'bottom-right');
+        setAvatarUrl(data.avatar_url || '');
+        setIsActive(data.is_active ?? false);
+      })
+      .catch((e) => {
+        showToast('error', `Failed to load chatbot: ${(e as Error).message}`);
+        setTimeout(() => navigate('/chatbots'), 2000);
+      })
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  const handleSave = async () => {
+    if (!guardDemo('save chatbots')) return;
+    if (!id) return;
+    setSaving(true);
+    try {
+      const updated = await apiFetch<Chatbot>(`/api/chatbots/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name,
+          instructions,
+          model,
+          welcome_message: welcomeMessage,
+          knowledge,
+          primary_color: primaryColor,
+          position,
+          avatar_url: avatarUrl,
+          is_active: isActive,
+        }),
+      });
+      setChatbot(updated);
+      showToast('success', 'Chatbot saved');
+    } catch (e) {
+      showToast('error', `Save failed: ${(e as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestSend = async () => {
+    if (!chatInput.trim() || chatSending || !id) return;
+    const userMsg: ChatMessage = { role: 'user', content: chatInput.trim() };
+    setChatMessages(prev => [...prev, userMsg]);
+    setChatInput('');
+    setChatSending(true);
+    try {
+      const res = await apiFetch<{ reply: string }>(`/api/chatbots/${id}/test`, {
+        method: 'POST',
+        body: JSON.stringify({
+          messages: [...chatMessages, userMsg].map(m => ({ role: m.role, content: m.content })),
+        }),
+      });
+      setChatMessages(prev => [...prev, { role: 'assistant', content: res.reply }]);
+    } catch (e) {
+      setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${(e as Error).message}` }]);
+    } finally {
+      setChatSending(false);
+    }
+  };
+
+  const handleCopyEmbed = () => {
+    const embedCode = `<script src="https://stryda.ai/embed.js" data-chatbot-id="${chatbot?.embed_id || id}"></script>`;
+    navigator.clipboard.writeText(embedCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (loading || !chatbot) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 size={24} className="animate-spin text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Loading chatbot...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen flex flex-col">
+      {/* Header */}
+      <div className="bg-card border-b border-border px-6 py-3 flex items-center gap-4 shrink-0">
+        <button
+          onClick={() => navigate('/chatbots')}
+          className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft size={18} />
+        </button>
+
+        <div className="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+          <Bot size={16} className="text-violet-400" />
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <h1 className="text-base font-semibold text-foreground truncate">{name || 'Untitled Chatbot'}</h1>
+          <p className="text-[11px] text-muted-foreground">Chatbot editor</p>
+        </div>
+
+        {/* Toast */}
+        {toast && (
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right ${
+            toast.type === 'error'
+              ? 'bg-red-500/10 border border-red-500/20 text-red-400'
+              : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+          }`}>
+            {toast.type === 'error' ? '!' : <Check size={12} />}
+            {toast.message}
+          </div>
+        )}
+
+        <Badge variant={isActive ? 'success' : 'secondary'}>
+          {isActive ? 'Active' : 'Inactive'}
+        </Badge>
+      </div>
+
+      {/* Tab bar */}
+      <div className="bg-card border-b border-border px-6 flex gap-1 shrink-0">
+        {TABS.map(tab => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center gap-1.5 px-4 py-3 text-xs font-medium border-b-2 transition-colors ${
+                activeTab === tab.key
+                  ? 'border-violet-400 text-violet-400'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Icon size={13} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-y-auto">
+        {/* ── Setup Tab ── */}
+        {activeTab === 'setup' && (
+          <div className="max-w-2xl mx-auto p-8 space-y-6 animate-fade-in">
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Name</label>
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="My Chatbot" />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Instructions</label>
+              <p className="text-xs text-muted-foreground mb-2">Define your chatbot's persona, behavior, and rules</p>
+              <Textarea
+                value={instructions}
+                onChange={e => setInstructions(e.target.value)}
+                placeholder="You are a friendly customer support agent for..."
+                rows={8}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Model</label>
+              <select
+                value={model}
+                onChange={e => setModel(e.target.value)}
+                className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-violet-500/30 outline-none"
+              >
+                {MODELS.map(m => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Welcome Message</label>
+              <Input
+                value={welcomeMessage}
+                onChange={e => setWelcomeMessage(e.target.value)}
+                placeholder="Hi! How can I help you today?"
+              />
+            </div>
+
+            <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+              {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+            </Button>
+          </div>
+        )}
+
+        {/* ── Knowledge Tab ── */}
+        {activeTab === 'knowledge' && (
+          <div className="max-w-2xl mx-auto p-8 space-y-6 animate-fade-in">
+            <div>
+              <h2 className="text-lg font-semibold mb-1">Knowledge Base</h2>
+              <p className="text-sm text-muted-foreground mb-4">
+                Paste information your chatbot should know about. This content will be included in the chatbot's context when answering questions.
+              </p>
+              <Textarea
+                value={knowledge}
+                onChange={e => setKnowledge(e.target.value)}
+                placeholder="Paste your FAQ, product docs, company info, pricing details, or any other knowledge here..."
+                rows={20}
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground mt-2">
+                {knowledge.length.toLocaleString()} characters
+              </p>
+            </div>
+
+            <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+              {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+            </Button>
+          </div>
+        )}
+
+        {/* ── Appearance Tab ── */}
+        {activeTab === 'appearance' && (
+          <div className="max-w-4xl mx-auto p-8 animate-fade-in">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Settings */}
+              <div className="space-y-6">
+                <h2 className="text-lg font-semibold">Widget Appearance</h2>
+
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Primary Color</label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      value={primaryColor}
+                      onChange={e => setPrimaryColor(e.target.value)}
+                      className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent"
+                    />
+                    <Input
+                      value={primaryColor}
+                      onChange={e => setPrimaryColor(e.target.value)}
+                      placeholder="#7c3aed"
+                      className="w-32 font-mono text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Position</label>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setPosition('bottom-right')}
+                      className={`px-4 py-2 text-xs rounded-lg border transition-colors ${
+                        position === 'bottom-right'
+                          ? 'border-violet-400 bg-violet-500/10 text-violet-400'
+                          : 'border-border text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Bottom Right
+                    </button>
+                    <button
+                      onClick={() => setPosition('bottom-left')}
+                      className={`px-4 py-2 text-xs rounded-lg border transition-colors ${
+                        position === 'bottom-left'
+                          ? 'border-violet-400 bg-violet-500/10 text-violet-400'
+                          : 'border-border text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Bottom Left
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Avatar URL</label>
+                  <Input
+                    value={avatarUrl}
+                    onChange={e => setAvatarUrl(e.target.value)}
+                    placeholder="https://example.com/avatar.png"
+                  />
+                </div>
+
+                <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+                  {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+                </Button>
+              </div>
+
+              {/* Live preview */}
+              <div>
+                <h2 className="text-lg font-semibold mb-4">Preview</h2>
+                <div className="bg-muted rounded-xl p-6 relative min-h-[400px] border border-border">
+                  {/* Mock page background */}
+                  <div className="space-y-3 opacity-20">
+                    <div className="h-4 bg-foreground/20 rounded w-3/4" />
+                    <div className="h-4 bg-foreground/20 rounded w-1/2" />
+                    <div className="h-4 bg-foreground/20 rounded w-2/3" />
+                    <div className="h-20 bg-foreground/10 rounded mt-6" />
+                  </div>
+
+                  {/* Chat widget preview */}
+                  <div
+                    className={`absolute bottom-4 ${position === 'bottom-right' ? 'right-4' : 'left-4'}`}
+                  >
+                    {/* Chat window */}
+                    <div className="w-72 bg-card border border-border rounded-xl shadow-2xl overflow-hidden mb-3">
+                      {/* Widget header */}
+                      <div
+                        className="px-4 py-3 flex items-center gap-2"
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        {avatarUrl ? (
+                          <img src={avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+                        ) : (
+                          <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
+                            <Bot size={14} className="text-white" />
+                          </div>
+                        )}
+                        <span className="text-sm font-medium text-white">{name || 'Chatbot'}</span>
+                      </div>
+                      {/* Messages preview */}
+                      <div className="p-3 space-y-2 bg-card">
+                        <div className="flex gap-2">
+                          <div className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center" style={{ backgroundColor: `${primaryColor}20` }}>
+                            <Bot size={10} style={{ color: primaryColor }} />
+                          </div>
+                          <div className="bg-muted rounded-lg rounded-tl-none px-3 py-2 text-xs text-foreground max-w-[200px]">
+                            {welcomeMessage || 'Hi! How can I help you today?'}
+                          </div>
+                        </div>
+                        <div className="flex justify-end">
+                          <div className="rounded-lg rounded-tr-none px-3 py-2 text-xs text-white max-w-[200px]" style={{ backgroundColor: primaryColor }}>
+                            Tell me about pricing
+                          </div>
+                        </div>
+                      </div>
+                      {/* Input preview */}
+                      <div className="border-t border-border px-3 py-2 flex items-center gap-2">
+                        <div className="flex-1 bg-muted rounded-md px-3 py-1.5 text-xs text-muted-foreground">
+                          Type a message...
+                        </div>
+                        <div
+                          className="w-7 h-7 rounded-md flex items-center justify-center"
+                          style={{ backgroundColor: primaryColor }}
+                        >
+                          <Send size={10} className="text-white" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* FAB button */}
+                    <div className={`flex ${position === 'bottom-right' ? 'justify-end' : 'justify-start'}`}>
+                      <div
+                        className="w-12 h-12 rounded-full shadow-lg flex items-center justify-center cursor-pointer"
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        <MessageSquare size={20} className="text-white" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Deploy Tab ── */}
+        {activeTab === 'deploy' && (
+          <div className="max-w-5xl mx-auto p-8 animate-fade-in">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Left: settings + embed */}
+              <div className="space-y-6">
+                <h2 className="text-lg font-semibold">Deployment</h2>
+
+                {/* Active toggle */}
+                <Card>
+                  <div className="p-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Chatbot Status</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {isActive ? 'Your chatbot is live and responding to visitors' : 'Your chatbot is inactive and won\'t respond'}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (!guardDemo('toggle chatbot status')) return;
+                        setIsActive(!isActive);
+                      }}
+                      className="text-foreground"
+                    >
+                      {isActive ? (
+                        <ToggleRight size={36} className="text-emerald-400" />
+                      ) : (
+                        <ToggleLeft size={36} className="text-muted-foreground" />
+                      )}
+                    </button>
+                  </div>
+                </Card>
+
+                {/* Embed code */}
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Embed Code</label>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    Add this snippet to your website's HTML, just before the closing &lt;/body&gt; tag.
+                  </p>
+                  <div className="relative">
+                    <pre className="bg-muted border border-border rounded-lg p-4 text-xs font-mono text-foreground overflow-x-auto">
+{`<script
+  src="https://stryda.ai/embed.js"
+  data-chatbot-id="${chatbot.embed_id || id}"
+></script>`}
+                    </pre>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyEmbed}
+                      className="absolute top-2 right-2 gap-1"
+                    >
+                      {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                    </Button>
+                  </div>
+                </div>
+
+                <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+                  {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+                </Button>
+              </div>
+
+              {/* Right: test chat */}
+              <div className="flex flex-col">
+                <h2 className="text-lg font-semibold mb-4">Test Chat</h2>
+                <Card className="flex-1 flex flex-col min-h-[500px]">
+                  {/* Chat header */}
+                  <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-violet-500/10 flex items-center justify-center">
+                      <Bot size={14} className="text-violet-400" />
+                    </div>
+                    <span className="text-sm font-medium">{name || 'Chatbot'}</span>
+                    <Badge variant="info" className="ml-auto text-[10px]">Test Mode</Badge>
+                  </div>
+
+                  {/* Messages */}
+                  <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    {chatMessages.length === 0 && (
+                      <div className="text-center py-12">
+                        <MessageSquare size={24} className="text-muted-foreground/30 mx-auto mb-3" />
+                        <p className="text-xs text-muted-foreground">
+                          Send a message to test your chatbot
+                        </p>
+                      </div>
+                    )}
+                    {chatMessages.map((msg, i) => (
+                      <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'gap-2'}`}>
+                        {msg.role === 'assistant' && (
+                          <div className="w-6 h-6 rounded-full bg-violet-500/10 flex items-center justify-center shrink-0 mt-0.5">
+                            <Bot size={10} className="text-violet-400" />
+                          </div>
+                        )}
+                        <div
+                          className={`rounded-lg px-3 py-2 text-sm max-w-[80%] ${
+                            msg.role === 'user'
+                              ? 'bg-violet-500/20 text-foreground rounded-tr-none'
+                              : 'bg-muted text-foreground rounded-tl-none'
+                          }`}
+                        >
+                          <p className="whitespace-pre-wrap">{msg.content}</p>
+                        </div>
+                      </div>
+                    ))}
+                    {chatSending && (
+                      <div className="flex gap-2">
+                        <div className="w-6 h-6 rounded-full bg-violet-500/10 flex items-center justify-center shrink-0">
+                          <Bot size={10} className="text-violet-400" />
+                        </div>
+                        <div className="bg-muted rounded-lg rounded-tl-none px-3 py-2">
+                          <Loader2 size={14} className="animate-spin text-muted-foreground" />
+                        </div>
+                      </div>
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  {/* Input */}
+                  <div className="border-t border-border p-3 flex items-center gap-2">
+                    <Input
+                      value={chatInput}
+                      onChange={e => setChatInput(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleTestSend(); } }}
+                      placeholder="Type a message..."
+                      className="flex-1"
+                      disabled={chatSending}
+                    />
+                    <Button
+                      onClick={handleTestSend}
+                      disabled={chatSending || !chatInput.trim()}
+                      size="sm"
+                      className="gap-1"
+                    >
+                      <Send size={12} />
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

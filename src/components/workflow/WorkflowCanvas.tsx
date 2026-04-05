@@ -254,7 +254,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
         ai_summarize: 'AI Summarize', ai_classify: 'AI Classify', ai_extract: 'AI Extract',
         ai_generate_image: 'AI Image Gen', ai_sentiment: 'AI Sentiment',
         // Logic
-        condition: 'Condition', switch: 'Switch', loop: 'Loop', filter: 'Filter',
+        condition: 'Condition', paths: 'Paths', switch: 'Switch', loop: 'Loop', filter: 'Filter',
         merge: 'Merge', delay: 'Delay', error_handler: 'Error Handler',
         // Integrations
         webhook: 'HTTP Request', email_send: 'Send Email', slack: 'Slack Message',
@@ -276,7 +276,8 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
         ai_transform: 'AI transforms or reformats data', ai_summarize: 'AI summarizes long text into key points',
         ai_classify: 'AI categorizes input into predefined labels', ai_extract: 'AI extracts structured data from text',
         ai_generate_image: 'Generate images using AI models', ai_sentiment: 'Analyze sentiment and emotional tone',
-        condition: 'Branch based on a field value', switch: 'Route to different branches based on value',
+        condition: 'Branch based on a field value', paths: 'Multi-branch conditional routing',
+        switch: 'Route to different branches based on value',
         loop: 'Iterate over a list of items', filter: 'Filter items based on a condition',
         merge: 'Combine results from multiple branches', delay: 'Wait before continuing',
         error_handler: 'Catch and handle errors gracefully',
@@ -317,6 +318,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
         email_trigger: { emailFilter: '' },
         form_trigger: { formFields: '' },
         condition: { conditionField: '', conditionOp: 'equals', conditionValue: '' },
+        paths: { paths: [{ name: 'Path A', condition: '' }, { name: 'Path B', condition: '' }] },
         switch: { switchField: '', switchCases: '' },
         loop: { loopSource: '', loopVariable: 'item' },
         filter: { filterField: '', filterOp: 'equals', filterValue: '' },

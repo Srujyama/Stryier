@@ -1,0 +1,331 @@
+import asyncio
+import json
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+from database import get_db
+from models import User, Agent, AgentRun, new_id
+from auth import get_current_user
+from agent_engine import execute_agent
+
+router = APIRouter(prefix="/api/agents", tags=["agents"])
+
+
+# ── List user's agents ──
+@router.get("")
+async def list_agents(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    search: str | None = Query(None, description="Search by name or goal"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    q = select(Agent).where(Agent.user_id == user.id)
+    if search:
+        q = q.where(
+            Agent.name.ilike(f"%{search}%") | Agent.goal.ilike(f"%{search}%")
+        )
+    q = q.order_by(Agent.updated_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
+    agents = result.scalars().all()
+
+    # Attach run counts
+    out = []
+    for agent in agents:
+        count_result = await db.execute(
+            select(func.count()).where(AgentRun.agent_id == agent.id)
+        )
+        run_count = count_result.scalar() or 0
+        out.append({
+            "id": agent.id,
+            "name": agent.name,
+            "goal": agent.goal,
+            "instructions": agent.instructions,
+            "model": agent.model,
+            "allowed_integrations": agent.allowed_integrations,
+            "allowed_actions": agent.allowed_actions,
+            "require_approval": agent.require_approval,
+            "max_actions_per_run": agent.max_actions_per_run,
+            "max_cost_per_run": agent.max_cost_per_run,
+            "trigger_type": agent.trigger_type,
+            "cron_expression": agent.cron_expression,
+            "is_active": agent.is_active,
+            "created_at": agent.created_at.isoformat(),
+            "updated_at": agent.updated_at.isoformat(),
+            "run_count": run_count,
+        })
+    return out
+
+
+# ── Create agent ──
+@router.post("")
+async def create_agent(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    agent = Agent(
+        user_id=user.id,
+        name=req.get("name", "My Agent"),
+        goal=req.get("goal", ""),
+        instructions=req.get("instructions", ""),
+        model=req.get("model", "claude-sonnet-4-20250514"),
+        allowed_integrations=req.get("allowed_integrations", []),
+        allowed_actions=req.get("allowed_actions", []),
+        require_approval=req.get("require_approval", False),
+        max_actions_per_run=req.get("max_actions_per_run", 10),
+        max_cost_per_run=req.get("max_cost_per_run", 1.0),
+        trigger_type=req.get("trigger_type", "manual"),
+        cron_expression=req.get("cron_expression", ""),
+    )
+    db.add(agent)
+    await db.commit()
+    await db.refresh(agent)
+    return {
+        "id": agent.id,
+        "name": agent.name,
+        "goal": agent.goal,
+        "instructions": agent.instructions,
+        "model": agent.model,
+        "allowed_integrations": agent.allowed_integrations,
+        "allowed_actions": agent.allowed_actions,
+        "require_approval": agent.require_approval,
+        "max_actions_per_run": agent.max_actions_per_run,
+        "max_cost_per_run": agent.max_cost_per_run,
+        "trigger_type": agent.trigger_type,
+        "cron_expression": agent.cron_expression,
+        "is_active": agent.is_active,
+        "created_at": agent.created_at.isoformat(),
+        "updated_at": agent.updated_at.isoformat(),
+    }
+
+
+# ── Get agent with run count ──
+@router.get("/{agent_id}")
+async def get_agent(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    count_result = await db.execute(
+        select(func.count()).where(AgentRun.agent_id == agent.id)
+    )
+    run_count = count_result.scalar() or 0
+
+    return {
+        "id": agent.id,
+        "name": agent.name,
+        "goal": agent.goal,
+        "instructions": agent.instructions,
+        "model": agent.model,
+        "allowed_integrations": agent.allowed_integrations,
+        "allowed_actions": agent.allowed_actions,
+        "require_approval": agent.require_approval,
+        "max_actions_per_run": agent.max_actions_per_run,
+        "max_cost_per_run": agent.max_cost_per_run,
+        "trigger_type": agent.trigger_type,
+        "cron_expression": agent.cron_expression,
+        "is_active": agent.is_active,
+        "created_at": agent.created_at.isoformat(),
+        "updated_at": agent.updated_at.isoformat(),
+        "run_count": run_count,
+    }
+
+
+# ── Update agent ──
+@router.put("/{agent_id}")
+async def update_agent(
+    agent_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    updatable_fields = [
+        "name", "goal", "instructions", "model",
+        "allowed_integrations", "allowed_actions",
+        "require_approval", "max_actions_per_run", "max_cost_per_run",
+        "trigger_type", "cron_expression", "is_active",
+    ]
+    for field in updatable_fields:
+        if field in req:
+            setattr(agent, field, req[field])
+
+    await db.commit()
+    await db.refresh(agent)
+    return {
+        "id": agent.id,
+        "name": agent.name,
+        "goal": agent.goal,
+        "instructions": agent.instructions,
+        "model": agent.model,
+        "allowed_integrations": agent.allowed_integrations,
+        "allowed_actions": agent.allowed_actions,
+        "require_approval": agent.require_approval,
+        "max_actions_per_run": agent.max_actions_per_run,
+        "max_cost_per_run": agent.max_cost_per_run,
+        "trigger_type": agent.trigger_type,
+        "cron_expression": agent.cron_expression,
+        "is_active": agent.is_active,
+        "created_at": agent.created_at.isoformat(),
+        "updated_at": agent.updated_at.isoformat(),
+    }
+
+
+# ── Delete agent ──
+@router.delete("/{agent_id}")
+async def delete_agent(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    await db.delete(agent)
+    await db.commit()
+    return {"message": "Deleted"}
+
+
+# ── Trigger agent run ──
+@router.post("/{agent_id}/run")
+async def run_agent(
+    agent_id: str,
+    req: dict | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    run = AgentRun(
+        agent_id=agent.id,
+        status="running",
+        trigger="manual",
+        input_data=req.get("input_data", {}) if req else {},
+    )
+    db.add(run)
+    await db.commit()
+    await db.refresh(run)
+
+    # Execute in background (non-blocking)
+    asyncio.create_task(_run_agent_in_background(run.id))
+
+    return {
+        "id": run.id,
+        "agent_id": run.agent_id,
+        "status": run.status,
+        "trigger": run.trigger,
+        "input_data": run.input_data,
+        "steps": run.steps,
+        "total_steps": run.total_steps,
+        "total_tokens": run.total_tokens,
+        "total_cost": run.total_cost,
+        "started_at": run.started_at.isoformat(),
+        "completed_at": None,
+    }
+
+
+async def _run_agent_in_background(run_id: str):
+    """Execute an agent run in the background with its own DB session."""
+    from database import async_session
+    async with async_session() as db:
+        await execute_agent(run_id, db)
+
+
+# ── List runs ──
+@router.get("/{agent_id}/runs")
+async def list_agent_runs(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    # Verify ownership
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    result = await db.execute(
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent_id)
+        .order_by(AgentRun.started_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    runs = result.scalars().all()
+    return [
+        {
+            "id": r.id,
+            "agent_id": r.agent_id,
+            "status": r.status,
+            "trigger": r.trigger,
+            "total_steps": r.total_steps,
+            "total_tokens": r.total_tokens,
+            "total_cost": r.total_cost,
+            "started_at": r.started_at.isoformat(),
+            "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+        }
+        for r in runs
+    ]
+
+
+# ── Get run with step log ──
+@router.get("/{agent_id}/runs/{run_id}")
+async def get_agent_run(
+    agent_id: str,
+    run_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Verify ownership
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    result = await db.execute(
+        select(AgentRun).where(AgentRun.id == run_id, AgentRun.agent_id == agent_id)
+    )
+    run = result.scalar_one_or_none()
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    return {
+        "id": run.id,
+        "agent_id": run.agent_id,
+        "status": run.status,
+        "trigger": run.trigger,
+        "input_data": run.input_data,
+        "steps": run.steps,
+        "total_steps": run.total_steps,
+        "total_tokens": run.total_tokens,
+        "total_cost": run.total_cost,
+        "started_at": run.started_at.isoformat(),
+        "completed_at": run.completed_at.isoformat() if run.completed_at else None,
+    }
