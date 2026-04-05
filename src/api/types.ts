@@ -23,6 +23,8 @@ export interface WorkflowOut {
   template_category: string;
   trigger_type: string;
   cron_expression: string;
+  status?: string;
+  published_canvas_data?: CanvasData;
   created_at: string;
   updated_at: string;
 }

@@ -2,9 +2,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { guardDemo } from '../lib/demoGuard';
 import {
-  ArrowLeft, Play, Settings, AlertCircle, Check,
+  ArrowLeft, ArrowDown, Play, Settings, AlertCircle, Check,
   Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
-  Activity, List,
+  Activity, List, Upload,
 } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client';
@@ -36,6 +36,7 @@ export default function WorkflowEditorPage() {
   const [runs, setRuns] = useState<RunOut[]>([]);
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedRun, setSelectedRun] = useState<RunOut | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -92,6 +93,23 @@ export default function WorkflowEditorPage() {
       setToast({ type: 'error', message: `Save failed: ${(e as Error).message}` });
       setTimeout(() => setToast(null), 4000);
     } finally { setSaving(false); }
+  };
+
+  const handlePublish = async () => {
+    if (!guardDemo('publish workflows')) return;
+    if (!id) return;
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/workflows/${id}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` } });
+      if (!res.ok) throw new Error('Publish failed');
+      const updated = await res.json();
+      setCurrent(updated);
+      setToast({ type: 'success', message: 'Workflow published' });
+      setTimeout(() => setToast(null), 3000);
+    } catch (e) {
+      setToast({ type: 'error', message: (e as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    } finally { setPublishing(false); }
   };
 
   const handleRun = async () => {
@@ -188,6 +206,21 @@ export default function WorkflowEditorPage() {
             )}
           >
             <Settings size={13} /> Settings
+          </button>
+          <span className={clsx(
+            'px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider border',
+            current.status === 'published'
+              ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
+              : 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
+          )}>
+            {current.status === 'published' ? 'Published' : 'Draft'}
+          </span>
+          <button
+            onClick={handlePublish}
+            disabled={publishing}
+            className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-emerald-600/25 transition-all disabled:opacity-50"
+          >
+            <Upload size={13} /> {publishing ? 'Publishing...' : 'Publish'}
           </button>
           <button
             onClick={handleRun}
@@ -328,7 +361,15 @@ export default function WorkflowEditorPage() {
                       <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-2">Node Results</p>
                       <div className="space-y-1.5">
                         {Object.entries(selectedRun.node_results).map(([nodeId, result]) => {
-                          const r = result as { status?: string; result?: { text?: string; cost?: number } };
+                          const r = result as { status?: string; result?: Record<string, unknown> };
+                          const res = (typeof r.result === 'string' ? (() => { try { return JSON.parse(r.result); } catch { return r.result; } })() : r.result) as Record<string, unknown> | string | undefined;
+                          const resObj = typeof res === 'object' && res ? res : {};
+                          const text = resObj.text as string | undefined;
+                          const cost = resObj.cost as number | undefined;
+                          const pdfBase64 = resObj.pdf_base64 as string | undefined;
+                          const pdfFilename = (resObj.download_filename as string) || 'document.pdf';
+                          const pdfMessage = resObj.message as string | undefined;
+
                           return (
                             <div key={nodeId} className="bg-muted/50 rounded-lg p-2.5">
                               <div className="flex items-center justify-between mb-1">
@@ -337,26 +378,38 @@ export default function WorkflowEditorPage() {
                                   r.status === 'completed' ? 'text-emerald-400' : r.status === 'failed' ? 'text-red-400' : 'text-zinc-500'
                                 )}>{r.status}</span>
                               </div>
-                              {r.result?.text && (
-                                <p className="text-[10px] text-zinc-500 line-clamp-3 leading-relaxed">{r.result.text}</p>
+                              {/* AI text response */}
+                              {text && (
+                                <p className="text-[10px] text-zinc-400 leading-relaxed whitespace-pre-wrap mt-1">{text}</p>
                               )}
-                              {r.result?.cost != null && (
-                                <p className="text-[10px] text-zinc-600 mt-1 font-mono">${r.result.cost.toFixed(4)}</p>
+                              {cost != null && (
+                                <p className="text-[10px] text-zinc-600 mt-1 font-mono">${Number(cost).toFixed(4)}</p>
+                              )}
+                              {/* PDF download */}
+                              {pdfBase64 && (
+                                <div className="mt-2">
+                                  <p className="text-[10px] text-zinc-500 mb-1">{pdfMessage || 'PDF generated'}</p>
+                                  <button
+                                    onClick={() => {
+                                      const bytes = atob(pdfBase64);
+                                      const arr = new Uint8Array(bytes.length);
+                                      for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+                                      const blob = new Blob([arr], { type: 'application/pdf' });
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url; a.download = pdfFilename; a.click();
+                                      URL.revokeObjectURL(url);
+                                    }}
+                                    className="flex items-center gap-1.5 text-[11px] font-medium text-violet-400 hover:text-violet-300 transition-colors"
+                                  >
+                                    <ArrowDown size={12} /> Download {pdfFilename}
+                                  </button>
+                                </div>
                               )}
                             </div>
                           );
                         })}
                       </div>
-                    </div>
-                  )}
-
-                  {/* Output data */}
-                  {selectedRun.output_data && Object.keys(selectedRun.output_data).length > 0 && (
-                    <div>
-                      <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1">Output</p>
-                      <pre className="text-[10px] text-zinc-400 bg-black/30 rounded-lg p-2.5 overflow-x-auto max-h-48 overflow-y-auto font-mono whitespace-pre-wrap">
-                        {JSON.stringify(selectedRun.output_data, null, 2)}
-                      </pre>
                     </div>
                   )}
                 </div>

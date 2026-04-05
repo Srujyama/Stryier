@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GitBranch, Plus, Play, Shield, Trash2, ArrowRight, Loader2, Search, Copy } from 'lucide-react';
+import { GitBranch, Plus, Play, Shield, Trash2, ArrowRight, Loader2, Search, Copy, Sparkles } from 'lucide-react';
+import AICopilot from '../components/workflow/AICopilot';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut } from '../api/client';
@@ -22,6 +23,7 @@ export default function WorkflowsPage() {
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showCopilot, setShowCopilot] = useState(false);
   const navigate = useNavigate();
   const api = useApi();
 
@@ -80,6 +82,21 @@ export default function WorkflowsPage() {
     setConfirmDeleteId(id);
   };
 
+  const handleCopilotGenerate = async (canvas: { nodes: unknown[]; edges: unknown[] }, name: string, description: string) => {
+    if (!guardDemo('create workflows')) return;
+    try {
+      const wf = await api.workflows.create({
+        name,
+        description,
+        canvas_data: canvas as WorkflowOut['canvas_data'],
+      });
+      setShowCopilot(false);
+      navigate(`/workflows/${wf.id}`);
+    } catch (e) {
+      console.error('Failed to create from copilot:', e);
+    }
+  };
+
   const handleDeleteConfirm = async () => {
     if (!guardDemo('delete workflows')) return;
     if (!confirmDeleteId) return;
@@ -95,7 +112,12 @@ export default function WorkflowsPage() {
           <h1 className="text-3xl font-semibold tracking-tight">Workflows</h1>
           <p className="text-muted-foreground mt-1">Build, deploy, and manage your AI agent workflows</p>
         </div>
-        <Button onClick={() => setShowCreate(true)}><Plus size={14} /> New workflow</Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setShowCopilot(true)} className="gap-1.5">
+            <Sparkles size={14} className="text-violet-400" /> AI Copilot
+          </Button>
+          <Button onClick={() => setShowCreate(true)}><Plus size={14} /> New workflow</Button>
+        </div>
       </div>
 
       {/* Search bar */}
@@ -223,6 +245,13 @@ export default function WorkflowsPage() {
             );
           })}
         </div>
+      )}
+      {/* AI Copilot modal */}
+      {showCopilot && (
+        <AICopilot
+          onGenerate={handleCopilotGenerate}
+          onClose={() => setShowCopilot(false)}
+        />
       )}
     </div>
   );

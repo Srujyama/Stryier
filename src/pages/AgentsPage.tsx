@@ -1,0 +1,297 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Bot, Plus, Loader2, Search, Trash2, Play, Clock, Cpu, Plug } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
+import { auth } from '../lib/firebase';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
+
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+
+interface Agent {
+  id: string;
+  name: string;
+  goal: string;
+  instructions: string;
+  model: string;
+  status: 'idle' | 'running' | 'error';
+  enabled_tools: string[];
+  require_approval: boolean;
+  max_actions: number;
+  cost_limit: number;
+  last_run_at: string | null;
+  created_at: string;
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const user = auth.currentUser;
+  const token = user ? await user.getIdToken() : null;
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`Backend error ${res.status}: ${text}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export default function AgentsPage() {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [newGoal, setNewGoal] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const navigate = useNavigate();
+
+  const fetchAgents = () => {
+    setLoading(true);
+    apiFetch<Agent[]>('/api/agents')
+      .then(setAgents)
+      .catch(() => setAgents([]))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { fetchAgents(); }, []);
+
+  const filteredAgents = searchQuery.trim()
+    ? agents.filter(a =>
+        a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        a.goal.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : agents;
+
+  const handleCreate = async () => {
+    if (!guardDemo('create agents')) return;
+    if (!newName.trim()) return;
+    setCreating(true);
+    try {
+      const agent = await apiFetch<Agent>('/api/agents', {
+        method: 'POST',
+        body: JSON.stringify({ name: newName, goal: newGoal }),
+      });
+      setShowCreate(false);
+      setNewName('');
+      setNewGoal('');
+      navigate(`/agents/${agent.id}`);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDeleteClick = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setConfirmDeleteId(id);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!guardDemo('delete agents')) return;
+    if (!confirmDeleteId) return;
+    setDeletingId(confirmDeleteId);
+    setConfirmDeleteId(null);
+    try {
+      await apiFetch(`/api/agents/${confirmDeleteId}`, { method: 'DELETE' });
+      fetchAgents();
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const formatRelativeTime = (iso: string | null) => {
+    if (!iso) return 'Never';
+    const diff = Date.now() - new Date(iso).getTime();
+    if (diff < 60000) return 'Just now';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+    if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+    return `${Math.floor(diff / 86400000)}d ago`;
+  };
+
+  const statusVariant = (s: string) => {
+    if (s === 'running') return 'info';
+    if (s === 'error') return 'destructive';
+    return 'secondary';
+  };
+
+  return (
+    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Agents</h1>
+          <p className="text-muted-foreground mt-1">Autonomous AI teammates that act across your apps</p>
+        </div>
+        <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+          <Plus size={14} /> New Agent
+        </Button>
+      </div>
+
+      {/* Search */}
+      <div className="relative mb-8">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          placeholder="Search agents by name or goal..."
+          className="pl-9"
+        />
+      </div>
+
+      {/* Create dialog */}
+      {showCreate && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
+          <Card className="w-full max-w-md">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-xl bg-violet-500/10 flex items-center justify-center">
+                  <Bot size={20} className="text-violet-400" />
+                </div>
+                <h2 className="text-lg font-semibold">New Agent</h2>
+              </div>
+              <div className="space-y-3">
+                <Input
+                  value={newName}
+                  onChange={e => setNewName(e.target.value)}
+                  placeholder="Agent name (e.g. Sales Outreach Bot)"
+                  autoFocus
+                />
+                <Textarea
+                  value={newGoal}
+                  onChange={e => setNewGoal(e.target.value)}
+                  placeholder="What should this agent accomplish?"
+                  rows={3}
+                />
+              </div>
+              <div className="flex gap-2 mt-5">
+                <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1">
+                  {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create Agent'}
+                </Button>
+                <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Delete confirmation */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+          <Card className="w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Delete agent</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {agents.find(a => a.id === confirmDeleteId)?.name || 'This agent'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">
+                Are you sure you want to delete this agent? This will also delete all run history and cannot be undone.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={handleDeleteConfirm} className="flex-1">
+                  <Trash2 size={14} /> Delete
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Content */}
+      {loading ? (
+        <div className="flex justify-center py-20">
+          <Loader2 size={20} className="animate-spin text-muted-foreground" />
+        </div>
+      ) : agents.length === 0 ? (
+        <div className="text-center py-20">
+          <Bot size={32} className="text-muted-foreground/30 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold mb-2">No agents yet</h3>
+          <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
+            Create your first AI agent to automate tasks across your connected apps
+          </p>
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus size={14} /> Create Agent
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredAgents.map((agent, i) => (
+            <Card
+              key={agent.id}
+              className="group cursor-pointer hover:border-violet-500/30 transition-all duration-200 animate-fade-in"
+              style={{ animationDelay: `${i * 40}ms` }}
+              onClick={() => navigate(`/agents/${agent.id}`)}
+            >
+              <div className="p-5">
+                {/* Top row: icon + status + delete */}
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
+                      <Bot size={18} className="text-violet-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold truncate">{agent.name}</h3>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant={statusVariant(agent.status)} className="text-[10px] capitalize">
+                      {agent.status}
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={e => handleDeleteClick(agent.id, e)}
+                      disabled={deletingId === agent.id}
+                      className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive h-7 w-7 p-0"
+                    >
+                      {deletingId === agent.id
+                        ? <Loader2 size={12} className="animate-spin" />
+                        : <Trash2 size={12} />}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Goal */}
+                <p className="text-xs text-muted-foreground line-clamp-2 mb-4 leading-relaxed">
+                  {agent.goal || 'No goal defined'}
+                </p>
+
+                {/* Meta row */}
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground border-t border-border pt-3">
+                  <span className="flex items-center gap-1">
+                    <Clock size={10} /> {formatRelativeTime(agent.last_run_at)}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Cpu size={10} /> {agent.model || 'gpt-4o'}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Plug size={10} /> {agent.enabled_tools?.length || 0} tools
+                  </span>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

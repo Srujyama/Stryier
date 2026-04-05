@@ -56,6 +56,8 @@ class WorkflowOut(BaseModel):
     template_category: str
     trigger_type: str
     cron_expression: str
+    status: str = "draft"
+    published_canvas_data: dict[str, Any] = {}
     created_at: datetime
     updated_at: datetime
 

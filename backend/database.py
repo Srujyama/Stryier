@@ -43,3 +43,20 @@ async def init_db():
             await conn.execute(text("PRAGMA synchronous=NORMAL"))
             await conn.execute(text("PRAGMA cache_size=-8000"))  # 8MB cache
             logger.info("SQLite WAL mode enabled")
+
+            # Auto-migrate: add missing columns to existing tables
+            # SQLite supports ALTER TABLE ADD COLUMN but not DROP/RENAME
+            migrations = [
+                ("workflows", "status", "TEXT DEFAULT 'draft'"),
+                ("workflows", "published_canvas_data", "TEXT DEFAULT '{}'"),
+                ("users", "plan", "TEXT DEFAULT 'free'"),
+                ("users", "stripe_customer_id", "TEXT DEFAULT ''"),
+                ("users", "stripe_subscription_id", "TEXT DEFAULT ''"),
+                ("users", "billing_email", "TEXT DEFAULT ''"),
+            ]
+            for table, column, col_type in migrations:
+                try:
+                    await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
+                    logger.info(f"Migration: added {table}.{column}")
+                except Exception:
+                    pass  # Column already exists

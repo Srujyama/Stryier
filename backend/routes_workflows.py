@@ -15,6 +15,84 @@ from engine import execute_workflow
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
 
+# ── AI Copilot: Generate workflow from natural language ──
+@router.post("/generate")
+async def generate_workflow(
+    req: dict,
+    user: User = Depends(get_current_user),
+):
+    """Use Claude to generate a workflow canvas from a natural language description."""
+    from ai_service import call_ai
+
+    description = req.get("description", "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Description is required")
+
+    system_prompt = """You are a workflow automation expert. Given a user's description, generate a workflow as a JSON object.
+
+Return ONLY valid JSON with this exact structure:
+{
+  "name": "Short workflow name",
+  "description": "One-line description",
+  "canvas_data": {
+    "nodes": [
+      {"id": "node-1", "type": "custom", "position": {"x": 400, "y": 50}, "data": {"type": "trigger", "label": "Manual Trigger"}},
+      {"id": "node-2", "type": "custom", "position": {"x": 400, "y": 200}, "data": {"type": "ai_action", "label": "...", "model": "claude-sonnet-4-20250514", "systemPrompt": "...", "prompt": "...", "maxTokens": 1024}},
+      ...more nodes
+    ],
+    "edges": [
+      {"id": "edge-1", "source": "node-1", "target": "node-2"},
+      ...
+    ]
+  }
+}
+
+Available node types and their data fields:
+- trigger: {type:"trigger", label:"Manual Trigger"} — always the first node
+- schedule: {type:"schedule", label:"...", cronExpression:"0 9 * * 1"}
+- ai_action: {type:"ai_action", label:"...", model:"claude-sonnet-4-20250514", systemPrompt:"...", prompt:"...", maxTokens:1024}
+- ai_decision: {type:"ai_decision", label:"...", model:"claude-sonnet-4-20250514", prompt:"..."}
+- ai_transform: {type:"ai_transform", label:"...", model:"claude-sonnet-4-20250514", prompt:"..."}
+- condition: {type:"condition", label:"...", conditionField:"field_name", conditionOperator:"equals", conditionValue:"value"}
+- email_send: {type:"email_send", label:"Send Email", emailTo:"...", emailSubject:"...", emailBody:"..."}
+- slack: {type:"slack", label:"Post to Slack", channel:"#general", message:"..."}
+- webhook: {type:"webhook", label:"...", webhookUrl:"https://...", webhookMethod:"POST"}
+- code: {type:"code", label:"...", codeBody:"return input;", codeLanguage:"javascript"}
+- pdf_generate: {type:"pdf_generate", label:"Generate PDF", title:"..."}
+- output: {type:"output", label:"Done"} — always the last node
+- filter: {type:"filter", label:"...", filterField:"...", filterOperator:"contains", filterValue:"..."}
+- delay: {type:"delay", label:"Wait", delaySeconds:60}
+- set_variable: {type:"set_variable", label:"...", variableName:"...", variableValue:"..."}
+
+Position nodes vertically spaced 150px apart starting at y:50. Keep x around 400 for a clean vertical layout.
+Connect nodes sequentially with edges. Every workflow must start with a trigger and end with an output.
+Use descriptive labels. Make prompts specific and useful, not generic."""
+
+    try:
+        result = await call_ai(
+            system_prompt=system_prompt,
+            user_message=f"Build a workflow for: {description}",
+            model="claude-sonnet-4-20250514",
+            max_tokens=2000,
+        )
+
+        # Parse the JSON from Claude's response
+        text = result["text"].strip()
+        # Extract JSON from markdown code blocks if present
+        if "```json" in text:
+            text = text.split("```json")[1].split("```")[0].strip()
+        elif "```" in text:
+            text = text.split("```")[1].split("```")[0].strip()
+
+        workflow_data = json.loads(text)
+        return workflow_data
+
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=500, detail=f"AI generated invalid JSON: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
+
+
 @router.get("", response_model=list[WorkflowOut])
 async def list_workflows(
     user: User = Depends(get_current_user),
@@ -226,6 +304,27 @@ async def download_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ── Publish a workflow ──
+@router.post("/{workflow_id}/publish", response_model=WorkflowOut)
+async def publish_workflow(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    wf.published_canvas_data = wf.canvas_data
+    wf.status = "published"
+    await db.commit()
+    await db.refresh(wf)
+    return WorkflowOut.model_validate(wf, from_attributes=True)
 
 
 # ── Duplicate a workflow ──
