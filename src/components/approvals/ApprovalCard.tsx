@@ -32,10 +32,10 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
               className={clsx(
                 'text-[10px] px-2 py-0.5 rounded-full font-semibold border',
                 approval.status === 'pending'
-                  ? 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20'
+                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                   : approval.status === 'approved'
-                    ? 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20'
-                    : 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : 'bg-red-500/10 text-red-400 border-red-500/20',
               )}
             >
               {approval.status}
@@ -65,13 +65,13 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
           <div className="flex gap-2 ml-4 shrink-0">
             <button
               onClick={() => onDecision(approval.id, 'approve')}
-              className="flex items-center gap-1.5 px-4 py-2 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 text-xs rounded-xl hover:bg-zinc-500/20 font-semibold transition-colors"
+              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs rounded-xl hover:bg-emerald-500/20 font-semibold transition-colors"
             >
               <CheckCircle size={13} /> Approve
             </button>
             <button
               onClick={() => onDecision(approval.id, 'reject')}
-              className="flex items-center gap-1.5 px-4 py-2 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 text-xs rounded-xl hover:bg-zinc-500/20 font-semibold transition-colors"
+              className="flex items-center gap-1.5 px-4 py-2 bg-red-500/10 text-red-400 border border-red-500/20 text-xs rounded-xl hover:bg-red-500/20 font-semibold transition-colors"
             >
               <XCircle size={13} /> Reject
             </button>
