@@ -151,7 +151,8 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [undo, redo, copySelectedNodes, pasteNodes, duplicateSelected]); // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undo, redo, copySelectedNodes, pasteNodes, duplicateSelected]);
 
   const nodeTypes = useMemo(() => ({ custom: WorkflowNode }), []);
 
