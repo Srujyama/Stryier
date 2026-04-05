@@ -1,0 +1,604 @@
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { guardDemo } from '../lib/demoGuard';
+import { auth } from '../lib/firebase';
+import {
+  ArrowLeft, Plus, Loader2, Table2, Trash2, Check, X,
+  ChevronDown, GripVertical,
+} from 'lucide-react';
+import { Button } from '../components/ui/button';
+
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+
+// ── Types ──
+
+interface Field {
+  id: string;
+  name: string;
+  type: 'text' | 'number' | 'email' | 'url' | 'date' | 'boolean' | 'select';
+  options?: string[]; // for select type
+}
+
+interface TableRecord {
+  id: string;
+  table_id: string;
+  data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+interface TableData {
+  id: string;
+  name: string;
+  description: string;
+  fields: Field[];
+  views: unknown[];
+  record_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+// ── API helper ──
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const user = auth.currentUser;
+  const token = user ? await user.getIdToken() : null;
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`Backend error ${res.status}: ${text}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+const FIELD_TYPES: { value: Field['type']; label: string }[] = [
+  { value: 'text', label: 'Text' },
+  { value: 'number', label: 'Number' },
+  { value: 'email', label: 'Email' },
+  { value: 'url', label: 'URL' },
+  { value: 'date', label: 'Date' },
+  { value: 'boolean', label: 'Checkbox' },
+  { value: 'select', label: 'Select' },
+];
+
+function fieldTypeLabel(type: string) {
+  return FIELD_TYPES.find(ft => ft.value === type)?.label || type;
+}
+
+// ── Cell component ──
+
+function EditableCell({
+  value,
+  field,
+  onSave,
+}: {
+  value: unknown;
+  field: Field;
+  onSave: (val: unknown) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const startEdit = () => {
+    if (field.type === 'boolean') {
+      onSave(!(value as boolean));
+      return;
+    }
+    setDraft(value != null ? String(value) : '');
+    setEditing(true);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const commitEdit = () => {
+    setEditing(false);
+    let parsed: unknown = draft;
+    if (field.type === 'number') parsed = draft === '' ? null : Number(draft);
+    if (field.type === 'boolean') parsed = draft === 'true';
+    onSave(parsed);
+  };
+
+  if (field.type === 'boolean') {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <input
+          type="checkbox"
+          checked={!!value}
+          onChange={() => onSave(!value)}
+          className="w-4 h-4 rounded border-border accent-emerald-500 cursor-pointer"
+        />
+      </div>
+    );
+  }
+
+  if (editing) {
+    if (field.type === 'select' && field.options) {
+      return (
+        <select
+          ref={inputRef as unknown as React.Ref<HTMLSelectElement>}
+          value={draft}
+          onChange={e => { setDraft(e.target.value); }}
+          onBlur={() => { setEditing(false); onSave(draft); }}
+          className="w-full h-full bg-transparent outline-none text-sm px-2 text-foreground"
+          autoFocus
+        >
+          <option value="">--</option>
+          {field.options.map(opt => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </select>
+      );
+    }
+
+    return (
+      <input
+        ref={inputRef}
+        type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={commitEdit}
+        onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') setEditing(false); }}
+        className="w-full h-full bg-transparent outline-none text-sm px-2 text-foreground"
+      />
+    );
+  }
+
+  // Display mode
+  const display = (() => {
+    if (value == null || value === '') return <span className="text-muted-foreground/40">--</span>;
+    if (field.type === 'url') {
+      return (
+        <a
+          href={String(value)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-emerald-400 hover:underline truncate"
+          onClick={e => e.stopPropagation()}
+        >
+          {String(value)}
+        </a>
+      );
+    }
+    if (field.type === 'email') {
+      return (
+        <a
+          href={`mailto:${value}`}
+          className="text-emerald-400 hover:underline truncate"
+          onClick={e => e.stopPropagation()}
+        >
+          {String(value)}
+        </a>
+      );
+    }
+    if (field.type === 'date' && value) {
+      try {
+        return <span>{new Date(String(value)).toLocaleDateString()}</span>;
+      } catch {
+        return <span>{String(value)}</span>;
+      }
+    }
+    return <span className="truncate">{String(value)}</span>;
+  })();
+
+  return (
+    <div
+      className="w-full h-full flex items-center px-2 cursor-text text-sm min-h-[36px]"
+      onClick={startEdit}
+    >
+      {display}
+    </div>
+  );
+}
+
+// ── Main component ──
+
+export default function TableEditorPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+
+  const [table, setTable] = useState<TableData | null>(null);
+  const [records, setRecords] = useState<TableRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // Field editing
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [editFieldName, setEditFieldName] = useState('');
+  const [editFieldType, setEditFieldType] = useState<Field['type']>('text');
+
+  // Add field dialog
+  const [showAddField, setShowAddField] = useState(false);
+  const [newFieldName, setNewFieldName] = useState('');
+  const [newFieldType, setNewFieldType] = useState<Field['type']>('text');
+  const [newFieldOptions, setNewFieldOptions] = useState('');
+
+  // Table name editing
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState('');
+
+  const fetchTable = useCallback(async () => {
+    if (!id) return;
+    try {
+      const t = await apiFetch<TableData>(`/api/tables/${id}`);
+      setTable(t);
+      setDraftName(t.name);
+    } catch (e) {
+      console.error('Failed to load table:', e);
+      navigate('/tables');
+    }
+  }, [id, navigate]);
+
+  const fetchRecords = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await apiFetch<{ records: TableRecord[] }>(`/api/tables/${id}/records?limit=500`);
+      setRecords(res.records);
+    } catch (e) {
+      console.error('Failed to load records:', e);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    setLoading(true);
+    Promise.all([fetchTable(), fetchRecords()]).finally(() => setLoading(false));
+  }, [fetchTable, fetchRecords]);
+
+  // ── Save helpers ──
+
+  const saveTable = async (updates: Partial<TableData>) => {
+    if (!id || !table) return;
+    setSaving(true);
+    try {
+      const updated = await apiFetch<TableData>(`/api/tables/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      });
+      setTable(updated);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveRecord = async (recordId: string, data: Record<string, unknown>) => {
+    if (!id) return;
+    await apiFetch(`/api/tables/${id}/records/${recordId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ data }),
+    });
+  };
+
+  // ── Handlers ──
+
+  const handleAddField = async () => {
+    if (!guardDemo('add fields')) return;
+    if (!newFieldName.trim() || !table) return;
+    const newField: Field = {
+      id: `fld_${Date.now()}`,
+      name: newFieldName.trim(),
+      type: newFieldType,
+      ...(newFieldType === 'select' && newFieldOptions.trim()
+        ? { options: newFieldOptions.split(',').map(o => o.trim()).filter(Boolean) }
+        : {}),
+    };
+    await saveTable({ fields: [...(table.fields || []), newField] });
+    setShowAddField(false);
+    setNewFieldName('');
+    setNewFieldType('text');
+    setNewFieldOptions('');
+  };
+
+  const handleUpdateField = async (fieldId: string) => {
+    if (!guardDemo('edit fields')) return;
+    if (!table) return;
+    const updated = (table.fields || []).map(f =>
+      f.id === fieldId ? { ...f, name: editFieldName, type: editFieldType } : f
+    );
+    await saveTable({ fields: updated });
+    setEditingFieldId(null);
+  };
+
+  const handleDeleteField = async (fieldId: string) => {
+    if (!guardDemo('delete fields')) return;
+    if (!table) return;
+    const updated = (table.fields || []).filter(f => f.id !== fieldId);
+    await saveTable({ fields: updated });
+  };
+
+  const handleAddRecord = async () => {
+    if (!guardDemo('add records')) return;
+    if (!id) return;
+    const record = await apiFetch<TableRecord>(`/api/tables/${id}/records`, {
+      method: 'POST',
+      body: JSON.stringify({ data: {} }),
+    });
+    setRecords(prev => [record, ...prev]);
+  };
+
+  const handleDeleteRecord = async (recordId: string) => {
+    if (!guardDemo('delete records')) return;
+    if (!id) return;
+    await apiFetch(`/api/tables/${id}/records/${recordId}`, { method: 'DELETE' });
+    setRecords(prev => prev.filter(r => r.id !== recordId));
+  };
+
+  const handleCellSave = async (recordId: string, fieldId: string, value: unknown) => {
+    if (!guardDemo('edit records')) return;
+    await saveRecord(recordId, { [fieldId]: value });
+    setRecords(prev =>
+      prev.map(r =>
+        r.id === recordId ? { ...r, data: { ...r.data, [fieldId]: value } } : r
+      )
+    );
+  };
+
+  const handleSaveName = async () => {
+    if (!guardDemo('rename tables')) return;
+    if (draftName.trim() && draftName !== table?.name) {
+      await saveTable({ name: draftName.trim() });
+    }
+    setEditingName(false);
+  };
+
+  const fields = table?.fields || [];
+
+  if (loading || !table) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-background">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 size={24} className="animate-spin text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Loading table...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen flex flex-col bg-background">
+      {/* Header */}
+      <div className="bg-card border-b border-border px-4 py-3 flex items-center gap-4 shrink-0">
+        <button
+          onClick={() => navigate('/tables')}
+          className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft size={18} />
+        </button>
+
+        <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+          <Table2 size={16} className="text-emerald-500" />
+        </div>
+
+        <div className="flex-1 min-w-0">
+          {editingName ? (
+            <div className="flex items-center gap-2">
+              <input
+                value={draftName}
+                onChange={e => setDraftName(e.target.value)}
+                onBlur={handleSaveName}
+                onKeyDown={e => { if (e.key === 'Enter') handleSaveName(); if (e.key === 'Escape') setEditingName(false); }}
+                className="text-base font-semibold text-foreground bg-transparent border-b border-emerald-500 outline-none w-64"
+                autoFocus
+              />
+            </div>
+          ) : (
+            <div onClick={() => { setDraftName(table.name); setEditingName(true); }} className="cursor-text">
+              <h1 className="text-base font-semibold text-foreground truncate">{table.name}</h1>
+              <p className="text-[11px] text-muted-foreground truncate">{table.description || 'No description'}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 text-xs text-muted-foreground shrink-0">
+          <span>{fields.length} fields</span>
+          <span className="text-border">|</span>
+          <span>{records.length} records</span>
+          {saving && <Loader2 size={12} className="animate-spin text-emerald-500" />}
+        </div>
+
+        {/* Toolbar */}
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowAddField(true)}
+            className="text-xs gap-1"
+          >
+            <Plus size={12} /> Field
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleAddRecord}
+            className="text-xs gap-1 bg-emerald-600 hover:bg-emerald-700"
+          >
+            <Plus size={12} /> Record
+          </Button>
+        </div>
+      </div>
+
+      {/* Add field dialog */}
+      {showAddField && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-card border border-border rounded-xl w-full max-w-sm p-5 shadow-xl">
+            <h3 className="text-sm font-semibold mb-4">Add Field</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-muted-foreground mb-1">Name</label>
+                <input
+                  value={newFieldName}
+                  onChange={e => setNewFieldName(e.target.value)}
+                  placeholder="Field name"
+                  className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  autoFocus
+                  onKeyDown={e => e.key === 'Enter' && handleAddField()}
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-muted-foreground mb-1">Type</label>
+                <select
+                  value={newFieldType}
+                  onChange={e => setNewFieldType(e.target.value as Field['type'])}
+                  className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-emerald-500/40"
+                >
+                  {FIELD_TYPES.map(ft => (
+                    <option key={ft.value} value={ft.value}>{ft.label}</option>
+                  ))}
+                </select>
+              </div>
+              {newFieldType === 'select' && (
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1">Options (comma-separated)</label>
+                  <input
+                    value={newFieldOptions}
+                    onChange={e => setNewFieldOptions(e.target.value)}
+                    placeholder="Option 1, Option 2, Option 3"
+                    className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2 mt-5">
+              <Button onClick={handleAddField} disabled={!newFieldName.trim()} className="flex-1 bg-emerald-600 hover:bg-emerald-700">
+                Add
+              </Button>
+              <Button variant="outline" onClick={() => { setShowAddField(false); setNewFieldName(''); setNewFieldType('text'); setNewFieldOptions(''); }} className="flex-1">
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Spreadsheet grid */}
+      <div className="flex-1 overflow-auto">
+        <table className="w-full border-collapse min-w-[800px]">
+          {/* Column headers */}
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-card border-b border-border">
+              {/* Row number column */}
+              <th className="w-12 px-2 py-2 text-[10px] text-muted-foreground font-medium text-center border-r border-border bg-card">
+                #
+              </th>
+              {fields.map(field => (
+                <th
+                  key={field.id}
+                  className="px-0 py-0 text-left border-r border-border bg-card min-w-[160px] max-w-[300px]"
+                >
+                  {editingFieldId === field.id ? (
+                    <div className="flex items-center gap-1 px-2 py-1.5">
+                      <input
+                        value={editFieldName}
+                        onChange={e => setEditFieldName(e.target.value)}
+                        className="flex-1 text-xs font-medium bg-transparent outline-none border-b border-emerald-500 text-foreground"
+                        autoFocus
+                        onKeyDown={e => { if (e.key === 'Enter') handleUpdateField(field.id); if (e.key === 'Escape') setEditingFieldId(null); }}
+                      />
+                      <select
+                        value={editFieldType}
+                        onChange={e => setEditFieldType(e.target.value as Field['type'])}
+                        className="text-[10px] bg-muted border border-border rounded px-1 py-0.5 text-foreground outline-none"
+                      >
+                        {FIELD_TYPES.map(ft => (
+                          <option key={ft.value} value={ft.value}>{ft.label}</option>
+                        ))}
+                      </select>
+                      <button onClick={() => handleUpdateField(field.id)} className="p-0.5 hover:bg-emerald-500/20 rounded text-emerald-500">
+                        <Check size={12} />
+                      </button>
+                      <button onClick={() => handleDeleteField(field.id)} className="p-0.5 hover:bg-destructive/20 rounded text-destructive">
+                        <Trash2 size={10} />
+                      </button>
+                      <button onClick={() => setEditingFieldId(null)} className="p-0.5 hover:bg-accent rounded text-muted-foreground">
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className="flex items-center gap-1.5 px-3 py-2 cursor-pointer hover:bg-accent/50 transition-colors group"
+                      onClick={() => {
+                        setEditingFieldId(field.id);
+                        setEditFieldName(field.name);
+                        setEditFieldType(field.type);
+                      }}
+                    >
+                      <span className="text-xs font-medium text-foreground truncate">{field.name}</span>
+                      <span className="text-[10px] text-muted-foreground/60 shrink-0">{fieldTypeLabel(field.type)}</span>
+                      <ChevronDown size={10} className="text-muted-foreground/40 opacity-0 group-hover:opacity-100 ml-auto shrink-0" />
+                    </div>
+                  )}
+                </th>
+              ))}
+              {/* Actions column */}
+              <th className="w-10 bg-card border-r border-border" />
+            </tr>
+          </thead>
+
+          <tbody>
+            {records.length === 0 ? (
+              <tr>
+                <td colSpan={fields.length + 2} className="text-center py-16 text-sm text-muted-foreground">
+                  <div className="flex flex-col items-center gap-2">
+                    <GripVertical size={20} className="text-muted-foreground/30" />
+                    <p>No records yet</p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleAddRecord}
+                      className="mt-2 text-xs gap-1"
+                    >
+                      <Plus size={12} /> Add first record
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              records.map((record, rowIdx) => (
+                <tr
+                  key={record.id}
+                  className={`border-b border-border hover:bg-accent/30 transition-colors ${
+                    rowIdx % 2 === 1 ? 'bg-muted/30' : 'bg-background'
+                  }`}
+                >
+                  {/* Row number */}
+                  <td className="px-2 py-0 text-[10px] text-muted-foreground text-center border-r border-border font-mono">
+                    {rowIdx + 1}
+                  </td>
+                  {/* Data cells */}
+                  {fields.map(field => (
+                    <td
+                      key={field.id}
+                      className="px-0 py-0 border-r border-border"
+                    >
+                      <EditableCell
+                        value={record.data[field.id]}
+                        field={field}
+                        onSave={(val) => handleCellSave(record.id, field.id, val)}
+                      />
+                    </td>
+                  ))}
+                  {/* Delete row button */}
+                  <td className="px-1 py-0 text-center">
+                    <button
+                      onClick={() => handleDeleteRecord(record.id)}
+                      className="p-1 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
+                      style={{ opacity: undefined }}
+                      onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
+                      onMouseLeave={e => (e.currentTarget.style.opacity = '0.3')}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

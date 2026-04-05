@@ -226,7 +226,7 @@ export default function FeaturesPage() {
         <div className="fp-blob" style={{ width:700, height:700, top:-200, left:'10%', background:'radial-gradient(circle,rgba(161,161,170,0.18),transparent)' }}/>
         <div className="fp-blob" style={{ width:500, height:500, top:0, right:'5%', background:'radial-gradient(circle,rgba(212,212,216,0.1),transparent)' }}/>
         <R className="fp-hero-inner">
-          <p className="fp-eyebrow" style={{ color:'#a1a1aa' }}>Features</p>
+          <p className="fp-eyebrow">Features</p>
           <h1 className="fp-h1">
             Everything your AI agents need.
             <br/><em>Nothing they don't.</em>
@@ -255,7 +255,7 @@ export default function FeaturesPage() {
                     <ul className="fp-checklist">
                       {p.features.map(f => (
                         <li key={f}>
-                          <Check size={13} style={{ color:'#d4d4d8', flexShrink:0, marginTop:2 }}/>
+                          <Check size={13} style={{ color:'#22c55e', flexShrink:0, marginTop:2 }}/>
                           <span>{f}</span>
                         </li>
                       ))}
@@ -276,7 +276,7 @@ export default function FeaturesPage() {
       <div className="fp-divider fp-divider-accent"/>
       <section className="fp-caps">
         <R className="fp-caps-header">
-          <p className="fp-eyebrow" style={{ color:'#71717a' }}>Platform</p>
+          <p className="fp-eyebrow">Platform</p>
           <h2 className="fp-h2">And everything else you need.</h2>
           <p className="fp-lead" style={{ maxWidth:520 }}>Beyond the five pillars, Stryda includes a complete set of platform capabilities included in every plan.</p>
         </R>
@@ -316,7 +316,7 @@ export default function FeaturesPage() {
 
 const PAGE_CSS = `
 .fp { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
-.fp ::selection { background:rgba(255,255,255,0.15); color:#fff; }
+.fp ::selection { background:rgba(124,58,237,0.3); color:#fff; }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .fp-aurora { display:none; }
 .fp-blob { display:none; }
@@ -325,9 +325,9 @@ const PAGE_CSS = `
 
 .fp-hero { position:relative; padding:7rem 1.5rem 5rem; overflow:hidden; text-align:center; }
 .fp-hero-inner { position:relative; z-index:10; max-width:760px; margin:0 auto; }
-.fp-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; margin-bottom:1rem; }
+.fp-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; margin-bottom:1rem; color:#8b5cf6; }
 .fp-h1 { font-size:clamp(2.2rem,5vw,4.5rem); font-weight:700; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
-.fp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#d4d4d8; }
+.fp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
 .fp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
 .fp-lead { font-size:1rem; color:#71717a; line-height:1.72; font-weight:300; max-width:640px; margin:0 auto 1.5rem; }
 
@@ -362,8 +362,8 @@ const PAGE_CSS = `
 
 .fp-cta { position:relative; padding:8rem 1.5rem; text-align:center; overflow:hidden; }
 .fp-cta-inner { position:relative; z-index:10; max-width:600px; margin:0 auto; }
-.fp-btn-white { display:inline-flex; align-items:center; gap:8px; background:#fff; color:#000; font-weight:600; font-size:14px; padding:13px 28px; border-radius:9999px; text-decoration:none; transition:all 0.3s; }
-.fp-btn-white:hover { background:#f4f4f5; box-shadow:0 0 50px rgba(161,161,170,0.25); }
+.fp-btn-white { display:inline-flex; align-items:center; gap:8px; background:#7c3aed; color:#fff; font-weight:600; font-size:14px; padding:13px 28px; border-radius:9999px; text-decoration:none; transition:all 0.3s; }
+.fp-btn-white:hover { background:#6d28d9; box-shadow:0 0 50px rgba(124,58,237,0.25); }
 .fp-btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#71717a; font-weight:500; font-size:14px; padding:13px 24px; border-radius:9999px; text-decoration:none; border:1px solid rgba(255,255,255,0.1); transition:all 0.3s; }
 .fp-btn-ghost:hover { color:#fff; border-color:rgba(255,255,255,0.2); }
 `;

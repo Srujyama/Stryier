@@ -21,6 +21,14 @@ const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
 const MemoryPage = lazy(() => import('./pages/MemoryPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'));
+const ChatbotsPage = lazy(() => import('./pages/ChatbotsPage'));
+const ChatbotEditorPage = lazy(() => import('./pages/ChatbotEditorPage'));
+const AgentsPage = lazy(() => import('./pages/AgentsPage'));
+const AgentEditorPage = lazy(() => import('./pages/AgentEditorPage'));
+const TablesPage = lazy(() => import('./pages/TablesPage'));
+const TableEditorPage = lazy(() => import('./pages/TableEditorPage'));
+const FormsPage = lazy(() => import('./pages/FormsPage'));
+const FormBuilderPage = lazy(() => import('./pages/FormBuilderPage'));
 const DocsLayout = lazy(() => import('./pages/docs/DocsLayout'));
 const GettingStarted = lazy(() => import('./pages/docs/GettingStarted'));
 const WorkflowBuilder = lazy(() => import('./pages/docs/WorkflowBuilder'));
@@ -98,9 +106,17 @@ export default function App() {
               <Route path="memory" element={<MemoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="connections" element={<ConnectionsPage />} />
+              <Route path="chatbots" element={<ChatbotsPage />} />
+              <Route path="agents" element={<AgentsPage />} />
+              <Route path="tables" element={<TablesPage />} />
+              <Route path="forms" element={<FormsPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
+            <Route path="/chatbots/:id" element={<ProtectedRoute><ChatbotEditorPage /></ProtectedRoute>} />
+            <Route path="/agents/:id" element={<ProtectedRoute><AgentEditorPage /></ProtectedRoute>} />
+            <Route path="/tables/:id" element={<ProtectedRoute><TableEditorPage /></ProtectedRoute>} />
+            <Route path="/forms/:id" element={<ProtectedRoute><FormBuilderPage /></ProtectedRoute>} />
 
             {/* Documentation pages */}
             <Route path="/docs" element={<DocsLayout />}>

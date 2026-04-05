@@ -88,11 +88,11 @@ export default function PricingPage() {
           <div className="pp-toggle">
             <button
               onClick={() => setAnnual(false)}
-              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: !annual ? '#fafafa' : 'transparent', color: !annual ? '#09090b' : '#71717a', transition:'all 0.25s' }}
+              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: !annual ? '#7c3aed' : 'transparent', color: !annual ? '#fff' : '#71717a', transition:'all 0.25s' }}
             >Monthly</button>
             <button
               onClick={() => setAnnual(true)}
-              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: annual ? '#fafafa' : 'transparent', color: annual ? '#09090b' : '#71717a', transition:'all 0.25s', display:'flex', alignItems:'center', gap:6 }}
+              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: annual ? '#7c3aed' : 'transparent', color: annual ? '#fff' : '#71717a', transition:'all 0.25s', display:'flex', alignItems:'center', gap:6 }}
             >
               Annual <span style={{ fontSize:10, color:'#d4d4d8', background:'rgba(212,212,216,0.12)', padding:'1px 6px', borderRadius:4 }}>−20%</span>
             </button>
@@ -110,13 +110,13 @@ export default function PricingPage() {
                 <div
                   className="pp-card"
                   style={{
-                    borderColor: plan.highlight ? `rgba(161,161,170,0.5)` : 'rgba(255,255,255,0.07)',
-                    background: plan.highlight ? 'rgba(161,161,170,0.05)' : 'rgba(255,255,255,0.02)',
-                    boxShadow: plan.highlight ? '0 0 60px rgba(161,161,170,0.1), inset 0 1px 0 rgba(161,161,170,0.15)' : 'none',
+                    borderColor: plan.highlight ? `rgba(124,58,237,0.4)` : 'rgba(255,255,255,0.07)',
+                    background: plan.highlight ? 'rgba(124,58,237,0.03)' : 'rgba(255,255,255,0.02)',
+                    boxShadow: plan.highlight ? '0 0 60px rgba(124,58,237,0.1), inset 0 1px 0 rgba(124,58,237,0.15)' : 'none',
                   }}
                 >
                   {plan.highlight && (
-                    <div style={{ position:'absolute', top:-13, left:'50%', transform:'translateX(-50%)', background:'#a1a1aa', color:'#fff', fontSize:10, fontWeight:700, padding:'4px 14px', borderRadius:999, letterSpacing:'0.08em', whiteSpace:'nowrap' }}>
+                    <div style={{ position:'absolute', top:-13, left:'50%', transform:'translateX(-50%)', background:'#7c3aed', color:'#fff', fontSize:10, fontWeight:700, padding:'4px 14px', borderRadius:999, letterSpacing:'0.08em', whiteSpace:'nowrap' }}>
                       MOST POPULAR
                     </div>
                   )}
@@ -133,13 +133,13 @@ export default function PricingPage() {
                     {annual && price && <p style={{ fontSize:10, color:'#d4d4d8', marginTop:3 }}>billed annually</p>}
                   </div>
                   {plan.monthly
-                    ? <Link to="/login" className="pp-cta-btn" style={{ background: plan.highlight ? '#fafafa' : 'rgba(255,255,255,0.07)', color: plan.highlight ? '#09090b' : '#d4d4d8', borderColor: plan.highlight ? 'transparent' : 'rgba(255,255,255,0.1)' }}>Start free trial</Link>
+                    ? <Link to="/login" className="pp-cta-btn" style={{ background: plan.highlight ? '#7c3aed' : 'rgba(255,255,255,0.07)', color: plan.highlight ? '#fff' : '#d4d4d8', borderColor: plan.highlight ? 'transparent' : 'rgba(255,255,255,0.1)' }}>Start free trial</Link>
                     : <a href="mailto:sales@stryda.ai" className="pp-cta-btn" style={{ background:'rgba(255,255,255,0.06)', color:'#d4d4d8', borderColor:'rgba(255,255,255,0.1)' }}>Contact sales</a>
                   }
                   <ul className="pp-features">
                     {plan.features.map(f => (
                       <li key={f}>
-                        <Check size={12} style={{ color:'#d4d4d8', flexShrink:0 }}/>
+                        <Check size={12} style={{ color:'#22c55e', flexShrink:0 }}/>
                         <span>{f}</span>
                       </li>
                     ))}
@@ -155,7 +155,7 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-vs">
         <R className="pp-vs-inner">
-          <p className="pp-eyebrow" style={{ color:'#71717a', textAlign:'center' }}>Comparison</p>
+          <p className="pp-eyebrow" style={{ textAlign:'center' }}>Comparison</p>
           <h2 className="pp-h2">Stryda vs. the rest.</h2>
           <div className="pp-vs-grid">
             {[
@@ -195,7 +195,7 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-addons">
         <R className="pp-addons-header">
-          <p className="pp-eyebrow" style={{ color:'#71717a' }}>Add-ons</p>
+          <p className="pp-eyebrow">Add-ons</p>
           <h2 className="pp-h2">Customize your plan.</h2>
         </R>
         <div className="pp-addons-grid">
@@ -217,7 +217,7 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-faq">
         <R className="pp-faq-header">
-          <p className="pp-eyebrow" style={{ color:'#71717a' }}>FAQ</p>
+          <p className="pp-eyebrow">FAQ</p>
           <h2 className="pp-h2">Common questions.</h2>
         </R>
         <div className="pp-faq-list">
@@ -250,7 +250,7 @@ export default function PricingPage() {
           <h2 className="pp-h2">Start your free trial today.</h2>
           <p className="pp-lead" style={{ marginBottom:'2rem' }}>14 days free. No credit card. Cancel anytime.</p>
           <div style={{ display:'flex', flexWrap:'wrap', gap:12, justifyContent:'center' }}>
-            <Link to="/login" style={{ display:'inline-flex', alignItems:'center', gap:8, background:'#fafafa', color:'#09090b', fontWeight:600, fontSize:15, padding:'13px 30px', borderRadius:9999, textDecoration:'none', transition:'all 0.3s' }}>
+            <Link to="/login" style={{ display:'inline-flex', alignItems:'center', gap:8, background:'#7c3aed', color:'#fff', fontWeight:600, fontSize:15, padding:'13px 30px', borderRadius:9999, textDecoration:'none', transition:'all 0.3s' }}>
               Start free trial <ArrowRight size={14}/>
             </Link>
             <Link to="/how-it-works" style={{ display:'inline-flex', alignItems:'center', gap:8, color:'#71717a', fontWeight:500, fontSize:15, padding:'13px 24px', borderRadius:9999, textDecoration:'none', border:'1px solid rgba(255,255,255,0.1)', transition:'all 0.3s' }}>
@@ -267,7 +267,7 @@ export default function PricingPage() {
 
 const PAGE_CSS = `
 .pp { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
-.pp ::selection { background:rgba(255,255,255,0.15); color:#fff; }
+.pp ::selection { background:rgba(124,58,237,0.3); color:#fff; }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .pp-aurora { display:none; }
 .pp-blob { display:none; }
@@ -275,9 +275,9 @@ const PAGE_CSS = `
 
 .pp-hero { position:relative; padding:7rem 1.5rem 4rem; text-align:center; overflow:hidden; }
 .pp-hero-inner { position:relative; z-index:10; max-width:700px; margin:0 auto; }
-.pp-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#a1a1aa; margin-bottom:1rem; }
+.pp-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#8b5cf6; margin-bottom:1rem; }
 .pp-h1 { font-size:clamp(2.2rem,5vw,4.5rem); font-weight:700; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
-.pp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#d4d4d8; }
+.pp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
 .pp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
 .pp-lead { font-size:1rem; color:#71717a; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; }
 

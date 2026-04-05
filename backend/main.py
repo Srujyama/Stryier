@@ -27,6 +27,11 @@ from routes_integrations import router as integrations_router
 from routes_webhooks import router as webhooks_router
 from routes_teams import router as teams_router
 from routes_secrets import router as secrets_router
+from routes_chatbots import router as chatbots_router, embed_router
+from routes_agents import router as agents_router
+from routes_tables import router as tables_router
+from routes_forms import router as forms_router, form_public_router
+from routes_billing import router as billing_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -144,6 +149,18 @@ from config import ALLOWED_ORIGINS, IS_PRODUCTION
 
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
+# Allow any origin for embed widget (chatbot runs on customer websites)
+from starlette.middleware.base import BaseHTTPMiddleware
+class EmbedCORSMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/embed/"):
+            response.headers["Access-Control-Allow-Origin"] = "*"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        return response
+app.add_middleware(EmbedCORSMiddleware)
+
 # CORS — allow stryda.ai + fly.dev + localhost
 _cors_origins = [
     "https://stryda.ai",
@@ -173,6 +190,13 @@ app.include_router(integrations_router)
 app.include_router(webhooks_router)
 app.include_router(teams_router)
 app.include_router(secrets_router)
+app.include_router(chatbots_router)
+app.include_router(embed_router)
+app.include_router(agents_router)
+app.include_router(tables_router)
+app.include_router(forms_router)
+app.include_router(form_public_router)
+app.include_router(billing_router)
 
 
 @app.get("/api/health")

@@ -1,0 +1,423 @@
+"""Agent execution engine — ReAct-style autonomous loop.
+
+Implements a thought-action-observation loop where Claude reasons about
+what to do, takes actions via connected integrations, observes the results,
+and decides next steps until the goal is achieved or limits are reached.
+"""
+
+import json
+import re
+import logging
+from datetime import datetime, timezone
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from models import Agent, AgentRun, Memory
+from ai_service import call_ai
+from integrations_catalog import get_app, get_all_apps
+from engine import _execute_generic_integration, _get_user_provider_key
+
+logger = logging.getLogger(__name__)
+
+
+async def execute_agent(run_id: str, db: AsyncSession):
+    """Execute a ReAct-style agent run.
+
+    1. Load the run and agent
+    2. Build tool definitions from allowed integrations
+    3. Loop: think -> act -> observe until done or limits hit
+    4. Update run with final results
+    """
+
+    # ── Load run ──
+    result = await db.execute(select(AgentRun).where(AgentRun.id == run_id))
+    run = result.scalar_one_or_none()
+    if not run:
+        logger.error(f"AgentRun {run_id} not found")
+        return
+
+    # ── Load agent ──
+    result = await db.execute(select(Agent).where(Agent.id == run.agent_id))
+    agent = result.scalar_one_or_none()
+    if not agent:
+        await _fail_run(run, db, "Agent not found")
+        return
+
+    # ── Get user's API key ──
+    user_api_key = await _get_user_provider_key(agent.user_id, agent.model, db)
+
+    # ── Build tool definitions ──
+    tool_descriptions = _build_tool_descriptions(agent)
+
+    # ── Build system prompt ──
+    system_prompt = _build_system_prompt(agent, tool_descriptions)
+
+    # ── ReAct loop ──
+    steps: list[dict] = []
+    conversation_history: list[str] = []
+    total_cost = 0.0
+    total_tokens = 0
+    max_iterations = agent.max_actions_per_run or 10
+
+    # Include initial input if provided
+    if run.input_data:
+        conversation_history.append(f"Input data: {json.dumps(run.input_data)}")
+
+    try:
+        for step_num in range(1, max_iterations + 1):
+            # Build the user message with conversation context
+            user_message = _build_user_message(conversation_history, step_num)
+
+            # Call AI
+            ai_result = await call_ai(
+                system_prompt=system_prompt,
+                user_message=user_message,
+                model=agent.model,
+                max_tokens=2048,
+                user_api_key=user_api_key,
+            )
+
+            step_cost = ai_result.get("cost", 0.0)
+            step_tokens = ai_result.get("input_tokens", 0) + ai_result.get("output_tokens", 0)
+            total_cost += step_cost
+            total_tokens += step_tokens
+
+            # Parse the JSON response
+            raw_text = ai_result.get("text", "").strip()
+            parsed = _parse_agent_response(raw_text)
+
+            if parsed is None:
+                # Could not parse — treat as final answer
+                steps.append({
+                    "step": step_num,
+                    "thought": "Failed to parse structured response",
+                    "raw_output": raw_text,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                conversation_history.append(
+                    f"[System] Your response was not valid JSON. Wrapping up."
+                )
+                run.status = "completed"
+                run.steps = steps
+                run.total_steps = step_num
+                run.total_tokens = total_tokens
+                run.total_cost = total_cost
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                return
+
+            thought = parsed.get("thought", "")
+
+            # ── Final answer path ──
+            if "final_answer" in parsed:
+                steps.append({
+                    "step": step_num,
+                    "thought": thought,
+                    "final_answer": parsed["final_answer"],
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                run.status = "completed"
+                run.steps = steps
+                run.total_steps = step_num
+                run.total_tokens = total_tokens
+                run.total_cost = total_cost
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                await _save_run_memory(run, agent, db)
+                return
+
+            # ── Action path ──
+            action = parsed.get("action", "")
+            action_input = parsed.get("action_input", {})
+
+            step_entry = {
+                "step": step_num,
+                "thought": thought,
+                "tool": action,
+                "tool_input": action_input,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+
+            # Execute the action
+            try:
+                tool_output = await _execute_agent_action(
+                    action, action_input, agent, db
+                )
+                step_entry["tool_output"] = tool_output
+                step_entry["tool_status"] = "success"
+            except Exception as e:
+                error_msg = f"Action failed: {str(e)}"
+                step_entry["tool_output"] = error_msg
+                step_entry["tool_status"] = "error"
+                tool_output = error_msg
+
+            steps.append(step_entry)
+
+            # Add to conversation context for next iteration
+            conversation_history.append(
+                f"Step {step_num}:\n"
+                f"Thought: {thought}\n"
+                f"Action: {action}\n"
+                f"Action Input: {json.dumps(action_input)}\n"
+                f"Observation: {json.dumps(tool_output) if isinstance(tool_output, dict) else str(tool_output)}"
+            )
+
+            # ── Cost guardrail ──
+            if agent.max_cost_per_run and total_cost > agent.max_cost_per_run:
+                steps.append({
+                    "step": step_num + 1,
+                    "thought": "Cost limit reached",
+                    "final_answer": f"Stopped: cost ${total_cost:.4f} exceeded limit ${agent.max_cost_per_run:.4f}",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                run.status = "completed"
+                run.steps = steps
+                run.total_steps = step_num + 1
+                run.total_tokens = total_tokens
+                run.total_cost = total_cost
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                await _save_run_memory(run, agent, db)
+                return
+
+            # Persist progress after each step
+            run.steps = steps
+            run.total_steps = step_num
+            run.total_tokens = total_tokens
+            run.total_cost = total_cost
+            await db.commit()
+
+        # Max iterations reached without final answer
+        run.status = "completed"
+        run.steps = steps
+        run.total_steps = max_iterations
+        run.total_tokens = total_tokens
+        run.total_cost = total_cost
+        run.completed_at = datetime.now(timezone.utc)
+        await db.commit()
+        await _save_run_memory(run, agent, db)
+
+    except Exception as e:
+        logger.exception(f"Agent run {run_id} failed: {e}")
+        await _fail_run(run, db, str(e))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _build_tool_descriptions(agent: Agent) -> str:
+    """Build a text description of available tools from allowed integrations."""
+    lines = []
+    allowed = agent.allowed_integrations or []
+
+    for app_id in allowed:
+        app = get_app(app_id)
+        if not app:
+            continue
+        action_list = []
+        for act in app.actions:
+            # If allowed_actions is set, filter to only those
+            if agent.allowed_actions and act.key not in agent.allowed_actions:
+                continue
+            action_list.append(f"  - {app_id}.{act.key}: {act.description}")
+        if action_list:
+            lines.append(f"{app.name} ({app_id}):")
+            lines.extend(action_list)
+
+    # Always include the built-in web_browse tool
+    lines.append("Built-in Tools:")
+    lines.append("  - web_browse.fetch: Fetch a URL and return its text content. Input: {\"url\": \"https://...\"}")
+
+    if len(lines) == 2:
+        # Only the built-in tool is available
+        return "\n".join(lines)
+
+    return "\n".join(lines)
+
+
+def _build_system_prompt(agent: Agent, tool_descriptions: str) -> str:
+    """Build the system prompt for the ReAct agent."""
+    return f"""You are an autonomous AI agent. Your goal is:
+
+{agent.goal}
+
+{f"Additional instructions: {agent.instructions}" if agent.instructions else ""}
+
+You have access to the following tools:
+
+{tool_descriptions}
+
+You must respond in JSON format. Choose ONE of these two response formats:
+
+1. To take an action:
+{{"thought": "your reasoning about what to do next", "action": "app_id.action_key", "action_input": {{"param1": "value1"}}}}
+
+2. To finish with a final answer:
+{{"thought": "your reasoning about why you are done", "final_answer": "your final response summarizing what was accomplished"}}
+
+Rules:
+- Always start with a "thought" explaining your reasoning.
+- Use the exact tool names from the list above (format: app_id.action_key).
+- Only use tools that are listed above. Do not invent tools.
+- After each action, you will receive the result as an observation.
+- When the goal is achieved or no more actions are needed, use "final_answer".
+- If an action fails, reason about what went wrong and try an alternative approach.
+- Respond with ONLY the JSON object, no markdown formatting or extra text."""
+
+
+def _build_user_message(conversation_history: list[str], step_num: int) -> str:
+    """Build the user message including conversation history."""
+    if not conversation_history:
+        return "Begin working on the goal. What is your first step?"
+
+    history_text = "\n\n".join(conversation_history)
+    return f"""Here is the progress so far:
+
+{history_text}
+
+Continue working on the goal. What is your next step? (Step {step_num})"""
+
+
+def _parse_agent_response(text: str) -> dict | None:
+    """Parse the agent's JSON response, handling markdown code blocks."""
+    text = text.strip()
+
+    # Strip markdown code fences if present
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    text = text.strip()
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # Try to find JSON object in the text
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            try:
+                return json.loads(text[start:end + 1])
+            except json.JSONDecodeError:
+                pass
+    return None
+
+
+async def _execute_agent_action(
+    action: str,
+    action_input: dict,
+    agent: Agent,
+    db: AsyncSession,
+) -> dict:
+    """Execute a tool action. The action format is 'app_id.action_key'."""
+
+    if "." not in action:
+        return {"status": "error", "error": f"Invalid action format: {action}. Expected 'app_id.action_key'."}
+
+    app_id, action_key = action.split(".", 1)
+
+    # Handle built-in web_browse tool
+    if app_id == "web_browse" and action_key == "fetch":
+        return await _execute_web_browse(action_input)
+
+    # Verify the app is in allowed integrations
+    allowed = agent.allowed_integrations or []
+    if app_id not in allowed:
+        return {"status": "error", "error": f"App '{app_id}' is not in this agent's allowed integrations."}
+
+    # Build data dict matching _execute_generic_integration expectations
+    data = {
+        "action": action_key,
+        "action_data": action_input,
+    }
+
+    # We need a minimal workflow-like object for _execute_generic_integration
+    # which expects workflow.user_id for credentials lookup.
+    # Create a simple namespace object to satisfy the interface.
+    class _AgentAsWorkflow:
+        def __init__(self, user_id):
+            self.user_id = user_id
+
+    fake_workflow = _AgentAsWorkflow(agent.user_id)
+    context = {}
+
+    result = await _execute_generic_integration(
+        app_id, data, context, fake_workflow, db
+    )
+
+    if result is None:
+        return {"status": "error", "error": f"Unknown integration: {app_id}"}
+
+    return result
+
+
+async def _execute_web_browse(action_input: dict) -> dict:
+    """Fetch a URL and return its text content with HTML tags stripped."""
+    url = action_input.get("url", "").strip()
+    if not url:
+        return {"status": "error", "error": "No URL provided. Include a 'url' field."}
+
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            html = resp.text
+    except httpx.HTTPError as e:
+        return {"status": "error", "error": f"Failed to fetch URL: {str(e)}"}
+
+    # Strip HTML tags and collapse whitespace
+    text = re.sub(r'<[^>]+>', '', html)
+    text = re.sub(r'\s+', ' ', text).strip()
+    # Limit to 50k chars to stay within context limits
+    text = text[:50000]
+
+    return {"status": "success", "url": url, "content": text, "length": len(text)}
+
+
+async def _save_run_memory(run: AgentRun, agent: Agent, db: AsyncSession):
+    """Save a Memory entry summarizing what the agent did during this run."""
+    steps = run.steps or []
+    step_summaries = []
+    final_answer = None
+    for step in steps:
+        if "final_answer" in step:
+            final_answer = step["final_answer"]
+        elif "tool" in step:
+            status = step.get("tool_status", "unknown")
+            step_summaries.append(f"- Used {step['tool']} ({status})")
+
+    summary_parts = [f"Agent '{agent.name}' completed run {run.id}."]
+    if step_summaries:
+        summary_parts.append("Actions taken:")
+        summary_parts.extend(step_summaries)
+    if final_answer:
+        summary_parts.append(f"Result: {final_answer[:500]}")
+    summary_parts.append(f"Total steps: {run.total_steps}, Cost: ${run.total_cost:.4f}")
+
+    memory = Memory(
+        user_id=agent.user_id,
+        type="agent",
+        content="\n".join(summary_parts),
+        tags=["agent_run", agent.name],
+        workflow_id=None,
+        workflow_name=agent.name or "",
+        relevance=1.0,
+    )
+    db.add(memory)
+    await db.commit()
+
+
+async def _fail_run(run: AgentRun, db: AsyncSession, error: str):
+    """Mark a run as failed."""
+    run.status = "failed"
+    run.steps = (run.steps or []) + [{
+        "step": (run.total_steps or 0) + 1,
+        "thought": "Run failed",
+        "error": error,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }]
+    run.completed_at = datetime.now(timezone.utc)
+    await db.commit()

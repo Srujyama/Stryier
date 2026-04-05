@@ -203,7 +203,7 @@ export default function HowItWorksPage() {
       <div className="hiw-divider-accent"/>
       <section className="hiw-usecases">
         <R className="hiw-uc-header">
-          <p className="hiw-eyebrow" style={{ color:'#d4d4d8' }}>Use cases</p>
+          <p className="hiw-eyebrow">Use cases</p>
           <h2 className="hiw-h2">Built for real work.</h2>
         </R>
         <div className="hiw-uc-grid">
@@ -243,7 +243,7 @@ export default function HowItWorksPage() {
 
 const PAGE_CSS = `
 .hiw { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
-.hiw ::selection { background:rgba(255,255,255,0.15); color:#fff; }
+.hiw ::selection { background:rgba(124,58,237,0.3); color:#fff; }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .hiw-aurora { display:none; }
 .hiw-blob { display:none; }
@@ -252,9 +252,9 @@ const PAGE_CSS = `
 
 .hiw-hero { position:relative; padding:7rem 1.5rem 5rem; text-align:center; overflow:hidden; }
 .hiw-hero-inner { position:relative; z-index:10; max-width:700px; margin:0 auto; }
-.hiw-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#a1a1aa; margin-bottom:1rem; }
+.hiw-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#8b5cf6; margin-bottom:1rem; }
 .hiw-h1 { font-size:clamp(2.2rem,5vw,4.5rem); font-weight:700; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
-.hiw-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#d4d4d8; }
+.hiw-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
 .hiw-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
 .hiw-lead { font-size:1rem; color:#71717a; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; }
 
@@ -290,8 +290,8 @@ const PAGE_CSS = `
 
 .hiw-cta { position:relative; padding:8rem 1.5rem; text-align:center; overflow:hidden; }
 .hiw-cta-inner { position:relative; z-index:10; max-width:560px; margin:0 auto; }
-.hiw-cta-btn { display:inline-flex; align-items:center; gap:8px; background:#fff; color:#000; font-weight:700; font-size:15px; padding:14px 32px; border-radius:9999px; cursor:pointer; border:none; transition:all 0.3s; }
-.hiw-cta-btn:hover { background:#f4f4f5; box-shadow:0 0 60px rgba(161,161,170,0.3); }
+.hiw-cta-btn { display:inline-flex; align-items:center; gap:8px; background:#7c3aed; color:#fff; font-weight:700; font-size:15px; padding:14px 32px; border-radius:9999px; cursor:pointer; border:none; transition:all 0.3s; }
+.hiw-cta-btn:hover { background:#6d28d9; box-shadow:0 0 60px rgba(124,58,237,0.3); }
 .hiw-cta-btn:disabled { opacity:0.5; cursor:not-allowed; }
 @keyframes hiw-pulse { 0%,100%{opacity:0.6} 50%{opacity:1} }
 `;

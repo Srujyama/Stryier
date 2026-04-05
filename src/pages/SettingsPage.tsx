@@ -242,21 +242,78 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
 function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', message: string) => void }) {
   const api = useApi();
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [usageStats, setUsageStats] = useState<{ workflows: number; runsThisMonth: number } | null>(null);
+  const [subscription, setSubscription] = useState<{ plan: string; status: string; current_period_end: string | null; cancel_at_period_end: boolean } | null>(null);
+  const [annual, setAnnual] = useState(true);
 
-  // Fetch real usage stats
+  // Fetch real usage stats + subscription
   useEffect(() => {
     api.dashboard.get().then(stats => {
       setUsageStats({ workflows: stats.total_workflows, runsThisMonth: stats.total_runs });
     }).catch(() => {});
+
+    // Fetch subscription from backend
+    const fetchSub = async () => {
+      try {
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+        const { auth } = await import('../lib/firebase');
+        const token = await auth.currentUser?.getIdToken();
+        const res = await fetch(`${backendUrl}/api/billing/subscription`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) setSubscription(await res.json());
+      } catch {}
+    };
+    fetchSub();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleUpgrade = (planName: string) => {
-    setSelectedPlan(planName);
-    // Paid plans are not yet available — notify the user
-    showToast('success', `You've been added to the ${planName} plan waitlist! We'll notify you when paid plans launch.`);
-    setTimeout(() => setSelectedPlan(null), 2000);
+  const handleUpgrade = async (planName: string) => {
+    if (!guardDemo('upgrade plans')) return;
+    setLoadingPlan(planName);
+    try {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const { auth } = await import('../lib/firebase');
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch(`${backendUrl}/api/billing/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ plan: planName.toLowerCase(), interval: annual ? 'annual' : 'monthly' }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Checkout failed');
+      }
+      const { url } = await res.json();
+      if (url) {
+        window.location.href = url;
+      } else {
+        showToast('error', 'Stripe is not configured yet. Contact support.');
+      }
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    } finally {
+      setLoadingPlan(null);
+    }
   };
+
+  const handleManageBilling = async () => {
+    try {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const { auth } = await import('../lib/firebase');
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch(`${backendUrl}/api/billing/portal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+      if (res.ok) {
+        const { url } = await res.json();
+        if (url) window.location.href = url;
+      }
+    } catch {}
+  };
+
+  const currentPlan = subscription?.plan || 'free';
 
   return (
     <div className="space-y-8">
@@ -267,11 +324,22 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
           <div className="flex items-baseline justify-between mb-6">
             <div>
               <div className="flex items-center gap-2">
-                <p className="text-2xl font-semibold">Free</p>
-                <Badge variant="secondary">Current</Badge>
+                <p className="text-2xl font-semibold capitalize">{currentPlan}</p>
+                <Badge variant={currentPlan === 'free' ? 'secondary' : 'info'}>{subscription?.status === 'active' ? 'Active' : subscription?.status === 'trialing' ? 'Trial' : 'Current'}</Badge>
+                {subscription?.cancel_at_period_end && <Badge variant="warning">Cancels at period end</Badge>}
               </div>
-              <p className="text-sm text-muted-foreground mt-1">You're on the free tier</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {currentPlan === 'free' ? "You're on the free tier" : `Your ${currentPlan} plan is ${subscription?.status || 'active'}`}
+              </p>
+              {subscription?.current_period_end && (
+                <p className="text-xs text-muted-foreground mt-0.5">Renews {new Date(subscription.current_period_end).toLocaleDateString()}</p>
+              )}
             </div>
+            {currentPlan !== 'free' && (
+              <Button variant="outline" size="sm" onClick={handleManageBilling}>
+                Manage billing
+              </Button>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-4">
             {[
@@ -289,51 +357,68 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
       </Card>
 
       {/* Upgrade options */}
+      {currentPlan === 'free' && (
       <div>
-        <h3 className="text-lg font-semibold mb-1">Upgrade your plan</h3>
-        <p className="text-sm text-muted-foreground mb-6">Unlock more workflows, runs, and team seats</p>
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="text-lg font-semibold mb-1">Upgrade your plan</h3>
+            <p className="text-sm text-muted-foreground">Unlock more workflows, runs, and team seats</p>
+          </div>
+          <div className="flex items-center gap-2 bg-muted rounded-full p-1">
+            <button onClick={() => setAnnual(false)} className={cn('px-3 py-1.5 text-xs rounded-full transition-all', !annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground')}>Monthly</button>
+            <button onClick={() => setAnnual(true)} className={cn('px-3 py-1.5 text-xs rounded-full transition-all flex items-center gap-1', annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground')}>Annual <span className="text-[10px] text-emerald-400">-20%</span></button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {UPGRADE_PLANS.map(plan => (
+          {UPGRADE_PLANS.map(plan => {
+            const price = annual ? Math.round(plan.price * 0.8) : plan.price;
+            const isCurrent = currentPlan === plan.name.toLowerCase();
+            return (
             <Card key={plan.name} className={cn(
               'relative transition-all',
-              plan.highlight && 'border-primary shadow-lg shadow-primary/5',
+              plan.highlight && 'border-violet-500/40 shadow-lg shadow-violet-500/5',
             )}>
               {plan.highlight && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                  <Badge className="bg-primary text-primary-foreground">Most popular</Badge>
+                  <Badge className="bg-violet-600 text-white">Most popular</Badge>
                 </div>
               )}
               <CardContent className="p-5">
                 <h4 className="font-semibold text-lg">{plan.name}</h4>
                 <p className="text-xs text-muted-foreground mb-3">{plan.desc}</p>
                 <div className="mb-4">
-                  <span className="text-3xl font-bold">${plan.price}</span>
+                  <span className="text-3xl font-bold">${price}</span>
                   <span className="text-sm text-muted-foreground">/mo</span>
+                  {annual && <span className="text-[10px] text-muted-foreground ml-1">billed annually</span>}
                 </div>
                 <ul className="space-y-2 mb-5">
                   {plan.features.map(f => (
                     <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Check size={12} className="text-success shrink-0" /> {f}
+                      <Check size={12} className="text-emerald-400 shrink-0" /> {f}
                     </li>
                   ))}
                 </ul>
                 <Button
-                  className="w-full"
+                  className={cn("w-full", plan.highlight && "bg-violet-600 hover:bg-violet-700 text-white")}
                   variant={plan.highlight ? 'default' : 'outline'}
                   onClick={() => handleUpgrade(plan.name)}
-                  disabled={selectedPlan === plan.name}
+                  disabled={loadingPlan === plan.name || isCurrent}
                 >
-                  {selectedPlan === plan.name ? (
-                    <><Check size={14} /> Added to waitlist</>
+                  {loadingPlan === plan.name ? (
+                    <><Loader2 size={14} className="animate-spin" /> Redirecting...</>
+                  ) : isCurrent ? (
+                    <><Check size={14} /> Current plan</>
                   ) : (
-                    <><Crown size={14} /> Join {plan.name} Waitlist</>
+                    <><Crown size={14} /> Upgrade to {plan.name}</>
                   )}
                 </Button>
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
         </div>
       </div>
+      )}
 
       {/* Feature comparison */}
       <Card>

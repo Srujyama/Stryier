@@ -566,6 +566,15 @@ async def _execute_node(
     elif node_type == "math":
         return _execute_math(data, context)
 
+    elif node_type == "formatter":
+        return _execute_formatter(data, context)
+
+    elif node_type == "lookup_table":
+        return _execute_lookup_table(data, context)
+
+    elif node_type == "sub_workflow":
+        return await _execute_sub_workflow(data, context, workflow, db)
+
     elif node_type == "error_handler":
         return {"type": "error_handler", "status": "configured", "data": data}
 
@@ -643,14 +652,25 @@ async def _execute_ai_node(
     """Execute an AI node with BYOK support and variable substitution."""
     prompt_template = data.get("prompt", "Process this data.")
     model = data.get("model", "claude-sonnet-4-20250514")
-    system_prompt = data.get("systemPrompt", "You are a helpful AI assistant processing a workflow step.")
+    system_prompt = data.get("systemPrompt") or data.get("system_prompt") or "You are a helpful AI assistant processing a workflow step."
 
     # Variable substitution in prompts
     prompt_template = _substitute_variables(prompt_template, context)
     system_prompt = _substitute_variables(system_prompt, context)
 
-    # Inject context into prompt
-    user_message = f"{prompt_template}\n\nContext:\n{json.dumps(context, indent=2, default=str)}"
+    # Build user message — only include meaningful context from previous AI nodes
+    # Don't dump raw trigger metadata or node IDs
+    prev_outputs = []
+    for nid, result in context.items():
+        if isinstance(result, dict) and "text" in result:
+            prev_outputs.append(f"Previous step output: {result['text']}")
+        elif isinstance(result, str) and len(result) > 20:
+            prev_outputs.append(f"Previous step: {result}")
+
+    if prev_outputs:
+        user_message = f"{prompt_template}\n\n---\n" + "\n".join(prev_outputs)
+    else:
+        user_message = prompt_template
 
     # Check for user's own API key (BYOK)
     user_api_key = await _get_user_provider_key(workflow.user_id, model, db)
@@ -1067,10 +1087,17 @@ def _execute_code(data: dict, context: dict) -> dict:
     if not code_body.strip():
         return {"status": "error", "error": "No code provided"}
 
-    if language != "python":
-        return {"status": "error", "error": f"Language '{language}' not yet supported. Use Python."}
+    if language not in ("python", "javascript"):
+        return {"status": "error", "error": f"Language '{language}' not supported. Use Python or JavaScript."}
 
-    # Safe execution with limited builtins
+    if language == "python":
+        return _execute_python_code(code_body, context)
+    else:
+        return _execute_javascript_code(code_body, context)
+
+
+def _execute_python_code(code_body: str, context: dict) -> dict:
+    """Execute Python code in a sandboxed environment with limited builtins."""
     safe_builtins = {
         "len": len, "str": str, "int": int, "float": float, "bool": bool,
         "list": list, "dict": dict, "tuple": tuple, "set": set,
@@ -1093,6 +1120,65 @@ def _execute_code(data: dict, context: dict) -> dict:
         }
     except Exception as e:
         return {"status": "error", "error": f"Code execution failed: {type(e).__name__}: {str(e)}"}
+
+
+def _execute_javascript_code(code_body: str, context: dict) -> dict:
+    """Execute JavaScript code via Node.js subprocess."""
+    import subprocess
+    import tempfile
+    import os
+
+    # Wrap the user code so it has access to context/data and outputs result as JSON
+    wrapper = f"""
+const context = {json.dumps(context)};
+const data = context;
+let result = null;
+
+{code_body}
+
+// Output the result as JSON so Python can parse it
+const __output = {{}};
+for (const [k, v] of Object.entries({{result}})) {{
+    __output[k] = v;
+}}
+process.stdout.write(JSON.stringify(__output));
+"""
+
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".js", delete=False) as f:
+            f.write(wrapper)
+            tmp_path = f.name
+
+        proc = subprocess.run(
+            ["node", tmp_path],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+        os.unlink(tmp_path)
+
+        if proc.returncode != 0:
+            error_msg = proc.stderr.strip() or "Unknown JavaScript error"
+            return {"status": "error", "error": f"JS execution failed: {error_msg}"}
+
+        stdout = proc.stdout.strip()
+        try:
+            output = json.loads(stdout) if stdout else {}
+        except json.JSONDecodeError:
+            output = {"raw_output": stdout}
+
+        return {
+            "status": "completed",
+            "result": output.get("result"),
+            "output": output,
+        }
+    except FileNotFoundError:
+        return {"status": "error", "error": "Node.js is not installed or not in PATH. Install Node.js to run JavaScript code."}
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "error": "JavaScript execution timed out (10s limit)."}
+    except Exception as e:
+        return {"status": "error", "error": f"JS execution failed: {type(e).__name__}: {str(e)}"}
 
 
 def _execute_loop(data: dict, context: dict) -> dict:
@@ -1333,6 +1419,120 @@ def _execute_csv_parse(data: dict, context: dict) -> dict:
         return {"status": "completed", "rows": rows, "count": len(rows), "columns": list(rows[0].keys()) if rows else []}
     except Exception as e:
         return {"status": "error", "error": f"CSV parse failed: {str(e)}"}
+
+
+def _execute_formatter(data: dict, context: dict) -> dict:
+    """Formatter node — text, number, and date transformations (like Zapier Formatter)."""
+    operation = data.get("formatterOperation", "uppercase")
+    input_value = data.get("formatterInput", "")
+    input_value = _substitute_variables(input_value, context) if input_value else ""
+
+    # Also try resolving from context if it references a field
+    if not input_value:
+        for nid, res in context.items():
+            if isinstance(res, dict) and "text" in res:
+                input_value = res["text"]
+                break
+
+    ops = {
+        "uppercase": lambda v: v.upper(),
+        "lowercase": lambda v: v.lower(),
+        "capitalize": lambda v: v.title(),
+        "trim": lambda v: v.strip(),
+        "trim_whitespace": lambda v: " ".join(v.split()),
+        "length": lambda v: str(len(v)),
+        "word_count": lambda v: str(len(v.split())),
+        "reverse": lambda v: v[::-1],
+        "replace": lambda v: v.replace(data.get("findText", ""), data.get("replaceText", "")),
+        "split": lambda v: v.split(data.get("splitDelimiter", ",")),
+        "extract_email": lambda v: __import__("re").findall(r"[\w.+-]+@[\w-]+\.[\w.]+", v),
+        "extract_url": lambda v: __import__("re").findall(r"https?://\S+", v),
+        "extract_numbers": lambda v: __import__("re").findall(r"-?\d+\.?\d*", v),
+        "truncate": lambda v: v[:int(data.get("truncateLength", 100))],
+        "prepend": lambda v: data.get("prependText", "") + v,
+        "append": lambda v: v + data.get("appendText", ""),
+        "md5": lambda v: __import__("hashlib").md5(v.encode()).hexdigest(),
+        "base64_encode": lambda v: __import__("base64").b64encode(v.encode()).decode(),
+        "base64_decode": lambda v: __import__("base64").b64decode(v.encode()).decode(),
+        "url_encode": lambda v: __import__("urllib.parse", fromlist=["quote"]).quote(v),
+        "strip_html": lambda v: __import__("re").sub(r"<[^>]+>", "", v),
+        "line_count": lambda v: str(v.count("\n") + 1),
+        "default": lambda v: v if v.strip() else data.get("defaultValue", ""),
+        "number_format": lambda v: f"{float(v):,.{int(data.get('decimalPlaces', 2))}f}",
+        "currency": lambda v: f"${float(v):,.2f}",
+        "to_int": lambda v: str(int(float(v))),
+        "to_float": lambda v: str(float(v)),
+        "date_format": lambda v: __import__("datetime").datetime.fromisoformat(v).strftime(data.get("dateFormat", "%Y-%m-%d")),
+        "date_now": lambda v: __import__("datetime").datetime.now().isoformat(),
+    }
+
+    try:
+        fn = ops.get(operation)
+        if not fn:
+            return {"status": "error", "error": f"Unknown formatter operation: {operation}"}
+        result = fn(input_value)
+        return {"text": str(result) if not isinstance(result, (list, dict)) else result, "operation": operation, "input": input_value[:200]}
+    except Exception as e:
+        return {"status": "error", "error": f"Formatter failed: {str(e)}", "operation": operation}
+
+
+def _execute_lookup_table(data: dict, context: dict) -> dict:
+    """Lookup table — map input values to output values."""
+    input_value = data.get("lookupInput", "")
+    input_value = _substitute_variables(input_value, context) if input_value else ""
+
+    # Table is a list of {key, value} pairs
+    table = data.get("lookupTable", [])
+    default = data.get("lookupDefault", "")
+
+    if isinstance(table, list):
+        for entry in table:
+            if isinstance(entry, dict) and str(entry.get("key", "")).strip().lower() == input_value.strip().lower():
+                return {"text": entry.get("value", ""), "matched": True, "input": input_value}
+
+    return {"text": default, "matched": False, "input": input_value}
+
+
+async def _execute_sub_workflow(data: dict, context: dict, workflow: "Workflow", db: "AsyncSession") -> dict:
+    """Execute another workflow as a sub-workflow."""
+    from models import Workflow as WfModel, WorkflowRun
+    from sqlalchemy import select
+
+    target_id = data.get("subWorkflowId", "")
+    if not target_id:
+        return {"status": "error", "error": "No sub-workflow ID specified"}
+
+    # Find the target workflow (must belong to same user)
+    result = await db.execute(
+        select(WfModel).where(WfModel.id == target_id, WfModel.user_id == workflow.user_id)
+    )
+    target_wf = result.scalar_one_or_none()
+    if not target_wf:
+        return {"status": "error", "error": f"Sub-workflow '{target_id}' not found"}
+
+    # Create a run for the sub-workflow
+    sub_run = WorkflowRun(
+        workflow_id=target_wf.id,
+        status="running",
+        input_data=context,
+        node_results={},
+        triggered_by="sub_workflow",
+    )
+    db.add(sub_run)
+    await db.commit()
+    await db.refresh(sub_run)
+
+    # Execute the sub-workflow
+    await execute_workflow(sub_run.id, db)
+    await db.refresh(sub_run)
+
+    return {
+        "status": sub_run.status,
+        "sub_workflow_name": target_wf.name,
+        "sub_run_id": sub_run.id,
+        "output": sub_run.output_data,
+        "cost": sub_run.total_cost,
+    }
 
 
 def _check_condition(actual: str, op: str, expected: str) -> bool:
