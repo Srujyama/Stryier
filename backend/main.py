@@ -143,9 +143,18 @@ app = FastAPI(
 from config import ALLOWED_ORIGINS, IS_PRODUCTION
 
 app.add_middleware(GZipMiddleware, minimum_size=500)
+
+# CORS — allow stryda.ai + fly.dev + localhost
+_cors_origins = [
+    "https://stryda.ai",
+    "https://www.stryda.ai",
+    "https://stryda.fly.dev",
+    "http://localhost:5173",
+    "http://localhost:8000",
+] + ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS if IS_PRODUCTION else ["*"],
+    allow_origins=_cors_origins if IS_PRODUCTION else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -192,14 +201,45 @@ if STATIC_DIR.exists():
         return {"error": "not found"}
 
     # SPA fallback — serve index.html for all non-API routes
+    # Block sensitive file patterns that scanners probe for
+    _BLOCKED_PREFIXES = (
+        ".env", ".git", ".aws", ".ssh", ".docker", ".vscode", ".travis",
+        ".circleci", ".bitbucket", ".svn", ".hg",
+        "wp-admin", "wp-content", "wp-includes", "wp-login",
+        "debug.log", "error.log", "storage/logs",
+        "config.yml", "config.json", "config.inc", "config/database",
+        "settings.py", "settings.yml", "settings.json",
+        "serverless.yml", "application.yml", "docker-compose",
+        "backend/config", "api/config", "api/settings",
+        "phpinfo", "info.php", "test.php",
+        "_profiler", "horizon/api", "manage/env",
+        "debug/default", "server-info",
+        "aws-secret", "@vite",
+    )
+
     @app.get("/{full_path:path}")
     async def spa_fallback(request: Request, full_path: str):
+        from fastapi.responses import JSONResponse
+
+        # Block API routes that don't exist
         if full_path.startswith("api/"):
-            return {"error": "not found"}
+            return JSONResponse({"error": "not found"}, status_code=404)
+
+        # Block sensitive file probes
+        path_lower = full_path.lower()
+        if any(path_lower.startswith(p) or path_lower == p for p in _BLOCKED_PREFIXES):
+            return JSONResponse({"error": "not found"}, status_code=404)
+
+        # Block hidden files/dirs (starting with .)
+        if any(part.startswith(".") for part in full_path.split("/")):
+            return JSONResponse({"error": "not found"}, status_code=404)
+
+        # Serve actual static files from dist/
         file_path = STATIC_DIR / full_path
-        if file_path.is_file():
+        if file_path.is_file() and STATIC_DIR in file_path.resolve().parents:
             return FileResponse(str(file_path))
-        # index.html should not be cached (so new deploys are picked up)
+
+        # SPA fallback — index.html for client-side routing
         return FileResponse(
             str(STATIC_DIR / "index.html"),
             headers={"Cache-Control": "no-cache"},
