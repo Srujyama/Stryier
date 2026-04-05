@@ -84,9 +84,9 @@ function AnalogyGraphic() {
   return (
     <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:12 }}>
       {[
-        { title:'Job description', sub:'What to do', icon:'📋', color:'#a1a1aa', desc:"You define every step. That's the workflow builder." },
-        { title:'Decision authority', sub:'What needs your OK', icon:'✋', color:'#a1a1aa', desc:"You choose what requires approval. That's HITL." },
-        { title:'Spending limit', sub:'How much to spend', icon:'💳', color:'#d4d4d8', desc:"You set the budget. That's cost control." },
+        { title:'Job description', sub:'What to do', icon:'', color:'#a1a1aa', desc:"You define every step. That's the workflow builder." },
+        { title:'Decision authority', sub:'What needs your OK', icon:'', color:'#a1a1aa', desc:"You choose what requires approval. That's HITL." },
+        { title:'Spending limit', sub:'How much to spend', icon:'', color:'#d4d4d8', desc:"You set the budget. That's cost control." },
       ].map(a => (
         <div key={a.title} style={{ background:`${a.color}08`, border:`1px solid ${a.color}22`, borderRadius:14, padding:'18px 16px', textAlign:'center' }}>
           <div style={{ fontSize:24, marginBottom:10 }}>{a.icon}</div>

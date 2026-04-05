@@ -137,7 +137,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   const [variableName, setVariableName] = useState(String(data.variableName || ''));
   const [variableValue, setVariableValue] = useState(String(data.variableValue || ''));
   const [codeBody, setCodeBody] = useState(String(data.codeBody || '// Your code here\nreturn input;'));
-  const [codeLanguage] = useState(String(data.codeLanguage || 'javascript'));
+  const [codeLanguage, setCodeLanguage] = useState(String(data.codeLanguage || 'javascript'));
   const [jsonExpression, setJsonExpression] = useState(String(data.jsonExpression || ''));
   const [templateBody, setTemplateBody] = useState(String(data.templateBody || ''));
   const [mathExpression, setMathExpression] = useState(String(data.mathExpression || ''));
@@ -770,7 +770,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Code Fields ── */}
         {nodeType === 'code' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Code2 size={12} /> Code ({codeLanguage})</div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Code2 size={12} /> Code</div>
+              <select value={codeLanguage} onChange={(e) => setCodeLanguage(e.target.value)}
+                className="text-[10px] bg-muted/50 border border-border rounded-lg px-2 py-1 text-foreground outline-none">
+                <option value="javascript">JavaScript</option>
+                <option value="python">Python</option>
+              </select>
+            </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Code</label>
               <textarea value={codeBody} onChange={(e) => setCodeBody(e.target.value)} rows={8}

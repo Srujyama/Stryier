@@ -48,7 +48,7 @@ export default function WorkflowEditorPage() {
         });
     }
   }, [id]);
-  useEffect(() => { if (current) { setName(current.name); setMonthlyBudget(current.monthly_budget); } }, [current]);
+  useEffect(() => { if (current) { setName(current.name || ''); setMonthlyBudget(current.monthly_budget ?? 50); } }, [current]);
 
   const fetchRuns = useCallback(async () => {
     if (!id) return;
@@ -86,7 +86,7 @@ export default function WorkflowEditorPage() {
     if (!id) return;
     setSaving(true);
     try {
-      const updated = await api.workflows.update(id, { canvas_data: { nodes, edges }, budget_limit_per_run: budgetLimit, name, monthly_budget: monthlyBudget });
+      const updated = await api.workflows.update(id, { canvas_data: { nodes, edges }, budget_limit_per_run: budgetLimit ?? 1.0, name: name || 'Untitled', monthly_budget: monthlyBudget ?? 50 });
       setCurrent(updated);
     } catch (e) {
       setToast({ type: 'error', message: `Save failed: ${(e as Error).message}` });
@@ -243,7 +243,7 @@ export default function WorkflowEditorPage() {
                   } finally { setSaving(false); }
                 }}
                 disabled={saving}
-                className="flex items-center gap-1.5 px-4 py-2 bg-foreground text-foreground text-xs font-medium rounded-lg hover:bg-zinc-500 transition-colors disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-2 bg-foreground text-background text-xs font-medium rounded-lg hover:opacity-80 transition-colors disabled:opacity-50"
               >
                 {saving ? 'Saving...' : 'Save Settings'}
               </button>
