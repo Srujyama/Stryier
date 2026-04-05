@@ -110,7 +110,7 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
 ):
     """Permanently delete user account and all associated data."""
-    await db.delete(user)
+    db.delete(user)
     await db.commit()
     return {"message": "Account deleted"}
 

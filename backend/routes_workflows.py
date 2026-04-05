@@ -103,7 +103,7 @@ async def delete_workflow(
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
-    await db.delete(wf)
+    db.delete(wf)
     await db.commit()
     return {"message": "Deleted"}
 

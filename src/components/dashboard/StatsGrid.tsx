@@ -33,7 +33,7 @@ export default function StatsGrid({ stats }: StatsGridProps) {
       icon: Shield,
       gradient: stats.pending_approvals > 0 ? 'from-zinc-500/20 to-zinc-500/20' : 'from-zinc-500/10 to-zinc-500/10',
       iconColor: stats.pending_approvals > 0 ? 'text-zinc-400' : 'text-zinc-500',
-      border: stats.pending_approvals > 0 ? 'border-zinc-500/10' : 'border-zinc-800',
+      border: stats.pending_approvals > 0 ? 'border-zinc-500/10' : 'border-border',
     },
     {
       label: 'Month Spend',
@@ -51,7 +51,7 @@ export default function StatsGrid({ stats }: StatsGridProps) {
       {cards.map((card, i) => (
         <div
           key={card.label}
-          className={clsx('relative overflow-hidden bg-zinc-900/50 border rounded-2xl p-5 animate-fade-in-up', card.border)}
+          className={clsx('relative overflow-hidden bg-background/50 border rounded-2xl p-5 animate-fade-in-up', card.border)}
           style={{ animationDelay: `${i * 80}ms` }}
         >
           <div className={clsx('absolute inset-0 bg-gradient-to-br opacity-50', card.gradient)} />
@@ -60,7 +60,7 @@ export default function StatsGrid({ stats }: StatsGridProps) {
               <span className="text-xs text-zinc-500 font-medium uppercase tracking-wider">{card.label}</span>
               <card.icon size={16} className={card.iconColor} />
             </div>
-            <p className="text-2xl font-bold text-white">{card.value}</p>
+            <p className="text-2xl font-bold text-foreground">{card.value}</p>
             <p className="text-xs text-zinc-500 mt-1">{card.sub}</p>
           </div>
         </div>

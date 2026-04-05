@@ -13,7 +13,7 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
 
   return (
     <div
-      className="bg-zinc-900/50 border border-white/5 rounded-2xl p-5 hover:border-white/10 transition-all animate-fade-in-up"
+      className="bg-background/50 border border-border rounded-2xl p-5 hover:border-border transition-all animate-fade-in-up"
       style={{ animationDelay: `${index * 50}ms` }}
     >
       <div className="flex items-start justify-between">
@@ -42,7 +42,7 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
             </span>
           </div>
 
-          <h3 className="text-sm font-semibold text-white mb-1">
+          <h3 className="text-sm font-semibold text-foreground mb-1">
             {(ctx.node_label as string) || (ctx.workflow_name as string) || approval.node_id}
           </h3>
 
@@ -84,7 +84,7 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
           <summary className="text-zinc-600 cursor-pointer hover:text-zinc-400 transition-colors">
             View execution context
           </summary>
-          <pre className="mt-2 bg-zinc-950 border border-white/5 p-3 rounded-xl overflow-auto text-zinc-400 max-h-48 font-mono text-[11px]">
+          <pre className="mt-2 bg-muted border border-border p-3 rounded-xl overflow-auto text-zinc-400 max-h-48 font-mono text-[11px]">
             {JSON.stringify(ctx.accumulated_context, null, 2)}
           </pre>
         </details>

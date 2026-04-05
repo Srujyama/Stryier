@@ -85,6 +85,6 @@ async def delete_secret(
     if not secret:
         raise HTTPException(status_code=404, detail="Secret not found")
 
-    await db.delete(secret)
+    db.delete(secret)
     await db.commit()
     return {"status": "deleted"}

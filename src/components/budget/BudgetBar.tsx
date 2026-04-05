@@ -8,17 +8,17 @@ interface BudgetBarProps {
 
 export default function BudgetBar({ spend }: BudgetBarProps) {
   return (
-    <div className="bg-zinc-900/50 border border-white/5 rounded-2xl p-5 mb-8 animate-fade-in-up delay-300">
+    <div className="bg-background/50 border border-border rounded-2xl p-5 mb-8 animate-fade-in-up delay-300">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <BarChart3 size={16} className="text-zinc-400" />
-          <span className="text-sm font-semibold text-white">Monthly Budget</span>
+          <span className="text-sm font-semibold text-foreground">Monthly Budget</span>
         </div>
         <span className="text-sm font-mono text-zinc-400">
           ${spend.total_month_spend.toFixed(2)} / ${spend.budget_limit.toFixed(2)}
         </span>
       </div>
-      <div className="h-3 bg-zinc-800 rounded-full overflow-hidden">
+      <div className="h-3 bg-muted rounded-full overflow-hidden">
         <div
           className={clsx(
             'h-full rounded-full transition-all duration-1000',

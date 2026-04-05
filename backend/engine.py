@@ -153,7 +153,12 @@ async def execute_workflow(run_id: str, db: AsyncSession):
             accumulated_context[node_id] = node_result
 
             # Persist state after every node (crash recovery)
-            run.node_results = node_results
+            # Safe-serialize to avoid circular references
+            import json as _json
+            try:
+                run.node_results = _json.loads(_json.dumps(node_results, default=str))
+            except (ValueError, TypeError):
+                run.node_results = {k: {"status": v.get("status", "unknown"), "result": str(v.get("result", ""))[:2000]} if isinstance(v, dict) else str(v) for k, v in node_results.items()}
             await db.commit()
 
         except Exception as e:
@@ -165,7 +170,7 @@ async def execute_workflow(run_id: str, db: AsyncSession):
                 "error": str(e),
                 "failed_at": node_id,
                 "failed_node_label": node_data.get("label", "Unknown"),
-                "partial_results": accumulated_context,
+                "partial_results": {k: str(v)[:500] for k, v in accumulated_context.items()},
             }
             run.completed_at = datetime.now(timezone.utc)
             await db.commit()
@@ -176,7 +181,12 @@ async def execute_workflow(run_id: str, db: AsyncSession):
 
     # ── All nodes completed ──
     run.status = "completed"
-    run.output_data = accumulated_context
+    # Safe copy to avoid circular references in JSON serialization
+    import json as _json
+    try:
+        run.output_data = _json.loads(_json.dumps(accumulated_context, default=str))
+    except (ValueError, TypeError):
+        run.output_data = {k: str(v)[:2000] for k, v in accumulated_context.items()}
     run.completed_at = datetime.now(timezone.utc)
     await db.commit()
 
@@ -491,7 +501,8 @@ async def _execute_node(
     node_id = node.get("id", "")
 
     if node_type == "trigger":
-        return {"triggered": True, "input": context}
+        # Don't store context reference (circular ref) — just mark as triggered
+        return {"triggered": True, "trigger_type": data.get("trigger_type", "manual")}
 
     elif node_type in ("ai_action", "ai_decision", "ai_transform",
                         "ai_summarize", "ai_classify", "ai_extract",
