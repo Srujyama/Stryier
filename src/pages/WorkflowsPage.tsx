@@ -6,7 +6,6 @@ import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut } from '../api/client';
 import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
@@ -134,7 +133,7 @@ export default function WorkflowsPage() {
       {/* Create dialog */}
       {showCreate && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <Card className="w-full max-w-md">
+          <div className="bg-background border border-border rounded-xl shadow-xl w-full max-w-md mx-4">
             <div className="p-6">
               <h2 className="text-lg font-semibold mb-4">New workflow</h2>
               <div className="space-y-3">
@@ -148,14 +147,14 @@ export default function WorkflowsPage() {
                 <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">Cancel</Button>
               </div>
             </div>
-          </Card>
+          </div>
         </div>
       )}
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
-          <Card className="w-full max-w-sm" onClick={e => e.stopPropagation()}>
+          <div className="bg-background border border-border rounded-xl shadow-xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
@@ -178,7 +177,7 @@ export default function WorkflowsPage() {
                 <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
               </div>
             </div>
-          </Card>
+          </div>
         </div>
       )}
 

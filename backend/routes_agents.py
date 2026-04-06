@@ -11,6 +11,34 @@ from agent_engine import execute_agent
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
 
+@router.post("/generate")
+async def generate_agent(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """AI generates an agent configuration from a description."""
+    from engine import _get_user_provider_key
+    from ai_service import call_ai
+    description = req.get("description", "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Description is required")
+
+    user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
+
+    system_prompt = """Generate an AI agent configuration as JSON:
+{"name": "...", "goal": "...", "instructions": "detailed instructions", "model": "claude-sonnet-4-20250514", "allowed_integrations": ["slack", "gmail"], "max_actions_per_run": 10}
+Return ONLY valid JSON."""
+
+    result = await call_ai(system_prompt=system_prompt, user_message=f"Create an agent for: {description}", model="claude-sonnet-4-20250514", max_tokens=1000, user_api_key=user_api_key)
+
+    # Parse JSON from response
+    text = result["text"].strip()
+    if "```json" in text: text = text.split("```json")[1].split("```")[0].strip()
+    elif "```" in text: text = text.split("```")[1].split("```")[0].strip()
+    return json.loads(text)
+
+
 # ── List user's agents ──
 @router.get("")
 async def list_agents(

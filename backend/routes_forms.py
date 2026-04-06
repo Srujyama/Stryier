@@ -13,6 +13,36 @@ router = APIRouter(prefix="/api/forms", tags=["forms"])
 form_public_router = APIRouter(prefix="/api/f", tags=["forms-public"])
 
 
+@router.post("/generate")
+async def generate_form(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """AI generates a form configuration from a description."""
+    import json
+    from engine import _get_user_provider_key
+    from ai_service import call_ai
+    description = req.get("description", "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Description is required")
+
+    user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
+
+    system_prompt = """Generate a form configuration as JSON:
+{"name": "...", "description": "...", "fields": [{"id": "f1", "label": "Full Name", "type": "text", "required": true, "placeholder": "Enter your name"}, ...], "submit_text": "Submit", "success_message": "Thank you!"}
+Field types: text, email, number, textarea, select, checkbox, date, file, url, phone.
+Return ONLY valid JSON."""
+
+    result = await call_ai(system_prompt=system_prompt, user_message=f"Create a form for: {description}", model="claude-sonnet-4-20250514", max_tokens=1000, user_api_key=user_api_key)
+
+    # Parse JSON from response
+    text = result["text"].strip()
+    if "```json" in text: text = text.split("```json")[1].split("```")[0].strip()
+    elif "```" in text: text = text.split("```")[1].split("```")[0].strip()
+    return json.loads(text)
+
+
 # ────────────────────────────────────────────────────────
 # Authenticated endpoints
 # ────────────────────────────────────────────────────────

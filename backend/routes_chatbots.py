@@ -17,6 +17,33 @@ from ai_service import call_ai
 router = APIRouter(prefix="/api/chatbots", tags=["chatbots"])
 
 
+@router.post("/generate")
+async def generate_chatbot(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """AI generates a chatbot configuration from a description."""
+    from engine import _get_user_provider_key
+    description = req.get("description", "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Description is required")
+
+    user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
+
+    system_prompt = """Generate a chatbot configuration as JSON:
+{"name": "...", "instructions": "detailed system prompt for the chatbot", "welcome_message": "greeting message", "model": "claude-sonnet-4-20250514"}
+Return ONLY valid JSON."""
+
+    result = await call_ai(system_prompt=system_prompt, user_message=f"Create a chatbot for: {description}", model="claude-sonnet-4-20250514", max_tokens=1000, user_api_key=user_api_key)
+
+    # Parse JSON from response
+    text = result["text"].strip()
+    if "```json" in text: text = text.split("```json")[1].split("```")[0].strip()
+    elif "```" in text: text = text.split("```")[1].split("```")[0].strip()
+    return json.loads(text)
+
+
 @router.get("")
 async def list_chatbots(
     user: User = Depends(get_current_user),
@@ -215,6 +242,10 @@ async def test_chatbot(
     if cb.knowledge_text:
         system_prompt += "\n\nKnowledge base:\n" + cb.knowledge_text
 
+    # Use user's own API key if available
+    from engine import _get_user_provider_key
+    user_api_key = await _get_user_provider_key(user.id, cb.model, db)
+
     try:
         result = await call_ai(
             system_prompt=system_prompt,
@@ -222,6 +253,7 @@ async def test_chatbot(
             model=cb.model,
             max_tokens=cb.max_tokens,
             temperature=cb.temperature,
+            user_api_key=user_api_key,
         )
         return {
             "response": result["text"],

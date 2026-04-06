@@ -23,10 +23,30 @@ interface Props {
 }
 
 const MODELS = [
+  // Anthropic Claude
   { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4', cost: '~$0.015/call' },
-  { value: 'claude-3-haiku-20240307', label: 'Claude 3 Haiku', cost: '~$0.002/call' },
+  { value: 'claude-sonnet-4.5-20260301', label: 'Claude Sonnet 4.5', cost: '~$0.015/call' },
+  { value: 'claude-haiku-4.5-20260301', label: 'Claude Haiku 4.5 (fast)', cost: '~$0.005/call' },
+  { value: 'claude-opus-4-20250514', label: 'Claude Opus 4 (most capable)', cost: '~$0.075/call' },
+  { value: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet', cost: '~$0.015/call' },
+  { value: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku', cost: '~$0.004/call' },
+  { value: 'claude-3-haiku-20240307', label: 'Claude 3 Haiku (cheapest)', cost: '~$0.002/call' },
+  // OpenAI GPT
+  { value: 'gpt-4.1', label: 'GPT-4.1', cost: '~$0.008/call' },
+  { value: 'gpt-4.1-mini', label: 'GPT-4.1 Mini', cost: '~$0.002/call' },
+  { value: 'gpt-4.1-nano', label: 'GPT-4.1 Nano (cheapest)', cost: '~$0.001/call' },
   { value: 'gpt-4o', label: 'GPT-4o', cost: '~$0.012/call' },
   { value: 'gpt-4o-mini', label: 'GPT-4o Mini', cost: '~$0.001/call' },
+  { value: 'o3', label: 'o3 (reasoning)', cost: '~$0.008/call' },
+  { value: 'o3-mini', label: 'o3 Mini', cost: '~$0.004/call' },
+  { value: 'o4-mini', label: 'o4 Mini', cost: '~$0.004/call' },
+  // Google Gemini
+  { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', cost: '~$0.010/call' },
+  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', cost: '~$0.002/call' },
+  { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite', cost: '~$0.001/call' },
+  { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash', cost: '~$0.001/call' },
+  { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro', cost: '~$0.005/call' },
+  { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (cheapest)', cost: '~$0.001/call' },
 ];
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];

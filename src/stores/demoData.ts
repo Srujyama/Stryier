@@ -116,11 +116,43 @@ const categoryMap: Record<string, string> = {
   'wf-leads': 'sales',
 };
 
-export const DEMO_TEMPLATES: TemplateOut[] = DEMO_WORKFLOWS.map(w => ({
-  id: `tmpl-${w.id}`, name: w.name, description: w.description,
-  canvas_data: w.canvas_data, template_category: categoryMap[w.id] || 'general',
-  created_at: w.created_at,
-}));
+const EXTRA_TEMPLATES: TemplateOut[] = [
+  { id: 'tmpl-lead-router', name: 'Inbound Lead Router', description: 'AI scores and routes incoming leads to the right sales rep based on territory and deal size.', template_category: 'sales', canvas_data: { nodes: [], edges: [] }, created_at: ago(200) },
+  { id: 'tmpl-crm-enrich', name: 'CRM Data Enrichment', description: 'Periodically scan CRM contacts, research and update missing company data using AI.', template_category: 'sales', canvas_data: { nodes: [], edges: [] }, created_at: ago(190) },
+  { id: 'tmpl-follow-up', name: 'Deal Follow-Up Drafter', description: 'After a sales call, AI drafts a personalized follow-up email. Human reviews before sending.', template_category: 'sales', canvas_data: { nodes: [], edges: [] }, created_at: ago(180) },
+  { id: 'tmpl-blog', name: 'Blog Post Generator', description: 'Generate full blog posts with SEO-optimized titles, outlines, and structured content.', template_category: 'marketing', canvas_data: { nodes: [], edges: [] }, created_at: ago(170) },
+  { id: 'tmpl-social', name: 'Social Media Post Creator', description: 'Turn blog posts into platform-specific social media content for Twitter, LinkedIn, and Instagram.', template_category: 'marketing', canvas_data: { nodes: [], edges: [] }, created_at: ago(160) },
+  { id: 'tmpl-email-campaign', name: 'Email Campaign Writer', description: 'AI writes multi-email nurture sequences with subject lines, body copy, and CTAs.', template_category: 'marketing', canvas_data: { nodes: [], edges: [] }, created_at: ago(150) },
+  { id: 'tmpl-ticket-triage', name: 'Support Ticket Triage', description: 'Classify incoming tickets by urgency, category, and sentiment. Route to the right team.', template_category: 'customer-support', canvas_data: { nodes: [], edges: [] }, created_at: ago(140) },
+  { id: 'tmpl-auto-reply', name: 'Auto-Reply to Common Questions', description: 'AI checks if a ticket matches FAQ and drafts a reply, or escalates to human.', template_category: 'customer-support', canvas_data: { nodes: [], edges: [] }, created_at: ago(130) },
+  { id: 'tmpl-csat', name: 'CSAT Survey Analyzer', description: 'Analyze CSAT/NPS responses, identify sentiment trends, generate weekly summary reports.', template_category: 'customer-support', canvas_data: { nodes: [], edges: [] }, created_at: ago(120) },
+  { id: 'tmpl-pr-review', name: 'PR Review Assistant', description: 'AI reviews GitHub pull requests, posts summary comments with code suggestions.', template_category: 'engineering', canvas_data: { nodes: [], edges: [] }, created_at: ago(110) },
+  { id: 'tmpl-incident', name: 'Incident Response Bot', description: 'Analyze PagerDuty alerts, suggest fixes, and post to the incident Slack channel.', template_category: 'engineering', canvas_data: { nodes: [], edges: [] }, created_at: ago(100) },
+  { id: 'tmpl-resume', name: 'Resume Screener', description: 'Screen resumes against job requirements, score candidates, flag top applicants.', template_category: 'hr', canvas_data: { nodes: [], edges: [] }, created_at: ago(90) },
+  { id: 'tmpl-onboarding', name: 'Employee Onboarding Checklist', description: 'Generate personalized 30-day onboarding tasks and send welcome emails for new hires.', template_category: 'hr', canvas_data: { nodes: [], edges: [] }, created_at: ago(80) },
+  { id: 'tmpl-invoice', name: 'Invoice Processor', description: 'Extract invoice data with AI, validate amounts, route for approval based on thresholds.', template_category: 'finance', canvas_data: { nodes: [], edges: [] }, created_at: ago(70) },
+  { id: 'tmpl-expense', name: 'Expense Report Auditor', description: 'AI reviews expense reports for policy violations, duplicates, and missing receipts.', template_category: 'finance', canvas_data: { nodes: [], edges: [] }, created_at: ago(60) },
+  { id: 'tmpl-kpi', name: 'Weekly KPI Report Generator', description: 'Analyze trends and anomalies in KPI data, generate PDF executive summaries.', template_category: 'analytics', canvas_data: { nodes: [], edges: [] }, created_at: ago(50) },
+  { id: 'tmpl-data-clean', name: 'Data Cleaner Pipeline', description: 'Standardize formats, fix typos, deduplicate, and output clean structured data from messy CSVs.', template_category: 'analytics', canvas_data: { nodes: [], edges: [] }, created_at: ago(40) },
+  { id: 'tmpl-contract', name: 'Contract Reviewer', description: 'AI reviews contracts for risky clauses, missing terms, and compliance issues.', template_category: 'legal', canvas_data: { nodes: [], edges: [] }, created_at: ago(30) },
+  { id: 'tmpl-competitive', name: 'Competitive Intelligence Monitor', description: 'Weekly research on competitors with analysis of moves, threats, and opportunities.', template_category: 'product', canvas_data: { nodes: [], edges: [] }, created_at: ago(20) },
+  { id: 'tmpl-feedback', name: 'User Feedback Synthesizer', description: 'Aggregate feedback from multiple channels, identify themes, produce product insights.', template_category: 'product', canvas_data: { nodes: [], edges: [] }, created_at: ago(15) },
+  { id: 'tmpl-product-desc', name: 'Product Description Writer', description: 'Generate SEO-optimized product descriptions, bullet points, and meta tags.', template_category: 'ecommerce', canvas_data: { nodes: [], edges: [] }, created_at: ago(12) },
+  { id: 'tmpl-order', name: 'Order Fulfillment Tracker', description: 'Monitor orders, check inventory, calculate shipping, send confirmation emails.', template_category: 'ecommerce', canvas_data: { nodes: [], edges: [] }, created_at: ago(10) },
+  { id: 'tmpl-course', name: 'Course Outline Generator', description: 'Create structured course outlines with modules, lessons, objectives, and assessments.', template_category: 'education', canvas_data: { nodes: [], edges: [] }, created_at: ago(8) },
+  { id: 'tmpl-meeting', name: 'Meeting Notes Summarizer', description: 'Extract action items, decisions, and key points from meeting transcripts.', template_category: 'general', canvas_data: { nodes: [], edges: [] }, created_at: ago(5) },
+  { id: 'tmpl-translate', name: 'Document Translator', description: 'Translate documents while preserving formatting, tone, and technical terminology.', template_category: 'general', canvas_data: { nodes: [], edges: [] }, created_at: ago(3) },
+  { id: 'tmpl-news', name: 'Daily News Briefing', description: 'Curate top industry news every morning, summarize key stories, deliver via Slack or email.', template_category: 'general', canvas_data: { nodes: [], edges: [] }, created_at: ago(1) },
+];
+
+export const DEMO_TEMPLATES: TemplateOut[] = [
+  ...DEMO_WORKFLOWS.map(w => ({
+    id: `tmpl-${w.id}`, name: w.name, description: w.description,
+    canvas_data: w.canvas_data, template_category: categoryMap[w.id] || 'general',
+    created_at: w.created_at,
+  })),
+  ...EXTRA_TEMPLATES,
+];
 
 export const DEMO_MEMORIES: MemoryOut[] = [
   { id: 'm1', type: 'user', content: 'Acme Corp prefers email over Slack for refund notifications. Contact: sarah@acme.com', tags: ['customer-pref', 'acme-corp'], workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', created_at: ago(2), relevance: 0.95 },
