@@ -9,12 +9,19 @@ interface Props {
 }
 
 const MODEL_COSTS: Record<string, number> = {
-  'claude-sonnet-4-20250514': 0.015,
-  'claude-3-5-sonnet-20241022': 0.015,
-  'claude-3-haiku-20240307': 0.002,
-  'gpt-4o': 0.012,
-  'gpt-4o-mini': 0.001,
-  'dall-e-3': 0.04,
+  // Anthropic
+  'claude-sonnet-4-20250514': 0.015, 'claude-sonnet-4.5-20260301': 0.015,
+  'claude-haiku-4.5-20260301': 0.005, 'claude-opus-4-20250514': 0.075,
+  'claude-3-5-sonnet-20241022': 0.015, 'claude-3-5-haiku-20241022': 0.004,
+  'claude-3-haiku-20240307': 0.002, 'claude-3-opus-20240229': 0.075,
+  // OpenAI
+  'gpt-4.1': 0.008, 'gpt-4.1-mini': 0.002, 'gpt-4.1-nano': 0.001,
+  'gpt-4o': 0.012, 'gpt-4o-mini': 0.001,
+  'o3': 0.008, 'o3-mini': 0.004, 'o4-mini': 0.004,
+  // Gemini
+  'gemini-2.5-pro': 0.010, 'gemini-2.5-flash': 0.002,
+  'gemini-2.5-flash-lite': 0.001, 'gemini-2.0-flash': 0.001,
+  'gemini-1.5-pro': 0.005, 'gemini-1.5-flash': 0.001,
 };
 
 const AI_TYPES = ['ai_action', 'ai_decision', 'ai_transform', 'ai_summarize', 'ai_classify', 'ai_extract', 'ai_generate_image', 'ai_sentiment'];

@@ -20,13 +20,18 @@ router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 async def generate_workflow(
     req: dict,
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Use Claude to generate a workflow canvas from a natural language description."""
     from ai_service import call_ai
+    from engine import _get_user_provider_key
 
     description = req.get("description", "").strip()
     if not description:
         raise HTTPException(status_code=400, detail="Description is required")
+
+    # Use the user's own API key if they have one saved
+    user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
 
     system_prompt = """You are a workflow automation expert. Given a user's description, generate a workflow as a JSON object.
 
@@ -74,6 +79,7 @@ Use descriptive labels. Make prompts specific and useful, not generic."""
             user_message=f"Build a workflow for: {description}",
             model="claude-sonnet-4-20250514",
             max_tokens=2000,
+            user_api_key=user_api_key,
         )
 
         # Parse the JSON from Claude's response

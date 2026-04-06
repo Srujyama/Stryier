@@ -211,8 +211,8 @@ async def set_provider_key(
     db: AsyncSession = Depends(get_db),
 ):
     """Save or update a provider API key (encrypted at rest)."""
-    if req.provider not in ("anthropic", "openai"):
-        raise HTTPException(status_code=400, detail="Provider must be 'anthropic' or 'openai'")
+    if req.provider not in ("anthropic", "openai", "google"):
+        raise HTTPException(status_code=400, detail="Provider must be 'anthropic', 'openai', or 'google'")
 
     encrypted = encrypt_value(req.api_key)
     prefix = req.api_key[:10] + "..." + req.api_key[-4:]
@@ -254,7 +254,7 @@ async def test_provider_key(
     db: AsyncSession = Depends(get_db),
 ):
     """Test a saved provider API key by making a minimal API call."""
-    if provider not in ("anthropic", "openai"):
+    if provider not in ("anthropic", "openai", "google"):
         raise HTTPException(status_code=400, detail="Invalid provider")
 
     result = await db.execute(
@@ -299,7 +299,7 @@ async def test_provider_key(
                         detail = resp.text[:200]
                     error_msg = f"Anthropic API {resp.status_code}: {detail}"
                     logger.warning(f"Anthropic key test failed: {error_msg}")
-            else:  # openai
+            elif provider == "openai":
                 resp = await client.get(
                     "https://api.openai.com/v1/models",
                     headers={"Authorization": f"Bearer {api_key}"},
@@ -307,6 +307,20 @@ async def test_provider_key(
                 is_valid = resp.status_code == 200
                 if not is_valid:
                     error_msg = f"OpenAI API {resp.status_code}: {resp.text[:200]}"
+            else:  # google
+                resp = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
+                    json={"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 1}},
+                    headers={"content-type": "application/json"},
+                )
+                is_valid = resp.status_code == 200
+                if not is_valid:
+                    try:
+                        body = resp.json()
+                        detail = body.get("error", {}).get("message", resp.text[:200])
+                    except Exception:
+                        detail = resp.text[:200]
+                    error_msg = f"Google API {resp.status_code}: {detail}"
     except Exception as e:
         error_msg = str(e)
 
