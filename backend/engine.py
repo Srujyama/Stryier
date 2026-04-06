@@ -1577,8 +1577,13 @@ async def _get_user_provider_key(user_id: str, model: str, db: AsyncSession) -> 
     from models import UserProviderKey
     from encryption import decrypt_value
 
-    provider = "anthropic" if model.startswith("claude") else "openai" if model.startswith("gpt") else None
-    if not provider:
+    if model.startswith("claude") or model.startswith("anthropic"):
+        provider = "anthropic"
+    elif model.startswith("gpt") or model.startswith("o3") or model.startswith("o4"):
+        provider = "openai"
+    elif model.startswith("gemini"):
+        provider = "google"
+    else:
         return None
 
     result = await db.execute(

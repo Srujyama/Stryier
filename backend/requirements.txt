@@ -14,3 +14,4 @@ firebase-admin>=6.5.0
 croniter>=2.0.0
 reportlab>=4.0.0
 stripe>=8.0.0
+google-genai>=1.0.0

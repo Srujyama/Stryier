@@ -508,20 +508,26 @@ export default function SettingsPage() {
   // API Keys
   const [anthropicKey, setAnthropicKey] = useState('');
   const [openaiKey, setOpenaiKey] = useState('');
+  const [googleKey, setGoogleKey] = useState('');
   const [anthropicSaved, setAnthropicSaved] = useState(false);
   const [openaiSaved, setOpenaiSaved] = useState(false);
+  const [googleSaved, setGoogleSaved] = useState(false);
   const [showAnthropic, setShowAnthropic] = useState(false);
   const [showOpenai, setShowOpenai] = useState(false);
+  const [showGoogle, setShowGoogle] = useState(false);
   const [anthropicTesting, setAnthropicTesting] = useState(false);
   const [openaiTesting, setOpenaiTesting] = useState(false);
+  const [googleTesting, setGoogleTesting] = useState(false);
 
   // Load saved provider keys on mount
   useEffect(() => {
     api.settings.getProviderKeys?.().then(keys => {
       const anthKey = keys?.find((k: { provider: string }) => k.provider === 'anthropic');
       const oaiKey = keys?.find((k: { provider: string }) => k.provider === 'openai');
+      const gKey = keys?.find((k: { provider: string }) => k.provider === 'google');
       if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
       if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
+      if (gKey) { setGoogleKey(gKey.key_prefix); setGoogleSaved(true); }
     }).catch(() => { /* Keys not configured */ });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -559,24 +565,25 @@ export default function SettingsPage() {
     } finally { setPasswordSaving(false); }
   };
 
-  const handleKeySave = async (provider: 'anthropic' | 'openai') => {
+  const handleKeySave = async (provider: 'anthropic' | 'openai' | 'google') => {
     if (!guardDemo('save API keys')) return;
-    const key = provider === 'anthropic' ? anthropicKey : openaiKey;
+    const key = provider === 'anthropic' ? anthropicKey : provider === 'openai' ? openaiKey : googleKey;
     if (!key) return;
-    // Don't re-save if user hasn't changed the key (it's showing the prefix)
     if (provider === 'anthropic' && anthropicSaved && key.includes('...')) return;
     if (provider === 'openai' && openaiSaved && key.includes('...')) return;
+    if (provider === 'google' && googleSaved && key.includes('...')) return;
     try {
       await api.settings.setProviderKey(provider, key);
       if (provider === 'anthropic') setAnthropicSaved(true);
-      else setOpenaiSaved(true);
+      else if (provider === 'openai') setOpenaiSaved(true);
+      else setGoogleSaved(true);
       showToast('success', `${provider} key saved`);
     }
     catch (e) { showToast('error', (e as Error).message); }
   };
 
-  const handleKeyTest = async (provider: 'anthropic' | 'openai') => {
-    const setTesting = provider === 'anthropic' ? setAnthropicTesting : setOpenaiTesting;
+  const handleKeyTest = async (provider: 'anthropic' | 'openai' | 'google') => {
+    const setTesting = provider === 'anthropic' ? setAnthropicTesting : provider === 'openai' ? setOpenaiTesting : setGoogleTesting;
     setTesting(true);
     try {
       const result = await api.settings.testProviderKey(provider);
@@ -727,7 +734,7 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>OpenAI API Key</CardTitle>
-              <CardDescription>Powers GPT-4o and GPT-4o Mini</CardDescription>
+              <CardDescription>Powers GPT-4.1, GPT-4o, o3, o4-mini</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="relative">
@@ -744,6 +751,31 @@ export default function SettingsPage() {
                 </Button>
               </div>
               <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                Get your API key <ExternalLink size={10} />
+              </a>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Google Gemini API Key</CardTitle>
+              <CardDescription>Powers Gemini 2.5 Pro, Flash, and Flash Lite</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="relative">
+                <Input type={showGoogle ? 'text' : 'password'} value={googleKey} onChange={e => { setGoogleKey(e.target.value); setGoogleSaved(false); }} placeholder="AIza..." className="pr-10 font-mono" />
+                {googleSaved && <p className="text-[10px] text-success mt-1">Key saved and encrypted on server</p>}
+                <button onClick={() => setShowGoogle(!showGoogle)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  {showGoogle ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={() => handleKeySave('google')} disabled={!googleKey}><Save size={14} /> Save</Button>
+                <Button variant="outline" onClick={() => handleKeyTest('google')} disabled={!googleKey || googleTesting}>
+                  {googleTesting ? <><Loader2 size={14} className="animate-spin" /> Testing...</> : <><TestTube size={14} /> Test</>}
+                </Button>
+              </div>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
                 Get your API key <ExternalLink size={10} />
               </a>
             </CardContent>

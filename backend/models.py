@@ -432,7 +432,7 @@ class TableRecord(Base):
     __table_args__ = (Index("ix_table_records_table", "table_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    table_id: Mapped[str] = mapped_column(String(36), ForeignKey("tables.id"), nullable=False)
+    table_id: Mapped[str] = mapped_column(String(36), ForeignKey("tables.id", ondelete="CASCADE"), nullable=False)
     data: Mapped[dict] = mapped_column(JSON, default=dict)  # {field_id: value}
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
