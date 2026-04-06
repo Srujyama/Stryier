@@ -48,7 +48,7 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
   useEffect(() => {
     api.settings.getTeamInvites?.()
       .then(setInvitedEmails)
-      .catch(() => {});
+      .catch(() => { showToast('error', 'Failed to load data'); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleInvite = async () => {
@@ -151,7 +151,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   const [copiedKey, setCopiedKey] = useState(false);
 
   useEffect(() => {
-    api.platformKeys.list().then(setKeys).catch(() => {}).finally(() => setLoading(false));
+    api.platformKeys.list().then(setKeys).catch(() => { /* Keys not configured */ }).finally(() => setLoading(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreate = async () => {
@@ -251,7 +251,7 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
   useEffect(() => {
     api.dashboard.get().then(stats => {
       setUsageStats({ workflows: stats.total_workflows, runsThisMonth: stats.total_runs });
-    }).catch(() => {});
+    }).catch(() => { /* Profile not loaded yet */ });
 
     // Fetch subscription from backend
     const fetchSub = async () => {
@@ -263,7 +263,7 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (res.ok) setSubscription(await res.json());
-      } catch {}
+      } catch { /* Subscription not available for free users */ }
     };
     fetchSub();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -288,7 +288,7 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
       if (url) {
         window.location.href = url;
       } else {
-        showToast('error', 'Stripe is not configured yet. Contact support.');
+        showToast('error', 'Unable to start checkout. Please try again or contact support.');
       }
     } catch (e) {
       showToast('error', (e as Error).message);
@@ -310,7 +310,7 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
         const { url } = await res.json();
         if (url) window.location.href = url;
       }
-    } catch {}
+    } catch { /* Billing portal not available */ }
   };
 
   const currentPlan = subscription?.plan || 'free';
@@ -522,7 +522,7 @@ export default function SettingsPage() {
       const oaiKey = keys?.find((k: { provider: string }) => k.provider === 'openai');
       if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
       if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
-    }).catch(() => {});
+    }).catch(() => { /* Keys not configured */ });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Danger

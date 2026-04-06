@@ -60,7 +60,7 @@ export default function MemoryPage() {
     try {
       await api.memory.delete(id);
       // Refresh stats after delete
-      api.memory.stats().then(setStats).catch(() => {});
+      api.memory.stats().then(setStats).catch((e) => { if (import.meta.env.DEV) console.warn('Memory stats failed:', e); });
     } catch {
       // Rollback on failure
       setMemories(prev);

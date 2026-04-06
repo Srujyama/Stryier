@@ -4,6 +4,7 @@ import {
   ArrowLeft, Save, Loader2, Plus, X, GripVertical, Copy, Check,
   Settings, Hammer, Share2, Eye, ChevronDown, ChevronRight, ToggleLeft, ToggleRight,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -656,18 +657,17 @@ export default function FormBuilderPage() {
               </div>
             </div>
 
-            {/* QR Code placeholder */}
+            {/* QR Code */}
             <div>
               <h3 className="text-sm font-semibold mb-3">QR Code</h3>
-              <div className="w-40 h-40 bg-muted border border-border rounded-lg flex items-center justify-center">
-                <div className="text-center">
-                  <div className="grid grid-cols-5 gap-0.5 w-20 h-20 mx-auto">
-                    {Array.from({ length: 25 }).map((_, i) => (
-                      <div key={i} className={`w-full aspect-square rounded-[1px] ${Math.random() > 0.4 ? 'bg-foreground' : 'bg-transparent'}`} />
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-muted-foreground mt-2">QR Code</p>
-                </div>
+              <div className="w-44 h-44 bg-muted border border-border rounded-lg flex items-center justify-center p-3">
+                <QRCodeSVG
+                  value={`https://stryda.ai/api/f/${form.slug}`}
+                  size={160}
+                  bgColor="transparent"
+                  fgColor="currentColor"
+                  level="M"
+                />
               </div>
             </div>
 

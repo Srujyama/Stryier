@@ -113,7 +113,7 @@ export default function FormsPage() {
           <h1 className="text-3xl font-semibold tracking-tight">Forms</h1>
           <p className="text-muted-foreground mt-1">Build forms that collect data and trigger workflows</p>
         </div>
-        <Button onClick={() => setShowCreate(true)} className="bg-blue-600 hover:bg-blue-700">
+        <Button onClick={() => setShowCreate(true)}>
           <Plus size={14} /> New Form
         </Button>
       </div>
@@ -145,7 +145,7 @@ export default function FormsPage() {
                 />
               </div>
               <div className="flex gap-2 mt-5">
-                <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1 bg-blue-600 hover:bg-blue-700">
+                <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1">
                   {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create'}
                 </Button>
                 <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">
@@ -200,7 +200,7 @@ export default function FormsPage() {
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first form to start collecting data and triggering workflows
           </p>
-          <Button onClick={() => setShowCreate(true)} className="bg-blue-600 hover:bg-blue-700">
+          <Button onClick={() => setShowCreate(true)}>
             <Plus size={14} /> Create form
           </Button>
         </div>
