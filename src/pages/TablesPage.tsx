@@ -117,7 +117,7 @@ export default function TablesPage() {
           <h1 className="text-3xl font-semibold tracking-tight">Tables</h1>
           <p className="text-muted-foreground mt-1">Store and manage structured data like a spreadsheet</p>
         </div>
-        <Button onClick={() => setShowCreate(true)} className="bg-emerald-600 hover:bg-emerald-700">
+        <Button onClick={() => setShowCreate(true)}>
           <Plus size={14} /> New Table
         </Button>
       </div>
@@ -152,7 +152,7 @@ export default function TablesPage() {
                 <Button
                   onClick={handleCreate}
                   disabled={creating || !newName.trim()}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-700"
+                  className="flex-1"
                 >
                   {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create'}
                 </Button>
@@ -207,7 +207,7 @@ export default function TablesPage() {
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first table to start storing structured data
           </p>
-          <Button onClick={() => setShowCreate(true)} className="bg-emerald-600 hover:bg-emerald-700">
+          <Button onClick={() => setShowCreate(true)}>
             <Plus size={14} /> Create Table
           </Button>
         </div>
@@ -217,13 +217,13 @@ export default function TablesPage() {
             <Card
               key={t.id}
               onClick={() => navigate(`/tables/${t.id}`)}
-              className="cursor-pointer hover:border-emerald-500/40 transition-all hover:shadow-lg hover:shadow-emerald-500/5 animate-fade-in group"
+              className="cursor-pointer hover:border-primary/40 transition-all hover:shadow-lg hover:shadow-primary/5 animate-fade-in group"
               style={{ animationDelay: `${i * 40}ms` }}
             >
               <div className="p-5">
                 <div className="flex items-start justify-between mb-3">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                    <Table2 size={16} className="text-emerald-500" />
+                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <Table2 size={16} className="text-primary" />
                   </div>
                   <Button
                     variant="ghost"

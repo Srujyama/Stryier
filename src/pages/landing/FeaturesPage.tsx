@@ -209,7 +209,7 @@ const PLATFORM_CAPS = [
   { icon: Activity,       title:'Run Monitoring',         desc:'Full execution history per workflow. Per-node results, token counts, costs, duration. Live auto-refresh.',        color:'#d4d4d8' },
   { icon: Eye,            title:'Approval Dashboard',     desc:'Centralized view of all pending approvals. Full context display. Approve or reject in one click.',               color:'#71717a' },
   { icon: BarChart3,      title:'Cost Analytics',         desc:'Daily spend charts, per-workflow and per-model breakdown. Budget utilization and alert thresholds.',             color:'#d4d4d8' },
-  { icon: Lock,           title:'Security',               desc:'Firebase Auth with Google OAuth. JWT verification. Encrypted API key storage. Role-based access coming soon.',  color:'#71717a' },
+  { icon: Lock,           title:'Security',               desc:'Firebase Auth with Google OAuth. JWT verification. Encrypted API key storage. Role-based access control.',  color:'#71717a' },
   { icon: Webhook,        title:'Webhooks & API',         desc:'Trigger workflows via HTTP. Full REST API for programmatic access. Platform API keys for server-to-server.',     color:'#d4d4d8' },
 ];
 
