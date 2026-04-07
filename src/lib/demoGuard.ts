@@ -9,9 +9,15 @@ export function guardDemo(actionLabel?: string): boolean {
   const user = useAuthStore.getState().user;
   if (!user?.isGuest) return true;
 
-  const msg = actionLabel
-    ? `Sign up to ${actionLabel}. The demo is view-only.`
-    : 'Sign up to unlock this feature. The demo is view-only.';
+  const runMessages: Record<string, string> = {
+    'run workflows': 'Sign up to run workflows. Create a free account to execute AI workflows.',
+  };
+
+  const msg = actionLabel && runMessages[actionLabel]
+    ? runMessages[actionLabel]
+    : actionLabel
+      ? `Sign up to ${actionLabel}. The demo is view-only.`
+      : 'Sign up to unlock this feature. The demo is view-only.';
 
   // Use a simple alert-style notification (no external toast library needed)
   if (typeof window !== 'undefined') {

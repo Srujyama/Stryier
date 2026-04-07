@@ -35,7 +35,7 @@ export default function TemplatesPage() {
       const wf = await api.templates.clone(id);
       navigate(`/workflows/${wf.id}`);
     } catch (e) {
-      console.error('Failed to clone template:', e);
+      if (import.meta.env.DEV) console.error('Failed to clone template:', e);
       setError((e as Error).message || 'Failed to clone template');
       setTimeout(() => setError(null), 4000);
     } finally { setCloning(null); }

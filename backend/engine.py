@@ -190,10 +190,51 @@ async def execute_workflow(run_id: str, db: AsyncSession):
     run.completed_at = datetime.now(timezone.utc)
     await db.commit()
 
-    # Update monthly spend on budget config
+    # Update monthly spend on budget config + check alert threshold
     if budget_config:
         budget_config.current_month_spend += run.total_cost
         await db.commit()
+
+        # Send cost alert email if approaching/exceeding threshold
+        threshold_pct = budget_config.alert_threshold_pct or 80
+        monthly_budget = budget_config.global_monthly_budget
+        if monthly_budget > 0:
+            usage_pct = (budget_config.current_month_spend / monthly_budget) * 100
+            if usage_pct >= threshold_pct:
+                try:
+                    from notifications import create_notification
+                    level = "exceeded" if usage_pct >= 100 else "approaching"
+                    await create_notification(
+                        db=db,
+                        user_id=workflow.user_id,
+                        type="budget_alert",
+                        title=f"Budget alert: {usage_pct:.0f}% of monthly limit",
+                        body=f"You've used ${budget_config.current_month_spend:.2f} of your ${monthly_budget:.2f} monthly budget ({usage_pct:.0f}%). "
+                             f"{'Your workflows may be paused until the budget resets.' if level == 'exceeded' else 'Consider upgrading your plan or adjusting your budget.'}",
+                        link="/costs",
+                        metadata={"usage_pct": usage_pct, "spend": budget_config.current_month_spend, "budget": monthly_budget, "level": level},
+                    )
+                    await db.commit()
+                except Exception as e:
+                    logger.warning(f"Failed to send budget alert: {e}")
+
+    # Log to audit trail
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=workflow.user_id, action="run",
+            resource_type="workflow", resource_id=workflow.id, resource_name=workflow.name,
+            details={
+                "run_id": run.id, "status": run.status,
+                "total_cost": run.total_cost, "total_input_tokens": run.total_input_tokens,
+                "total_output_tokens": run.total_output_tokens,
+                "node_count": len(run.node_results or {}),
+                "duration_ms": int((run.completed_at - run.started_at).total_seconds() * 1000) if run.completed_at and run.started_at else 0,
+            },
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Failed to create audit log: {e}")
 
     logger.info(f"Run {run.id} completed. Cost: ${run.total_cost:.4f}")
 

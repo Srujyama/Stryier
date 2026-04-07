@@ -27,23 +27,23 @@ function R({ children, delay = 0, className = '' }: { children: React.ReactNode;
 
 const PLANS = [
   {
-    name:'Starter', monthly:29, desc:'For individuals',
-    features:['5 workflows','1 user','1,000 runs/mo','All node types','HITL approvals','Cost dashboard','Email support'],
+    name:'Starter', monthly:29, desc:'750 tasks/mo',
+    features:['750 tasks/month','20 workflows','5 chatbots','3 agents','10 tables & forms','22 AI models','1 user','Email support'],
     highlight:false, accent:'#d4d4d8',
   },
   {
-    name:'Pro', monthly:79, desc:'For teams',
-    features:['Unlimited workflows','5 users','10,000 runs/mo','Advanced HITL','Full cost analytics','Template library','Managed AI tokens','Priority support'],
+    name:'Pro', monthly:79, desc:'2,000 tasks/mo',
+    features:['2,000 tasks/month','Unlimited workflows','20 chatbots','10 agents','50 tables & forms','22 AI models','5 users','Priority support'],
     highlight:true, accent:'#a1a1aa',
   },
   {
-    name:'Team', monthly:199, desc:'For scaling',
-    features:['Unlimited everything','20 users','Unlimited runs','Analytics add-on','White-label','Preview environments','Compliance logs','Dedicated Slack'],
+    name:'Team', monthly:199, desc:'50,000 tasks/mo',
+    features:['50,000 tasks/month','Unlimited everything','25 users','Compliance logs','White-label','Dedicated support'],
     highlight:false, accent:'#d4d4d8',
   },
   {
-    name:'Enterprise', monthly:null, desc:'Custom',
-    features:['Unlimited everything','SSO / SAML','SLA guarantee','Dedicated support','On-prem option','Audit + compliance','Custom integrations','Agency program'],
+    name:'Enterprise', monthly:null, desc:'custom volume',
+    features:['Custom task volume','Unlimited everything','SSO / SAML','SLA guarantee','Dedicated support','On-prem option','Audit + compliance','Custom integrations'],
     highlight:false, accent:'#a1a1aa',
   },
 ];
@@ -58,11 +58,12 @@ const ADDONS = [
 ];
 
 const FAQ = [
-  { q:'What counts as a "run"?', a:'A run is one execution of a workflow — from trigger to completion (or pause). A run that gets paused for HITL approval and then resumes counts as one run.' },
-  { q:'Can I bring my own OpenAI or Anthropic key?', a:'Yes. Add your key in Settings. It will be used instead of the platform key. Your key is encrypted at rest with Fernet and never logged.' },
-  { q:'What happens when I hit my run limit?', a:'Your workflows keep running at $0.01 per additional run. No sudden shutoffs. You\'ll see the overage on your next invoice.' },
-  { q:'Is there a free trial?', a:'Every paid plan starts with a 14-day free trial. No credit card required. The demo (no signup) is always free.' },
+  { q:'What counts as a task?', a:'A task is one unit of work: one workflow run, one agent action, one chatbot message, or one form submission. Multi-step workflows count as one task regardless of how many nodes they have.' },
+  { q:'Can I bring my own API key?', a:'Yes. Add your Anthropic, OpenAI, or Google Gemini key in Settings. Your key is encrypted at rest and used instead of the platform key. You only pay your provider directly.' },
+  { q:'What happens when I hit my task limit?', a:'Your automations keep running at $0.01 per additional task. No sudden shutoffs. Overages appear on your next invoice.' },
+  { q:'Is there a free tier?', a:'Yes. The free plan includes 100 tasks/month, 5 workflows, and access to 3 AI models. No credit card required.' },
   { q:'Can I change plans mid-month?', a:'Yes — upgrades take effect immediately and are prorated. Downgrades take effect at the end of your billing cycle.' },
+  { q:'What AI models are included?', a:'All paid plans include 22 models across Anthropic (Claude Opus, Sonnet, Haiku), OpenAI (GPT-4.1, GPT-4o, o3), and Google (Gemini 2.5 Pro, Flash). Free plan includes 3 models.' },
 ];
 
 export default function PricingPage() {
@@ -81,9 +82,9 @@ export default function PricingPage() {
         <div className="pp-blob" style={{ width:700, height:700, top:-200, left:'10%', background:'radial-gradient(circle,rgba(161,161,170,0.18),transparent)' }}/>
         <div className="pp-blob" style={{ width:500, height:500, top:0, right:'5%', background:'radial-gradient(circle,rgba(212,212,216,0.1),transparent)' }}/>
         <R className="pp-hero-inner">
-          <p className="pp-eyebrow">Pricing</p>
-          <h1 className="pp-h1">Simple, flat pricing.<br/><em>No surprises.</em></h1>
-          <p className="pp-lead">No per-task fees. No metered AI calls. Five systems included on every plan.</p>
+          <p className="pp-eyebrow">pricing</p>
+          <h1 className="pp-h1">simple, flat pricing.<br/><em>no surprises.</em></h1>
+          <p className="pp-lead" style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>no per-task fees. no metered AI calls. five systems included on every plan.</p>
           {/* Toggle */}
           <div className="pp-toggle">
             <button
@@ -155,8 +156,8 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-vs">
         <R className="pp-vs-inner">
-          <p className="pp-eyebrow" style={{ textAlign:'center' }}>Comparison</p>
-          <h2 className="pp-h2">Stryda vs. the rest.</h2>
+          <p className="pp-eyebrow" style={{ textAlign:'left' }}>comparison</p>
+          <h2 className="pp-h2">stryda vs. the rest.</h2>
           <div className="pp-vs-grid">
             {[
               { name:'Zapier',  price:'$299+/mo', note:'Per-task fees. No cost control. No built-in HITL.', dim:true },
@@ -182,8 +183,8 @@ export default function PricingPage() {
       <section className="pp-overages">
         <R className="pp-overages-inner">
           <Zap size={28} style={{ color:'#a1a1aa', marginBottom:16 }}/>
-          <h2 className="pp-h2">Transparent overages.</h2>
-          <p className="pp-lead" style={{ marginBottom:'1.5rem' }}>Go over your plan limit? No sudden shutoffs. Just flat overage pricing.</p>
+          <h2 className="pp-h2">transparent overages.</h2>
+          <p className="pp-lead" style={{ marginBottom:'1.5rem', fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>go over your plan limit? no sudden shutoffs. just flat overage pricing.</p>
           <div className="pp-overage-pill">
             <span style={{ fontSize:'2.5rem', fontWeight:700, color:'#fff', letterSpacing:'-0.03em' }}>$0.01</span>
             <span style={{ color:'#71717a', fontSize:14 }}>/run over limit</span>
@@ -195,8 +196,8 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-addons">
         <R className="pp-addons-header">
-          <p className="pp-eyebrow">Add-ons</p>
-          <h2 className="pp-h2">Customize your plan.</h2>
+          <p className="pp-eyebrow">add-ons</p>
+          <h2 className="pp-h2">customize your plan.</h2>
         </R>
         <div className="pp-addons-grid">
           {ADDONS.map((a, i) => (
@@ -217,8 +218,8 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-faq">
         <R className="pp-faq-header">
-          <p className="pp-eyebrow">FAQ</p>
-          <h2 className="pp-h2">Common questions.</h2>
+          <p className="pp-eyebrow">faq</p>
+          <h2 className="pp-h2">common questions.</h2>
         </R>
         <div className="pp-faq-list">
           {FAQ.map((f, i) => (
@@ -247,14 +248,14 @@ export default function PricingPage() {
         <div className="pp-aurora" style={{ opacity:0.5 }}/>
         <div className="pp-blob" style={{ width:800, height:800, bottom:-300, left:'15%', background:'radial-gradient(circle,rgba(161,161,170,0.18),transparent)' }}/>
         <R className="pp-cta-inner">
-          <h2 className="pp-h2">Start your free trial today.</h2>
-          <p className="pp-lead" style={{ marginBottom:'2rem' }}>14 days free. No credit card. Cancel anytime.</p>
+          <h2 className="pp-h2">start your free trial today.</h2>
+          <p className="pp-lead" style={{ marginBottom:'2rem', fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>14 days free. no credit card. cancel anytime.</p>
           <div style={{ display:'flex', flexWrap:'wrap', gap:12, justifyContent:'center' }}>
-            <Link to="/login" style={{ display:'inline-flex', alignItems:'center', gap:8, background:'#7c3aed', color:'#fff', fontWeight:600, fontSize:15, padding:'13px 30px', borderRadius:9999, textDecoration:'none', transition:'all 0.3s' }}>
-              Start free trial <ArrowRight size={14}/>
+            <Link to="/login" style={{ display:'inline-flex', alignItems:'center', gap:8, background:'#fafafa', color:'#0a0a12', fontWeight:600, fontSize:15, padding:'13px 30px', borderRadius:6, textDecoration:'none', transition:'all 0.3s', fontFamily:"'JetBrains Mono','Fira Code',monospace" }}>
+              start free trial <ArrowRight size={14}/>
             </Link>
-            <Link to="/how-it-works" style={{ display:'inline-flex', alignItems:'center', gap:8, color:'#71717a', fontWeight:500, fontSize:15, padding:'13px 24px', borderRadius:9999, textDecoration:'none', border:'1px solid rgba(255,255,255,0.1)', transition:'all 0.3s' }}>
-              See how it works
+            <Link to="/how-it-works" style={{ display:'inline-flex', alignItems:'center', gap:8, color:'#71717a', fontWeight:500, fontSize:15, padding:'13px 24px', borderRadius:6, textDecoration:'none', border:'1px solid rgba(255,255,255,0.1)', transition:'all 0.3s', fontFamily:"'JetBrains Mono','Fira Code',monospace" }}>
+              see how it works
             </Link>
           </div>
         </R>
@@ -266,20 +267,20 @@ export default function PricingPage() {
 }
 
 const PAGE_CSS = `
-.pp { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
-.pp ::selection { background:rgba(124,58,237,0.3); color:#fff; }
+.pp { background:#0a0a12; color:#a1a1aa; font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
+.pp ::selection { background:rgba(255,255,255,0.12); color:#fff; }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .pp-aurora { display:none; }
 .pp-blob { display:none; }
 .pp-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(161,161,170,0.18),transparent); max-width:1100px; margin:0 auto; }
 
-.pp-hero { position:relative; padding:7rem 1.5rem 4rem; text-align:center; overflow:hidden; }
+.pp-hero { position:relative; padding:7rem 1.5rem 4rem; text-align:left; overflow:hidden; }
 .pp-hero-inner { position:relative; z-index:10; max-width:700px; margin:0 auto; }
-.pp-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; color:#8b5cf6; margin-bottom:1rem; }
-.pp-h1 { font-size:clamp(2.2rem,5vw,4.5rem); font-weight:700; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
+.pp-eyebrow { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; color:#8b5cf6; margin-bottom:1rem; font-family:'JetBrains Mono','Fira Code',monospace; }
+.pp-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
 .pp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
-.pp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
-.pp-lead { font-size:1rem; color:#71717a; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; }
+.pp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:#e4e4e7; margin-bottom:1rem; }
+.pp-lead { font-size:1rem; color:#52525b; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 
 .pp-toggle { display:inline-flex; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.07); border-radius:9999px; padding:4px; margin-top:1rem; }
 
@@ -294,33 +295,33 @@ const PAGE_CSS = `
 .pp-plan-name { font-size:17px; font-weight:700; color:#fff; margin-bottom:3px; }
 .pp-plan-desc { font-size:12px; color:#52525b; margin-bottom:16px; font-weight:300; }
 .pp-price { font-size:36px; font-weight:700; color:#fff; letter-spacing:-0.03em; }
-.pp-cta-btn { display:block; width:100%; padding:11px; border-radius:9999px; font-weight:600; font-size:13px; text-align:center; text-decoration:none; border:1px solid; margin-bottom:20px; transition:all 0.25s; cursor:pointer; }
+.pp-cta-btn { display:block; width:100%; padding:11px; border-radius:6px; font-weight:600; font-size:13px; text-align:center; text-decoration:none; border:1px solid; margin-bottom:20px; transition:all 0.25s; cursor:pointer; font-family:'JetBrains Mono','Fira Code',monospace; }
 .pp-cta-btn:hover { opacity:0.85; }
 .pp-features { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:7px; }
 .pp-features li { display:flex; align-items:flex-start; gap:7px; font-size:12px; color:#a1a1aa; line-height:1.4; font-weight:300; }
 
 .pp-vs { padding:5rem 1.5rem; }
-.pp-vs-inner { max-width:860px; margin:0 auto; text-align:center; }
+.pp-vs-inner { max-width:860px; margin:0 auto; text-align:left; }
 .pp-vs-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:2rem; }
 @media(max-width:800px){ .pp-vs-grid { grid-template-columns:1fr 1fr; } }
 .pp-vs-card { border:1px solid; border-radius:14px; padding:20px; text-align:left; }
 
-.pp-overages { padding:5rem 1.5rem; text-align:center; }
+.pp-overages { padding:5rem 1.5rem; text-align:left; }
 .pp-overages-inner { max-width:500px; margin:0 auto; }
 .pp-overage-pill { display:inline-flex; align-items:baseline; gap:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:20px 32px; }
 
 .pp-addons { padding:5rem 1.5rem; }
-.pp-addons-header { text-align:center; margin-bottom:2.5rem; }
+.pp-addons-header { text-align:left; margin-bottom:2.5rem; }
 .pp-addons-grid { max-width:900px; margin:0 auto; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
 @media(max-width:700px){ .pp-addons-grid { grid-template-columns:1fr 1fr; } }
 .pp-addon-card { background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.06); border-radius:12px; padding:16px; transition:border-color 0.3s; }
 .pp-addon-card:hover { border-color:rgba(255,255,255,0.12); }
 
 .pp-faq { padding:5rem 1.5rem; }
-.pp-faq-header { text-align:center; margin-bottom:2.5rem; }
+.pp-faq-header { text-align:left; margin-bottom:2.5rem; }
 .pp-faq-list { max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
 .pp-faq-item { background:rgba(255,255,255,0.02); border:1px solid; border-radius:12px; padding:18px 20px; transition:border-color 0.3s; }
 
-.pp-cta { position:relative; padding:8rem 1.5rem; text-align:center; overflow:hidden; }
+.pp-cta { position:relative; padding:8rem 1.5rem; text-align:left; overflow:hidden; }
 .pp-cta-inner { position:relative; z-index:10; max-width:600px; margin:0 auto; }
 `;

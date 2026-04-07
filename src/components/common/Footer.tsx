@@ -23,10 +23,7 @@ const footerLinks = [
   {
     title: 'Company',
     links: [
-      { label: 'About', to: '/' },
-      { label: 'Blog', to: '/' },
-      { label: 'Careers', to: '/' },
-      { label: 'Contact', to: 'mailto:hello@stryda.ai' },
+      { label: 'Contact', to: 'mailto:info@stryda.ai' },
     ],
   },
 ];
@@ -35,7 +32,7 @@ export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-white/[0.06] bg-[#09090b]">
+    <footer className="border-t border-white/[0.05] bg-[#0a0a12]">
       <div className="max-w-6xl mx-auto px-6 py-16">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-12 mb-16">
           <div className="md:col-span-2">

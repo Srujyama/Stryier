@@ -230,7 +230,7 @@ export default function TableEditorPage() {
       setTable(t);
       setDraftName(t.name);
     } catch (e) {
-      console.error('Failed to load table:', e);
+      if (import.meta.env.DEV) console.error('Failed to load table:', e);
       navigate('/tables');
     }
   }, [id, navigate]);
@@ -241,7 +241,7 @@ export default function TableEditorPage() {
       const res = await apiFetch<{ records: TableRecord[] }>(`/api/tables/${id}/records?limit=500`);
       setRecords(res.records);
     } catch (e) {
-      console.error('Failed to load records:', e);
+      if (import.meta.env.DEV) console.error('Failed to load records:', e);
     }
   }, [id]);
 
@@ -423,7 +423,7 @@ export default function TableEditorPage() {
 
       {/* Add field dialog */}
       {showAddField && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-card border border-border rounded-xl w-full max-w-sm p-5 shadow-xl">
             <h3 className="text-sm font-semibold mb-4">Add Field</h3>
             <div className="space-y-3">

@@ -36,25 +36,25 @@ export default function LandingNav() {
       <nav
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
         style={{
-          background: scrolled || mobileOpen ? 'rgba(9,9,11,0.92)' : 'transparent',
-          backdropFilter: scrolled || mobileOpen ? 'blur(12px)' : 'none',
-          borderBottom: `1px solid ${scrolled || mobileOpen ? 'rgba(255,255,255,0.06)' : 'transparent'}`,
+          background: scrolled || mobileOpen ? 'rgba(10,10,18,0.95)' : 'transparent',
+          borderBottom: `1px solid ${scrolled || mobileOpen ? 'rgba(255,255,255,0.05)' : 'transparent'}`,
         }}
       >
-        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <LogoIcon size={24} />
-            <span className="text-[15px] font-semibold tracking-tight text-white">Stryda</span>
+        <div className="max-w-[1080px] mx-auto px-6 h-14 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2">
+            <LogoIcon size={22} />
+            <span className="text-[14px] font-medium tracking-tight text-white" style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>stryda</span>
           </Link>
 
-          <div className="hidden md:flex items-center gap-1">
+          <div className="hidden md:flex items-center gap-6">
             {links.map(l => (
               <Link
                 key={l.to} to={l.to}
                 className={clsx(
-                  'px-3 py-1.5 text-[13px] rounded-lg transition-colors duration-200',
-                  location.pathname === l.to ? 'text-white font-medium' : 'text-zinc-500 hover:text-zinc-200'
+                  'text-[12px] transition-colors duration-200',
+                  location.pathname === l.to ? 'text-zinc-200' : 'text-zinc-500 hover:text-zinc-300'
                 )}
+                style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
               >
                 {l.label}
               </Link>
@@ -62,13 +62,20 @@ export default function LandingNav() {
           </div>
 
           <div className="hidden md:flex items-center gap-3">
-            <Link to="/login" className="text-[13px] text-zinc-500 hover:text-white px-3 py-2 transition-colors duration-200">Log in</Link>
+            <Link
+              to="/login"
+              className="text-[12px] text-zinc-500 hover:text-white transition-colors duration-200"
+              style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
+            >
+              Sign In
+            </Link>
             <button
               onClick={() => guestLogin()}
               disabled={loading}
-              className="text-[13px] bg-white text-zinc-900 font-medium px-4 py-[7px] rounded-lg hover:bg-zinc-200 transition-colors duration-200 disabled:opacity-50"
+              className="text-[12px] text-white border border-white/20 px-4 py-[6px] rounded-md hover:bg-white/5 transition-all duration-200 disabled:opacity-50"
+              style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
             >
-              {loading ? '...' : 'Try Demo'}
+              {loading ? '...' : 'Get Started'}
             </button>
           </div>
 
@@ -81,28 +88,29 @@ export default function LandingNav() {
         </div>
 
         {mobileOpen && (
-          <div className="md:hidden border-t border-white/[0.06] px-6 py-4 space-y-1 animate-fade-in">
+          <div className="md:hidden border-t border-white/[0.05] px-6 py-4 space-y-1 animate-fade-in" style={{ background: 'rgba(10,10,18,0.98)' }}>
             {links.map(l => (
               <Link
                 key={l.to} to={l.to}
                 className={clsx(
-                  'block px-4 py-3 text-sm rounded-lg transition-colors',
-                  location.pathname === l.to ? 'text-white bg-white/[0.06] font-medium' : 'text-zinc-400 hover:text-white hover:bg-white/[0.03]'
+                  'block px-4 py-3 text-sm rounded-md transition-colors',
+                  location.pathname === l.to ? 'text-white bg-white/[0.04]' : 'text-zinc-400 hover:text-white hover:bg-white/[0.02]'
                 )}
+                style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
               >
                 {l.label}
               </Link>
             ))}
-            <div className="pt-3 mt-3 border-t border-white/[0.06] space-y-2">
-              <Link to="/login" className="block px-4 py-3 text-sm text-zinc-400 hover:text-white rounded-lg transition-colors">
-                Log in
+            <div className="pt-3 mt-3 border-t border-white/[0.05] space-y-2">
+              <Link to="/login" className="block px-4 py-3 text-sm text-zinc-400 hover:text-white rounded-md transition-colors">
+                Sign In
               </Link>
               <button
                 onClick={() => guestLogin()}
                 disabled={loading}
-                className="w-full bg-white text-zinc-900 font-medium py-3 rounded-lg text-sm hover:bg-zinc-200 transition-colors disabled:opacity-50"
+                className="w-full text-white border border-white/20 py-3 rounded-md text-sm hover:bg-white/5 transition-colors disabled:opacity-50"
               >
-                {loading ? 'Loading...' : 'Try Demo'}
+                {loading ? 'loading...' : 'Get Started'}
               </button>
             </div>
           </div>

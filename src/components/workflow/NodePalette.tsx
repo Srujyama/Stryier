@@ -124,7 +124,7 @@ export default function NodePalette({ onAddNode }: Props) {
       <div className="absolute top-4 left-4 z-10">
         <button
           onClick={() => setCollapsed(false)}
-          className="bg-card/90 backdrop-blur-sm rounded-xl shadow-2xl border border-border p-2.5 text-zinc-400 hover:text-foreground transition-colors"
+          className="bg-card rounded-xl shadow-2xl border border-border p-2.5 text-zinc-400 hover:text-foreground transition-colors"
           title="Show node palette"
         >
           <ChevronDown size={16} />
@@ -134,7 +134,7 @@ export default function NodePalette({ onAddNode }: Props) {
   }
 
   return (
-    <div className="absolute top-4 left-4 z-10 bg-card/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-border w-56">
+    <div className="absolute top-4 left-4 z-10 bg-card rounded-2xl shadow-2xl border border-border w-56">
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
         <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Add Node</p>
         <button onClick={() => setCollapsed(true)} className="text-zinc-600 hover:text-zinc-300 transition-colors">

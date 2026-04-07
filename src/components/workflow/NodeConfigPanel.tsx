@@ -117,7 +117,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
     if (nodeType === 'trigger' && triggerType === 'webhook') {
       api.webhooks.list().then(endpoints => {
         if (endpoints.length > 0) setWebhookEndpoint(endpoints[0]);
-      }).catch(() => {});
+      }).catch(() => { /* Webhook not configured */ });
     }
   }, [triggerType, nodeType]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -133,7 +133,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       const endpoint = await api.webhooks.create(label || 'Workflow Trigger');
       setWebhookEndpoint(endpoint);
     } catch (e) {
-      console.error('Failed to create webhook:', e);
+      if (import.meta.env.DEV) console.error('Failed to create webhook:', e);
     } finally {
       setCreatingWebhook(false);
     }

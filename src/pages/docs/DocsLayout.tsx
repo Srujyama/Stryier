@@ -97,7 +97,7 @@ export default function DocsLayout() {
   return (
     <div className="min-h-screen bg-[#09090b]">
       {/* Top bar */}
-      <header className="sticky top-0 z-50 border-b border-white/[0.05] bg-[#09090b]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-50 border-b border-white/[0.05] bg-[#09090b]/90">
         <div className="max-w-[90rem] mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-2 group">

@@ -5,7 +5,9 @@ import { ArrowLeft, Play, Mail, ArrowRight, GitBranch, Shield, DollarSign, Datab
 import { LogoIcon } from '../common/Logo';
 
 export default function AuthPage() {
+  // Default to register if coming from landing CTA
   const [mode, setMode] = useState<'choice' | 'login' | 'register'>('choice');
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
