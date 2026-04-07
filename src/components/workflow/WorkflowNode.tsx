@@ -41,52 +41,52 @@ const NODE_ICONS: Record<string, typeof Bot> = {
 // ── Color/style lookup ──
 const NODE_COLORS: Record<string, { border: string; bg: string; iconBg: string; iconText: string }> = {
   // Triggers
-  trigger:        { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-amber-500/20',   iconText: 'text-amber-400' },
-  schedule:       { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-amber-500/20',   iconText: 'text-amber-400' },
-  email_trigger:  { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-amber-500/20',   iconText: 'text-amber-400' },
-  form_trigger:   { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-amber-500/20',   iconText: 'text-amber-400' },
+  trigger:        { border: 'border-amber-500/30',  bg: 'bg-card',  iconBg: 'bg-amber-500/15',  iconText: 'text-amber-500' },
+  schedule:       { border: 'border-amber-500/30',  bg: 'bg-card',  iconBg: 'bg-amber-500/15',  iconText: 'text-amber-500' },
+  email_trigger:  { border: 'border-amber-500/30',  bg: 'bg-card',  iconBg: 'bg-amber-500/15',  iconText: 'text-amber-500' },
+  form_trigger:   { border: 'border-amber-500/30',  bg: 'bg-card',  iconBg: 'bg-amber-500/15',  iconText: 'text-amber-500' },
   // AI
-  ai_action:      { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-violet-500/20',  iconText: 'text-violet-400' },
-  ai_decision:    { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-violet-500/20',  iconText: 'text-violet-400' },
-  ai_transform:   { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-violet-500/20',    iconText: 'text-violet-400' },
-  ai_summarize:   { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-violet-500/20',  iconText: 'text-violet-400' },
-  ai_classify:    { border: 'border-zinc-500/40', bg: 'bg-zinc-500/[0.03]', iconBg: 'bg-violet-500/20', iconText: 'text-violet-400' },
-  ai_extract:     { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-violet-500/20',    iconText: 'text-violet-400' },
-  ai_generate_image: { border: 'border-zinc-500/40', bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-violet-500/20',    iconText: 'text-violet-400' },
-  ai_sentiment:   { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-violet-500/20',     iconText: 'text-violet-400' },
+  ai_action:      { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_decision:    { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_transform:   { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_summarize:   { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_classify:    { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_extract:     { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_generate_image: { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
+  ai_sentiment:   { border: 'border-violet-500/30', bg: 'bg-card', iconBg: 'bg-violet-500/15', iconText: 'text-violet-500' },
   // Logic
-  condition:      { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-blue-500/20',  iconText: 'text-blue-400' },
-  switch:         { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-blue-500/20',  iconText: 'text-blue-400' },
-  loop:           { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-blue-500/20',  iconText: 'text-blue-400' },
-  filter:         { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-blue-500/20',    iconText: 'text-blue-400' },
-  merge:          { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-blue-500/20',    iconText: 'text-blue-400' },
-  delay:          { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-blue-500/20',    iconText: 'text-blue-400' },
-  error_handler:  { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-blue-500/20',     iconText: 'text-blue-400' },
+  condition:      { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
+  switch:         { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
+  loop:           { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
+  filter:         { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
+  merge:          { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
+  delay:          { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
+  error_handler:  { border: 'border-blue-500/30',   bg: 'bg-card', iconBg: 'bg-blue-500/15',   iconText: 'text-blue-500' },
   // Integrations
-  webhook:        { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-cyan-500/20',    iconText: 'text-cyan-400' },
-  email_send:     { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-cyan-500/20',     iconText: 'text-cyan-400' },
-  slack:          { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-cyan-500/20',  iconText: 'text-cyan-400' },
-  database:       { border: 'border-zinc-500/40', bg: 'bg-zinc-500/[0.03]', iconBg: 'bg-cyan-500/20', iconText: 'text-cyan-400' },
-  google_sheets:  { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-cyan-500/20',   iconText: 'text-cyan-400' },
+  webhook:        { border: 'border-cyan-500/30',   bg: 'bg-card', iconBg: 'bg-cyan-500/15',   iconText: 'text-cyan-500' },
+  email_send:     { border: 'border-cyan-500/30',   bg: 'bg-card', iconBg: 'bg-cyan-500/15',   iconText: 'text-cyan-500' },
+  slack:          { border: 'border-cyan-500/30',   bg: 'bg-card', iconBg: 'bg-cyan-500/15',   iconText: 'text-cyan-500' },
+  database:       { border: 'border-cyan-500/30',   bg: 'bg-card', iconBg: 'bg-cyan-500/15',   iconText: 'text-cyan-500' },
+  google_sheets:  { border: 'border-border',   bg: 'bg-card',   iconBg: 'bg-cyan-500/20',   iconText: 'text-cyan-400' },
   api_response:   { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-cyan-500/20',    iconText: 'text-cyan-400' },
   output:         { border: 'border-zinc-500/40', bg: 'bg-zinc-500/[0.03]', iconBg: 'bg-emerald-500/20', iconText: 'text-emerald-400' },
   // Data
-  set_variable:   { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-zinc-500/20',     iconText: 'text-zinc-400' },
-  code:           { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-zinc-500/20',  iconText: 'text-zinc-400' },
-  json_parse:     { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-zinc-500/20',   iconText: 'text-zinc-400' },
-  text_template:  { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-zinc-500/20',  iconText: 'text-zinc-400' },
-  math:           { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-zinc-500/20',    iconText: 'text-zinc-400' },
+  set_variable:   { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-zinc-500/20',     iconText: 'text-muted-foreground' },
+  code:           { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-zinc-500/20',  iconText: 'text-muted-foreground' },
+  json_parse:     { border: 'border-border',   bg: 'bg-card',   iconBg: 'bg-zinc-500/20',   iconText: 'text-muted-foreground' },
+  text_template:  { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-zinc-500/20',  iconText: 'text-muted-foreground' },
+  math:           { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-zinc-500/20',    iconText: 'text-muted-foreground' },
   // Communication
-  sms:            { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-zinc-500/20',   iconText: 'text-zinc-400' },
-  push_notification: { border: 'border-zinc-500/40', bg: 'bg-zinc-500/[0.03]', iconBg: 'bg-zinc-500/20', iconText: 'text-zinc-400' },
-  discord:        { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-zinc-500/20',  iconText: 'text-zinc-400' },
+  sms:            { border: 'border-border',   bg: 'bg-card',   iconBg: 'bg-zinc-500/20',   iconText: 'text-muted-foreground' },
+  push_notification: { border: 'border-zinc-500/40', bg: 'bg-zinc-500/[0.03]', iconBg: 'bg-zinc-500/20', iconText: 'text-muted-foreground' },
+  discord:        { border: 'border-zinc-500/40',  bg: 'bg-zinc-500/[0.03]',  iconBg: 'bg-zinc-500/20',  iconText: 'text-muted-foreground' },
   // Files
-  file_upload:    { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-zinc-500/20',    iconText: 'text-zinc-400' },
-  pdf_generate:   { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-zinc-500/20',     iconText: 'text-zinc-400' },
-  csv_parse:      { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-zinc-500/20',   iconText: 'text-zinc-400' },
+  file_upload:    { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-zinc-500/20',    iconText: 'text-muted-foreground' },
+  pdf_generate:   { border: 'border-zinc-500/40',     bg: 'bg-zinc-500/[0.03]',     iconBg: 'bg-zinc-500/20',     iconText: 'text-muted-foreground' },
+  csv_parse:      { border: 'border-border',   bg: 'bg-card',   iconBg: 'bg-zinc-500/20',   iconText: 'text-muted-foreground' },
   // Utilities
-  logger:         { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-zinc-500/20',    iconText: 'text-zinc-400' },
-  cache:          { border: 'border-zinc-500/40',   bg: 'bg-zinc-500/[0.03]',   iconBg: 'bg-zinc-500/20',   iconText: 'text-zinc-400' },
+  logger:         { border: 'border-zinc-500/40',    bg: 'bg-zinc-500/[0.03]',    iconBg: 'bg-zinc-500/20',    iconText: 'text-muted-foreground' },
+  cache:          { border: 'border-border',   bg: 'bg-card',   iconBg: 'bg-zinc-500/20',   iconText: 'text-muted-foreground' },
 };
 
 // ── Human-readable type labels ──
@@ -126,9 +126,9 @@ function WorkflowNode({ data, selected }: NodeProps) {
   return (
     <div
       className={clsx(
-        'rounded-2xl border-2 shadow-lg w-[260px] transition-all backdrop-blur-sm group',
+        'rounded-2xl border shadow-md w-[260px] transition-all group',
         colors.border, colors.bg,
-        selected && 'ring-2 ring-zinc-500 shadow-zinc-600/20 scale-[1.02]'
+        selected && 'ring-2 ring-violet-500 shadow-violet-500/10 scale-[1.02]'
       )}
     >
       {/* Target handle (top) */}
@@ -136,7 +136,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
         <Handle
           type="target"
           position={Position.Top}
-          className="!w-3 !h-3 !bg-zinc-500 !border-2 !border-card hover:!bg-zinc-500 !transition-colors"
+          className="!w-3 !h-3 !bg-muted-foreground !border-2 !border-card hover:!bg-foreground !transition-colors"
         />
       )}
 
@@ -148,19 +148,19 @@ function WorkflowNode({ data, selected }: NodeProps) {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-foreground truncate">{d.label || 'Untitled'}</p>
-            <p className="text-[10px] text-zinc-500">{TYPE_LABELS[nodeType] || nodeType}</p>
+            <p className="text-[10px] text-muted-foreground">{TYPE_LABELS[nodeType] || nodeType}</p>
           </div>
         </div>
 
         {/* Description */}
         {d.description && (
-          <p className="text-[11px] text-zinc-400 mb-2 line-clamp-2 leading-relaxed">{d.description}</p>
+          <p className="text-[11px] text-muted-foreground mb-2 line-clamp-2 leading-relaxed">{d.description}</p>
         )}
 
         {/* Trigger type badge */}
         {nodeType === 'trigger' && d.triggerType && d.triggerType !== 'manual' && (
           <div className="flex items-center gap-1.5 mt-1.5 mb-1">
-            <div className="text-[10px] px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-medium text-zinc-400 bg-zinc-500/10 border border-zinc-500/20">
+            <div className="text-[10px] px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-medium text-muted-foreground bg-zinc-500/10 border border-zinc-500/20">
               {d.triggerType === 'webhook' ? <Globe size={9} /> : <Key size={9} />}
               {d.triggerType === 'webhook' ? 'Webhook' : 'API'} trigger
             </div>
@@ -169,7 +169,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
 
         {/* Schedule preview */}
         {nodeType === 'schedule' && d.cronExpression && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.cronExpression)}
           </div>
         )}
@@ -177,151 +177,151 @@ function WorkflowNode({ data, selected }: NodeProps) {
         {/* AI model badge */}
         {isAI && d.model && (
           <div className="flex items-center gap-1.5 mt-1.5 mb-1">
-            <div className="text-[10px] text-zinc-500 bg-muted/70 px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-mono">
+            <div className="text-[10px] text-muted-foreground bg-muted/70 px-2 py-0.5 rounded-lg inline-flex items-center gap-1 font-mono">
               <Bot size={9} className="text-zinc-600" />
               {d.model.includes('claude') ? 'Claude' : d.model.includes('dall') ? 'DALL-E' : 'GPT'}
               <span className="text-zinc-600">·</span>
-              <span className="text-zinc-400">${d.model.includes('haiku') || d.model.includes('mini') ? '0.002' : '0.015'}</span>
+              <span className="text-muted-foreground">${d.model.includes('haiku') || d.model.includes('mini') ? '0.002' : '0.015'}</span>
             </div>
           </div>
         )}
 
         {/* Condition preview */}
         {nodeType === 'condition' && d.conditionField && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {d.conditionField} {d.conditionOp} {d.conditionValue}
           </div>
         )}
 
         {/* Switch preview */}
         {nodeType === 'switch' && d.switchField && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             switch({String(d.switchField)}) · {String(d.switchCases || '0')} cases
           </div>
         )}
 
         {/* Loop preview */}
         {nodeType === 'loop' && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
             <Repeat size={9} /> {d.loopSource ? `over ${String(d.loopSource)}` : 'Configure loop source'}
           </div>
         )}
 
         {/* Filter preview */}
         {nodeType === 'filter' && d.filterField && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             keep {String(d.filterField)} {String(d.filterOp)} {String(d.filterValue)}
           </div>
         )}
 
         {/* Webhook URL preview */}
         {nodeType === 'webhook' && d.url && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.method || 'POST')} {String(d.url)}
           </div>
         )}
 
         {/* Email preview */}
         {nodeType === 'email_send' && d.emailTo && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             To: {String(d.emailTo)}
           </div>
         )}
 
         {/* Slack preview */}
         {nodeType === 'slack' && d.slackChannel && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             #{String(d.slackChannel)}
           </div>
         )}
 
         {/* Database preview */}
         {nodeType === 'database' && d.dbOperation && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.dbOperation).toUpperCase()} {d.dbTable ? `→ ${String(d.dbTable)}` : ''}
           </div>
         )}
 
         {/* Google Sheets preview */}
         {nodeType === 'google_sheets' && d.sheetAction && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.sheetAction)} {d.sheetId ? `· ${String(d.sheetId).slice(0, 12)}...` : ''}
           </div>
         )}
 
         {/* Code preview */}
         {nodeType === 'code' && d.codeLanguage && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.codeLanguage).toUpperCase()} · {d.codeBody ? `${String(d.codeBody).split('\n').length} lines` : 'empty'}
           </div>
         )}
 
         {/* Variable preview */}
         {nodeType === 'set_variable' && d.variableName && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.variableName)} = {String(d.variableValue || '...')}
           </div>
         )}
 
         {/* Math preview */}
         {nodeType === 'math' && d.mathExpression && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.mathExpression)}
           </div>
         )}
 
         {/* Text template preview */}
         {nodeType === 'text_template' && d.templateBody && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 truncate">
             {String(d.templateBody).slice(0, 50)}{String(d.templateBody).length > 50 ? '...' : ''}
           </div>
         )}
 
         {/* Error handler preview */}
         {nodeType === 'error_handler' && d.errorAction && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
             <ShieldAlert size={9} /> On error: {String(d.errorAction)}
           </div>
         )}
 
         {/* SMS preview */}
         {nodeType === 'sms' && d.smsTo && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             To: {String(d.smsTo)}
           </div>
         )}
 
         {/* Discord preview */}
         {nodeType === 'discord' && d.discordWebhookUrl && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             Webhook configured
           </div>
         )}
 
         {/* Delay preview */}
         {nodeType === 'delay' && d.seconds && (
-          <div className="text-[10px] text-zinc-400 bg-muted/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
+          <div className="text-[10px] text-muted-foreground bg-muted/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
             <Clock size={9} /> {Number(d.seconds) >= 60 ? `${Number(d.seconds) / 60}m` : `${d.seconds}s`} wait
           </div>
         )}
 
         {/* Cache preview */}
         {nodeType === 'cache' && d.cacheAction && (
-          <div className="text-[10px] text-zinc-400/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
+          <div className="text-[10px] text-muted-foreground/70 bg-zinc-500/10 px-2 py-1 rounded-lg mt-1.5 font-mono truncate">
             {String(d.cacheAction)} · key: {String(d.cacheKey || '...')}
           </div>
         )}
 
         {/* Logger preview */}
         {nodeType === 'logger' && d.logLevel && (
-          <div className="text-[10px] text-zinc-400 bg-muted/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
+          <div className="text-[10px] text-muted-foreground bg-muted/70 px-2 py-1 rounded-lg mt-1.5 inline-flex items-center gap-1">
             <ScrollText size={9} /> {String(d.logLevel).toUpperCase()}
           </div>
         )}
 
         {/* HITL badge */}
         {d.requiresApproval && (
-          <div className="flex items-center gap-1.5 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 px-2 py-1 rounded-lg text-[10px] font-semibold mt-2">
+          <div className="flex items-center gap-1.5 bg-zinc-500/10 text-muted-foreground border border-zinc-500/20 px-2 py-1 rounded-lg text-[10px] font-semibold mt-2">
             <Shield size={10} />
             Human Approval Required
           </div>

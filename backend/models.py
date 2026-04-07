@@ -26,6 +26,7 @@ class User(Base):
     stripe_customer_id: Mapped[str] = mapped_column(String(100), default="")
     stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
     billing_email: Mapped[str] = mapped_column(String(255), default="")
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     workflows: Mapped[list["Workflow"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
@@ -517,11 +518,34 @@ class Invoice(Base):
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
-# ── Plan limits (lookup table) ──
+# ── Audit Trail ──
+
+class AuditLog(Base):
+    """Immutable audit log entry for compliance and transparency."""
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_user_created", "user_id", "created_at"),
+        Index("ix_audit_resource", "resource_type", "resource_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    action: Mapped[str] = mapped_column(String(50), nullable=False)  # created, updated, deleted, run, approved, rejected, published
+    resource_type: Mapped[str] = mapped_column(String(30), nullable=False)  # workflow, chatbot, agent, table, form, approval, run
+    resource_id: Mapped[str] = mapped_column(String(36), default="")
+    resource_name: Mapped[str] = mapped_column(String(255), default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)  # {node_id, cost, tokens, duration, inputs, outputs, errors}
+    ip_address: Mapped[str] = mapped_column(String(45), default="")
+    user_agent: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Plan limits (task-based, like Zapier) ──
+# A "task" = one workflow run, one agent run, one chatbot message, one form submission
 PLAN_LIMITS = {
-    "free":       {"workflows": 5,    "runs_per_month": 100,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3},
-    "starter":    {"workflows": 20,   "runs_per_month": 1000,  "team_members": 1,  "chatbots": 3,  "agents": 3,  "tables": 10, "forms": 10},
-    "pro":        {"workflows": 999,  "runs_per_month": 10000, "team_members": 5,  "chatbots": 10, "agents": 10, "tables": 50, "forms": 50},
-    "team":       {"workflows": 999,  "runs_per_month": 99999, "team_members": 20, "chatbots": 50, "agents": 50, "tables": 999,"forms": 999},
-    "enterprise": {"workflows": 999,  "runs_per_month": 99999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999},
+    "free":       {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3},
+    "starter":    {"tasks_per_month": 750,   "workflows": 20,  "team_members": 1,  "chatbots": 5,  "agents": 3,  "tables": 10, "forms": 10, "ai_models": 22},
+    "pro":        {"tasks_per_month": 2000,  "workflows": 999, "team_members": 5,  "chatbots": 20, "agents": 10, "tables": 50, "forms": 50, "ai_models": 22},
+    "team":       {"tasks_per_month": 50000, "workflows": 999, "team_members": 25, "chatbots": 999,"agents": 50, "tables": 999,"forms": 999,"ai_models": 22},
+    "enterprise": {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22},
 }

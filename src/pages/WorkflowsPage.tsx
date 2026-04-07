@@ -92,7 +92,7 @@ export default function WorkflowsPage() {
       setShowCopilot(false);
       navigate(`/workflows/${wf.id}`);
     } catch (e) {
-      console.error('Failed to create from copilot:', e);
+      if (import.meta.env.DEV) console.error('Failed to create from copilot:', e);
     }
   };
 
@@ -132,8 +132,8 @@ export default function WorkflowsPage() {
 
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-background border border-border rounded-xl shadow-xl w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
             <div className="p-6">
               <h2 className="text-lg font-semibold mb-4">New workflow</h2>
               <div className="space-y-3">
@@ -153,8 +153,8 @@ export default function WorkflowsPage() {
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
-          <div className="bg-background border border-border rounded-xl shadow-xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">

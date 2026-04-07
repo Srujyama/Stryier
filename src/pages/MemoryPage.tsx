@@ -48,7 +48,7 @@ export default function MemoryPage() {
       await api.memory.create({ content: newContent, type: 'user', tags: newTags.split(',').map(t => t.trim()).filter(Boolean), workflow_name: 'Manual' });
       setNewContent(''); setNewTags(''); setShowAdd(false); await fetchMemories();
     } catch (e) {
-      console.error('Failed to add memory:', e);
+      if (import.meta.env.DEV) console.error('Failed to add memory:', e);
     } finally { setAdding(false); }
   };
 
@@ -122,7 +122,7 @@ export default function MemoryPage() {
 
       {/* Add modal */}
       {showAdd && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <Card className="w-full max-w-lg">
             <div className="p-6">
               <div className="flex items-center justify-between mb-4">

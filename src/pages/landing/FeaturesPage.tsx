@@ -226,12 +226,12 @@ export default function FeaturesPage() {
         <div className="fp-blob" style={{ width:700, height:700, top:-200, left:'10%', background:'radial-gradient(circle,rgba(161,161,170,0.18),transparent)' }}/>
         <div className="fp-blob" style={{ width:500, height:500, top:0, right:'5%', background:'radial-gradient(circle,rgba(212,212,216,0.1),transparent)' }}/>
         <R className="fp-hero-inner">
-          <p className="fp-eyebrow">Features</p>
+          <p className="fp-eyebrow">features</p>
           <h1 className="fp-h1">
-            Everything your AI agents need.
-            <br/><em>Nothing they don't.</em>
+            everything your AI agents need.
+            <br/><em>nothing they don't.</em>
           </h1>
-          <p className="fp-lead">Five core systems, dozens of capabilities, one canvas. Build what they do. Control what they decide. Limit what they spend.</p>
+          <p className="fp-lead" style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>five core systems, dozens of capabilities, one canvas. build what they do. control what they decide. limit what they spend.</p>
         </R>
       </section>
 
@@ -276,9 +276,9 @@ export default function FeaturesPage() {
       <div className="fp-divider fp-divider-accent"/>
       <section className="fp-caps">
         <R className="fp-caps-header">
-          <p className="fp-eyebrow">Platform</p>
-          <h2 className="fp-h2">And everything else you need.</h2>
-          <p className="fp-lead" style={{ maxWidth:520 }}>Beyond the five pillars, Stryda includes a complete set of platform capabilities included in every plan.</p>
+          <p className="fp-eyebrow">platform</p>
+          <h2 className="fp-h2">and everything else you need.</h2>
+          <p className="fp-lead" style={{ maxWidth:520, fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>beyond the five pillars, stryda includes a complete set of platform capabilities included in every plan.</p>
         </R>
         <div className="fp-caps-grid">
           {PLATFORM_CAPS.map((c, i) => (
@@ -300,8 +300,8 @@ export default function FeaturesPage() {
         <div className="fp-aurora" style={{ opacity:0.5 }}/>
         <div className="fp-blob" style={{ width:800, height:800, bottom:-300, left:'15%', background:'radial-gradient(circle,rgba(161,161,170,0.18),transparent)' }}/>
         <R className="fp-cta-inner">
-          <h2 className="fp-h2">Ready to build?</h2>
-          <p className="fp-lead" style={{ marginBottom:'2rem' }}>Every feature above is included in every plan. No feature gating. No per-task fees.</p>
+          <h2 className="fp-h2">ready to build?</h2>
+          <p className="fp-lead" style={{ marginBottom:'2rem', fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>every feature above is included in every plan. no feature gating. no per-task fees.</p>
           <div style={{ display:'flex', flexWrap:'wrap', gap:12, justifyContent:'center' }}>
             <Link to="/login" className="fp-btn-white">Start building free <ArrowRight size={14}/></Link>
             <Link to="/pricing" className="fp-btn-ghost">View pricing</Link>
@@ -315,21 +315,21 @@ export default function FeaturesPage() {
 }
 
 const PAGE_CSS = `
-.fp { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
-.fp ::selection { background:rgba(124,58,237,0.3); color:#fff; }
+.fp { background:#0a0a12; color:#a1a1aa; font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
+.fp ::selection { background:rgba(255,255,255,0.12); color:#fff; }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .fp-aurora { display:none; }
 .fp-blob { display:none; }
 .fp-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(161,161,170,0.18),transparent); max-width:1100px; margin:0 auto; }
 .fp-divider-accent { background:linear-gradient(90deg,transparent,rgba(161,161,170,0.3),transparent); }
 
-.fp-hero { position:relative; padding:7rem 1.5rem 5rem; overflow:hidden; text-align:center; }
+.fp-hero { position:relative; padding:7rem 1.5rem 5rem; overflow:hidden; text-align:left; }
 .fp-hero-inner { position:relative; z-index:10; max-width:760px; margin:0 auto; }
-.fp-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; margin-bottom:1rem; color:#8b5cf6; }
-.fp-h1 { font-size:clamp(2.2rem,5vw,4.5rem); font-weight:700; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
+.fp-eyebrow { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; margin-bottom:1rem; color:#8b5cf6; font-family:'JetBrains Mono','Fira Code',monospace; }
+.fp-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
 .fp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
-.fp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:700; line-height:1.12; letter-spacing:-0.025em; color:#fff; margin-bottom:1rem; }
-.fp-lead { font-size:1rem; color:#71717a; line-height:1.72; font-weight:300; max-width:640px; margin:0 auto 1.5rem; }
+.fp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:#e4e4e7; margin-bottom:1rem; }
+.fp-lead { font-size:1rem; color:#52525b; line-height:1.72; font-weight:300; max-width:640px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 
 .fp-spine-wrap { position:relative; }
 .fp-spine { display:none; }
@@ -340,17 +340,17 @@ const PAGE_CSS = `
 .fp-reverse > * { direction:ltr; }
 @media(max-width:900px){ .fp-pillar-grid,.fp-reverse { grid-template-columns:1fr !important; gap:2.5rem !important; direction:ltr !important; } .fp-reverse > * { direction:ltr !important; } }
 
-.fp-num { font-size:11px; text-transform:uppercase; letter-spacing:0.2em; font-weight:600; margin-bottom:1rem; display:block; }
+.fp-num { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; margin-bottom:1rem; display:block; font-family:'JetBrains Mono','Fira Code',monospace; }
 .fp-icon-badge { width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; margin-bottom:1.25rem; }
-.fp-pillar-h2 { font-size:clamp(1.6rem,2.8vw,2.4rem); font-weight:700; line-height:1.15; letter-spacing:-0.02em; color:#fff; margin-bottom:1rem; }
-.fp-pillar-body { color:#71717a; line-height:1.72; font-weight:300; font-size:0.95rem; margin-bottom:1.25rem; }
+.fp-pillar-h2 { font-size:clamp(1.6rem,2.8vw,2.4rem); font-weight:400; line-height:1.15; letter-spacing:-0.02em; color:#e4e4e7; margin-bottom:1rem; }
+.fp-pillar-body { color:#52525b; line-height:1.72; font-weight:300; font-size:0.95rem; margin-bottom:1.25rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 .fp-checklist { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
 .fp-checklist li { display:flex; align-items:flex-start; gap:8px; font-size:13px; color:#a1a1aa; line-height:1.5; font-weight:300; }
 
-.fp-graphic-shell { background:#0f0f11; border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:20px; box-shadow:0 24px 48px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.04); }
+.fp-graphic-shell { background:#0d0d15; border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:20px; box-shadow:0 24px 48px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.04); }
 
 .fp-caps { padding:5rem 1.5rem; }
-.fp-caps-header { text-align:center; max-width:640px; margin:0 auto 3.5rem; }
+.fp-caps-header { text-align:left; max-width:640px; margin:0 auto 3.5rem; }
 .fp-caps-grid { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
 @media(max-width:900px){.fp-caps-grid{grid-template-columns:1fr 1fr;}}
 @media(max-width:600px){.fp-caps-grid{grid-template-columns:1fr;}}
@@ -358,12 +358,12 @@ const PAGE_CSS = `
 .fp-cap-card:hover { border-color:rgba(255,255,255,0.12); transform:translateY(-3px); }
 .fp-cap-icon { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; margin-bottom:12px; }
 .fp-cap-title { font-size:13px; font-weight:600; color:#fff; margin-bottom:5px; }
-.fp-cap-desc { font-size:12px; color:#71717a; line-height:1.6; font-weight:300; }
+.fp-cap-desc { font-size:12px; color:#52525b; line-height:1.6; font-weight:300; }
 
-.fp-cta { position:relative; padding:8rem 1.5rem; text-align:center; overflow:hidden; }
+.fp-cta { position:relative; padding:8rem 1.5rem; text-align:left; overflow:hidden; }
 .fp-cta-inner { position:relative; z-index:10; max-width:600px; margin:0 auto; }
-.fp-btn-white { display:inline-flex; align-items:center; gap:8px; background:#7c3aed; color:#fff; font-weight:600; font-size:14px; padding:13px 28px; border-radius:9999px; text-decoration:none; transition:all 0.3s; }
-.fp-btn-white:hover { background:#6d28d9; box-shadow:0 0 50px rgba(124,58,237,0.25); }
-.fp-btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#71717a; font-weight:500; font-size:14px; padding:13px 24px; border-radius:9999px; text-decoration:none; border:1px solid rgba(255,255,255,0.1); transition:all 0.3s; }
+.fp-btn-white { display:inline-flex; align-items:center; gap:8px; background:#fafafa; color:#0a0a12; font-weight:600; font-size:14px; padding:13px 28px; border-radius:6px; text-decoration:none; transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
+.fp-btn-white:hover { background:#e4e4e7; box-shadow:0 0 50px rgba(255,255,255,0.1); }
+.fp-btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#71717a; font-weight:500; font-size:14px; padding:13px 24px; border-radius:6px; text-decoration:none; border:1px solid rgba(255,255,255,0.1); transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
 .fp-btn-ghost:hover { color:#fff; border-color:rgba(255,255,255,0.2); }
 `;

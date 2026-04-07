@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Sidebar from './Sidebar';
 import DemoTour from '../common/DemoTour';
 import NewUserOnboarding from '../common/NewUserOnboarding';
+import DemoUpgradePrompt from '../common/DemoUpgradePrompt';
 
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
@@ -16,6 +17,7 @@ export default function AppLayout() {
       {/* Guest users see DemoTour; new authenticated users see onboarding */}
       <DemoTour />
       <NewUserOnboarding />
+      <DemoUpgradePrompt />
     </div>
   );
 }

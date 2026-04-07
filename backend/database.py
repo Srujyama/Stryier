@@ -63,6 +63,7 @@ async def init_db():
                 ("users", "stripe_customer_id", "TEXT DEFAULT ''"),
                 ("users", "stripe_subscription_id", "TEXT DEFAULT ''"),
                 ("users", "billing_email", "TEXT DEFAULT ''"),
+                ("users", "trial_ends_at", "TEXT"),
             ]
             for table, column, col_type in migrations:
                 try:

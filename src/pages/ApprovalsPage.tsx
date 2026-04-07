@@ -41,7 +41,7 @@ export default function ApprovalsPage() {
       await api.approvals.decide(id, action);
       load();
     } catch (e) {
-      console.error('Approval decision failed:', e);
+      if (import.meta.env.DEV) console.error('Approval decision failed:', e);
     } finally { setDecidingId(null); }
   };
 

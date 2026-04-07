@@ -28,17 +28,72 @@ async def get_subscription_status(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get current user's subscription status."""
-    if not user.stripe_subscription_id:
+    """Get current user's subscription status. Syncs from Stripe if needed."""
+    import stripe
+
+    # If user has a stripe_customer_id, always check Stripe for active subscriptions
+    # This fixes cases where the webhook didn't fire or failed
+    if user.stripe_customer_id and (not user.stripe_subscription_id or user.plan == "free"):
+        try:
+            stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
+            subs = stripe.Subscription.list(customer=user.stripe_customer_id, status="active", limit=1)
+            if subs.data:
+                active_sub = subs.data[0]
+                price_id = active_sub.items.data[0].price.id if active_sub.items.data else ""
+                plan = _plan_from_price_id(price_id)
+
+                # Sync to local DB
+                user.plan = plan
+                user.stripe_subscription_id = active_sub.id
+
+                # Create or update Subscription record
+                existing = await db.execute(
+                    select(Subscription).where(Subscription.stripe_subscription_id == active_sub.id)
+                )
+                sub_record = existing.scalar_one_or_none()
+                if not sub_record:
+                    sub_record = Subscription(
+                        id=new_id(), user_id=user.id, plan=plan, status="active",
+                        stripe_subscription_id=active_sub.id, stripe_price_id=price_id,
+                    )
+                    db.add(sub_record)
+                sub_record.plan = plan
+                sub_record.status = active_sub.status
+                sub_record.current_period_start = datetime.fromtimestamp(active_sub.current_period_start, tz=timezone.utc)
+                sub_record.current_period_end = datetime.fromtimestamp(active_sub.current_period_end, tz=timezone.utc)
+                sub_record.cancel_at_period_end = active_sub.cancel_at_period_end
+                await db.commit()
+
+                logger.info(f"Synced subscription for user {user.id}: plan={plan}")
+
+                return {
+                    "plan": plan,
+                    "status": active_sub.status,
+                    "current_period_end": datetime.fromtimestamp(active_sub.current_period_end, tz=timezone.utc).isoformat(),
+                    "cancel_at_period_end": active_sub.cancel_at_period_end,
+                    "stripe_customer_id": user.stripe_customer_id,
+                }
+        except Exception as e:
+            logger.warning(f"Failed to sync subscription from Stripe: {e}")
+
+    if not user.stripe_subscription_id or user.plan == "free":
+        # Check if user is on a free trial
+        trial_active = False
+        trial_ends = None
+        if user.trial_ends_at:
+            trial_ends = user.trial_ends_at.isoformat() if user.trial_ends_at else None
+            trial_active = user.trial_ends_at > datetime.now(timezone.utc)
         return {
             "plan": "free",
-            "status": "active",
-            "current_period_end": None,
+            "status": "trialing" if trial_active else "active",
+            "current_period_end": trial_ends,
             "cancel_at_period_end": False,
+            "trial_active": trial_active,
+            "trial_ends_at": trial_ends,
             "stripe_customer_id": user.stripe_customer_id or None,
         }
 
-    # Check local DB first
+    # Check local DB
     result = await db.execute(
         select(Subscription)
         .where(Subscription.stripe_subscription_id == user.stripe_subscription_id)
@@ -54,20 +109,6 @@ async def get_subscription_status(
             "cancel_at_period_end": sub.cancel_at_period_end,
             "stripe_customer_id": user.stripe_customer_id,
         }
-
-    # Fallback: query Stripe directly
-    try:
-        stripe_sub = stripe_service.get_subscription(user.stripe_subscription_id)
-        if stripe_sub:
-            return {
-                "plan": user.plan or "free",
-                "status": stripe_sub["status"],
-                "current_period_end": stripe_sub["current_period_end"],
-                "cancel_at_period_end": stripe_sub["cancel_at_period_end"],
-                "stripe_customer_id": user.stripe_customer_id,
-            }
-    except Exception as e:
-        logger.warning(f"Failed to fetch subscription from Stripe: {e}")
 
     return {
         "plan": user.plan or "free",
@@ -240,12 +281,16 @@ async def stripe_webhook(request: Request):
         logger.error("STRIPE_WEBHOOK_SECRET is not set — cannot verify webhooks")
         raise HTTPException(status_code=500, detail="Webhook secret not configured.")
 
+    logger.info(f"Webhook received: sig={sig_header[:20]}..., secret_prefix={STRIPE_WEBHOOK_SECRET[:10]}..., payload_len={len(payload)}")
+
     try:
         import stripe
         event = stripe.Webhook.construct_event(payload, sig_header, STRIPE_WEBHOOK_SECRET)
-    except ValueError:
+    except ValueError as e:
+        logger.error(f"Webhook invalid payload: {e}")
         raise HTTPException(status_code=400, detail="Invalid payload.")
-    except stripe.SignatureVerificationError:
+    except stripe.SignatureVerificationError as e:
+        logger.error(f"Webhook signature verification failed: {e}")
         raise HTTPException(status_code=400, detail="Invalid signature.")
 
     event_type = event["type"]

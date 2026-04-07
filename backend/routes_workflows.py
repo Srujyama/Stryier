@@ -363,56 +363,6 @@ async def duplicate_workflow(
     return WorkflowOut.model_validate(duplicate, from_attributes=True)
 
 
-# ── Export a workflow as JSON ──
-@router.get("/{workflow_id}/export")
-async def export_workflow(
-    workflow_id: str,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(
-        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
-    )
-    wf = result.scalar_one_or_none()
-    if not wf:
-        raise HTTPException(status_code=404, detail="Workflow not found")
-
-    return {
-        "version": "1.0",
-        "name": wf.name,
-        "description": wf.description,
-        "canvas_data": wf.canvas_data,
-        "budget_limit_per_run": wf.budget_limit_per_run,
-        "monthly_budget": wf.monthly_budget,
-        "trigger_type": wf.trigger_type,
-        "cron_expression": wf.cron_expression,
-    }
-
-
-# ── Import a workflow from JSON ──
-@router.post("/import", response_model=WorkflowOut)
-async def import_workflow(
-    data: dict,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    wf = Workflow(
-        id=new_id(),
-        user_id=user.id,
-        name=data.get("name", "Imported Workflow"),
-        description=data.get("description", ""),
-        canvas_data=data.get("canvas_data", {}),
-        budget_limit_per_run=data.get("budget_limit_per_run", 1.0),
-        monthly_budget=data.get("monthly_budget", 50.0),
-        trigger_type=data.get("trigger_type", "manual"),
-        cron_expression=data.get("cron_expression", ""),
-    )
-    db.add(wf)
-    await db.commit()
-    await db.refresh(wf)
-    return WorkflowOut.model_validate(wf, from_attributes=True)
-
-
 # ── Cancel a running workflow ──
 @router.post("/{workflow_id}/runs/{run_id}/cancel")
 async def cancel_run(

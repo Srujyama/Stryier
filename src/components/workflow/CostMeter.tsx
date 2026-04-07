@@ -33,7 +33,7 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
   const utilization = budgetLimit > 0 ? (estimatedCost / budgetLimit) * 100 : 0;
 
   return (
-    <div className="absolute top-4 right-4 z-10 bg-card/90 backdrop-blur-sm rounded-2xl shadow-2xl border border-border p-4 w-60">
+    <div className="absolute top-4 right-4 z-10 bg-card rounded-2xl shadow-2xl border border-border p-4 w-60">
       <div className="flex items-center gap-2 mb-3">
         <DollarSign size={14} className="text-muted-foreground" />
         <p className="text-xs font-semibold text-foreground">Cost Estimate</p>

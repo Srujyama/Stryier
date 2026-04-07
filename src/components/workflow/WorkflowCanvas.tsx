@@ -435,8 +435,8 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
     : null;
 
   return (
-    <div className="flex h-full" ref={reactFlowWrapper}>
-      <div className="flex-1 relative">
+    <div className="flex h-full bg-background" ref={reactFlowWrapper}>
+      <div className="flex-1 relative bg-background">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -460,7 +460,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           multiSelectionKeyCode="Shift"
           snapToGrid
           snapGrid={[20, 20]}
-          connectionLineStyle={{ stroke: '#a1a1aa', strokeWidth: 2 }}
+          connectionLineStyle={{ stroke: 'var(--color-border)', strokeWidth: 2 }}
           connectionLineType={ConnectionLineType.SmoothStep}
           proOptions={{ hideAttribution: true }}
         >
@@ -483,7 +483,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
 
         {/* Bottom toolbar */}
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-card/90 backdrop-blur-sm rounded-xl border border-border shadow-xl px-1">
+          <div className="flex items-center gap-1 bg-card rounded-xl border border-border shadow-xl px-1">
             <button onClick={undo} className="p-2.5 text-muted-foreground hover:text-foreground transition-colors" title="Undo (⌘Z)">
               <Undo2 size={14} />
             </button>
@@ -500,7 +500,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
           </div>
           <button
             onClick={autoLayout}
-            className="flex items-center gap-2 px-4 py-3 bg-card/90 backdrop-blur-sm text-foreground rounded-xl text-sm font-medium border border-border hover:bg-accent transition-all shadow-xl"
+            className="flex items-center gap-2 px-4 py-3 bg-card text-foreground rounded-xl text-sm font-medium border border-border hover:bg-accent transition-all shadow-xl"
             title="Auto-align nodes"
           >
             <AlignCenter size={14} /> Auto Layout
@@ -522,7 +522,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
 
         {/* Selection hint */}
         {selectedEdges.length > 0 && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-card/90 backdrop-blur-sm border border-border rounded-xl px-4 py-2 text-xs text-muted-foreground">
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-card border border-border rounded-xl px-4 py-2 text-xs text-muted-foreground">
             {selectedEdges.length} edge{selectedEdges.length > 1 ? 's' : ''} selected — press <kbd className="bg-muted px-1.5 py-0.5 rounded text-foreground font-mono">Delete</kbd> to remove
           </div>
         )}

@@ -167,7 +167,7 @@ export default function ConnectionsPage() {
 
       {/* API Key Modal */}
       {apiKeyModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md">
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">

@@ -29,6 +29,7 @@ const TablesPage = lazy(() => import('./pages/TablesPage'));
 const TableEditorPage = lazy(() => import('./pages/TableEditorPage'));
 const FormsPage = lazy(() => import('./pages/FormsPage'));
 const FormBuilderPage = lazy(() => import('./pages/FormBuilderPage'));
+const AuditPage = lazy(() => import('./pages/AuditPage'));
 const DocsLayout = lazy(() => import('./pages/docs/DocsLayout'));
 const GettingStarted = lazy(() => import('./pages/docs/GettingStarted'));
 const WorkflowBuilder = lazy(() => import('./pages/docs/WorkflowBuilder'));
@@ -110,6 +111,7 @@ export default function App() {
               <Route path="agents" element={<AgentsPage />} />
               <Route path="tables" element={<TablesPage />} />
               <Route path="forms" element={<FormsPage />} />
+              <Route path="audit" element={<AuditPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />

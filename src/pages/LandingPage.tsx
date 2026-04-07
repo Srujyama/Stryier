@@ -525,213 +525,195 @@ export default function LandingPage() {
       <style>{GLOBAL_CSS}</style>
       <LandingNav/>
 
-      {/* ══════ HERO — typography-driven, no effects ══════ */}
+      {/* ══════ HERO — left-aligned, Sylor-style ══════ */}
       <section className="hero-wrap">
-        <div style={{ position:'relative', zIndex:10, textAlign:'center', maxWidth:800, width:'100%' }}>
+        <div className="hero-inner">
+          <p className="hero-tag">AI WORKFLOW PLATFORM</p>
           <h1 className="hero-h1">
-            <span className="h1-sans">The AI agent platform</span>
-            <span className="h1-serif">you actually control.</span>
+            automate everything<br/>with AI agents
           </h1>
 
           <p className="hero-p">
-            Visual workflow canvas, human approval gates, per-run budget enforcement,
-            persistent agent memory. One platform, $29/month.
+            Build AI workflows, deploy chatbots, run autonomous agents,<br/>
+            collect data with forms, and store it in tables — all in one<br/>
+            platform. 223 integrations. Start free, pay per task.
           </p>
 
           {error && <div className="err-pill">{error}</div>}
 
           <div className="hero-btns">
             <Link to="/login" className="btn-primary">
-              Start building free <ArrowRight size={14} className="arr"/>
+              start building free <ArrowRight size={14} className="arr"/>
             </Link>
             <button onClick={()=>guestLogin()} disabled={loading} className="btn-ghost">
-              <Play size={13} fill="currentColor"/>
-              {loading?'Loading…':'Try live demo'}
+              {loading?'loading…':'see how it works'}
             </button>
           </div>
-          <p className="hero-fine">No credit card · Free tier · Deploy in under 10 minutes</p>
-        </div>
-      </section>
 
-      {/* ══════ FEATURE 1 — full-width terminal showcase ══════ */}
-      <section className="sec" style={{ paddingTop:'2rem' }}>
-        <R>
-          <p className="sec-label">Workflow Engine</p>
-          <h2 className="sec-h2">Topological execution, state-serialized at every gate.</h2>
-          <p className="sec-body" style={{ maxWidth:640, margin:'0 auto 3rem' }}>
-            The engine walks nodes in dependency order. At every human gate, the entire state is written to the database. On approval, execution resumes from the exact next node. Idempotent. Concurrent-safe.
-          </p>
-        </R>
-        <R delay={80}>
-          <div style={{ maxWidth:820, margin:'0 auto' }}>
-            <EngineTerminal/>
-          </div>
-        </R>
-      </section>
-
-      {/* ══════ FEATURE 2 — text left, graphic right ══════ */}
-      <section className="sec">
-        <div className="two-col">
-          <div>
-            <R>
-              <p className="sec-label">AI Service Layer</p>
-              <h2 className="sec-h2" style={{ textAlign:'left' }}>Claude primary. GPT-4o fallback. Bring your own key.</h2>
-              <p className="sec-body" style={{ textAlign:'left', margin:0 }}>
-                Each AI node tracks token counts, calculates costs against the live pricing table, and accumulates totals on the run. Your API key overrides the platform key entirely.
-              </p>
-            </R>
-          </div>
-          <R delay={80}>
-            <AIServiceGraphic/>
-          </R>
-        </div>
-      </section>
-
-      {/* ══════ FEATURE 3 — three metric cards ══════ */}
-      <section className="sec">
-        <R>
-          <p className="sec-label">Cost Control</p>
-          <h2 className="sec-h2">Three budget limits. Automatic gates.</h2>
-        </R>
-        <R delay={60}>
-          <div className="metric-row">
+          {/* Stats row */}
+          <div className="hero-stats">
             {[
-              { label:'Per-run limit', val:'$1.00', desc:'Caps each workflow execution individually' },
-              { label:'Daily budget', val:'$10.00', desc:'Aggregate spend across all runs today' },
-              { label:'Monthly budget', val:'$50.00', desc:'Hard ceiling for the billing period' },
-            ].map(m=>(
-              <div key={m.label} className="metric-card">
-                <span className="metric-val">{m.val}</span>
-                <span className="metric-label">{m.label}</span>
-                <span className="metric-desc">{m.desc}</span>
+              { v:'223+', l:'integrations' },
+              { v:'22', l:'AI models' },
+              { v:'6', l:'products' },
+              { v:'3', l:'AI providers' },
+            ].map(s=>(
+              <div key={s.l} className="hero-stat">
+                <span className="hero-stat-val">{s.v}</span>
+                <span className="hero-stat-label">{s.l}</span>
               </div>
             ))}
           </div>
-        </R>
-        <R delay={120}>
-          <p className="sec-body" style={{ maxWidth:580, margin:'2rem auto 0' }}>
-            Hit a limit and the run auto-pauses — same path as HITL. You approve the overage or reject it. Every token, every dollar, tracked.
-          </p>
-        </R>
+        </div>
       </section>
 
-      {/* ══════ FEATURE 4 — horizontal stepper ══════ */}
+      {/* ══════ PRODUCT GRID — 6 products like Zapier ══════ */}
       <section className="sec">
         <R>
-          <p className="sec-label">Human-in-the-Loop</p>
-          <h2 className="sec-h2">Agent pauses. You decide. It resumes.</h2>
+          <p className="sec-label">Platform</p>
+          <h2 className="sec-h2">Six products. One workspace.</h2>
+          <p className="sec-body" style={{ maxWidth:560, margin:'0 auto 3rem' }}>
+            Everything you need to automate work with AI. Workflows, chatbots, agents, tables, forms — all connected.
+          </p>
         </R>
         <R delay={60}>
-          <div className="stepper">
+          <div className="product-grid">
             {[
-              { step:'1', label:'Agent hits gate', desc:'requiresApproval = true' },
-              { step:'2', label:'State serialized', desc:'Full context → Firestore' },
-              { step:'3', label:'You are notified', desc:'Slack, email, in-app' },
-              { step:'4', label:'You approve', desc:'Idempotent, concurrent-safe' },
-              { step:'5', label:'Agent resumes', desc:'From the exact next node' },
-            ].map((s,i)=>(
-              <div key={s.step} className="stepper-item">
-                <div className="stepper-num">{s.step}</div>
-                <div className="stepper-label">{s.label}</div>
-                <div className="stepper-desc">{s.desc}</div>
-                {i < 4 && <div className="stepper-line"/>}
-              </div>
+              { name:'Workflows', desc:'Visual drag-and-drop builder with 30+ node types. Connect AI actions, logic, integrations, and human approvals into automated pipelines.', label:'Build', color:'#8b5cf6' },
+              { name:'Chatbots', desc:'Deploy AI chatbots trained on your data. Embed on any website with one line of code. Powered by Claude, GPT, or Gemini.', label:'Deploy', color:'#06b6d4' },
+              { name:'Agents', desc:'Autonomous AI agents that think, decide, and act across your connected apps. Set guardrails, review actions, track costs.', label:'Automate', color:'#f59e0b' },
+              { name:'Tables', desc:'Structured data storage that powers your automations. Create, query, and update records from workflows, forms, and agents.', label:'Store', color:'#22c55e' },
+              { name:'Forms', desc:'Build forms that feed directly into tables and trigger workflows. Public URLs, embeds, QR codes. No submission limits.', label:'Collect', color:'#3b82f6' },
+              { name:'AI Copilot', desc:'Describe what you want in plain English. AI generates complete workflows, chatbot configs, table schemas, and form layouts.', label:'Create', color:'#ec4899' },
+            ].map((p, i) => (
+              <R key={p.name} delay={i * 40}>
+                <div className="product-card">
+                  <div className="product-dot" style={{ background: p.color }} />
+                  <span className="product-tag" style={{ color: p.color }}>{p.label}</span>
+                  <h3 className="product-name">{p.name}</h3>
+                  <p className="product-desc">{p.desc}</p>
+                </div>
+              </R>
             ))}
           </div>
         </R>
       </section>
 
-      {/* ══════ FEATURE 5 — text + code block ══════ */}
+      {/* ══════ DASHBOARD PREVIEW — Sylor-style terminal card ══════ */}
       <section className="sec">
-        <div className="two-col">
-          <div>
-            <R>
-              <p className="sec-label">Agent Memory</p>
-              <h2 className="sec-h2" style={{ textAlign:'left' }}>Three memory types. Auto-recalled into every prompt.</h2>
-              <p className="sec-body" style={{ textAlign:'left', margin:0 }}>
-                User, agent, and system memories stored as key-value pairs with vector embeddings. Before every AI call, relevant memories are retrieved by cosine similarity and injected automatically.
-              </p>
-            </R>
-          </div>
-          <R delay={80}>
-            <div className="code-block">
-              <div className="code-header">memory_store.py</div>
-              <pre className="code-pre">{`memories = recall(
-  query=node_input,
-  types=["user", "agent", "system"],
-  top_k=5,
-  similarity="cosine"
-)
-
-# Auto-injected into system_prompt
-# before every ai_action node`}</pre>
+        <R delay={60}>
+          <div className="dash-preview">
+            <div className="dash-bar">
+              <div className="dash-dots"><i/><i/><i/></div>
+              <span className="dash-path">stryda / workflows / production</span>
             </div>
-          </R>
-        </div>
-      </section>
-
-      {/* ══════ COMPARISON ══════ */}
-      <section className="sec">
-        <R>
-          <p className="sec-label">Comparison</p>
-          <h2 className="sec-h2">Every competitor is missing pieces.</h2>
-        </R>
-        <R delay={100}>
-          <div style={{ maxWidth:860, margin:'0 auto', overflow:'auto' }}>
-            <table className="comp-table">
-              <thead>
-                <tr>
-                  {['Platform','Builder','HITL','Cost','Memory','Brain','Price'].map(h=>(
-                    <th key={h} style={{ textAlign: h==='Platform'?'left':'center' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
+            <div className="dash-grid">
+              <div className="dash-metric">
+                <span className="dash-metric-label">WORKFLOW SUCCESS RATE</span>
+                <span className="dash-metric-val">94<span style={{fontSize:'60%',opacity:0.5}}>%</span></span>
+                <div className="dash-bar-fill"><div style={{width:'94%',background:'#22c55e'}}/></div>
+              </div>
+              <div className="dash-metric">
+                <span className="dash-metric-label">COST THIS MONTH</span>
+                <span className="dash-metric-val">$47<span style={{fontSize:'60%',opacity:0.5}}>.23</span></span>
+                <div className="dash-bar-fill"><div style={{width:'47%',background:'#8b5cf6'}}/></div>
+              </div>
+            </div>
+            <div className="dash-activity">
+              <span className="dash-metric-label">AGENT ACTIVITY — 1,247 RUNS</span>
+              <div className="dash-activity-row">
                 {[
-                  { n:'Zapier',   b:true, h:false, c:false, m:false, br:false, p:'$29.99+/task' },
-                  { n:'n8n',      b:true, h:'~',   c:false, m:false, br:false, p:'$60+' },
-                  { n:'Relay.app',b:true, h:true,  c:false, m:false, br:false, p:'$138' },
-                  { n:'Make.com', b:true, h:false, c:false, m:false, br:false, p:'$9+ credits' },
-                ].map(r=>(
-                  <tr key={r.n}>
-                    <td className="comp-name">{r.n}</td>
-                    {[r.b,r.h,r.c,r.m,r.br].map((v,i)=>(
-                      <td key={i} style={{ textAlign:'center' }}>
-                        {v===true?<Check size={14} className="comp-check"/>:v===false?<X size={14} className="comp-x"/>:<span className="comp-partial">~</span>}
-                      </td>
-                    ))}
-                    <td className="comp-price">{r.p}</td>
-                  </tr>
+                  {name:'workflows',count:892,color:'#8b5cf6'},
+                  {name:'chatbots',count:203,color:'#06b6d4'},
+                  {name:'agents',count:128,color:'#f59e0b'},
+                  {name:'forms',count:24,color:'#3b82f6'},
+                ].map(a=>(
+                  <span key={a.name} className="dash-activity-item">
+                    <i style={{background:a.color}}/> {a.name} <span style={{color:'#3f3f46',marginLeft:4}}>{a.count}</span>
+                  </span>
                 ))}
-                <tr className="comp-us">
-                  <td className="comp-name" style={{ color:'#fafafa', fontWeight:600 }}>Stryda</td>
-                  {[1,2,3,4,5].map(i=>(<td key={i} style={{ textAlign:'center' }}><Check size={14} className="comp-check"/></td>))}
-                  <td className="comp-price" style={{ color:'#fafafa', fontWeight:600 }}>$29 flat</td>
-                </tr>
-              </tbody>
-            </table>
+              </div>
+            </div>
           </div>
         </R>
       </section>
 
-      {/* ══════ CTA — simple, no effects ══════ */}
-      <section className="sec" style={{ padding:'8rem 1.5rem' }}>
-        <R className="cta-content">
-          <h2 className="sec-h2" style={{ fontSize:'clamp(2rem,5vw,3.5rem)' }}>
-            Stop losing money on<br/>
-            <em style={{ fontFamily:"'Instrument Serif',Georgia,serif", fontStyle:'italic', color:'#c4b5fd' }}>
-              uncontrolled AI agents.
-            </em>
+      {/* ══════ AI MODELS — clean text section ══════ */}
+      <section className="sec" style={{ borderTop:'1px solid rgba(255,255,255,0.05)' }}>
+        <R>
+          <p className="sec-label">AI PROVIDERS</p>
+          <h2 className="sec-h2">three providers. 22 models. your key.</h2>
+        </R>
+        <R delay={40}>
+          <div className="provider-row">
+            {[
+              {name:'Anthropic',models:'Claude Opus 4, Sonnet 4.5, Haiku 4.5',color:'#d97706'},
+              {name:'OpenAI',models:'GPT-4.1, GPT-4o, o3, o4-mini',color:'#22c55e'},
+              {name:'Google',models:'Gemini 2.5 Pro, Flash, Flash Lite',color:'#3b82f6'},
+            ].map(p=>(
+              <div key={p.name} className="provider-card">
+                <div className="provider-dot" style={{background:p.color}}/>
+                <span className="provider-name">{p.name}</span>
+                <span className="provider-models">{p.models}</span>
+              </div>
+            ))}
+          </div>
+        </R>
+      </section>
+
+      {/* ══════ USE CASES ══════ */}
+      <section className="sec">
+        <R>
+          <p className="sec-label">Use Cases</p>
+          <h2 className="sec-h2">What teams build with Stryda.</h2>
+        </R>
+        <R delay={60}>
+          <div className="usecase-grid">
+            {[
+              { title:'Customer Support', desc:'Auto-triage tickets, draft replies with AI, escalate to humans when needed. Chatbots handle FAQs 24/7.', teams:'Support, CX' },
+              { title:'Sales Ops', desc:'Score leads, enrich CRM data, draft follow-up emails. Agents research prospects while you sleep.', teams:'Sales, RevOps' },
+              { title:'Marketing', desc:'Generate blog posts, social content, email campaigns. AI writes, humans review, workflows publish.', teams:'Marketing, Content' },
+              { title:'Engineering', desc:'AI code reviews on PRs, incident response bots, deployment pipelines with approval gates.', teams:'Engineering, DevOps' },
+              { title:'Finance', desc:'Process invoices, audit expenses, generate reports. Budget enforcement prevents runaway AI spend.', teams:'Finance, Ops' },
+              { title:'HR', desc:'Screen resumes, generate onboarding checklists, automate employee communications at scale.', teams:'People, Recruiting' },
+            ].map((uc, i) => (
+              <R key={uc.title} delay={i * 30}>
+                <div className="usecase-card">
+                  <h4 className="usecase-title">{uc.title}</h4>
+                  <p className="usecase-desc">{uc.desc}</p>
+                  <span className="usecase-teams">{uc.teams}</span>
+                </div>
+              </R>
+            ))}
+          </div>
+        </R>
+      </section>
+
+      {/* ══════ INTEGRATIONS ══════ */}
+      <section className="sec">
+        <R>
+          <p className="sec-label">Integrations</p>
+          <h2 className="sec-h2">223 apps. Connect everything.</h2>
+          <p className="sec-body" style={{ maxWidth:480, margin:'0 auto 2rem' }}>
+            Slack, Gmail, Sheets, HubSpot, Stripe, GitHub, Notion, Jira, Salesforce, and 214 more. OAuth or API key. One-click connect.
+          </p>
+        </R>
+      </section>
+
+      {/* ══════ CTA ══════ */}
+      <section className="sec" style={{ padding:'6rem 1.5rem', borderTop:'1px solid rgba(255,255,255,0.05)' }}>
+        <R>
+          <h2 className="sec-h2" style={{ fontSize:'clamp(1.8rem,4vw,2.8rem)', maxWidth:600 }}>
+            stop juggling tools. start building the system.
           </h2>
-          <p className="sec-body" style={{ maxWidth:520, margin:'0 auto 2.5rem' }}>
-            Visual builder, HITL gates, budget enforcement, agent memory.
-            One flat price. No per-task fees.
+          <p className="sec-body" style={{ maxWidth:480, marginBottom:'2rem' }}>
+            workflows, chatbots, agents, tables, forms. one platform, one price. start free. upgrade when you're ready.
           </p>
           <div className="hero-btns">
             <Link to="/login" className="btn-primary">
-              Start building free <ArrowRight size={14} className="arr"/>
+              start building free <ArrowRight size={14} className="arr"/>
             </Link>
-            <Link to="/pricing" className="btn-ghost" style={{ textDecoration:'none' }}>View pricing</Link>
+            <Link to="/pricing" className="btn-ghost" style={{ textDecoration:'none' }}>view pricing</Link>
           </div>
         </R>
       </section>
@@ -746,81 +728,44 @@ export default function LandingPage() {
 ══════════════════════════════════════════════ */
 const GLOBAL_CSS = `
 /* ─ root ─ */
-.lp { background:#09090b; color:#a1a1aa; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
-.lp ::selection { background:rgba(255,255,255,0.15); color:#fff; }
+.lp { background:#0a0a12; color:#71717a; font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
+.lp ::selection { background:rgba(255,255,255,0.12); color:#fff; }
 
 /* ─ hero ─ */
-.hero-wrap { min-height:92vh; display:flex; align-items:center; justify-content:center; padding:8rem 1.5rem 6rem; text-align:center; }
-.hero-h1 { display:flex; flex-direction:column; gap:0.1em; margin-bottom:1.5rem; }
-.h1-sans { font-size:clamp(2.6rem,6vw,4.8rem); font-weight:500; line-height:1.08; letter-spacing:-0.03em; color:#fafafa; }
-.h1-serif { font-size:clamp(2.8rem,6.5vw,5.2rem); font-weight:400; line-height:1.08; letter-spacing:-0.025em; font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
-.hero-p { font-size:1.05rem; color:#71717a; line-height:1.7; max-width:520px; margin:0 auto 2.5rem; font-weight:400; }
-.err-pill { background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.15); color:#f87171; padding:10px 16px; border-radius:10px; font-size:13px; margin-bottom:1.5rem; }
-.hero-btns { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; margin-bottom:1.5rem; }
-.btn-primary { display:inline-flex; align-items:center; gap:8px; background:#7c3aed; color:#fff; font-weight:500; font-size:14px; padding:12px 28px; border-radius:10px; text-decoration:none; transition:all 0.2s ease; }
-.btn-primary:hover { background:#6d28d9; transform:translateY(-1px); }
+.hero-wrap { min-height:90vh; display:flex; align-items:center; padding:8rem 1.5rem 4rem; }
+.hero-inner { max-width:1080px; margin:0 auto; width:100%; }
+.hero-tag { font-size:11px; text-transform:uppercase; letter-spacing:0.18em; color:#52525b; margin-bottom:1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; border:1px solid rgba(255,255,255,0.08); display:inline-block; padding:5px 14px; border-radius:4px; }
+.hero-h1 { font-size:clamp(2.8rem,6vw,4.5rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fafafa; margin-bottom:1.5rem; font-family:'DM Sans',system-ui,sans-serif; }
+.hero-p { font-size:14px; color:#52525b; line-height:1.8; max-width:520px; margin-bottom:2.5rem; font-family:'JetBrains Mono','Fira Code',monospace; font-weight:400; }
+.err-pill { background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.15); color:#f87171; padding:10px 16px; border-radius:6px; font-size:13px; margin-bottom:1.5rem; }
+.hero-btns { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:3rem; }
+.btn-primary { display:inline-flex; align-items:center; gap:8px; background:#fafafa; color:#0a0a12; font-weight:500; font-size:13px; padding:10px 22px; border-radius:6px; text-decoration:none; transition:all 0.15s ease; font-family:'JetBrains Mono','Fira Code',monospace; }
+.btn-primary:hover { background:#e4e4e7; }
 .btn-primary:hover .arr { transform:translateX(3px); }
-.arr { transition:transform 0.2s; }
-.btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#a1a1aa; font-weight:400; font-size:14px; padding:12px 24px; border-radius:10px; cursor:pointer; background:none; border:1px solid rgba(255,255,255,0.08); transition:all 0.2s ease; text-decoration:none; }
-.btn-ghost:hover { border-color:rgba(255,255,255,0.16); color:#d4d4d8; }
+.arr { transition:transform 0.15s; }
+.btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#71717a; font-weight:400; font-size:13px; padding:10px 22px; border-radius:6px; cursor:pointer; background:none; border:1px solid rgba(255,255,255,0.1); transition:all 0.15s ease; text-decoration:none; font-family:'JetBrains Mono','Fira Code',monospace; }
+.btn-ghost:hover { border-color:rgba(255,255,255,0.2); color:#a1a1aa; }
 .btn-ghost:disabled { opacity:0.4; cursor:not-allowed; }
-.hero-fine { font-size:12px; color:#3f3f46; }
+.hero-stats { display:flex; gap:3rem; }
+.hero-stat-val { display:block; font-size:1.6rem; font-weight:600; color:#fafafa; letter-spacing:-0.02em; font-family:'JetBrains Mono','Fira Code',monospace; }
+.hero-stat-label { font-size:11px; color:#3f3f46; font-family:'JetBrains Mono','Fira Code',monospace; }
+@media(max-width:600px){ .hero-stats { gap:1.5rem; flex-wrap:wrap; } }
 
 /* ─ sections ─ */
 .sec { padding:5rem 1.5rem; max-width:1080px; margin:0 auto; }
-.sec-label { font-size:11px; text-transform:uppercase; letter-spacing:0.15em; color:#8b5cf6; margin-bottom:0.75rem; font-weight:500; text-align:center; }
-.sec-h2 { font-size:clamp(1.6rem,3vw,2.4rem); font-weight:500; line-height:1.2; letter-spacing:-0.02em; color:#fafafa; margin-bottom:1rem; text-align:center; }
-.sec-body { font-size:0.95rem; color:#71717a; line-height:1.7; text-align:center; }
+.sec-label { font-size:11px; text-transform:uppercase; letter-spacing:0.18em; color:#3f3f46; margin-bottom:0.75rem; font-weight:500; font-family:'JetBrains Mono','Fira Code',monospace; }
+.sec-h2 { font-size:clamp(1.5rem,2.5vw,2rem); font-weight:400; line-height:1.3; letter-spacing:-0.01em; color:#e4e4e7; margin-bottom:1rem; }
+.sec-body { font-size:14px; color:#52525b; line-height:1.7; font-family:'JetBrains Mono','Fira Code',monospace; }
 
 /* ─ two column layout ─ */
 .two-col { display:grid; grid-template-columns:1fr 1fr; gap:4rem; align-items:center; }
 @media(max-width:768px){ .two-col { grid-template-columns:1fr; gap:2rem; } }
 
-/* ─ metric cards ─ */
-.metric-row { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:rgba(255,255,255,0.06); border-radius:12px; overflow:hidden; max-width:720px; margin:0 auto; }
-.metric-card { background:#09090b; padding:2rem 1.5rem; text-align:center; display:flex; flex-direction:column; gap:6px; }
-.metric-val { font-size:2rem; font-weight:600; color:#fafafa; letter-spacing:-0.02em; font-family:'DM Sans',sans-serif; }
-.metric-label { font-size:11px; text-transform:uppercase; letter-spacing:0.1em; color:#52525b; font-weight:500; }
-.metric-desc { font-size:12px; color:#3f3f46; line-height:1.5; }
-@media(max-width:600px){ .metric-row { grid-template-columns:1fr; } }
-
-/* ─ stepper ─ */
-.stepper { display:flex; align-items:flex-start; justify-content:center; gap:0; max-width:820px; margin:2rem auto 0; flex-wrap:wrap; }
-.stepper-item { display:flex; flex-direction:column; align-items:center; text-align:center; position:relative; flex:1; min-width:120px; }
-.stepper-num { width:32px; height:32px; border-radius:8px; border:1px solid rgba(124,58,237,0.25); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; color:#c4b5fd; margin-bottom:10px; background:rgba(124,58,237,0.08); }
-.stepper-label { font-size:13px; font-weight:500; color:#d4d4d8; margin-bottom:4px; }
-.stepper-desc { font-size:11px; color:#52525b; }
-.stepper-line { position:absolute; top:16px; left:calc(50% + 20px); width:calc(100% - 40px); height:1px; background:rgba(124,58,237,0.2); }
-@media(max-width:600px){ .stepper { flex-direction:column; align-items:center; gap:1rem; } .stepper-line { display:none; } }
-
-/* ─ code block ─ */
-.code-block { border:1px solid rgba(255,255,255,0.06); border-radius:12px; overflow:hidden; }
-.code-header { padding:8px 14px; font-size:11px; color:#52525b; border-bottom:1px solid rgba(255,255,255,0.04); background:rgba(255,255,255,0.02); font-family:'JetBrains Mono','Fira Code',monospace; }
-.code-pre { padding:16px; margin:0; font-size:12px; line-height:1.7; color:#a1a1aa; font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:auto; background:transparent; }
-
-/* ─ stats ─ */
-.stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:2rem; max-width:900px; margin:0 auto; }
-.stat { text-align:left; }
-.stat-val { display:block; font-size:clamp(1.8rem,3vw,2.6rem); font-weight:600; color:#fafafa; letter-spacing:-0.03em; margin-bottom:4px; }
-.stat-label { font-size:12px; color:#52525b; text-transform:uppercase; letter-spacing:0.08em; }
-@media(max-width:600px){ .stats-row { grid-template-columns:1fr 1fr; } }
-
-/* ─ comparison table ─ */
-.comp-table { width:100%; border-collapse:collapse; font-size:13px; }
-.comp-table th { padding:10px 14px; font-size:10px; text-transform:uppercase; letter-spacing:0.1em; color:#3f3f46; font-weight:500; border-bottom:1px solid rgba(255,255,255,0.06); }
-.comp-table td { padding:12px 14px; border-bottom:1px solid rgba(255,255,255,0.03); }
-.comp-name { color:#71717a; font-weight:500; }
-.comp-check { color:#22c55e; margin:0 auto; display:block; }
-.comp-x { color:#27272a; margin:0 auto; display:block; }
-.comp-partial { color:#a1a1aa; font-size:12px; }
-.comp-price { text-align:center; color:#3f3f46; font-size:11px; }
-.comp-us { border-top:1px solid rgba(255,255,255,0.08); }
-
 /* ─ shared graphic shell ─ */
 .g-shell {
-  background:#0f0f11;
+  background:#0d0d15;
   border:1px solid rgba(255,255,255,0.06);
-  border-radius:12px; overflow:hidden;
+  border-radius:8px; overflow:hidden;
   font-family:'JetBrains Mono','Fira Code',monospace; font-size:12px;
 }
 .g-bar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid rgba(255,255,255,0.04); background:rgba(255,255,255,0.015); }
@@ -841,6 +786,49 @@ const GLOBAL_CSS = `
 @keyframes gPulse { 0%,100%{opacity:0.5;transform:scale(0.95)} 50%{opacity:1;transform:scale(1.05)} }
 @keyframes gBlink { 0%,100%{opacity:1} 50%{opacity:0} }
 
+/* ─ product grid ─ */
+.product-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:rgba(255,255,255,0.05); border-radius:8px; overflow:hidden; }
+.product-card { background:#0a0a12; padding:1.75rem; display:flex; flex-direction:column; gap:6px; }
+.product-dot { width:6px; height:6px; border-radius:50%; margin-bottom:4px; }
+.product-tag { font-size:10px; text-transform:uppercase; letter-spacing:0.14em; font-weight:500; font-family:'JetBrains Mono','Fira Code',monospace; }
+.product-name { font-size:1rem; font-weight:500; color:#e4e4e7; }
+.product-desc { font-size:12px; color:#52525b; line-height:1.6; font-family:'JetBrains Mono','Fira Code',monospace; }
+@media(max-width:768px){ .product-grid { grid-template-columns:1fr; } }
+
+/* ─ use case grid ─ */
+.usecase-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:rgba(255,255,255,0.05); border-radius:8px; overflow:hidden; }
+.usecase-card { background:#0a0a12; padding:1.5rem; }
+.usecase-title { font-size:14px; font-weight:500; color:#e4e4e7; margin-bottom:6px; }
+.usecase-desc { font-size:12px; color:#52525b; line-height:1.6; margin-bottom:10px; font-family:'JetBrains Mono','Fira Code',monospace; }
+.usecase-teams { font-size:10px; color:#3f3f46; text-transform:uppercase; letter-spacing:0.12em; font-family:'JetBrains Mono','Fira Code',monospace; }
+@media(max-width:768px){ .usecase-grid { grid-template-columns:1fr; } }
+
+/* ─ dashboard preview ─ */
+.dash-preview { background:#0d0d15; border:1px solid rgba(255,255,255,0.06); border-radius:8px; overflow:hidden; font-family:'JetBrains Mono','Fira Code',monospace; }
+.dash-bar { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid rgba(255,255,255,0.04); }
+.dash-dots { display:flex; gap:5px; }
+.dash-dots i { display:block; width:8px; height:8px; border-radius:50%; background:#3f3f46; }
+.dash-path { font-size:11px; color:#3f3f46; }
+.dash-grid { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid rgba(255,255,255,0.04); }
+.dash-metric { padding:20px; border-right:1px solid rgba(255,255,255,0.04); }
+.dash-metric:last-child { border-right:none; }
+.dash-metric-label { display:block; font-size:10px; color:#3f3f46; letter-spacing:0.12em; text-transform:uppercase; margin-bottom:8px; }
+.dash-metric-val { display:block; font-size:2rem; font-weight:600; color:#fafafa; letter-spacing:-0.02em; margin-bottom:10px; }
+.dash-bar-fill { height:3px; background:rgba(255,255,255,0.05); border-radius:2px; overflow:hidden; }
+.dash-bar-fill div { height:100%; border-radius:2px; }
+.dash-activity { padding:16px 20px; }
+.dash-activity-row { display:flex; gap:20px; margin-top:8px; flex-wrap:wrap; }
+.dash-activity-item { display:flex; align-items:center; gap:5px; font-size:11px; color:#52525b; }
+.dash-activity-item i { display:block; width:6px; height:6px; border-radius:50%; }
+
+/* ─ provider cards ─ */
+.provider-row { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:rgba(255,255,255,0.05); border-radius:8px; overflow:hidden; margin-top:2rem; }
+.provider-card { background:#0a0a12; padding:1.5rem; display:flex; flex-direction:column; gap:6px; }
+.provider-dot { width:6px; height:6px; border-radius:50%; margin-bottom:2px; }
+.provider-name { font-size:14px; font-weight:500; color:#e4e4e7; }
+.provider-models { font-size:11px; color:#3f3f46; font-family:'JetBrains Mono','Fira Code',monospace; line-height:1.6; }
+@media(max-width:600px){ .provider-row { grid-template-columns:1fr; } }
+
 /* ─ cta ─ */
-.cta-content { max-width:640px; margin:0 auto; text-align:center; }
+.cta-content { max-width:640px; margin:0 auto; }
 `;
