@@ -73,6 +73,17 @@ async def create_memory(
     db.add(memory)
     await db.commit()
     await db.refresh(memory)
+
+    # Index in Pinecone for semantic search
+    try:
+        from vector_service import upsert_memory
+        await upsert_memory(
+            memory_id=memory.id, user_id=user.id, content=memory.content,
+            metadata={"type": memory.type, "tags": ",".join(memory.tags or []), "workflow": memory.workflow_name or ""},
+        )
+    except Exception:
+        pass  # Non-fatal — memory is saved in DB regardless
+
     return MemoryOut(
         id=memory.id, type=memory.type, content=memory.content,
         tags=memory.tags or [], workflow_id=memory.workflow_id,

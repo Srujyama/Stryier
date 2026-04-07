@@ -177,7 +177,7 @@ async def create_checkout(
 
 @router.post("/portal")
 async def create_portal(
-    req: dict,
+    req: dict | None = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -185,7 +185,7 @@ async def create_portal(
     if not user.stripe_customer_id:
         raise HTTPException(status_code=400, detail="No billing account found. Subscribe to a plan first.")
 
-    base_url = req.get("return_url", "https://stryda.ai/settings/billing")
+    base_url = (req or {}).get("return_url", "https://stryda.ai/settings")
 
     try:
         portal_url = stripe_service.create_portal_session(

@@ -305,12 +305,19 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
       const res = await fetch(`${backendUrl}/api/billing/portal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ return_url: window.location.origin + '/settings' }),
       });
       if (res.ok) {
         const { url } = await res.json();
         if (url) window.location.href = url;
+        else showToast('error', 'Could not open billing portal.');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        showToast('error', data.detail || 'Could not open billing portal. Make sure you have an active subscription.');
       }
-    } catch { /* Billing portal not available */ }
+    } catch (e) {
+      showToast('error', (e as Error).message || 'Could not connect to billing service.');
+    }
   };
 
   const currentPlan = subscription?.plan || 'free';

@@ -59,7 +59,8 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const initializing = useAuthStore((s) => s.initializing);
   if (initializing) return <Spinner />;
-  if (user) return <Navigate to="/dashboard" replace />;
+  // Allow guest/demo users to access login page so they can create a real account
+  if (user && !user.isGuest) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 

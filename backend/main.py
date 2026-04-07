@@ -13,6 +13,18 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+
+# ── Sentry error tracking ──
+from config import SENTRY_DSN
+if SENTRY_DSN:
+    import sentry_sdk
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        traces_sample_rate=0.1,
+        profiles_sample_rate=0.1,
+        environment="production" if os.getenv("FLY_APP_NAME") else "development",
+    )
+    logging.getLogger(__name__).info("Sentry initialized")
 from fastapi.responses import FileResponse
 from database import init_db
 from routes_auth import router as auth_router
@@ -211,13 +223,15 @@ if STATIC_DIR.exists():
     # Hashed assets get long cache (1 year) — Vite content-hashes filenames
     @app.get("/assets/{file_path:path}")
     async def serve_asset(file_path: str):
+        from fastapi.responses import JSONResponse
         fp = STATIC_DIR / "assets" / file_path
         if fp.is_file():
             return FileResponse(
                 str(fp),
                 headers={"Cache-Control": "public, max-age=31536000, immutable"},
             )
-        return FileResponse(str(STATIC_DIR / "index.html"))
+        # Don't serve index.html for missing assets — return 404 so the browser knows to reload
+        return JSONResponse({"error": "Asset not found. Please refresh the page."}, status_code=404)
 
     @app.get("/favicon.svg")
     async def favicon():
@@ -266,6 +280,18 @@ if STATIC_DIR.exists():
             return FileResponse(str(file_path))
 
         # SPA fallback — index.html for client-side routing
+        # Inject PostHog key into the HTML so it's configurable via env vars
+        from config import POSTHOG_API_KEY
+        if POSTHOG_API_KEY:
+            html_path = STATIC_DIR / "index.html"
+            html_content = html_path.read_text()
+            html_content = html_content.replace(
+                "if (window.POSTHOG_KEY)",
+                f"window.POSTHOG_KEY='{POSTHOG_API_KEY}'; if (window.POSTHOG_KEY)"
+            )
+            from fastapi.responses import HTMLResponse
+            return HTMLResponse(html_content, headers={"Cache-Control": "no-cache"})
+
         return FileResponse(
             str(STATIC_DIR / "index.html"),
             headers={"Cache-Control": "no-cache"},
