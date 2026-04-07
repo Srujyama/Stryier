@@ -528,15 +528,15 @@ export default function LandingPage() {
       {/* ══════ HERO — left-aligned, Sylor-style ══════ */}
       <section className="hero-wrap">
         <div className="hero-inner">
-          <p className="hero-tag">AI WORKFLOW PLATFORM</p>
+          <p className="hero-tag">AI WORKFLOW PLATFORM WITH MEMORY</p>
           <h1 className="hero-h1">
-            automate everything<br/>with AI agents
+            AI agents that<br/>remember everything
           </h1>
 
           <p className="hero-p">
-            Build AI workflows, deploy chatbots, run autonomous agents,<br/>
-            collect data with forms, and store it in tables — all in one<br/>
-            platform. 223 integrations. Start free, pay per task.
+            workflows that learn from every interaction. chatbots that<br/>
+            remember customer history. agents that get smarter over time.<br/>
+            context-aware AI automation. 223 integrations.
           </p>
 
           {error && <div className="err-pill">{error}</div>}
@@ -579,12 +579,12 @@ export default function LandingPage() {
         <R delay={60}>
           <div className="product-grid">
             {[
-              { name:'Workflows', desc:'Visual drag-and-drop builder with 30+ node types. Connect AI actions, logic, integrations, and human approvals into automated pipelines.', label:'Build', color:'#8b5cf6' },
-              { name:'Chatbots', desc:'Deploy AI chatbots trained on your data. Embed on any website with one line of code. Powered by Claude, GPT, or Gemini.', label:'Deploy', color:'#06b6d4' },
-              { name:'Agents', desc:'Autonomous AI agents that think, decide, and act across your connected apps. Set guardrails, review actions, track costs.', label:'Automate', color:'#f59e0b' },
-              { name:'Tables', desc:'Structured data storage that powers your automations. Create, query, and update records from workflows, forms, and agents.', label:'Store', color:'#22c55e' },
-              { name:'Forms', desc:'Build forms that feed directly into tables and trigger workflows. Public URLs, embeds, QR codes. No submission limits.', label:'Collect', color:'#3b82f6' },
-              { name:'AI Copilot', desc:'Describe what you want in plain English. AI generates complete workflows, chatbot configs, table schemas, and form layouts.', label:'Create', color:'#ec4899' },
+              { name:'Workflows', desc:'Visual builder with 30+ node types. Every AI node auto-injects memories from past runs — your workflows learn and improve over time.', label:'Build', color:'#8b5cf6' },
+              { name:'Chatbots', desc:'AI chatbots that remember every customer. Past orders, previous tickets, conversation history — all injected as context automatically.', label:'Deploy', color:'#06b6d4' },
+              { name:'Agents', desc:'Autonomous agents that get smarter with each run. They remember what worked, what failed, and adapt their approach accordingly.', label:'Automate', color:'#f59e0b' },
+              { name:'Memory', desc:'The context layer that makes everything smart. Customer history, learned patterns, team knowledge — automatically recalled by every AI node.', label:'Remember', color:'#a855f7' },
+              { name:'Tables', desc:'Structured data that powers your automations. Customer records, order history, ticket logs — queryable by workflows and agents.', label:'Store', color:'#22c55e' },
+              { name:'Forms', desc:'Collect data from customers and trigger workflows. Submissions auto-populate tables and feed context into your AI memory.', label:'Collect', color:'#3b82f6' },
             ].map((p, i) => (
               <R key={p.name} delay={i * 40}>
                 <div className="product-card">
@@ -670,12 +670,12 @@ export default function LandingPage() {
         <R delay={60}>
           <div className="usecase-grid">
             {[
-              { title:'Customer Support', desc:'Auto-triage tickets, draft replies with AI, escalate to humans when needed. Chatbots handle FAQs 24/7.', teams:'Support, CX' },
-              { title:'Sales Ops', desc:'Score leads, enrich CRM data, draft follow-up emails. Agents research prospects while you sleep.', teams:'Sales, RevOps' },
-              { title:'Marketing', desc:'Generate blog posts, social content, email campaigns. AI writes, humans review, workflows publish.', teams:'Marketing, Content' },
-              { title:'Engineering', desc:'AI code reviews on PRs, incident response bots, deployment pipelines with approval gates.', teams:'Engineering, DevOps' },
-              { title:'Finance', desc:'Process invoices, audit expenses, generate reports. Budget enforcement prevents runaway AI spend.', teams:'Finance, Ops' },
-              { title:'HR', desc:'Screen resumes, generate onboarding checklists, automate employee communications at scale.', teams:'People, Recruiting' },
+              { title:'Customer Support', desc:'AI that remembers every customer. Past orders, previous complaints, sentiment history — every ticket gets personalized context, not a generic response.', teams:'Support, CX, E-commerce' },
+              { title:'E-commerce', desc:'Shopify sellers: automate support triage with full order history. AI knows the customer bought 3x this month and had a return last week.', teams:'Shopify, DTC, E-commerce' },
+              { title:'Sales Ops', desc:'Score leads with context. AI remembers past interactions, deal history, and company research. Follow-ups reference real conversations.', teams:'Sales, RevOps' },
+              { title:'Marketing', desc:'Content workflows that learn your brand voice. Each run improves based on past performance data stored in memory.', teams:'Marketing, Content' },
+              { title:'Engineering', desc:'Incident response bots that remember past outages. Code review agents that learn your codebase patterns over time.', teams:'Engineering, DevOps' },
+              { title:'Finance', desc:'Invoice processing that remembers vendor patterns. Expense auditing that learns your policy exceptions.', teams:'Finance, Ops' },
             ].map((uc, i) => (
               <R key={uc.title} delay={i * 30}>
                 <div className="usecase-card">

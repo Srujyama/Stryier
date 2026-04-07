@@ -236,6 +236,42 @@ async def execute_workflow(run_id: str, db: AsyncSession):
     except Exception as e:
         logger.warning(f"Failed to create audit log: {e}")
 
+    # Auto-learn: save AI outputs as memories for future context
+    try:
+        from models import Memory
+        for nid, res in (run.node_results or {}).items():
+            r = res.get("result", res) if isinstance(res, dict) else {}
+            if isinstance(r, str):
+                try:
+                    import json as _j
+                    r = _j.loads(r) if r.startswith("{") else {"text": r}
+                except Exception:
+                    r = {"text": r}
+            if isinstance(r, dict) and r.get("text") and len(r["text"]) > 50:
+                mem = Memory(
+                    user_id=workflow.user_id,
+                    type="agent",
+                    content=f"[{workflow.name}] {r['text'][:500]}",
+                    tags=[workflow.name.lower().replace(" ", "-"), "auto-learned"],
+                    workflow_id=workflow.id,
+                    workflow_name=workflow.name,
+                )
+                db.add(mem)
+        await db.commit()
+    except Exception as e:
+        logger.debug(f"Auto-learn memory save skipped: {e}")
+
+    # Track in PostHog
+    try:
+        from analytics import track
+        track(workflow.user_id, "workflow_run_completed", {
+            "workflow_id": workflow.id, "workflow_name": workflow.name,
+            "run_id": run.id, "status": run.status,
+            "cost": run.total_cost, "tokens": run.total_input_tokens + run.total_output_tokens,
+        })
+    except Exception:
+        pass
+
     logger.info(f"Run {run.id} completed. Cost: ${run.total_cost:.4f}")
 
 
@@ -699,8 +735,41 @@ async def _execute_ai_node(
     prompt_template = _substitute_variables(prompt_template, context)
     system_prompt = _substitute_variables(system_prompt, context)
 
+    # Inject relevant memories into system prompt for context awareness
+    # Uses Pinecone semantic search when available, falls back to recent memories
+    try:
+        memory_entries = []
+
+        # Try semantic search via Pinecone first
+        try:
+            from vector_service import search_memories
+            semantic_results = await search_memories(
+                user_id=workflow.user_id,
+                query=prompt_template,
+                top_k=5,
+            )
+            if semantic_results:
+                memory_entries = [r["content"] for r in semantic_results if r.get("content")]
+        except Exception:
+            pass
+
+        # Fallback: fetch recent memories from DB
+        if not memory_entries:
+            from models import Memory
+            mem_result = await db.execute(
+                select(Memory).where(Memory.user_id == workflow.user_id)
+                .order_by(Memory.created_at.desc()).limit(10)
+            )
+            memories = mem_result.scalars().all()
+            memory_entries = [f"[{m.type}] {m.content}" for m in memories if m.content]
+
+        if memory_entries:
+            memory_context = "\n".join(memory_entries)
+            system_prompt += f"\n\n--- Relevant Context & Memory ---\nUse this context from past interactions and learned patterns for personalized responses:\n{memory_context}\n--- End Context ---"
+    except Exception as e:
+        logger.debug(f"Memory injection skipped: {e}")
+
     # Build user message — only include meaningful context from previous AI nodes
-    # Don't dump raw trigger metadata or node IDs
     prev_outputs = []
     for nid, result in context.items():
         if isinstance(result, dict) and "text" in result:

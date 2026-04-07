@@ -183,7 +183,7 @@ async def delete_table(
     if not t:
         raise HTTPException(status_code=404, detail="Table not found")
 
-    await db.delete(t)
+    db.delete(t)
     await db.commit()
     return {"message": "Deleted"}
 
@@ -304,7 +304,7 @@ async def delete_record(
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
 
-    await db.delete(record)
+    db.delete(record)
     await db.commit()
     return {"message": "Deleted"}
 

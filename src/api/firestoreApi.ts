@@ -1012,17 +1012,14 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
   await batch.commit();
   if (import.meta.env.DEV) console.log('[Firestore] Demo data seeded for guest user', uid);
 
-  // Step 5: Seed global templates separately
+  // Step 5: Seed templates into user's own collection (not global — avoids permission issues)
   try {
-    const templatesSnap = await getDocs(collection(db, 'templates'));
-    if (templatesSnap.empty) {
-      const { DEMO_TEMPLATES } = await import('../stores/demoData');
-      const tBatch = writeBatch(db);
-      for (const t of DEMO_TEMPLATES) {
-        tBatch.set(doc(db, 'templates', t.id), { ...t });
-      }
-      await tBatch.commit();
+    const { DEMO_TEMPLATES } = await import('../stores/demoData');
+    const tBatch = writeBatch(db);
+    for (const t of DEMO_TEMPLATES) {
+      tBatch.set(doc(db, 'users', uid, 'templates', t.id), { ...t });
     }
+    await tBatch.commit();
   } catch (e) {
     if (import.meta.env.DEV) console.warn('[Firestore] Template seeding failed (non-fatal):', e);
   }

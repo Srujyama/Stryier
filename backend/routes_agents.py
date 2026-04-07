@@ -227,7 +227,7 @@ async def delete_agent(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    await db.delete(agent)
+    db.delete(agent)
     await db.commit()
     return {"message": "Deleted"}
 
