@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   AlertCircle, RefreshCw,
   GitBranch, Play, Shield, DollarSign, Clock, ChevronRight,
+  MessageSquare, Cpu, Database, BookOpen,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api/useApi';
@@ -90,11 +91,13 @@ export default function DashboardPage() {
 
           <Separator className="mb-10" />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 text-left">
             {[
-              { icon: GitBranch, title: 'Visual Workflows', desc: 'Drag-and-drop AI agent workflows with triggers, actions, decisions, and outputs.' },
-              { icon: Shield, title: 'Human-in-the-Loop', desc: 'Add approval gates so agents pause for your review before sensitive actions.' },
-              { icon: DollarSign, title: 'Cost Control', desc: 'Track every API call with token counts and costs. Set budgets that auto-pause agents.' },
+              { icon: GitBranch, title: 'Workflows', desc: 'Drag-and-drop AI agent workflows with triggers, actions, decisions, and outputs.' },
+              { icon: MessageSquare, title: 'Chatbots', desc: 'Build and deploy conversational AI chatbots powered by your workflows and data.' },
+              { icon: Cpu, title: 'Agents', desc: 'Autonomous AI agents that reason, plan, and execute multi-step tasks on your behalf.' },
+              { icon: Database, title: 'Memory', desc: 'Persistent context and conversation history so your agents remember past interactions.' },
+              { icon: BookOpen, title: 'Knowledge Base', desc: 'Upload documents and data sources to give your agents domain-specific expertise.' },
             ].map((feature) => (
               <Card key={feature.title}>
                 <CardContent className="p-5">

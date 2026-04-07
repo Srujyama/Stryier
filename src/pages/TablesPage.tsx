@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Table2, Plus, Loader2, Search, Trash2, Database, Rows3 } from 'lucide-react';
+import { Table2, Plus, Loader2, Search, Trash2, Database, Rows3, Sparkles } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -48,13 +48,38 @@ export default function TablesPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showCopilot, setShowCopilot] = useState(false);
+  const [copilotPrompt, setCopilotPrompt] = useState('');
+  const [copilotLoading, setCopilotLoading] = useState(false);
   const navigate = useNavigate();
+
+  const handleCopilotGenerate = async () => {
+    if (!copilotPrompt.trim()) return;
+    setCopilotLoading(true);
+    try {
+      const config = await apiFetch<Record<string, unknown>>('/api/tables/generate', {
+        method: 'POST',
+        body: JSON.stringify({ description: copilotPrompt }),
+      });
+      const table = await apiFetch<TableItem>('/api/tables', {
+        method: 'POST',
+        body: JSON.stringify(config),
+      });
+      setShowCopilot(false);
+      setCopilotPrompt('');
+      navigate(`/tables/${table.id}`);
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[Copilot] generate failed:', e);
+    } finally {
+      setCopilotLoading(false);
+    }
+  };
 
   const fetchAll = () => {
     setLoading(true);
     apiFetch<TableItem[]>('/api/tables')
       .then(setTables)
-      .catch((e) => console.error('Failed to load tables:', e))
+      .catch((e) => { if (import.meta.env.DEV) console.error('Failed to load tables:', e); })
       .finally(() => setLoading(false));
   };
 
@@ -117,9 +142,14 @@ export default function TablesPage() {
           <h1 className="text-3xl font-semibold tracking-tight">Tables</h1>
           <p className="text-muted-foreground mt-1">Store and manage structured data like a spreadsheet</p>
         </div>
-        <Button onClick={() => setShowCreate(true)}>
-          <Plus size={14} /> New Table
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setShowCopilot(true)} className="gap-1.5">
+            <Sparkles size={14} className="text-violet-400" /> AI Copilot
+          </Button>
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus size={14} /> New Table
+          </Button>
+        </div>
       </div>
 
       {/* Search */}
@@ -135,8 +165,8 @@ export default function TablesPage() {
 
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-background border border-border rounded-xl shadow-xl w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
             <div className="p-6">
               <h2 className="text-lg font-semibold mb-4">New Table</h2>
               <div className="space-y-3">
@@ -167,8 +197,8 @@ export default function TablesPage() {
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
-          <div className="bg-background border border-border rounded-xl shadow-xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
@@ -250,6 +280,31 @@ export default function TablesPage() {
               </div>
             </Card>
           ))}
+        </div>
+      )}
+
+      {/* AI Copilot dialog */}
+      {showCopilot && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Sparkles size={16} className="text-violet-400" />
+              <h2 className="text-sm font-semibold">AI Copilot</h2>
+            </div>
+            <textarea
+              value={copilotPrompt}
+              onChange={e => setCopilotPrompt(e.target.value)}
+              placeholder="Describe the table you want to create..."
+              rows={3}
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-violet-500/30 outline-none resize-none mb-4"
+            />
+            <div className="flex gap-2">
+              <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
+                {copilotLoading ? 'generating...' : 'generate'}
+              </Button>
+              <Button variant="outline" onClick={() => setShowCopilot(false)}>cancel</Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

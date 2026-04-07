@@ -100,10 +100,9 @@ export default function WorkflowEditorPage() {
     if (!id) return;
     setPublishing(true);
     try {
-      const res = await fetch(`/api/workflows/${id}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` } });
-      if (!res.ok) throw new Error('Publish failed');
-      const updated = await res.json();
-      setCurrent(updated);
+      // Save first to ensure latest canvas is persisted
+      await api.workflows.update(id, { canvas_data: current?.canvas_data, status: 'published' });
+      if (current) setCurrent({ ...current, status: 'published' });
       setToast({ type: 'success', message: 'Workflow published' });
       setTimeout(() => setToast(null), 3000);
     } catch (e) {
@@ -263,6 +262,7 @@ export default function WorkflowEditorPage() {
             <div className="ml-auto">
               <button
                 onClick={async () => {
+                  if (!guardDemo('update settings')) return;
                   if (!id) return;
                   setSaving(true);
                   try {

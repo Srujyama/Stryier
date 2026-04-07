@@ -167,13 +167,11 @@ export default function ChatbotEditorPage() {
     setChatInput('');
     setChatSending(true);
     try {
-      const res = await apiFetch<{ reply: string }>(`/api/chatbots/${id}/test`, {
+      const res = await apiFetch<{ response: string }>(`/api/chatbots/${id}/test`, {
         method: 'POST',
-        body: JSON.stringify({
-          messages: [...chatMessages, userMsg].map(m => ({ role: m.role, content: m.content })),
-        }),
+        body: JSON.stringify({ message: userMsg.content }),
       });
-      setChatMessages(prev => [...prev, { role: 'assistant', content: res.reply }]);
+      setChatMessages(prev => [...prev, { role: 'assistant', content: res.response }]);
     } catch (e) {
       setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${(e as Error).message}` }]);
     } finally {

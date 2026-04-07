@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText,
+  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -33,6 +33,7 @@ const secondaryNav = [
   { to: '/memory', icon: Database, label: 'Memory', badge: 'New' },
   { to: '/templates', icon: BookTemplate, label: 'Templates' },
   { to: '/connections', icon: Plug, label: 'Connections' },
+  { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
 ];
 
 interface SidebarProps {
@@ -107,7 +108,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     <TooltipProvider delayDuration={0}>
       <aside
         className={cn(
-          'flex flex-col h-screen bg-sidebar border-r border-sidebar-border transition-all duration-200',
+          'flex flex-col min-h-screen bg-sidebar border-r border-sidebar-border transition-all duration-200',
           collapsed ? 'w-16' : 'w-60',
         )}
       >
@@ -133,7 +134,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
 
         {/* Main nav */}
-        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-1">
+        <nav className="flex-1 px-2 py-3 space-y-1">
           {!collapsed && <p className="px-3 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">Main</p>}
           {mainNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
 
@@ -210,7 +211,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <DropdownMenuItem onClick={() => navigate('/docs')}>
                 <HelpCircle size={14} /> Documentation
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { sessionStorage.removeItem('tour_dismissed'); window.location.href = '/dashboard'; }}>
+              <DropdownMenuItem onClick={() => { import('../common/DemoTour').then(m => m.resetAllTours()); window.location.reload(); }}>
                 <PlayCircle size={14} /> Replay tour
               </DropdownMenuItem>
               <DropdownMenuSeparator />

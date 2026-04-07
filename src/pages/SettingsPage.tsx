@@ -33,9 +33,9 @@ const TABS: { key: Tab; label: string; icon: typeof User }[] = [
 ];
 
 const UPGRADE_PLANS = [
-  { name: 'Starter', price: 29, desc: 'For individuals', features: ['5 workflows', '1 user', '1,000 runs/mo', 'All node types', 'HITL approvals', 'Cost dashboard', 'Email support'], current: false, highlight: false },
-  { name: 'Pro', price: 79, desc: 'For teams', features: ['Unlimited workflows', '5 users', '10,000 runs/mo', 'Advanced HITL', 'Full cost analytics', 'Template library', 'Managed AI tokens', 'Priority support'], current: false, highlight: true },
-  { name: 'Team', price: 199, desc: 'For scaling', features: ['Unlimited everything', '20 users', 'Unlimited runs', 'Analytics add-on', 'White-label', 'Preview environments', 'Compliance logs', 'Dedicated Slack'], current: false, highlight: false },
+  { name: 'Starter', price: 29, desc: '750 tasks/mo', features: ['750 tasks/month', '20 workflows', '5 chatbots', '3 agents', '10 tables & forms', '22 AI models', 'Email support'], current: false, highlight: false },
+  { name: 'Pro', price: 79, desc: '2,000 tasks/mo', features: ['2,000 tasks/month', 'Unlimited workflows', '20 chatbots', '10 agents', '50 tables & forms', '5 team members', 'Priority support'], current: false, highlight: true },
+  { name: 'Team', price: 199, desc: '50,000 tasks/mo', features: ['50,000 tasks/month', 'Unlimited everything', '25 team members', 'Compliance logs', 'White-label', 'Dedicated support'], current: false, highlight: false },
 ];
 
 function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', message: string) => void; user: { uid: string; email: string | null; name: string | null; photoURL: string | null; isGuest: boolean } | null }) {
@@ -341,15 +341,16 @@ function BillingTab({ showToast }: { showToast: (type: 'success' | 'error', mess
               </Button>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-4 gap-4">
             {[
-              { label: 'Workflows', value: `${usageStats?.workflows ?? '—'} / Unlimited` },
-              { label: 'Runs this month', value: `${usageStats?.runsThisMonth ?? '—'}` },
-              { label: 'Team members', value: '1' },
+              { label: 'Tasks used', value: `${usageStats?.runsThisMonth ?? '—'}`, limit: currentPlan === 'free' ? '100' : currentPlan === 'starter' ? '750' : currentPlan === 'pro' ? '2,000' : '50,000' },
+              { label: 'Workflows', value: `${usageStats?.workflows ?? '—'}`, limit: currentPlan === 'free' ? '5' : currentPlan === 'starter' ? '20' : 'unlimited' },
+              { label: 'Team members', value: '1', limit: currentPlan === 'free' ? '1' : currentPlan === 'starter' ? '1' : currentPlan === 'pro' ? '5' : '25' },
+              { label: 'AI models', value: currentPlan === 'free' ? '3' : '22', limit: currentPlan === 'free' ? '3' : '22' },
             ].map(s => (
               <div key={s.label}>
                 <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">{s.label}</p>
-                <p className="text-lg font-semibold">{s.value}</p>
+                <p className="text-lg font-semibold">{s.value} <span className="text-xs text-muted-foreground font-normal">/ {s.limit}</span></p>
               </div>
             ))}
           </div>

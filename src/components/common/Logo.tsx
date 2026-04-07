@@ -14,7 +14,7 @@ export function LogoIcon({ size = 28, className = '' }: LogoIconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className}>
       {/* Top node */}
-      <rect x="22" y="4" width="20" height="16" rx="4" fill="#7c3aed" />
+      <rect x="22" y="4" width="20" height="16" rx="4" fill="#3b82f6" />
       {/* Trunk */}
       <path d="M32 20V30" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       {/* Crossbar */}
