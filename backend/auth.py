@@ -185,6 +185,14 @@ async def get_current_user(
         await db.commit()
         await db.refresh(user)
 
+        # Track signup in PostHog
+        try:
+            from analytics import track, identify
+            identify(user.id, {"email": user.email, "name": user.name, "is_guest": is_anon})
+            track(user.id, "user_signed_up", {"is_guest": is_anon, "email": user.email})
+        except Exception:
+            pass
+
     return user
 
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { X, ArrowRight, ArrowLeft } from 'lucide-react';
 import { Button } from '../ui/button';
 import { useAuthStore } from '../../stores/authStore';
@@ -46,6 +46,7 @@ const TOURS: Record<string, TourStep[]> = {
 export default function DemoTour() {
   const { user } = useAuthStore();
   const location = useLocation();
+  const navigate = useNavigate();
   const path = location.pathname;
 
   // Find matching tour for current path
@@ -126,9 +127,15 @@ export default function DemoTour() {
                 <ArrowLeft size={12} /> back
               </Button>
             )}
+            {isLast && user?.isGuest ? (
+              <Button size="sm" onClick={() => { dismiss(); navigate('/login'); }}>
+                Sign up free <ArrowRight size={12} />
+              </Button>
+            ) : (
             <Button size="sm" onClick={next}>
               {isLast ? 'got it' : <>next <ArrowRight size={12} /></>}
             </Button>
+            )}
           </div>
         </div>
       </div>

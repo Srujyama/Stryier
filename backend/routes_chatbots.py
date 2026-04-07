@@ -3,7 +3,7 @@ import re
 import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select, func, cast, Date
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -174,7 +174,7 @@ async def delete_chatbot(
     if not cb:
         raise HTTPException(status_code=404, detail="Chatbot not found")
 
-    await db.delete(cb)
+    db.delete(cb)
     await db.commit()
     return {"message": "Deleted"}
 
@@ -601,9 +601,22 @@ async def get_embed_page(
 async def embed_chat(
     embed_id: str,
     req: dict,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """Public chat endpoint for embedded chatbot widget."""
+    # Rate limit by IP using Upstash Redis
+    try:
+        from redis_service import rate_limit
+        client_ip = request.client.host if request.client else "unknown"
+        allowed = await rate_limit(f"embed:{embed_id}:{client_ip}", limit=30, window=60)
+        if not allowed:
+            raise HTTPException(status_code=429, detail="Rate limited. Please wait a moment.")
+    except HTTPException:
+        raise
+    except Exception:
+        pass  # Redis not configured — allow all
+
     # 1. Look up chatbot by embed_id, ensure is_active
     result = await db.execute(
         select(Chatbot).where(Chatbot.embed_id == embed_id)

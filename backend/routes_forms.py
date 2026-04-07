@@ -205,7 +205,7 @@ async def delete_form(
     if not form:
         raise HTTPException(status_code=404, detail="Form not found")
 
-    await db.delete(form)
+    db.delete(form)
     await db.commit()
     return {"message": "Deleted"}
 
