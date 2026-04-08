@@ -89,7 +89,7 @@ export default function TablesPage() {
   const filteredItems = searchQuery.trim()
     ? tables.filter(t =>
         t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.description.toLowerCase().includes(searchQuery.toLowerCase())
+        (t.description || '').toLowerCase().includes(searchQuery.toLowerCase())
       )
     : tables;
 

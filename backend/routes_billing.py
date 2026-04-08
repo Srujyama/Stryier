@@ -723,19 +723,18 @@ async def _handle_charge_refunded(db: AsyncSession, charge: dict):
     refund_amount = charge.get("amount_refunded", 0)
     logger.info(f"Charge refunded for customer {customer_id} (user {user.id}): ${refund_amount / 100:.2f}")
 
+    # Cancel the subscription in our DB (before clearing the ID)
+    sub_result = await db.execute(
+        select(Subscription).where(Subscription.user_id == user.id, Subscription.status == "active")
+    )
+    sub = sub_result.scalar_one_or_none()
+    if sub:
+        sub.status = "refunded"
+        sub.cancel_at_period_end = False
+
     # Downgrade to free
     user.plan = "free"
     user.stripe_subscription_id = ""
-
-    # Cancel the subscription in our DB
-    if user.stripe_subscription_id:
-        sub_result = await db.execute(
-            select(Subscription).where(Subscription.user_id == user.id, Subscription.status == "active")
-        )
-        sub = sub_result.scalar_one_or_none()
-        if sub:
-            sub.status = "refunded"
-            sub.cancel_at_period_end = False
 
     # Record the refund as an invoice
     inv = Invoice(

@@ -91,7 +91,7 @@ export default function FormsPage() {
   const filteredItems = searchQuery.trim()
     ? items.filter(f =>
         f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        f.description.toLowerCase().includes(searchQuery.toLowerCase())
+        (f.description || '').toLowerCase().includes(searchQuery.toLowerCase())
       )
     : items;
 

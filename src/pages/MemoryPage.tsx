@@ -169,7 +169,7 @@ export default function MemoryPage() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm leading-relaxed">{m.content}</p>
                   <div className="flex items-center gap-2 mt-2 flex-wrap">
-                    {m.tags.map(t => (
+                    {(m.tags || []).map(t => (
                       <Badge key={t} variant="secondary" className="text-[10px]"><Tag size={8} className="mr-1" />{t}</Badge>
                     ))}
                     <span className="text-[11px] text-muted-foreground flex items-center gap-1"><Clock size={9} />{formatDate(m.created_at)}</span>

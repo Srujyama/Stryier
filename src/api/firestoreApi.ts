@@ -750,7 +750,7 @@ export const firestoreSettings = {
   updateProfile: async (data: { name?: string; email?: string }): Promise<UserOut> => {
     const uid = getUid();
     const ref = doc(db, 'users', uid);
-    await updateDoc(ref, data);
+    await setDoc(ref, data, { merge: true });
     const snap = await getDoc(ref);
     return { id: uid, email: snap.data()?.email || '', name: snap.data()?.name || '' };
   },
