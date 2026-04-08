@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Save, Play, Settings, Wrench, Activity, Loader2, Bot,
   ChevronDown, ChevronRight, Check, XCircle, Clock, DollarSign,
-  Shield, AlertCircle, Cpu, Zap,
+  Shield, AlertCircle, Cpu, Zap, Code2,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
@@ -12,6 +12,7 @@ import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
+import { AgentDeployPanel } from '../components/common/IntegrationSnippets';
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
 
@@ -100,7 +101,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; variant: 'in
   cancelled: { label: 'Cancelled', color: 'text-zinc-400',    variant: 'secondary' },
 };
 
-type TabId = 'configure' | 'tools' | 'activity';
+type TabId = 'configure' | 'tools' | 'activity' | 'deploy';
 
 // ── Component ──
 
@@ -311,6 +312,7 @@ export default function AgentEditorPage() {
     { id: 'configure', label: 'Configure', icon: Settings },
     { id: 'tools', label: 'Tools', icon: Wrench },
     { id: 'activity', label: 'Activity', icon: Activity },
+    { id: 'deploy', label: 'Deploy', icon: Code2 },
   ];
 
   const renderConfigure = () => (
@@ -778,6 +780,13 @@ export default function AgentEditorPage() {
         {activeTab === 'configure' && renderConfigure()}
         {activeTab === 'tools' && renderTools()}
         {activeTab === 'activity' && renderActivity()}
+        {activeTab === 'deploy' && (
+          <Card className="p-6">
+            <h3 className="text-lg font-semibold mb-1">Deploy & Integrate</h3>
+            <p className="text-sm text-muted-foreground mb-6">Call this agent from your application using the REST API, or schedule it to run automatically.</p>
+            <AgentDeployPanel agentId={id || ''} />
+          </Card>
+        )}
       </div>
     </div>
   );

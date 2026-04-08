@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db, async_session
-from models import User, Subscription, Invoice, new_id
+from models import User, Subscription, Invoice, UserAddon, new_id
 from auth import get_current_user
 import stripe_service
 
@@ -129,8 +129,8 @@ async def create_checkout(
     plan = req.get("plan", "")
     interval = req.get("interval", "monthly")
 
-    if plan not in ("starter", "pro", "team"):
-        raise HTTPException(status_code=400, detail="Invalid plan. Must be starter, pro, or team.")
+    if plan not in ("cloud", "self_hosted", "starter", "pro", "team"):
+        raise HTTPException(status_code=400, detail="Invalid plan.")
     if interval not in ("monthly", "annual"):
         raise HTTPException(status_code=400, detail="Invalid interval. Must be monthly or annual.")
 
@@ -268,6 +268,106 @@ async def list_invoices(
     ]
 
 
+# ── Add-on routes ──
+
+
+@router.get("/addons")
+async def list_active_addons(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List user's active add-on subscriptions."""
+    result = await db.execute(
+        select(UserAddon).where(UserAddon.user_id == user.id, UserAddon.status.in_(["active", "trialing"]))
+    )
+    addons = result.scalars().all()
+    return [
+        {
+            "addon_key": a.addon_key,
+            "status": a.status,
+            "cancel_at_period_end": a.cancel_at_period_end,
+            "current_period_end": a.current_period_end.isoformat() if a.current_period_end else None,
+            "stripe_subscription_id": a.stripe_subscription_id,
+        }
+        for a in addons
+    ]
+
+
+@router.post("/addons/checkout")
+async def create_addon_checkout(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create a Stripe Checkout Session for an add-on."""
+    addon_key = req.get("addon_key", "")
+    if addon_key not in stripe_service.ADDON_PRICE_IDS:
+        raise HTTPException(status_code=400, detail=f"Unknown add-on: {addon_key}")
+
+    # Check if already subscribed
+    existing = await db.execute(
+        select(UserAddon).where(
+            UserAddon.user_id == user.id,
+            UserAddon.addon_key == addon_key,
+            UserAddon.status.in_(["active", "trialing"]),
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="You already have this add-on active.")
+
+    try:
+        customer_id = stripe_service.get_or_create_customer(
+            email=user.email, name=user.name or user.email, user_id=user.id,
+        )
+        if user.stripe_customer_id != customer_id:
+            user.stripe_customer_id = customer_id
+            await db.commit()
+
+        base_url = req.get("base_url", "https://stryda.ai")
+        checkout_url = stripe_service.create_addon_checkout(
+            customer_id=customer_id,
+            addon_key=addon_key,
+            success_url=f"{base_url}/settings?tab=billing&addon_success={addon_key}",
+            cancel_url=f"{base_url}/settings?tab=billing&addon_canceled=true",
+        )
+        return {"url": checkout_url}
+
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as e:
+        logger.error(f"Addon checkout failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to create addon checkout.")
+
+
+@router.post("/addons/{addon_key}/cancel")
+async def cancel_addon(
+    addon_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cancel an add-on subscription at period end."""
+    result = await db.execute(
+        select(UserAddon).where(
+            UserAddon.user_id == user.id,
+            UserAddon.addon_key == addon_key,
+            UserAddon.status == "active",
+        )
+    )
+    addon = result.scalar_one_or_none()
+    if not addon:
+        raise HTTPException(status_code=404, detail="Add-on not found or not active.")
+
+    if addon.stripe_subscription_id:
+        try:
+            stripe_service.cancel_addon_subscription(addon.stripe_subscription_id)
+        except Exception as e:
+            logger.error(f"Failed to cancel addon in Stripe: {e}")
+
+    addon.cancel_at_period_end = True
+    await db.commit()
+    return {"status": "ok", "cancel_at_period_end": True}
+
+
 # ── Webhook (public, no auth) ──
 
 
@@ -294,7 +394,9 @@ async def stripe_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Invalid signature.")
 
     event_type = event["type"]
-    data = event["data"]["object"]
+    # Convert Stripe object to plain dict — newer Stripe SDK returns StripeObject, not dict
+    raw_data = event["data"]["object"]
+    data = dict(raw_data) if not isinstance(raw_data, dict) else raw_data
     logger.info(f"Stripe webhook received: {event_type}")
 
     async with async_session() as db:
@@ -309,6 +411,10 @@ async def stripe_webhook(request: Request):
                 await _handle_invoice_payment_succeeded(db, data)
             elif event_type == "invoice.payment_failed":
                 await _handle_invoice_payment_failed(db, data)
+            elif event_type == "charge.refunded":
+                await _handle_charge_refunded(db, data)
+            elif event_type == "customer.subscription.paused":
+                await _handle_subscription_deleted(db, data)  # Same as deleted — revert to free
             else:
                 logger.debug(f"Unhandled Stripe event: {event_type}")
         except Exception as e:
@@ -324,13 +430,17 @@ def _plan_from_price_id(price_id: str) -> str:
     """Reverse-lookup plan name from Stripe price ID."""
     for key, pid in stripe_service.PRICE_IDS.items():
         if pid == price_id:
-            # key is like "pro_monthly" — return "pro"
+            # key is like "cloud_monthly", "self_hosted_annual" — strip _monthly/_annual
+            if key.endswith("_monthly"):
+                return key[:-8]
+            elif key.endswith("_annual"):
+                return key[:-7]
             return key.split("_")[0]
-    return "starter"  # fallback
+    return "cloud"  # fallback
 
 
 async def _handle_checkout_completed(db: AsyncSession, session: dict):
-    """checkout.session.completed — user just subscribed."""
+    """checkout.session.completed — user just subscribed (plan or add-on)."""
     customer_id = session.get("customer", "")
     subscription_id = session.get("subscription", "")
 
@@ -346,7 +456,40 @@ async def _handle_checkout_completed(db: AsyncSession, session: dict):
         logger.warning(f"Checkout completed for unknown customer {customer_id}")
         return
 
-    # Get subscription details from Stripe
+    # Check if this is an add-on checkout
+    metadata = session.get("metadata", {}) or {}
+    addon_key = metadata.get("addon_key")
+
+    if addon_key and addon_key in stripe_service.ADDON_PRICE_IDS:
+        # ── Add-on subscription ──
+        sub_details = stripe_service.get_subscription(subscription_id)
+        price_id = sub_details.get("plan", "") if sub_details else ""
+
+        # Create or update UserAddon record
+        existing = await db.execute(
+            select(UserAddon).where(UserAddon.user_id == user.id, UserAddon.addon_key == addon_key)
+        )
+        addon_record = existing.scalar_one_or_none()
+        if addon_record:
+            addon_record.status = "active"
+            addon_record.stripe_subscription_id = subscription_id
+            addon_record.stripe_price_id = price_id
+            addon_record.cancel_at_period_end = False
+        else:
+            addon_record = UserAddon(
+                id=new_id(), user_id=user.id, addon_key=addon_key,
+                stripe_subscription_id=subscription_id, stripe_price_id=price_id, status="active",
+            )
+            db.add(addon_record)
+
+        if sub_details and sub_details.get("current_period_end"):
+            addon_record.current_period_end = datetime.fromtimestamp(sub_details["current_period_end"], tz=timezone.utc)
+
+        await db.commit()
+        logger.info(f"User {user.id} activated add-on: {addon_key} (sub: {subscription_id})")
+        return
+
+    # ── Regular plan subscription ──
     sub_details = stripe_service.get_subscription(subscription_id)
     price_id = sub_details.get("plan", "") if sub_details else ""
     plan = _plan_from_price_id(price_id)
@@ -445,14 +588,42 @@ async def _handle_subscription_updated(db: AsyncSession, subscription: dict):
 
 
 async def _handle_subscription_deleted(db: AsyncSession, subscription: dict):
-    """customer.subscription.deleted — subscription canceled/expired."""
+    """customer.subscription.deleted — subscription canceled/expired (plan or add-on)."""
     subscription_id = subscription.get("id", "")
 
+    # Check if this is an add-on subscription
+    metadata = subscription.get("metadata", {}) or {}
+    addon_key = metadata.get("addon_key")
+
+    if addon_key:
+        # ── Add-on canceled ──
+        addon_result = await db.execute(
+            select(UserAddon).where(UserAddon.stripe_subscription_id == subscription_id)
+        )
+        addon = addon_result.scalar_one_or_none()
+        if addon:
+            addon.status = "canceled"
+            addon.cancel_at_period_end = False
+            await db.commit()
+            logger.info(f"Add-on {addon_key} canceled (sub: {subscription_id})")
+        return
+
+    # ── Regular plan subscription ──
     result = await db.execute(
         select(Subscription).where(Subscription.stripe_subscription_id == subscription_id)
     )
     sub = result.scalar_one_or_none()
     if not sub:
+        # Maybe it's an addon without metadata — check UserAddon table
+        addon_result = await db.execute(
+            select(UserAddon).where(UserAddon.stripe_subscription_id == subscription_id)
+        )
+        addon = addon_result.scalar_one_or_none()
+        if addon:
+            addon.status = "canceled"
+            addon.cancel_at_period_end = False
+            await db.commit()
+            logger.info(f"Add-on {addon.addon_key} canceled (sub: {subscription_id})")
         return
 
     sub.status = "canceled"
@@ -534,3 +705,60 @@ async def _handle_invoice_payment_failed(db: AsyncSession, invoice: dict):
 
     await db.commit()
     logger.info(f"Invoice payment failed: {inv.stripe_invoice_id} for user {user.id}")
+
+
+async def _handle_charge_refunded(db: AsyncSession, charge: dict):
+    """charge.refunded — a payment was refunded. Downgrade user to free immediately."""
+    customer_id = charge.get("customer", "")
+    if not customer_id:
+        return
+
+    user_result = await db.execute(
+        select(User).where(User.stripe_customer_id == customer_id)
+    )
+    user = user_result.scalar_one_or_none()
+    if not user:
+        return
+
+    refund_amount = charge.get("amount_refunded", 0)
+    logger.info(f"Charge refunded for customer {customer_id} (user {user.id}): ${refund_amount / 100:.2f}")
+
+    # Downgrade to free
+    user.plan = "free"
+    user.stripe_subscription_id = ""
+
+    # Cancel the subscription in our DB
+    if user.stripe_subscription_id:
+        sub_result = await db.execute(
+            select(Subscription).where(Subscription.user_id == user.id, Subscription.status == "active")
+        )
+        sub = sub_result.scalar_one_or_none()
+        if sub:
+            sub.status = "refunded"
+            sub.cancel_at_period_end = False
+
+    # Record the refund as an invoice
+    inv = Invoice(
+        id=new_id(),
+        user_id=user.id,
+        stripe_invoice_id=charge.get("id", ""),
+        amount_cents=-refund_amount,  # Negative = refund
+        currency=charge.get("currency", "usd"),
+        status="refunded",
+        description=f"Refund: ${refund_amount / 100:.2f}",
+    )
+    db.add(inv)
+
+    # Audit log
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="refunded", resource_type="subscription",
+            resource_id=customer_id, resource_name="Subscription refunded",
+            details={"amount_refunded_cents": refund_amount, "customer_id": customer_id},
+        )
+    except Exception:
+        pass
+
+    await db.commit()
+    logger.info(f"User {user.id} downgraded to free after refund")

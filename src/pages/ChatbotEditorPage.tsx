@@ -11,6 +11,7 @@ import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
+import { ChatbotDeployPanel } from '../components/common/IntegrationSnippets';
 
 interface Chatbot {
   id: string;
@@ -161,6 +162,7 @@ export default function ChatbotEditorPage() {
   };
 
   const handleTestSend = async () => {
+    if (!guardDemo('test chatbots')) return;
     if (!chatInput.trim() || chatSending || !id) return;
     const userMsg: ChatMessage = { role: 'user', content: chatInput.trim() };
     setChatMessages(prev => [...prev, userMsg]);
@@ -531,7 +533,13 @@ export default function ChatbotEditorPage() {
                   </div>
                 </div>
 
-                <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+                {/* All integration methods */}
+                <div className="mt-6">
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">More Integration Options</label>
+                  <ChatbotDeployPanel chatbotId={id || ''} embedId={chatbot.embed_id || id || ''} />
+                </div>
+
+                <Button onClick={handleSave} disabled={saving} className="gap-1.5 mt-4">
                   {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
                 </Button>
               </div>

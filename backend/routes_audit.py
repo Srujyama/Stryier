@@ -1,11 +1,12 @@
-"""Audit trail routes — immutable activity logs for compliance."""
+"""Audit trail routes — immutable activity logs for compliance, with feature gating."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, AuditLog
 from auth import get_current_user
+from feature_gates import get_user_limits
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
 
@@ -20,7 +21,22 @@ async def list_audit_logs(
     offset: int = Query(0, ge=0),
 ):
     """List audit logs for the current user, newest first."""
+    # Check audit access — free users have 0 retention (no access)
+    limits = await get_user_limits(user, db)
+    retention_days = limits.get("audit_retention_days", 0)
+    if retention_days == 0:
+        raise HTTPException(
+            status_code=403,
+            detail="Audit trail requires a paid plan. Cloud plan includes 7-day retention. Add the Audit Trail & Compliance add-on for 365-day retention.",
+        )
+
     q = select(AuditLog).where(AuditLog.user_id == user.id)
+
+    # Enforce retention window
+    if retention_days < 365:
+        from datetime import datetime, timezone, timedelta
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+        q = q.where(AuditLog.created_at >= cutoff)
     if resource_type:
         q = q.where(AuditLog.resource_type == resource_type)
     if action:
@@ -51,6 +67,7 @@ async def list_audit_logs(
         "total": total,
         "limit": limit,
         "offset": offset,
+        "retention_days": retention_days,
     }
 
 
@@ -93,12 +110,16 @@ async def audit_stats(
     ).group_by(AuditLog.action)
     by_action = {row[0]: row[1] for row in (await db.execute(by_action_q)).all()}
 
+    limits = await get_user_limits(user, db)
+    retention_days = limits.get("audit_retention_days", 0)
+
     return {
         "total": total,
         "today": today,
         "this_week": this_week,
         "by_resource_type": by_type,
         "by_action": by_action,
+        "retention_days": retention_days,
     }
 
 
