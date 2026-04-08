@@ -171,7 +171,7 @@ async def get_current_user(
     user = result.scalar_one_or_none()
 
     if not user:
-        from datetime import timedelta
+        from datetime import datetime as dt_cls, timezone as tz_mod, timedelta
         is_anon = claims.get("is_anonymous", False)
         user = User(
             id=uid,
@@ -179,7 +179,7 @@ async def get_current_user(
             hashed_password="firebase-managed",
             name=claims.get("name") or "User",
             # Real users get a 14-day free trial, demo users don't
-            trial_ends_at=None if is_anon else (datetime.now(timezone.utc) + timedelta(days=14)),
+            trial_ends_at=None if is_anon else (dt_cls.now(tz_mod.utc) + timedelta(days=14)),
         )
         db.add(user)
         await db.commit()

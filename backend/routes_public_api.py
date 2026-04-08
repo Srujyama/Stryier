@@ -27,19 +27,23 @@ async def get_api_user(request: Request, db: AsyncSession = Depends(get_db)) -> 
     if not api_key:
         raise HTTPException(status_code=401, detail="Missing x-api-key header")
 
-    from encryption import encrypt_value, decrypt_value
-    # Look up the key
-    result = await db.execute(select(PlatformApiKey))
-    for key_record in result.scalars().all():
-        try:
-            stored_key = decrypt_value(key_record.encrypted_key)
-            if stored_key == api_key:
-                user_result = await db.execute(select(User).where(User.id == key_record.user_id))
-                user = user_result.scalar_one_or_none()
-                if user:
-                    return user
-        except Exception:
-            continue
+    import hashlib
+    # Hash the incoming key and compare against stored hashes
+    key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+    result = await db.execute(
+        select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
+    )
+    key_record = result.scalar_one_or_none()
+    if key_record:
+        # Update last_used_at
+        from datetime import datetime, timezone
+        key_record.last_used_at = datetime.now(timezone.utc)
+        await db.commit()
+
+        user_result = await db.execute(select(User).where(User.id == key_record.user_id))
+        user = user_result.scalar_one_or_none()
+        if user:
+            return user
 
     raise HTTPException(status_code=401, detail="Invalid API key")
 
