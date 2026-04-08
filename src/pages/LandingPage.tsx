@@ -1,7 +1,7 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { ArrowRight, Play, Check, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import LandingNav from './landing/LandingNav';
 import Footer from '../components/common/Footer';
 
@@ -517,8 +517,14 @@ function MemoryGraphic() {
    MAIN PAGE — clean minimal layout
 ══════════════════════════════════════════════ */
 export default function LandingPage() {
-  const { guestLogin, loading, error } = useAuthStore();
-  useScrollY(); // keep hook alive for nav scroll detection
+  const { guestLogin, loading, error, user } = useAuthStore();
+  const navigate = useNavigate();
+  useScrollY();
+
+  // After guest login succeeds, redirect to dashboard
+  useEffect(() => {
+    if (user?.isGuest) navigate('/dashboard');
+  }, [user, navigate]);
 
   return (
     <div className="lp">
@@ -528,7 +534,6 @@ export default function LandingPage() {
       {/* ══════ HERO — left-aligned, Sylor-style ══════ */}
       <section className="hero-wrap">
         <div className="hero-inner">
-          <p className="hero-tag">AI WORKFLOW PLATFORM WITH MEMORY</p>
           <h1 className="hero-h1">
             AI agents that<br/>remember everything
           </h1>
@@ -542,12 +547,12 @@ export default function LandingPage() {
           {error && <div className="err-pill">{error}</div>}
 
           <div className="hero-btns">
-            <Link to="/login" className="btn-primary">
-              start building free <ArrowRight size={14} className="arr"/>
-            </Link>
-            <button onClick={()=>guestLogin()} disabled={loading} className="btn-ghost">
-              {loading?'loading…':'see how it works'}
+            <button onClick={()=>guestLogin()} disabled={loading} className="btn-primary">
+              {loading?'loading…':'Try Demo'} <ArrowRight size={14} className="arr"/>
             </button>
+            <Link to="/login" className="btn-ghost">
+              Sign Up
+            </Link>
           </div>
 
           {/* Stats row */}
@@ -588,8 +593,6 @@ export default function LandingPage() {
             ].map((p, i) => (
               <R key={p.name} delay={i * 40}>
                 <div className="product-card">
-                  <div className="product-dot" style={{ background: p.color }} />
-                  <span className="product-tag" style={{ color: p.color }}>{p.label}</span>
                   <h3 className="product-name">{p.name}</h3>
                   <p className="product-desc">{p.desc}</p>
                 </div>
@@ -681,7 +684,6 @@ export default function LandingPage() {
                 <div className="usecase-card">
                   <h4 className="usecase-title">{uc.title}</h4>
                   <p className="usecase-desc">{uc.desc}</p>
-                  <span className="usecase-teams">{uc.teams}</span>
                 </div>
               </R>
             ))}
@@ -710,9 +712,9 @@ export default function LandingPage() {
             workflows, chatbots, agents, tables, forms. one platform, one price. start free. upgrade when you're ready.
           </p>
           <div className="hero-btns">
-            <Link to="/login" className="btn-primary">
-              start building free <ArrowRight size={14} className="arr"/>
-            </Link>
+            <button onClick={()=>guestLogin()} disabled={loading} className="btn-primary">
+              {loading?'loading…':'Try Demo'} <ArrowRight size={14} className="arr"/>
+            </button>
             <Link to="/pricing" className="btn-ghost" style={{ textDecoration:'none' }}>view pricing</Link>
           </div>
         </R>
@@ -734,7 +736,7 @@ const GLOBAL_CSS = `
 /* ─ hero ─ */
 .hero-wrap { min-height:90vh; display:flex; align-items:center; padding:8rem 1.5rem 4rem; }
 .hero-inner { max-width:1080px; margin:0 auto; width:100%; }
-.hero-tag { font-size:11px; text-transform:uppercase; letter-spacing:0.18em; color:#52525b; margin-bottom:1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; border:1px solid rgba(255,255,255,0.08); display:inline-block; padding:5px 14px; border-radius:4px; }
+.hero-tag { display:none; }
 .hero-h1 { font-size:clamp(2.8rem,6vw,4.5rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fafafa; margin-bottom:1.5rem; font-family:'DM Sans',system-ui,sans-serif; }
 .hero-p { font-size:14px; color:#52525b; line-height:1.8; max-width:520px; margin-bottom:2.5rem; font-family:'JetBrains Mono','Fira Code',monospace; font-weight:400; }
 .err-pill { background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.15); color:#f87171; padding:10px 16px; border-radius:6px; font-size:13px; margin-bottom:1.5rem; }
@@ -753,7 +755,7 @@ const GLOBAL_CSS = `
 
 /* ─ sections ─ */
 .sec { padding:5rem 1.5rem; max-width:1080px; margin:0 auto; }
-.sec-label { font-size:11px; text-transform:uppercase; letter-spacing:0.18em; color:#3f3f46; margin-bottom:0.75rem; font-weight:500; font-family:'JetBrains Mono','Fira Code',monospace; }
+.sec-label { font-size:12px; color:#52525b; margin-bottom:0.5rem; font-weight:400; }
 .sec-h2 { font-size:clamp(1.5rem,2.5vw,2rem); font-weight:400; line-height:1.3; letter-spacing:-0.01em; color:#e4e4e7; margin-bottom:1rem; }
 .sec-body { font-size:14px; color:#52525b; line-height:1.7; font-family:'JetBrains Mono','Fira Code',monospace; }
 
@@ -787,12 +789,10 @@ const GLOBAL_CSS = `
 @keyframes gBlink { 0%,100%{opacity:1} 50%{opacity:0} }
 
 /* ─ product grid ─ */
-.product-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:rgba(255,255,255,0.05); border-radius:8px; overflow:hidden; }
-.product-card { background:#0a0a12; padding:1.75rem; display:flex; flex-direction:column; gap:6px; }
-.product-dot { width:6px; height:6px; border-radius:50%; margin-bottom:4px; }
-.product-tag { font-size:10px; text-transform:uppercase; letter-spacing:0.14em; font-weight:500; font-family:'JetBrains Mono','Fira Code',monospace; }
-.product-name { font-size:1rem; font-weight:500; color:#e4e4e7; }
-.product-desc { font-size:12px; color:#52525b; line-height:1.6; font-family:'JetBrains Mono','Fira Code',monospace; }
+.product-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:rgba(255,255,255,0.04); border-radius:6px; overflow:hidden; }
+.product-card { background:#0a0a12; padding:1.5rem 1.25rem; }
+.product-name { font-size:15px; font-weight:500; color:#d4d4d8; margin-bottom:6px; }
+.product-desc { font-size:13px; color:#52525b; line-height:1.65; }
 @media(max-width:768px){ .product-grid { grid-template-columns:1fr; } }
 
 /* ─ use case grid ─ */

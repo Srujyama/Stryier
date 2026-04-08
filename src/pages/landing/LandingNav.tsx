@@ -75,7 +75,7 @@ export default function LandingNav() {
               className="text-[12px] text-white border border-white/20 px-4 py-[6px] rounded-md hover:bg-white/5 transition-all duration-200 disabled:opacity-50"
               style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
             >
-              {loading ? '...' : 'Get Started'}
+              {loading ? '...' : 'Try Demo'}
             </button>
           </div>
 
@@ -110,7 +110,7 @@ export default function LandingNav() {
                 disabled={loading}
                 className="w-full text-white border border-white/20 py-3 rounded-md text-sm hover:bg-white/5 transition-colors disabled:opacity-50"
               >
-                {loading ? 'loading...' : 'Get Started'}
+                {loading ? 'loading...' : 'Try Demo'}
               </button>
             </div>
           </div>
