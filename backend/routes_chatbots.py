@@ -710,9 +710,8 @@ async def embed_chat(
         )
         provider_key = key_result.scalar_one_or_none()
         if provider_key:
-            # Decrypt the key — if encryption is used, the decrypt logic would go here.
-            # For now, use the encrypted_key field directly as some setups store it plain.
-            user_api_key = provider_key.encrypted_key
+            from encryption import decrypt_value
+            user_api_key = decrypt_value(provider_key.encrypted_key)
     except Exception:
         pass  # Fall back to platform key
 

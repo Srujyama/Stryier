@@ -61,28 +61,30 @@ export default function WorkflowEditorPage() {
       setRuns(items);
     } catch (e) {
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Run history fetch failed:', e);
-      // Don't show error toast for empty run history — this is expected for new workflows
     } finally {
       setRunsLoading(false);
     }
-  }, [id, api.workflows]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-refresh runs when panel is open and there's an active run (with backoff)
+  // Auto-refresh runs when panel is open (with backoff for active runs)
   const [pollCount, setPollCount] = useState(0);
   useEffect(() => {
     if (!showRuns) { setPollCount(0); return; }
     fetchRuns();
+    // Don't add `runs` to deps — it would cause infinite loop.
+    // Poll only if pollCount is advancing (active run detected in last fetch).
+  }, [showRuns, fetchRuns]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!showRuns || pollCount === 0) return;
     const hasActive = runs.some(r => r.status === 'running' || r.status === 'paused_hitl' || r.status === 'paused_budget');
-    if (!hasActive) { setPollCount(0); return; }
-    // Exponential backoff: 3s → 5s → 8s → 12s → max 15s, stop after 100 polls
-    if (pollCount >= 100) return;
+    if (!hasActive || pollCount >= 100) return;
     const delay = Math.min(3000 * Math.pow(1.3, Math.min(pollCount, 10)), 15000);
     const timeout = setTimeout(() => {
-      setPollCount(c => c + 1);
-      fetchRuns();
+      fetchRuns().then(() => setPollCount(c => c + 1));
     }, delay);
     return () => clearTimeout(timeout);
-  }, [showRuns, fetchRuns, runs, pollCount]);
+  }, [pollCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
     if (!guardDemo('save workflows')) return;

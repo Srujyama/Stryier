@@ -79,7 +79,7 @@ async def invite_member(
     member = TeamMember(
         id=new_id(),
         team_id=team.id,
-        user_id="pending",
+        user_id=user.id,  # Track inviter; will be updated to invitee's ID when they accept
         role=req.role,
         invited_email=req.email,
     )

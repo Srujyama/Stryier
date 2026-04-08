@@ -37,7 +37,7 @@ export default function WorkflowsPage() {
   const filteredItems = searchQuery.trim()
     ? items.filter(w =>
         w.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        w.description.toLowerCase().includes(searchQuery.toLowerCase())
+        (w.description || '').toLowerCase().includes(searchQuery.toLowerCase())
       )
     : items;
 
