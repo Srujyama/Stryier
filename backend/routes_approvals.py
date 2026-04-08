@@ -112,6 +112,20 @@ async def decide_approval(
     # Refresh to get updated state
     await db.refresh(approval)
 
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id,
+            action="approved" if approval.status == "approved" else "rejected",
+            resource_type="approval",
+            resource_id=approval.id,
+            resource_name=f"Approval for run {approval.run_id}",
+            details={"run_id": approval.run_id, "node_id": approval.node_id, "status": approval.status},
+        )
+        await db.commit()
+    except Exception:
+        pass
+
     # If approved, resume the workflow execution
     if approval.status == "approved":
         logger.info(f"Approval {approval_id} approved by {user.email}, resuming run {approval.run_id}")

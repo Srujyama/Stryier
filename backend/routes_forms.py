@@ -95,6 +95,14 @@ async def create_form(
     db.add(form)
     await db.commit()
     await db.refresh(form)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="form", resource_id=form.id, resource_name=form.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {
         "id": form.id,
         "name": form.name,
@@ -174,6 +182,14 @@ async def update_form(
 
     await db.commit()
     await db.refresh(form)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="updated", resource_type="form", resource_id=form.id, resource_name=form.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {
         "id": form.id,
         "name": form.name,
@@ -205,8 +221,18 @@ async def delete_form(
     if not form:
         raise HTTPException(status_code=404, detail="Form not found")
 
+    form_name = form.name
+    form_id_val = form.id
     db.delete(form)
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="deleted", resource_type="form", resource_id=form_id_val, resource_name=form_name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {"message": "Deleted"}
 
 

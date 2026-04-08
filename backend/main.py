@@ -45,6 +45,7 @@ from routes_tables import router as tables_router
 from routes_forms import router as forms_router, form_public_router
 from routes_billing import router as billing_router
 from routes_audit import router as audit_router
+from routes_public_api import router as public_api_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -211,6 +212,7 @@ app.include_router(forms_router)
 app.include_router(form_public_router)
 app.include_router(billing_router)
 app.include_router(audit_router)
+app.include_router(public_api_router)
 
 
 @app.get("/api/health")

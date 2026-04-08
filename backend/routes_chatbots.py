@@ -106,6 +106,14 @@ async def create_chatbot(
     db.add(cb)
     await db.commit()
     await db.refresh(cb)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="chatbot", resource_id=cb.id, resource_name=cb.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return _chatbot_to_dict(cb)
 
 
@@ -158,6 +166,14 @@ async def update_chatbot(
 
     await db.commit()
     await db.refresh(cb)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="updated", resource_type="chatbot", resource_id=cb.id, resource_name=cb.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return _chatbot_to_dict(cb)
 
 
@@ -174,8 +190,18 @@ async def delete_chatbot(
     if not cb:
         raise HTTPException(status_code=404, detail="Chatbot not found")
 
+    cb_name = cb.name
+    cb_id = cb.id
     db.delete(cb)
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="deleted", resource_type="chatbot", resource_id=cb_id, resource_name=cb_name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {"message": "Deleted"}
 
 
