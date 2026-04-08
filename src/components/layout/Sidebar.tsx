@@ -65,7 +65,7 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: s
       to={to}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150',
+          'flex items-center gap-3 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all duration-150',
           isActive
             ? 'bg-sidebar-accent text-sidebar-accent-foreground'
             : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50',
@@ -73,7 +73,7 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: s
         )
       }
     >
-      <Icon size={18} className="shrink-0" />
+      <Icon size={16} className="shrink-0" />
       {!collapsed && (
         <>
           <span className="flex-1 truncate">{label}</span>
@@ -113,66 +113,46 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
       >
         {/* Logo */}
-        <div className={cn('flex items-center h-14 px-3 shrink-0', collapsed ? 'justify-center' : 'gap-2.5')}>
-          <LogoIcon size={collapsed ? 24 : 26} />
+        <div className={cn('flex items-center h-12 px-3 shrink-0', collapsed ? 'justify-center' : 'gap-2.5')}>
+          <LogoIcon size={collapsed ? 22 : 24} />
           {!collapsed && (
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground truncate">Stryda</p>
-              <p className="text-[10px] text-muted-foreground truncate">AI Workflows</p>
-            </div>
+            <p className="text-sm font-semibold text-foreground truncate">Stryda</p>
           )}
         </div>
 
         <Separator />
 
-        {/* Guest banner */}
-        {isGuest && !collapsed && (
-          <div className="mx-3 mt-3 bg-primary/10 border border-primary/20 rounded-lg p-3">
-            <p className="text-xs text-primary font-medium">Demo Mode</p>
-            <p className="text-[10px] text-muted-foreground mt-0.5">Exploring with sample data</p>
-          </div>
-        )}
-
-        {/* Main nav */}
-        <nav className="flex-1 px-2 py-3 space-y-1">
-          {!collapsed && <p className="px-3 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">Main</p>}
+        {/* All nav items — compact, no scroll */}
+        <nav className="flex-1 px-2 py-2 space-y-0.5">
           {mainNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
 
-          <div className="py-2"><Separator /></div>
+          <div className="py-1"><Separator /></div>
 
-          {!collapsed && <p className="px-3 pb-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">Tools</p>}
           {secondaryNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
 
-          <div className="py-2"><Separator /></div>
+          <div className="py-1"><Separator /></div>
 
           <NavItem to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />
         </nav>
 
-        {/* Upgrade CTA */}
+        {/* Compact upgrade — only for free plan users */}
         {isGuest && !collapsed && (
-          <div className="mx-3 mb-3">
-            <div className="bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 rounded-lg p-4">
-              <p className="text-sm font-semibold text-foreground">Upgrade to Pro</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5 mb-3">Unlimited workflows, 10k runs</p>
-              <Button size="sm" className="w-full" onClick={() => navigate('/login')}>
-                Sign up free <ExternalLink size={12} />
-              </Button>
-            </div>
+          <div className="px-3 pb-2">
+            <Button size="sm" className="w-full" variant="outline" onClick={() => navigate('/login')}>
+              Sign up free <ExternalLink size={12} />
+            </Button>
           </div>
         )}
         {!isGuest && !collapsed && (
-          <div className="mx-3 mb-3">
-            <div className="bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 rounded-lg p-4">
-              <p className="text-sm font-semibold text-foreground">Upgrade to Pro</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5 mb-3">Unlimited workflows, 10k runs</p>
-              <Button size="sm" className="w-full" onClick={() => navigate('/settings?tab=billing')}>
-                View plans <ExternalLink size={12} />
-              </Button>
-            </div>
+          <div className="px-3 pb-2">
+            <button
+              onClick={() => navigate('/settings?tab=billing')}
+              className="w-full text-[11px] text-muted-foreground hover:text-foreground py-1.5 transition-colors"
+            >
+              Upgrade plan
+            </button>
           </div>
         )}
-
-        <Separator />
 
         {/* User section */}
         <div className={cn('p-2 shrink-0', collapsed && 'flex justify-center')}>
@@ -182,7 +162,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 'flex items-center gap-2 w-full rounded-lg p-2 hover:bg-accent transition-colors text-left',
                 collapsed && 'justify-center p-1.5',
               )}>
-                <Avatar className="h-8 w-8">
+                <Avatar className="h-7 w-7">
                   {user?.photoURL && <AvatarImage src={user.photoURL} />}
                   <AvatarFallback>{(user?.name || user?.email || 'G')[0].toUpperCase()}</AvatarFallback>
                 </Avatar>

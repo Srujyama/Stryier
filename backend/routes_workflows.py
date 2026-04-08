@@ -134,6 +134,14 @@ async def create_workflow(
     db.add(wf)
     await db.commit()
     await db.refresh(wf)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="workflow", resource_id=wf.id, resource_name=wf.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return WorkflowOut.model_validate(wf, from_attributes=True)
 
 
@@ -171,6 +179,14 @@ async def update_workflow(
 
     await db.commit()
     await db.refresh(wf)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="updated", resource_type="workflow", resource_id=wf.id, resource_name=wf.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return WorkflowOut.model_validate(wf, from_attributes=True)
 
 
@@ -187,8 +203,18 @@ async def delete_workflow(
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
+    wf_name = wf.name
+    wf_id = wf.id
     db.delete(wf)
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="deleted", resource_type="workflow", resource_id=wf_id, resource_name=wf_name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {"message": "Deleted"}
 
 
@@ -330,6 +356,14 @@ async def publish_workflow(
     wf.status = "published"
     await db.commit()
     await db.refresh(wf)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="published", resource_type="workflow", resource_id=wf.id, resource_name=wf.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return WorkflowOut.model_validate(wf, from_attributes=True)
 
 
@@ -360,6 +394,14 @@ async def duplicate_workflow(
     db.add(duplicate)
     await db.commit()
     await db.refresh(duplicate)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="duplicated", resource_type="workflow", resource_id=duplicate.id, resource_name=duplicate.name, details={"source_workflow_id": wf.id})
+        await db.commit()
+    except Exception:
+        pass
+
     return WorkflowOut.model_validate(duplicate, from_attributes=True)
 
 
