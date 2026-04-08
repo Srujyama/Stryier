@@ -112,7 +112,7 @@ export default function WorkflowsPage() {
           <p className="text-muted-foreground mt-1">Build, deploy, and manage your AI agent workflows</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setShowCopilot(true)} className="gap-1.5">
+          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
             <Sparkles size={14} className="text-violet-400" /> AI Copilot
           </Button>
           <Button onClick={() => setShowCreate(true)}><Plus size={14} /> New workflow</Button>
@@ -204,9 +204,10 @@ export default function WorkflowsPage() {
             <div className="col-span-2 text-right">Actions</div>
           </div>
           {filteredItems.map((wf, i) => {
-            const nodeCount = wf.canvas_data?.nodes?.length || 0;
-            const aiCount = wf.canvas_data?.nodes?.filter(n => ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length || 0;
-            const hitlCount = wf.canvas_data?.nodes?.filter(n => n.data.requiresApproval).length || 0;
+            const nodes = wf.canvas_data?.nodes || [];
+            const nodeCount = nodes.length;
+            const aiCount = nodes.filter((n: any) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length;
+            const hitlCount = nodes.filter((n: any) => n.data?.requiresApproval).length;
             return (
               <div
                 key={wf.id}

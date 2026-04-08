@@ -27,43 +27,44 @@ function R({ children, delay = 0, className = '' }: { children: React.ReactNode;
 
 const PLANS = [
   {
-    name:'Starter', monthly:29, desc:'750 tasks/mo',
-    features:['750 tasks/month','20 workflows','5 chatbots','3 agents','10 tables & forms','22 AI models','1 user','Email support'],
+    name:'Free', monthly:0, desc:'get started',
+    features:['100 tasks/month','5 workflows','3 AI models','1 chatbot','1 agent','Community support'],
     highlight:false, accent:'#d4d4d8',
   },
   {
-    name:'Pro', monthly:79, desc:'2,000 tasks/mo',
-    features:['2,000 tasks/month','Unlimited workflows','20 chatbots','10 agents','50 tables & forms','22 AI models','5 users','Priority support'],
+    name:'Cloud', monthly:null, desc:'pay for what you use',
+    features:['$0.01 per task','Unlimited workflows','22 AI models','Unlimited chatbots & agents','Unlimited tables & forms','Priority support','$5 minimum/mo'],
     highlight:true, accent:'#a1a1aa',
   },
   {
-    name:'Team', monthly:199, desc:'50,000 tasks/mo',
-    features:['50,000 tasks/month','Unlimited everything','25 users','Compliance logs','White-label','Dedicated support'],
+    name:'Self-Hosted', monthly:10, desc:'run on your servers',
+    features:['Unlimited tasks','Full source access','Docker deploy','Your infrastructure','Your data','Bring your own AI keys','Community support'],
     highlight:false, accent:'#d4d4d8',
   },
   {
-    name:'Enterprise', monthly:null, desc:'custom volume',
-    features:['Custom task volume','Unlimited everything','SSO / SAML','SLA guarantee','Dedicated support','On-prem option','Audit + compliance','Custom integrations'],
+    name:'Enterprise', monthly:null, desc:'managed + support',
+    features:['Everything in Cloud or Self-Hosted','We deploy on your cloud','White-label','HIPAA / SOC2 ready','Custom domain','Dedicated support','SLA guarantee'],
     highlight:false, accent:'#a1a1aa',
   },
 ];
 
 const ADDONS = [
-  { name:'Priority Support',       price:'$99/mo',       desc:'2-hour SLA, dedicated Slack channel' },
-  { name:'Compliance & Audit',     price:'$49/mo',       desc:'Tamper-proof logs, SOC 2 documentation' },
-  { name:'Analytics',              price:'$39/mo',       desc:'A/B test workflows, optimization insights' },
-  { name:'White-label',            price:'$49/mo',       desc:'Remove Stryda branding entirely' },
-  { name:'Preview Environments',   price:'$29/mo',       desc:'Shareable test URLs for QA' },
-  { name:'Template Marketplace',   price:'30% rev share',desc:'Sell your workflow templates' },
+  { name:'Advanced Memory',        price:'$19/mo',       desc:'Pinecone-powered semantic search across all memories. AI finds the most relevant context for every interaction — not just recent entries. Unlimited memory storage.' },
+  { name:'Audit Trail & Compliance', price:'$29/mo',     desc:'Immutable activity logs for every action. Compliance export (PDF/CSV). Anomaly detection. Data flow mapping. Configurable retention. SOC 2 / HIPAA ready.' },
+  { name:'Advanced Analytics',     price:'$19/mo',       desc:'Cost breakdown by model, workflow, and team member. Daily spend charts. ROI tracking. Usage forecasting.' },
+  { name:'Priority Support',       price:'$49/mo',       desc:'2-hour response SLA. Dedicated Slack channel. Screen-share debugging sessions.' },
+  { name:'White-label',            price:'$29/mo',       desc:'Remove all Stryda branding. Custom domain for chatbot embeds. Your logo on PDFs and emails.' },
+  { name:'Team & Collaboration',   price:'$19/mo',       desc:'Up to 25 team members. Role-based access control. Shared workflows and templates. Team activity feed.' },
 ];
 
 const FAQ = [
   { q:'What counts as a task?', a:'A task is one unit of work: one workflow run, one agent action, one chatbot message, or one form submission. Multi-step workflows count as one task regardless of how many nodes they have.' },
-  { q:'Can I bring my own API key?', a:'Yes. Add your Anthropic, OpenAI, or Google Gemini key in Settings. Your key is encrypted at rest and used instead of the platform key. You only pay your provider directly.' },
-  { q:'What happens when I hit my task limit?', a:'Your automations keep running at $0.01 per additional task. No sudden shutoffs. Overages appear on your next invoice.' },
-  { q:'Is there a free tier?', a:'Yes. The free plan includes 100 tasks/month, 5 workflows, and access to 3 AI models. No credit card required.' },
-  { q:'Can I change plans mid-month?', a:'Yes — upgrades take effect immediately and are prorated. Downgrades take effect at the end of your billing cycle.' },
-  { q:'What AI models are included?', a:'All paid plans include 22 models across Anthropic (Claude Opus, Sonnet, Haiku), OpenAI (GPT-4.1, GPT-4o, o3), and Google (Gemini 2.5 Pro, Flash). Free plan includes 3 models.' },
+  { q:'How does pay-per-task work?', a:'Cloud plan charges $0.01 per task with a $5/month minimum. If you run 200 tasks in a month, you pay $5. If you run 2,000 tasks, you pay $20. No surprise bills — you only pay for what you use.' },
+  { q:'What does self-hosted include?', a:'Full source access to the entire platform — frontend, backend, AI service, memory system. Deploy with Docker on any server. $10/month covers the license, updates, and community support. Bring your own AI keys.' },
+  { q:'Can I bring my own API key?', a:'Yes. Add your Anthropic, OpenAI, or Google Gemini key in Settings. Your key is encrypted at rest. On self-hosted, you always use your own keys.' },
+  { q:'What is the Enterprise plan?', a:'We deploy and maintain Stryda on your cloud (AWS, GCP, Azure). White-labeled with your domain. HIPAA/SOC2 ready. Dedicated support with SLA. Contact us for pricing.' },
+  { q:'Can I switch between Cloud and Self-Hosted?', a:'Yes. Your data is portable. Export from Cloud, import to self-hosted (or vice versa). No lock-in.' },
+  { q:'Is there a free tier?', a:'Yes. 100 tasks/month, 5 workflows, 3 AI models. No credit card required. Free forever.' },
 ];
 
 export default function PricingPage() {
@@ -105,7 +106,10 @@ export default function PricingPage() {
       <section className="pp-plans-section">
         <div className="pp-plans-grid">
           {PLANS.map((plan, i) => {
-            const price = plan.monthly ? (annual ? Math.round(plan.monthly * 0.8) : plan.monthly) : null;
+            const isFree = plan.name === 'Free';
+            const isCloud = plan.name === 'Cloud';
+            const isSelfHosted = plan.name === 'Self-Hosted';
+            const isEnterprise = plan.name === 'Enterprise';
             return (
               <R key={plan.name} delay={i * 70}>
                 <div
@@ -118,24 +122,23 @@ export default function PricingPage() {
                 >
                   {plan.highlight && (
                     <div style={{ position:'absolute', top:-13, left:'50%', transform:'translateX(-50%)', background:'#7c3aed', color:'#fff', fontSize:10, fontWeight:700, padding:'4px 14px', borderRadius:999, letterSpacing:'0.08em', whiteSpace:'nowrap' }}>
-                      MOST POPULAR
+                      RECOMMENDED
                     </div>
                   )}
                   <div style={{ marginBottom:6 }}>
-                    <div className="pp-plan-dot" style={{ background:plan.accent }}/>
                     <p className="pp-plan-name">{plan.name}</p>
                     <p className="pp-plan-desc">{plan.desc}</p>
                   </div>
                   <div style={{ marginBottom:20 }}>
-                    {price
-                      ? <><span className="pp-price">${price}</span><span style={{ color:'#52525b', fontSize:13 }}>/mo</span></>
-                      : <span className="pp-price">Custom</span>
-                    }
-                    {annual && price && <p style={{ fontSize:10, color:'#d4d4d8', marginTop:3 }}>billed annually</p>}
+                    {isFree && <><span className="pp-price">$0</span><span style={{ color:'#52525b', fontSize:13 }}>/mo</span></>}
+                    {isCloud && <><span className="pp-price">$0.01</span><span style={{ color:'#52525b', fontSize:13 }}>/task</span></>}
+                    {isSelfHosted && <><span className="pp-price">$10</span><span style={{ color:'#52525b', fontSize:13 }}>/mo</span></>}
+                    {isEnterprise && <span className="pp-price">Custom</span>}
+                    {isCloud && <p style={{ fontSize:10, color:'#71717a', marginTop:3 }}>$5/mo minimum</p>}
                   </div>
-                  {plan.monthly
-                    ? <Link to="/login" className="pp-cta-btn" style={{ background: plan.highlight ? '#7c3aed' : 'rgba(255,255,255,0.07)', color: plan.highlight ? '#fff' : '#d4d4d8', borderColor: plan.highlight ? 'transparent' : 'rgba(255,255,255,0.1)' }}>Start free trial</Link>
-                    : <a href="mailto:sales@stryda.ai" className="pp-cta-btn" style={{ background:'rgba(255,255,255,0.06)', color:'#d4d4d8', borderColor:'rgba(255,255,255,0.1)' }}>Contact sales</a>
+                  {isEnterprise
+                    ? <a href="mailto:info@stryda.ai?subject=Enterprise" className="pp-cta-btn" style={{ background:'rgba(255,255,255,0.06)', color:'#d4d4d8', borderColor:'rgba(255,255,255,0.1)' }}>Contact us</a>
+                    : <Link to="/login" className="pp-cta-btn" style={{ background: plan.highlight ? '#7c3aed' : 'rgba(255,255,255,0.07)', color: plan.highlight ? '#fff' : '#d4d4d8', borderColor: plan.highlight ? 'transparent' : 'rgba(255,255,255,0.1)' }}>{isFree ? 'Start free' : isCloud ? 'Start building' : 'Get started'}</Link>
                   }
                   <ul className="pp-features">
                     {plan.features.map(f => (
@@ -212,6 +215,28 @@ export default function PricingPage() {
             </R>
           ))}
         </div>
+      </section>
+
+      {/* How it works */}
+      <div className="pp-divider"/>
+      <section style={{ padding:'4rem 1.5rem', maxWidth:700, margin:'0 auto' }}>
+        <R>
+          <h2 style={{ fontSize:'clamp(1.4rem,2.5vw,1.8rem)', fontWeight:400, color:'#e4e4e7', marginBottom:'2rem' }}>how pricing works</h2>
+        </R>
+        <R delay={40}>
+          <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
+            {[
+              { q:'Cloud (pay per task)', a:'$0.01 per task. A task = one workflow run, one agent action, one chatbot message, or one form submission. $5/month minimum. No task limits, no workflow limits. You bring your own AI keys — you pay your AI provider directly.' },
+              { q:'Self-Hosted ($10/mo)', a:'Run the entire platform on your own servers with Docker. Unlimited tasks, unlimited users. $10/month covers the license and updates. You provide the server and AI keys.' },
+              { q:'Enterprise (custom)', a:'We deploy on your AWS/GCP/Azure, white-label it with your domain, maintain it for you. HIPAA/SOC2 ready. For agencies deploying for clients or companies that need managed infrastructure.' },
+            ].map(item => (
+              <div key={item.q} style={{ background:'rgba(255,255,255,0.02)', border:'1px solid rgba(255,255,255,0.06)', borderRadius:8, padding:'1.25rem' }}>
+                <p style={{ fontSize:14, fontWeight:500, color:'#d4d4d8', marginBottom:6 }}>{item.q}</p>
+                <p style={{ fontSize:13, color:'#52525b', lineHeight:1.65 }}>{item.a}</p>
+              </div>
+            ))}
+          </div>
+        </R>
       </section>
 
       {/* FAQ */}

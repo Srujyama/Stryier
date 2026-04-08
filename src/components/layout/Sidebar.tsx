@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList,
+  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, Cloud,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -34,6 +34,7 @@ const secondaryNav = [
   { to: '/templates', icon: BookTemplate, label: 'Templates' },
   { to: '/connections', icon: Plug, label: 'Connections' },
   { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
+  { to: '/deploy', icon: Cloud, label: 'Deploy' },
 ];
 
 interface SidebarProps {

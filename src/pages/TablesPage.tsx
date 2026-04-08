@@ -143,7 +143,7 @@ export default function TablesPage() {
           <p className="text-muted-foreground mt-1">Store and manage structured data like a spreadsheet</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setShowCopilot(true)} className="gap-1.5">
+          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
             <Sparkles size={14} className="text-violet-400" /> AI Copilot
           </Button>
           <Button onClick={() => setShowCreate(true)}>

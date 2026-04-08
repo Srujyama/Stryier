@@ -540,12 +540,52 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-# ── Plan limits (task-based, like Zapier) ──
-# A "task" = one workflow run, one agent run, one chatbot message, one form submission
+# ── Plan limits ──
+# Base plans: free, cloud (pay per task), self_hosted ($10/mo)
+# Add-ons unlock premium features on top of any plan
 PLAN_LIMITS = {
-    "free":       {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3},
-    "starter":    {"tasks_per_month": 750,   "workflows": 20,  "team_members": 1,  "chatbots": 5,  "agents": 3,  "tables": 10, "forms": 10, "ai_models": 22},
-    "pro":        {"tasks_per_month": 2000,  "workflows": 999, "team_members": 5,  "chatbots": 20, "agents": 10, "tables": 50, "forms": 50, "ai_models": 22},
-    "team":       {"tasks_per_month": 50000, "workflows": 999, "team_members": 25, "chatbots": 999,"agents": 50, "tables": 999,"forms": 999,"ai_models": 22},
-    "enterprise": {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22},
+    "free":        {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3,  "memory_entries": 50,   "audit_retention_days": 0,  "semantic_search": False},
+    "cloud":       {"tasks_per_month": 99999, "workflows": 999, "team_members": 1,  "chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 200,  "audit_retention_days": 7,  "semantic_search": False},
+    "self_hosted":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": 30, "semantic_search": False},
+    "enterprise":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": 365,"semantic_search": True},
 }
+
+# Add-on features — each unlocks on top of the base plan
+ADDON_FEATURES = {
+    "advanced_memory":    {"memory_entries": 99999, "semantic_search": True},   # $19/mo — Pinecone semantic search, unlimited memories
+    "audit_compliance":   {"audit_retention_days": 365},                        # $29/mo — full audit trail, compliance export, anomaly detection
+    "advanced_analytics": {},                                                    # $19/mo — cost breakdowns, ROI, forecasting
+    "priority_support":   {},                                                    # $49/mo — 2hr SLA, Slack channel
+    "white_label":        {},                                                    # $29/mo — remove branding, custom domain
+    "team_collab":        {"team_members": 25},                                  # $19/mo — 25 members, RBAC
+}
+
+
+class UserAddon(Base):
+    """Tracks active add-on subscriptions per user."""
+    __tablename__ = "user_addons"
+    __table_args__ = (Index("ix_user_addons_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    addon_key: Mapped[str] = mapped_column(String(50), nullable=False)  # advanced_memory, audit_compliance, etc.
+    stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
+    stripe_price_id: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active, canceled, past_due
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False)
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
+    """Compute effective limits by merging base plan limits with active add-ons."""
+    base = dict(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"]))
+    for addon_key in active_addons:
+        overrides = ADDON_FEATURES.get(addon_key, {})
+        for k, v in overrides.items():
+            if isinstance(v, bool):
+                base[k] = base.get(k, False) or v
+            elif isinstance(v, (int, float)):
+                base[k] = max(base.get(k, 0), v)
+    return base

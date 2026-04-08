@@ -4,11 +4,12 @@ import { guardDemo } from '../lib/demoGuard';
 import {
   ArrowLeft, ArrowDown, Play, Settings, AlertCircle, Check,
   Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
-  Activity, List, Upload,
+  Activity, List, Upload, Code2,
 } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client';
 import { LogoIcon } from '../components/common/Logo';
+import { WorkflowDeployPanel } from '../components/common/IntegrationSnippets';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
 import clsx from 'clsx';
 
@@ -29,6 +30,7 @@ export default function WorkflowEditorPage() {
   const [saving, setSaving] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showRuns, setShowRuns] = useState(false);
+  const [showDeploy, setShowDeploy] = useState(false);
   const [name, setName] = useState('');
   const [monthlyBudget, setMonthlyBudget] = useState(50);
   const [runStatus, setRunStatus] = useState<string | null>(null);
@@ -206,6 +208,15 @@ export default function WorkflowEditorPage() {
           >
             <Settings size={13} /> Settings
           </button>
+          <button
+            onClick={() => { setShowDeploy(!showDeploy); setShowRuns(false); }}
+            className={clsx(
+              'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
+              showDeploy ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
+            )}
+          >
+            <Code2 size={13} /> Integrate
+          </button>
           <span className={clsx(
             'px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider border',
             current.status === 'published'
@@ -297,6 +308,21 @@ export default function WorkflowEditorPage() {
             saving={saving}
           />
         </div>
+
+        {/* Deploy / Integrate panel */}
+        {showDeploy && (
+          <div className="w-96 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-y-auto">
+            <div className="flex items-center justify-between p-4 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground">Integrate This Workflow</h3>
+              <button onClick={() => setShowDeploy(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
+                <X size={14} />
+              </button>
+            </div>
+            <div className="p-4">
+              <WorkflowDeployPanel workflowId={id || ''} workflowName={name} />
+            </div>
+          </div>
+        )}
 
         {/* Runs panel */}
         {showRuns && (

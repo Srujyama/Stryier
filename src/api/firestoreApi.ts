@@ -127,11 +127,18 @@ export const firestoreWorkflows = {
     const ref = userDoc('workflows', id);
     const snap = await getDoc(ref);
     if (!snap.exists()) throw new Error('Workflow not found');
-    // Strip undefined values — Firestore rejects them
-    const clean: Record<string, unknown> = { updated_at: new Date().toISOString() };
-    for (const [k, v] of Object.entries(data)) {
-      if (v !== undefined) clean[k] = v;
-    }
+    // Deep-strip undefined values — Firestore rejects them even in nested objects
+    const stripUndefined = (obj: unknown): unknown => {
+      if (obj === undefined) return null;
+      if (obj === null || typeof obj !== 'object') return obj;
+      if (Array.isArray(obj)) return obj.map(stripUndefined);
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+        if (v !== undefined) out[k] = stripUndefined(v);
+      }
+      return out;
+    };
+    const clean = stripUndefined({ ...data, updated_at: new Date().toISOString() }) as Record<string, unknown>;
     await updateDoc(ref, clean);
     return normalizeDates({ id: snap.id, ...snap.data(), ...clean }) as WorkflowOut;
   },
