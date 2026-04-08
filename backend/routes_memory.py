@@ -108,6 +108,14 @@ async def delete_memory(
 
     db.delete(memory)
     await db.commit()
+
+    # Remove from Pinecone
+    try:
+        from vector_service import delete_memory as delete_vector
+        await delete_vector(memory_id)
+    except Exception:
+        pass
+
     return {"message": "Deleted"}
 
 

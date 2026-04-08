@@ -236,9 +236,10 @@ async def execute_workflow(run_id: str, db: AsyncSession):
     except Exception as e:
         logger.warning(f"Failed to create audit log: {e}")
 
-    # Auto-learn: save AI outputs as memories for future context
+    # Auto-learn: save AI outputs as memories AND index in Pinecone
     try:
         from models import Memory
+        new_memories = []
         for nid, res in (run.node_results or {}).items():
             r = res.get("result", res) if isinstance(res, dict) else {}
             if isinstance(r, str):
@@ -257,7 +258,27 @@ async def execute_workflow(run_id: str, db: AsyncSession):
                     workflow_name=workflow.name,
                 )
                 db.add(mem)
+                await db.flush()  # Get the ID
+                new_memories.append(mem)
         await db.commit()
+
+        # Index new memories in Pinecone for semantic search
+        if new_memories:
+            try:
+                from vector_service import upsert_memory
+                for mem in new_memories:
+                    await upsert_memory(
+                        memory_id=mem.id,
+                        user_id=workflow.user_id,
+                        content=mem.content,
+                        metadata={
+                            "type": "agent",
+                            "workflow": workflow.name,
+                            "tags": ",".join(mem.tags or []),
+                        },
+                    )
+            except Exception:
+                pass  # Pinecone indexing is non-fatal
     except Exception as e:
         logger.debug(f"Auto-learn memory save skipped: {e}")
 
@@ -735,25 +756,39 @@ async def _execute_ai_node(
     prompt_template = _substitute_variables(prompt_template, context)
     system_prompt = _substitute_variables(system_prompt, context)
 
-    # Inject relevant memories into system prompt for context awareness
-    # Uses Pinecone semantic search when available, falls back to recent memories
+    # ── MEMORY INJECTION — Stryda's key differentiator ──
+    # Zapier has no memory. Every workflow run is stateless.
+    # Stryda's AI nodes automatically retrieve the most relevant context
+    # using Pinecone semantic search, making responses personalized and aware.
     try:
         memory_entries = []
 
-        # Try semantic search via Pinecone first
+        # Step 1: Semantic search via Pinecone (finds RELEVANT memories, not just recent)
+        # "customer wants refund for order #4821" → finds that customer's full history
         try:
             from vector_service import search_memories
+            # Search using both the prompt AND any previous step outputs as context
+            search_query = prompt_template
+            for nid, result in context.items():
+                if isinstance(result, dict) and "text" in result:
+                    search_query += f" {result['text'][:200]}"
+                elif isinstance(result, str) and len(result) > 20:
+                    search_query += f" {result[:200]}"
+
             semantic_results = await search_memories(
                 user_id=workflow.user_id,
-                query=prompt_template,
-                top_k=5,
+                query=search_query[:2000],  # Limit search query length
+                top_k=8,
             )
             if semantic_results:
-                memory_entries = [r["content"] for r in semantic_results if r.get("content")]
+                memory_entries = [
+                    f"[relevance: {r['score']:.0%}] {r['content']}"
+                    for r in semantic_results if r.get("content")
+                ]
         except Exception:
             pass
 
-        # Fallback: fetch recent memories from DB
+        # Step 2: Fallback — fetch recent memories from DB if Pinecone unavailable
         if not memory_entries:
             from models import Memory
             mem_result = await db.execute(
@@ -763,9 +798,17 @@ async def _execute_ai_node(
             memories = mem_result.scalars().all()
             memory_entries = [f"[{m.type}] {m.content}" for m in memories if m.content]
 
+        # Step 3: Inject into system prompt
         if memory_entries:
             memory_context = "\n".join(memory_entries)
-            system_prompt += f"\n\n--- Relevant Context & Memory ---\nUse this context from past interactions and learned patterns for personalized responses:\n{memory_context}\n--- End Context ---"
+            system_prompt += (
+                "\n\n--- CONTEXT FROM MEMORY ---\n"
+                "The following is relevant context retrieved from past interactions, "
+                "customer data, and learned patterns. Use this to provide personalized, "
+                "context-aware responses. Reference specific details when relevant.\n\n"
+                f"{memory_context}\n"
+                "--- END CONTEXT ---"
+            )
     except Exception as e:
         logger.debug(f"Memory injection skipped: {e}")
 
