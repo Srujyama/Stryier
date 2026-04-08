@@ -109,6 +109,14 @@ async def create_agent(
     db.add(agent)
     await db.commit()
     await db.refresh(agent)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {
         "id": agent.id,
         "name": agent.name,
@@ -194,6 +202,14 @@ async def update_agent(
 
     await db.commit()
     await db.refresh(agent)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="updated", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {
         "id": agent.id,
         "name": agent.name,
@@ -227,8 +243,18 @@ async def delete_agent(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
+    agent_name = agent.name
+    agent_id_val = agent.id
     db.delete(agent)
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="deleted", resource_type="agent", resource_id=agent_id_val, resource_name=agent_name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {"message": "Deleted"}
 
 
@@ -256,6 +282,13 @@ async def run_agent(
     db.add(run)
     await db.commit()
     await db.refresh(run)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="run", resource_type="agent", resource_id=agent.id, resource_name=agent.name, details={"run_id": run.id})
+        await db.commit()
+    except Exception:
+        pass
 
     # Execute in background (non-blocking)
     asyncio.create_task(_run_agent_in_background(run.id))

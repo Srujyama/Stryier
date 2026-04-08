@@ -116,6 +116,14 @@ async def create_table(
     db.add(t)
     await db.commit()
     await db.refresh(t)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="table", resource_id=t.id, resource_name=t.name)
+        await db.commit()
+    except Exception:
+        pass
+
     return _table_dict(t, 0)
 
 
@@ -183,8 +191,18 @@ async def delete_table(
     if not t:
         raise HTTPException(status_code=404, detail="Table not found")
 
+    t_name = t.name
+    t_id = t.id
     db.delete(t)
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="deleted", resource_type="table", resource_id=t_id, resource_name=t_name)
+        await db.commit()
+    except Exception:
+        pass
+
     return {"message": "Deleted"}
 
 
@@ -247,6 +265,14 @@ async def create_record(
     db.add(record)
     await db.commit()
     await db.refresh(record)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="record", resource_id=record.id, resource_name="", details={"table_id": table_id})
+        await db.commit()
+    except Exception:
+        pass
+
     return _record_dict(record)
 
 

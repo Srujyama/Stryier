@@ -380,6 +380,14 @@ async def _handle_checkout_completed(db: AsyncSession, session: dict):
         ) if sub_details.get("current_period_end") else None
 
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="created", resource_type="subscription", resource_id=subscription_id, resource_name=plan, details={"plan": plan, "stripe_customer_id": customer_id})
+        await db.commit()
+    except Exception:
+        pass
+
     logger.info(f"User {user.id} subscribed to {plan} (sub: {subscription_id})")
 
 
@@ -424,6 +432,15 @@ async def _handle_subscription_updated(db: AsyncSession, subscription: dict):
                 user.plan = sub.plan
 
     await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        if sub:
+            await log_audit(db=db, user_id=sub.user_id, action="updated", resource_type="subscription", resource_id=subscription_id, resource_name=sub.plan, details={"status": status, "cancel_at_period_end": cancel_at_period_end})
+            await db.commit()
+    except Exception:
+        pass
+
     logger.info(f"Subscription {subscription_id} updated: status={status}")
 
 
