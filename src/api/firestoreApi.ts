@@ -267,29 +267,39 @@ export const firestoreApprovals = {
   },
 
   decide: async (id: string, action: 'approve' | 'reject'): Promise<ApprovalOut> => {
+    // Call the backend API which handles the approval AND resumes the workflow
+    try {
+      const { backendWorkflows } = await import('./backendApi');
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/approvals/${id}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // Also update Firestore for UI consistency
+        try {
+          const ref = userDoc('approvals', id);
+          await updateDoc(ref, { status: data.status, decided_by: data.decided_by, decided_at: data.decided_at });
+        } catch { /* non-fatal */ }
+        return data as ApprovalOut;
+      }
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[Approvals] Backend call failed, falling back to Firestore:', e);
+    }
+
+    // Fallback: update Firestore directly (won't resume workflow but at least updates UI)
     const ref = userDoc('approvals', id);
     const snap = await getDoc(ref);
     if (!snap.exists()) throw new Error('Approval not found');
-
     const now = new Date().toISOString();
     const newStatus = action === 'approve' ? 'approved' : 'rejected';
-    await updateDoc(ref, {
-      status: newStatus,
-      decided_by: auth.currentUser?.email || 'you',
-      decided_at: now,
-    });
-
-    // Also update the associated run
-    const approval = snap.data() as ApprovalOut;
-    try {
-      const runRef = userDoc('runs', approval.run_id);
-      await updateDoc(runRef, {
-        status: action === 'approve' ? 'completed' : 'cancelled',
-        completed_at: now,
-      });
-    } catch (e) {
-      if (import.meta.env.DEV) console.warn('[Approvals] Could not update run status (run may not exist):', e);
-    }
+    await updateDoc(ref, { status: newStatus, decided_by: auth.currentUser?.email || 'you', decided_at: now });
 
     return {
       ...normalizeDates({ id: snap.id, ...snap.data() }) as ApprovalOut,

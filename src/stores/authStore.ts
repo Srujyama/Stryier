@@ -86,13 +86,14 @@ export const useAuthStore = create<AuthState>((set) => ({
 
         // Guest users get demo data seeded; real users get a clean profile
         if (fbUser.isAnonymous) {
-          // Seed with a 10-second timeout so the UI never hangs
+          // Seed demo data in background — non-blocking, with short timeout
+          // The UI works immediately from demoData.ts local imports
           Promise.race([
             seedDemoDataIfNeeded(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Seed timeout')), 10000)),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Seed timeout')), 5000)),
           ])
             .then(() => log('seed', 'Demo data seeded for guest', fbUser.uid))
-            .catch(e => log('seed', 'Seed error (non-fatal):', e));
+            .catch(e => log('seed', 'Seed skipped (non-fatal):', e));
         } else {
           createUserProfile()
             .then(() => log('profile', 'User profile ensured for', fbUser.uid))
@@ -157,14 +158,24 @@ export const useAuthStore = create<AuthState>((set) => ({
   guestLogin: async () => {
     log('guestLogin', 'Starting anonymous sign-in...');
     set({ loading: true, error: null });
+
+    // Safety: clear loading after 8 seconds no matter what
+    const safetyTimer = setTimeout(() => {
+      if (useAuthStore.getState().loading) {
+        log('guestLogin', 'Safety timeout — clearing loading state');
+        set({ loading: false });
+      }
+    }, 8000);
+
     try {
       const result = await signInAnonymously(auth);
       log('guestLogin', 'signInAnonymously returned:', result.user.uid, 'isAnonymous:', result.user.isAnonymous);
-      // Don't set user here — onAuthStateChanged will handle it
+      // onAuthStateChanged will set user and clear loading
     } catch (e: unknown) {
       const msg = (e as Error).message;
       log('guestLogin', 'ERROR:', msg, e);
       set({ error: msg, loading: false });
+      clearTimeout(safetyTimer);
     }
   },
 

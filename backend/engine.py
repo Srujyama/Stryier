@@ -933,9 +933,20 @@ async def _execute_pdf(data: dict, context: dict, workflow: "Workflow", db: "Asy
         # Auto-collect text outputs from previous nodes
         parts = []
         for node_id, result in context.items():
+            # Handle dict with text key
             if isinstance(result, dict) and "text" in result:
                 parts.append(result["text"])
-            elif isinstance(result, str) and len(result) > 10:
+            # Handle stringified dict (from safe-serialization)
+            elif isinstance(result, str) and "'text':" in result:
+                try:
+                    import ast
+                    parsed = ast.literal_eval(result)
+                    if isinstance(parsed, dict) and "text" in parsed:
+                        parts.append(parsed["text"])
+                except Exception:
+                    if len(result) > 20:
+                        parts.append(result)
+            elif isinstance(result, str) and len(result) > 20:
                 parts.append(result)
         content = "\n\n".join(parts) if parts else "No content available."
 
