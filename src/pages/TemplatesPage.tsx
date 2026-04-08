@@ -79,9 +79,10 @@ export default function TemplatesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((t, i) => {
-            const nodeCount = t.canvas_data?.nodes?.length || 0;
-            const aiCount = t.canvas_data?.nodes?.filter(n => ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length || 0;
-            const hitlCount = t.canvas_data?.nodes?.filter(n => n.data.requiresApproval).length || 0;
+            const nodes = t.canvas_data?.nodes || [];
+            const nodeCount = nodes.length;
+            const aiCount = nodes.filter((n: any) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length;
+            const hitlCount = nodes.filter((n: any) => n.data?.requiresApproval).length;
             return (
               <Card key={t.id} className="group hover:border-foreground/10 transition-colors animate-fade-in" style={{ animationDelay: `${i * 40}ms` }}>
                 <CardContent className="p-5">

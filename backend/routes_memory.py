@@ -1,12 +1,13 @@
-"""Memory routes — CRUD for agent memory entries."""
+"""Memory routes — CRUD for agent memory entries with feature gating."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Memory
 from auth import get_current_user
 from schemas import MemoryCreate, MemoryOut
+from feature_gates import get_user_limits, check_semantic_search
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
@@ -61,6 +62,18 @@ async def create_memory(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new memory entry."""
+    # Check memory entry limit
+    limits = await get_user_limits(user, db)
+    max_entries = limits.get("memory_entries", 50)
+    current_count = (await db.execute(
+        select(func.count()).select_from(Memory).where(Memory.user_id == user.id)
+    )).scalar() or 0
+    if current_count >= max_entries:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Memory limit reached ({max_entries} entries). Upgrade to Advanced Memory add-on for unlimited storage.",
+        )
+
     memory = Memory(
         user_id=user.id,
         type=req.type,
@@ -74,15 +87,16 @@ async def create_memory(
     await db.commit()
     await db.refresh(memory)
 
-    # Index in Pinecone for semantic search
-    try:
-        from vector_service import upsert_memory
-        await upsert_memory(
-            memory_id=memory.id, user_id=user.id, content=memory.content,
-            metadata={"type": memory.type, "tags": ",".join(memory.tags or []), "workflow": memory.workflow_name or ""},
-        )
-    except Exception:
-        pass  # Non-fatal — memory is saved in DB regardless
+    # Index in Pinecone for semantic search (only if user has the add-on)
+    if limits.get("semantic_search", False):
+        try:
+            from vector_service import upsert_memory
+            await upsert_memory(
+                memory_id=memory.id, user_id=user.id, content=memory.content,
+                metadata={"type": memory.type, "tags": ",".join(memory.tags or []), "workflow": memory.workflow_name or ""},
+            )
+        except Exception:
+            pass  # Non-fatal — memory is saved in DB regardless
 
     return MemoryOut(
         id=memory.id, type=memory.type, content=memory.content,
@@ -130,9 +144,40 @@ async def memory_stats(
         select(Memory.type, func.count()).where(Memory.user_id == user.id).group_by(Memory.type)
     )
     counts = {r[0]: r[1] for r in result.all()}
+    limits = await get_user_limits(user, db)
     return {
         "total": sum(counts.values()),
         "user": counts.get("user", 0),
         "agent": counts.get("agent", 0),
         "system": counts.get("system", 0),
+        "limit": limits.get("memory_entries", 50),
+        "semantic_search": limits.get("semantic_search", False),
     }
+
+
+@router.post("/search")
+async def semantic_search_memories(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Semantic search across memories using Pinecone. Requires Advanced Memory add-on."""
+    has_semantic = await check_semantic_search(user, db)
+    if not has_semantic:
+        raise HTTPException(
+            status_code=403,
+            detail="Semantic search requires the Advanced Memory add-on ($19/mo). Upgrade in Settings > Billing.",
+        )
+
+    query_text = req.get("query", "")
+    if not query_text:
+        raise HTTPException(status_code=400, detail="Query text is required.")
+
+    top_k = req.get("top_k", 10)
+
+    try:
+        from vector_service import search_memories
+        results = await search_memories(user_id=user.id, query=query_text, top_k=top_k)
+        return {"results": results}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Semantic search failed: {str(e)}")
