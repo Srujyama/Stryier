@@ -361,9 +361,14 @@ export default function WorkflowEditorPage() {
                       <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-2">Node Results</p>
                       <div className="space-y-1.5">
                         {Object.entries(selectedRun.node_results).map(([nodeId, result]) => {
-                          const r = result as { status?: string; result?: Record<string, unknown> };
-                          const res = (typeof r.result === 'string' ? (() => { try { return JSON.parse(r.result); } catch { return r.result; } })() : r.result) as Record<string, unknown> | string | undefined;
-                          const resObj = typeof res === 'object' && res ? res : {};
+                          const r = result as { status?: string; result?: unknown };
+                          const resObj: Record<string, unknown> = (() => {
+                            const raw = r.result;
+                            if (typeof raw === 'object' && raw) return raw as Record<string, unknown>;
+                            if (typeof raw !== 'string') return {};
+                            try { const p = JSON.parse(raw); return typeof p === 'object' && p ? p : {}; } catch { /* ignore */ }
+                            try { const fixed = (raw as string).replace(/'/g, '"').replace(/True/g, 'true').replace(/False/g, 'false').replace(/None/g, 'null'); const p = JSON.parse(fixed); return typeof p === 'object' && p ? p : {}; } catch { return {}; }
+                          })();
                           const text = resObj.text as string | undefined;
                           const cost = resObj.cost as number | undefined;
                           const pdfBase64 = resObj.pdf_base64 as string | undefined;
