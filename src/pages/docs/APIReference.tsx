@@ -109,7 +109,7 @@ export default function APIReference() {
         </p>
 
         <CodeBlock language="bash" code={`curl ${BASE}/api/v1/workflows \\
-  -H "x-api-key: stryda_abc123..."`} />
+  -H "x-api-key: YOUR_API_KEY"`} />
 
         <div className="flex gap-4 mt-4">
           {[
