@@ -207,7 +207,10 @@ async def execute_agent(run_id: str, db: AsyncSession):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _build_tool_descriptions(agent: Agent) -> str:
-    """Build a text description of available tools from allowed integrations."""
+    """Build a text description of available tools from allowed integrations.
+
+    Includes field definitions so the AI agent knows what parameters to pass.
+    """
     lines = []
     allowed = agent.allowed_integrations or []
 
@@ -217,10 +220,19 @@ def _build_tool_descriptions(agent: Agent) -> str:
             continue
         action_list = []
         for act in app.actions:
-            # If allowed_actions is set, filter to only those
+            if act.type == "trigger":
+                continue  # Agents don't invoke triggers
             if agent.allowed_actions and act.key not in agent.allowed_actions:
                 continue
-            action_list.append(f"  - {app_id}.{act.key}: {act.description}")
+            desc = f"  - {app_id}.{act.key}: {act.description}"
+            if act.fields:
+                field_parts = []
+                for f in act.fields:
+                    req = " (required)" if f.required else " (optional)"
+                    default = f", default: {f.default}" if f.default else ""
+                    field_parts.append(f"      {f.key}{req}: {f.description}{default}")
+                desc += "\n    Parameters:\n" + "\n".join(field_parts)
+            action_list.append(desc)
         if action_list:
             lines.append(f"{app.name} ({app_id}):")
             lines.extend(action_list)
@@ -228,10 +240,6 @@ def _build_tool_descriptions(agent: Agent) -> str:
     # Always include the built-in web_browse tool
     lines.append("Built-in Tools:")
     lines.append("  - web_browse.fetch: Fetch a URL and return its text content. Input: {\"url\": \"https://...\"}")
-
-    if len(lines) == 2:
-        # Only the built-in tool is available
-        return "\n".join(lines)
 
     return "\n".join(lines)
 
