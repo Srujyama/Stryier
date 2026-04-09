@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Bot, Zap, GitBranch, MessageSquare, ArrowRight, Globe, Clock,
-  ChevronDown, ChevronUp, GripVertical,
+  ChevronDown, ChevronUp, GripVertical, Plug,
   CalendarClock, Mail, FileText, Brain, Tags, Sparkles, ImageIcon, Heart,
   Split, Repeat, Filter, Merge, ShieldAlert,
   Send, Hash, Database, Table2, Reply,
@@ -11,13 +11,15 @@ import {
   ScrollText, Archive, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { useApi } from '../../api/useApi';
+import type { CatalogApp } from '../../api/types';
 
 interface NodeTemplate {
   type: string;
   label: string;
   icon: typeof Bot;
   color: string;
-  category: 'triggers' | 'ai' | 'logic' | 'integrations' | 'data' | 'communication' | 'files' | 'utilities';
+  category: 'triggers' | 'ai' | 'logic' | 'integrations' | 'apps' | 'data' | 'communication' | 'files' | 'utilities';
   description: string;
 }
 
@@ -87,6 +89,7 @@ const CATEGORIES = [
   { key: 'ai' as const, label: 'AI Nodes' },
   { key: 'logic' as const, label: 'Logic' },
   { key: 'integrations' as const, label: 'Integrations' },
+  { key: 'apps' as const, label: 'Connected Apps' },
   { key: 'data' as const, label: 'Data' },
   { key: 'communication' as const, label: 'Communication' },
   { key: 'files' as const, label: 'Files' },
@@ -101,6 +104,34 @@ export default function NodePalette({ onAddNode }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [catalogApps, setCatalogApps] = useState<CatalogApp[]>([]);
+  const api = useApi();
+
+  // Load popular catalog apps to show as draggable nodes
+  useEffect(() => {
+    api.integrations.catalog({ popular_only: true }).then(apps => {
+      // Filter to apps that have at least one action (not just triggers)
+      // Exclude apps already in the built-in node palette
+      const builtInIds = new Set(NODE_TEMPLATES.map(t => t.type));
+      const withActions = apps.filter(a =>
+        !builtInIds.has(a.id) &&
+        a.actions.some(act => act.type === 'action')
+      );
+      setCatalogApps(withActions);
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Convert catalog apps to NodeTemplates for the "Connected Apps" category
+  const catalogTemplates: NodeTemplate[] = catalogApps.map(app => ({
+    type: app.id,
+    label: app.name,
+    icon: Plug,
+    color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30 hover:bg-cyan-500/20',
+    category: 'apps' as const,
+    description: `${app.action_count} actions`,
+  }));
+
+  const allTemplates = [...NODE_TEMPLATES, ...catalogTemplates];
 
   const toggleCategory = (key: string) => {
     setExpandedCategory(expandedCategory === key ? null : key);
@@ -112,12 +143,12 @@ export default function NodePalette({ onAddNode }: Props) {
   };
 
   const filteredTemplates = search.trim()
-    ? NODE_TEMPLATES.filter(t =>
+    ? allTemplates.filter(t =>
         t.label.toLowerCase().includes(search.toLowerCase()) ||
         t.description.toLowerCase().includes(search.toLowerCase()) ||
         t.type.toLowerCase().includes(search.toLowerCase())
       )
-    : NODE_TEMPLATES;
+    : allTemplates;
 
   if (collapsed) {
     return (

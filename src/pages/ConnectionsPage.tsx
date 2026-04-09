@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plug, Search, Check, ExternalLink, X,
-  Key, ArrowRight, Globe, Loader2, Unplug, Clock,
+  Key, ArrowRight, Globe, Loader2, Unplug, Clock, RefreshCw, AlertTriangle,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -79,20 +79,61 @@ export default function ConnectionsPage() {
     return () => clearTimeout(t);
   }, [search, fetchData]);
 
+  // ── Handle OAuth callback — process ?code=...&state=... from redirect ──
+  const oauthHandled = useRef(false);
+  useEffect(() => {
+    if (oauthHandled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code || !state) return;
+    oauthHandled.current = true;
+
+    // state format is "user_id:app_id"
+    const appId = state.includes(':') ? state.split(':').pop()! : state;
+    const redirectUri = `${window.location.origin}/connections`;
+
+    // Clean URL immediately
+    window.history.replaceState({}, '', '/connections');
+
+    setConnectingId(appId);
+    integrationsApi.oauthCallback(appId, code, redirectUri)
+      .then(() => {
+        showToast('success', `Connected successfully!`);
+        fetchData();
+      })
+      .catch((e: Error) => {
+        showToast('error', e.message || 'OAuth connection failed');
+      })
+      .finally(() => setConnectingId(null));
+  }, [integrationsApi, fetchData]);
+
+  // ── Refresh expired token ──
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const handleRefresh = async (appId: string) => {
+    setRefreshingId(appId);
+    try {
+      await integrationsApi.refresh(appId);
+      showToast('success', 'Token refreshed');
+      fetchData();
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    } finally {
+      setRefreshingId(null);
+    }
+  };
+
   const handleConnect = async (app: CatalogApp) => {
     if (!guardDemo('connect integrations')) return;
+
     // API key apps → show modal for key entry
     if (app.auth_type === 'api_key') {
       setApiKeyModal(app);
       return;
     }
 
-    // OAuth apps → redirect to provider login
+    // OAuth apps → initiate OAuth login flow
     if (app.auth_type === 'oauth2') {
-      if (!app.is_available) {
-        showToast('error', `${app.name} is coming soon`);
-        return;
-      }
       setConnectingId(app.id);
       try {
         const redirectUri = `${window.location.origin}/connections`;
@@ -105,7 +146,7 @@ export default function ConnectionsPage() {
       return;
     }
 
-    // "none" auth → just connect
+    // "none" / webhook auth → just connect
     setConnectingId(app.id);
     try {
       await integrationsApi.connectApiKey(app.id, '', {});
@@ -178,7 +219,8 @@ export default function ConnectionsPage() {
                 </div>
                 <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} className="text-muted-foreground hover:text-foreground"><X size={16} /></button>
               </div>
-              <Input type="password" value={apiKeyValue} onChange={e => setApiKeyValue(e.target.value)} placeholder="Paste your API key" autoFocus className="mb-3 font-mono" />
+              <Input type="password" value={apiKeyValue} onChange={e => setApiKeyValue(e.target.value)}
+                placeholder="Paste your API key" autoFocus className="mb-3 font-mono" />
               {apiKeyModal.api_key_url && (
                 <a href={apiKeyModal.api_key_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-4">
                   Get your {apiKeyModal.name} API key <ExternalLink size={10} />
@@ -234,21 +276,38 @@ export default function ConnectionsPage() {
                 <Check size={12} className="text-success" /> Connected ({connectedApps.length})
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {connectedApps.map(app => (
-                  <Card key={app.id} className="group">
+                {connectedApps.map(app => {
+                  const conn = connections.find(c => c.provider === app.id);
+                  const isExpired = conn?.is_expired || conn?.status === 'expired';
+                  const expiresSoon = conn?.expires_soon;
+                  return (
+                  <Card key={app.id} className={cn("group", isExpired && "border-destructive/30")}>
                     <CardContent className="p-4 flex items-center gap-3">
                       <AppIcon app={app} />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{app.name}</p>
-                        <p className="text-[10px] text-success">Connected</p>
+                        {isExpired ? (
+                          <p className="text-[10px] text-destructive flex items-center gap-1"><AlertTriangle size={10} /> Token expired</p>
+                        ) : expiresSoon ? (
+                          <p className="text-[10px] text-warning flex items-center gap-1"><Clock size={10} /> Expires soon</p>
+                        ) : (
+                          <p className="text-[10px] text-success">Connected</p>
+                        )}
                       </div>
+                      {(isExpired || expiresSoon) && app.auth_type === 'oauth2' && (
+                        <Button variant="ghost" size="sm" onClick={() => handleRefresh(app.id)} disabled={refreshingId === app.id}
+                          className="text-muted-foreground hover:text-foreground shrink-0" title="Refresh token">
+                          {refreshingId === app.id ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => handleDisconnect(app.id)} disabled={disconnectingId === app.id}
                         className="text-muted-foreground hover:text-destructive shrink-0">
                         {disconnectingId === app.id ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
                       </Button>
                     </CardContent>
                   </Card>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -279,18 +338,12 @@ export default function ConnectionsPage() {
                       {app.action_count > 0 && <Badge variant="secondary" className="text-[10px]">{app.action_count} actions</Badge>}
                       {app.trigger_count > 0 && <Badge variant="info" className="text-[10px]">{app.trigger_count} triggers</Badge>}
                     </div>
-                    {app.is_available ? (
-                      <Button size="sm" className="w-full" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
-                        {connectingId === app.id ? <><Loader2 size={12} className="animate-spin" /> Connecting...</> :
-                          app.auth_type === 'oauth2' ? <>Sign in with {app.name}</> :
-                          app.auth_type === 'api_key' ? <><Key size={12} /> Connect with API key</> :
-                          <><ArrowRight size={12} /> Connect</>}
-                      </Button>
-                    ) : (
-                      <Button size="sm" variant="outline" className="w-full" disabled>
-                        <Clock size={12} /> Coming soon
-                      </Button>
-                    )}
+                    <Button size="sm" className="w-full" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
+                      {connectingId === app.id ? <><Loader2 size={12} className="animate-spin" /> Connecting...</> :
+                        app.auth_type === 'oauth2' ? <>Sign in with {app.name}</> :
+                        app.auth_type === 'api_key' ? <><Key size={12} /> Connect with API key</> :
+                        <><ArrowRight size={12} /> Connect</>}
+                    </Button>
                   </CardContent>
                 </Card>
               ))}
