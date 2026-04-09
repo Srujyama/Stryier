@@ -310,9 +310,28 @@ async def run_agent(
 
 async def _run_agent_in_background(run_id: str):
     """Execute an agent run in the background with its own DB session."""
+    import logging
+    _logger = logging.getLogger(__name__)
     from database import async_session
-    async with async_session() as db:
-        await execute_agent(run_id, db)
+    try:
+        async with async_session() as db:
+            await execute_agent(run_id, db)
+    except Exception as e:
+        _logger.error(f"Background agent execution failed for run {run_id}: {e}", exc_info=True)
+        try:
+            async with async_session() as db:
+                from sqlalchemy import select
+                from models import AgentRun
+                result = await db.execute(select(AgentRun).where(AgentRun.id == run_id))
+                run = result.scalar_one_or_none()
+                if run and run.status == "running":
+                    run.status = "failed"
+                    run.output = {"error": str(e)}
+                    from datetime import datetime, timezone
+                    run.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+        except Exception:
+            pass
 
 
 # ── List runs ──
@@ -383,6 +402,7 @@ async def get_agent_run(
         "status": run.status,
         "trigger": run.trigger,
         "input_data": run.input_data,
+        "output": run.output or {},
         "steps": run.steps,
         "total_steps": run.total_steps,
         "total_tokens": run.total_tokens,
