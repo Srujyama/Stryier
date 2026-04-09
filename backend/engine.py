@@ -498,6 +498,8 @@ async def _execute_generic_integration(
 
     Looks up the app in the catalog, retrieves stored credentials,
     and makes authenticated HTTP API calls based on the action config.
+    Uses action schemas (endpoint, method, fields) when available.
+    Auto-refreshes OAuth tokens on 401 responses.
     Returns None if the node_type isn't a known integration.
     """
     from integrations_catalog import get_app
@@ -517,6 +519,27 @@ async def _execute_generic_integration(
 
     action_key = data.get("action", "")
     action_data = data.get("action_data", {})
+
+    # Look up action schema from catalog
+    action_def = None
+    for a in app.actions:
+        if a.key == action_key:
+            action_def = a
+            break
+
+    # Validate required fields if action schema exists
+    if action_def and action_def.fields:
+        missing = [f.key for f in action_def.fields if f.required and f.key not in action_data and not f.default]
+        if missing:
+            return {
+                "type": node_type, "app": app.name, "action": action_key,
+                "status": "error",
+                "error": f"Missing required fields: {', '.join(missing)}",
+            }
+        # Apply defaults for fields not provided
+        for f in action_def.fields:
+            if f.key not in action_data and f.default:
+                action_data[f.key] = f.default
 
     # Template any context variables into action_data
     for key, val in action_data.items():
@@ -540,26 +563,52 @@ async def _execute_generic_integration(
         else:
             headers[header_name] = access_token
 
-    # Determine endpoint and method from action
+    # Determine endpoint and method — prefer action schema, fall back to overrides
     base_url = app.base_url.rstrip("/")
-    endpoint = action_data.pop("_endpoint", f"/{action_key}")
-    method = action_data.pop("_method", "POST").upper()
+    if action_def and action_def.endpoint:
+        endpoint = action_def.endpoint
+        method = action_def.method.upper()
+    else:
+        endpoint = action_data.pop("_endpoint", f"/{action_key}")
+        method = action_data.pop("_method", "POST").upper()
+
+    # Interpolate path parameters like {channel_id} from action_data
+    import re as _re
+    path_params = _re.findall(r"\{(\w+)\}", endpoint)
+    for param in path_params:
+        if param in action_data:
+            endpoint = endpoint.replace(f"{{{param}}}", str(action_data.pop(param)))
+
     url = f"{base_url}{endpoint}" if not endpoint.startswith("http") else endpoint
+
+    async def _make_request(client: httpx.AsyncClient, hdrs: dict) -> httpx.Response:
+        if method == "GET":
+            return await client.get(url, headers=hdrs, params=action_data)
+        elif method == "PUT":
+            return await client.put(url, headers=hdrs, json=action_data)
+        elif method == "PATCH":
+            return await client.patch(url, headers=hdrs, json=action_data)
+        elif method == "DELETE":
+            return await client.delete(url, headers=hdrs, params=action_data)
+        else:  # POST (default)
+            return await client.post(url, headers=hdrs, json=action_data)
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            if method == "GET":
-                resp = await client.get(url, headers=headers, params=action_data)
-            elif method == "POST":
-                resp = await client.post(url, headers=headers, json=action_data)
-            elif method == "PUT":
-                resp = await client.put(url, headers=headers, json=action_data)
-            elif method == "PATCH":
-                resp = await client.patch(url, headers=headers, json=action_data)
-            elif method == "DELETE":
-                resp = await client.delete(url, headers=headers, params=action_data)
-            else:
-                resp = await client.post(url, headers=headers, json=action_data)
+            resp = await _make_request(client, headers)
+
+            # Auto-refresh OAuth token on 401 and retry once
+            if resp.status_code == 401 and app.auth_type == "oauth2":
+                logger.info(f"Got 401 from {app.name}, attempting token refresh...")
+                from routes_integrations import refresh_oauth_token
+                integration = await _get_integration_record(str(workflow.user_id), node_type, db)
+                if integration:
+                    refreshed = await refresh_oauth_token(integration, app, db)
+                    if refreshed:
+                        new_creds = await _get_integration_credentials(str(workflow.user_id), node_type, db)
+                        if new_creds:
+                            headers["Authorization"] = f"Bearer {new_creds['access_token']}"
+                            resp = await _make_request(client, headers)
 
         result_body = {}
         try:
@@ -714,20 +763,28 @@ def _substitute_variables(template: str, context: dict) -> str:
     return re.sub(r'\{\{(.+?)\}\}', replacer, template)
 
 
-async def _get_integration_credentials(user_id: str, provider: str, db: AsyncSession) -> dict | None:
-    """Look up a user's connected integration credentials for a provider."""
+async def _get_integration_record(user_id: str, provider: str, db: AsyncSession):
+    """Look up the raw Integration ORM object for a user + provider."""
     from models import Integration
-    from encryption import decrypt_value
-
     result = await db.execute(
         select(Integration).where(
             Integration.user_id == user_id,
             Integration.provider == provider,
-            Integration.status == "connected",
         )
     )
-    integration = result.scalar_one_or_none()
+    return result.scalar_one_or_none()
+
+
+async def _get_integration_credentials(user_id: str, provider: str, db: AsyncSession) -> dict | None:
+    """Look up a user's connected integration credentials for a provider."""
+    from encryption import decrypt_value
+
+    integration = await _get_integration_record(user_id, provider, db)
     if not integration:
+        return None
+
+    # Allow "expired" status — the caller may attempt a refresh
+    if integration.status not in ("connected", "expired"):
         return None
 
     creds: dict = {"provider": provider, "metadata": integration.provider_metadata or {}}

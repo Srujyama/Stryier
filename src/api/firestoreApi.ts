@@ -69,18 +69,159 @@ async function getAllDocs<T>(sub: string): Promise<T[]> {
 // ── Static catalog data (not user-specific) ──
 
 const CATALOG: CatalogApp[] = [
-  { id: 'slack', name: 'Slack', description: 'Send messages and notifications to Slack channels', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/slack', color: '#4A154B', auth_type: 'oauth2', is_available: true, is_popular: true, actions: [{ key: 'send_message', label: 'Send Message', description: 'Send a message to a channel', type: 'action' }], action_count: 3, trigger_count: 2 },
-  { id: 'gmail', name: 'Gmail', description: 'Send and manage emails via Gmail', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/gmail', color: '#EA4335', auth_type: 'oauth2', is_available: true, is_popular: true, actions: [{ key: 'send_email', label: 'Send Email', description: 'Send an email', type: 'action' }], action_count: 4, trigger_count: 3 },
-  { id: 'sheets', name: 'Google Sheets', description: 'Read and write Google Sheets data', category: 'Productivity', icon_url: 'https://cdn.simpleicons.org/googlesheets', color: '#34A853', auth_type: 'oauth2', is_available: true, is_popular: true, actions: [{ key: 'add_row', label: 'Add Row', description: 'Add a row to a sheet', type: 'action' }], action_count: 5, trigger_count: 2 },
-  { id: 'openai', name: 'OpenAI', description: 'Use GPT models for text generation', category: 'AI', icon_url: 'https://cdn.simpleicons.org/openai', color: '#412991', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://platform.openai.com/api-keys', actions: [{ key: 'chat_completion', label: 'Chat Completion', description: 'Generate text', type: 'action' }], action_count: 3, trigger_count: 0 },
-  { id: 'stripe', name: 'Stripe', description: 'Process payments and manage subscriptions', category: 'Payments', icon_url: 'https://cdn.simpleicons.org/stripe', color: '#635BFF', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://dashboard.stripe.com/apikeys', actions: [{ key: 'create_charge', label: 'Create Charge', description: 'Create a payment charge', type: 'action' }], action_count: 6, trigger_count: 4 },
-  { id: 'notion', name: 'Notion', description: 'Create and manage Notion pages and databases', category: 'Productivity', icon_url: 'https://cdn.simpleicons.org/notion', color: '#000000', auth_type: 'api_key', is_available: true, is_popular: false, api_key_url: 'https://www.notion.so/my-integrations', actions: [{ key: 'create_page', label: 'Create Page', description: 'Create a new page', type: 'action' }], action_count: 4, trigger_count: 1 },
-  { id: 'github', name: 'GitHub', description: 'Manage repos, issues, and pull requests', category: 'Developer Tools', icon_url: 'https://cdn.simpleicons.org/github', color: '#181717', auth_type: 'oauth2', is_available: true, is_popular: true, actions: [{ key: 'create_issue', label: 'Create Issue', description: 'Create a GitHub issue', type: 'action' }], action_count: 5, trigger_count: 3 },
-  { id: 'airtable', name: 'Airtable', description: 'Manage Airtable bases and records', category: 'Productivity', icon_url: 'https://cdn.simpleicons.org/airtable', color: '#18BFFF', auth_type: 'api_key', is_available: true, is_popular: false, api_key_url: 'https://airtable.com/create/tokens', actions: [{ key: 'create_record', label: 'Create Record', description: 'Create a new record', type: 'action' }], action_count: 4, trigger_count: 1 },
-  { id: 'hubspot', name: 'HubSpot', description: 'CRM, marketing, and sales automation', category: 'CRM', icon_url: 'https://cdn.simpleicons.org/hubspot', color: '#FF7A59', auth_type: 'oauth2', is_available: true, is_popular: true, actions: [{ key: 'create_contact', label: 'Create Contact', description: 'Create a CRM contact', type: 'action' }], action_count: 5, trigger_count: 3 },
-  { id: 'twilio', name: 'Twilio', description: 'Send SMS and voice messages', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/twilio', color: '#F22F46', auth_type: 'api_key', is_available: true, is_popular: false, api_key_url: 'https://www.twilio.com/console', actions: [{ key: 'send_sms', label: 'Send SMS', description: 'Send an SMS message', type: 'action' }], action_count: 3, trigger_count: 2 },
-  { id: 'jira', name: 'Jira', description: 'Project management and issue tracking', category: 'Developer Tools', icon_url: 'https://cdn.simpleicons.org/jira', color: '#0052CC', auth_type: 'oauth2', is_available: true, is_popular: false, actions: [{ key: 'create_issue', label: 'Create Issue', description: 'Create a Jira issue', type: 'action' }], action_count: 4, trigger_count: 2 },
-  { id: 'discord', name: 'Discord', description: 'Send messages to Discord channels', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/discord', color: '#5865F2', auth_type: 'webhook', is_available: true, is_popular: false, actions: [{ key: 'send_message', label: 'Send Message', description: 'Post a message', type: 'action' }], action_count: 2, trigger_count: 1 },
+  { id: 'slack', name: 'Slack', description: 'Send messages, create channels, manage notifications', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/slack', color: '#4A154B', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://api.slack.com/apps', action_count: 3, trigger_count: 1, actions: [
+    { key: 'send_message', label: 'Send Message', description: 'Send a message to a channel or user', type: 'action', endpoint: '/chat.postMessage', method: 'POST', fields: [
+      { key: 'channel', label: 'Channel', type: 'string', required: true, default: '', description: 'Channel ID or name (e.g., #general)', options: [] },
+      { key: 'text', label: 'Message Text', type: 'text', required: true, default: '', description: 'The message content', options: [] },
+    ]},
+    { key: 'create_channel', label: 'Create Channel', description: 'Create a new Slack channel', type: 'action', endpoint: '/conversations.create', method: 'POST', fields: [
+      { key: 'name', label: 'Channel Name', type: 'string', required: true, default: '', description: 'Name for the new channel', options: [] },
+    ]},
+    { key: 'new_message', label: 'New Message', description: 'Triggers when a new message is posted', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'gmail', name: 'Gmail', description: 'Send emails, read inbox, manage labels', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/gmail', color: '#EA4335', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://console.cloud.google.com/apis/credentials', action_count: 1, trigger_count: 1, actions: [
+    { key: 'send_email', label: 'Send Email', description: 'Send an email', type: 'action', endpoint: '/users/me/messages/send', method: 'POST', fields: [
+      { key: 'to', label: 'To', type: 'email', required: true, default: '', description: 'Recipient email address', options: [] },
+      { key: 'subject', label: 'Subject', type: 'string', required: true, default: '', description: 'Email subject line', options: [] },
+      { key: 'body', label: 'Body', type: 'text', required: true, default: '', description: 'Email body', options: [] },
+    ]},
+    { key: 'new_email', label: 'New Email', description: 'Triggers on new email', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'google_sheets', name: 'Google Sheets', description: 'Read, write, and update spreadsheet data', category: 'Productivity', icon_url: 'https://cdn.simpleicons.org/googlesheets', color: '#34A853', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://console.cloud.google.com/apis/credentials', action_count: 3, trigger_count: 1, actions: [
+    { key: 'append_row', label: 'Append Row', description: 'Add a row to a spreadsheet', type: 'action', endpoint: '/spreadsheets/{spreadsheet_id}/values/{range}:append', method: 'POST', fields: [
+      { key: 'spreadsheet_id', label: 'Spreadsheet ID', type: 'string', required: true, default: '', description: 'The ID from the spreadsheet URL', options: [] },
+      { key: 'range', label: 'Range', type: 'string', required: true, default: 'Sheet1', description: 'Sheet range (e.g., Sheet1!A:Z)', options: [] },
+      { key: 'values', label: 'Row Values', type: 'text', required: true, default: '', description: 'Comma-separated values for the new row', options: [] },
+    ]},
+    { key: 'read_rows', label: 'Read Rows', description: 'Read rows from a sheet', type: 'action', endpoint: '/spreadsheets/{spreadsheet_id}/values/{range}', method: 'GET', fields: [
+      { key: 'spreadsheet_id', label: 'Spreadsheet ID', type: 'string', required: true, default: '', description: 'The ID from the spreadsheet URL', options: [] },
+      { key: 'range', label: 'Range', type: 'string', required: true, default: '', description: 'Range to read (e.g., Sheet1!A1:D10)', options: [] },
+    ]},
+    { key: 'new_row', label: 'New Row', description: 'Triggers when a row is added', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'openai_app', name: 'OpenAI', description: 'Generate text, images, embeddings, and more', category: 'AI & ML', icon_url: 'https://cdn.simpleicons.org/openai/white', color: '#412991', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://platform.openai.com/api-keys', action_count: 2, trigger_count: 0, actions: [
+    { key: 'chat_completion', label: 'Chat Completion', description: 'Generate a chat response', type: 'action', endpoint: '/chat/completions', method: 'POST', fields: [
+      { key: 'model', label: 'Model', type: 'string', required: true, default: 'gpt-4o', description: 'Model ID (e.g., gpt-4o, gpt-4o-mini)', options: [] },
+      { key: 'messages', label: 'Messages', type: 'text', required: true, default: '', description: 'JSON array of messages [{role, content}]', options: [] },
+      { key: 'temperature', label: 'Temperature', type: 'number', required: false, default: '0.7', description: 'Sampling temperature (0-2)', options: [] },
+    ]},
+    { key: 'create_embedding', label: 'Create Embedding', description: 'Create text embeddings', type: 'action', endpoint: '/embeddings', method: 'POST', fields: [
+      { key: 'model', label: 'Model', type: 'string', required: true, default: 'text-embedding-3-small', description: 'Embedding model ID', options: [] },
+      { key: 'input', label: 'Input Text', type: 'text', required: true, default: '', description: 'Text to embed', options: [] },
+    ]},
+  ]},
+  { id: 'stripe', name: 'Stripe', description: 'Create charges, manage subscriptions, handle invoices', category: 'Payments', icon_url: 'https://cdn.simpleicons.org/stripe', color: '#635BFF', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://dashboard.stripe.com/apikeys', action_count: 2, trigger_count: 1, actions: [
+    { key: 'create_charge', label: 'Create Charge', description: 'Create a one-time charge', type: 'action', endpoint: '/charges', method: 'POST', fields: [
+      { key: 'amount', label: 'Amount (cents)', type: 'number', required: true, default: '', description: 'Charge amount in cents (e.g., 1000 = $10.00)', options: [] },
+      { key: 'currency', label: 'Currency', type: 'string', required: true, default: 'usd', description: 'Three-letter currency code', options: [] },
+      { key: 'source', label: 'Source/Token', type: 'string', required: true, default: '', description: 'Payment source token or card ID', options: [] },
+    ]},
+    { key: 'create_customer', label: 'Create Customer', description: 'Create a new customer', type: 'action', endpoint: '/customers', method: 'POST', fields: [
+      { key: 'email', label: 'Email', type: 'email', required: true, default: '', description: 'Customer email address', options: [] },
+      { key: 'name', label: 'Name', type: 'string', required: false, default: '', description: 'Customer full name', options: [] },
+    ]},
+    { key: 'new_payment', label: 'New Payment', description: 'Triggers on successful payment', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'notion', name: 'Notion', description: 'Create pages, update databases, manage workspace', category: 'Productivity', icon_url: 'https://cdn.simpleicons.org/notion', color: '#000000', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://www.notion.so/my-integrations', action_count: 3, trigger_count: 1, actions: [
+    { key: 'create_page', label: 'Create Page', description: 'Create a new Notion page', type: 'action', endpoint: '/pages', method: 'POST', fields: [
+      { key: 'parent_id', label: 'Parent Page/DB ID', type: 'string', required: true, default: '', description: 'ID of the parent page or database', options: [] },
+      { key: 'title', label: 'Title', type: 'string', required: true, default: '', description: 'Page title', options: [] },
+      { key: 'content', label: 'Content', type: 'text', required: false, default: '', description: 'Page content (markdown)', options: [] },
+    ]},
+    { key: 'add_db_row', label: 'Add Database Row', description: 'Add a row to a Notion database', type: 'action', endpoint: '/pages', method: 'POST', fields: [
+      { key: 'database_id', label: 'Database ID', type: 'string', required: true, default: '', description: 'The Notion database ID', options: [] },
+      { key: 'properties', label: 'Properties', type: 'text', required: true, default: '', description: 'JSON object of row properties', options: [] },
+    ]},
+    { key: 'new_db_row', label: 'New Database Row', description: 'Triggers on new row', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'github', name: 'GitHub', description: 'Create issues, PRs, manage repos', category: 'Developer Tools', icon_url: 'https://cdn.simpleicons.org/github/white', color: '#181717', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://github.com/settings/tokens', action_count: 2, trigger_count: 2, actions: [
+    { key: 'create_issue', label: 'Create Issue', description: 'Create a new issue', type: 'action', endpoint: '/repos/{owner}/{repo}/issues', method: 'POST', fields: [
+      { key: 'owner', label: 'Owner', type: 'string', required: true, default: '', description: 'Repository owner', options: [] },
+      { key: 'repo', label: 'Repository', type: 'string', required: true, default: '', description: 'Repository name', options: [] },
+      { key: 'title', label: 'Title', type: 'string', required: true, default: '', description: 'Issue title', options: [] },
+      { key: 'body', label: 'Body', type: 'text', required: false, default: '', description: 'Issue description (Markdown)', options: [] },
+    ]},
+    { key: 'new_issue', label: 'New Issue', description: 'Triggers on new issue', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+    { key: 'new_pr', label: 'New Pull Request', description: 'Triggers on new PR', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'hubspot', name: 'HubSpot', description: 'Manage contacts, deals, companies, and tickets', category: 'CRM & Sales', icon_url: 'https://cdn.simpleicons.org/hubspot', color: '#FF7A59', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://developers.hubspot.com/docs/api/private-apps', action_count: 3, trigger_count: 1, actions: [
+    { key: 'create_contact', label: 'Create Contact', description: 'Create a new contact', type: 'action', endpoint: '/crm/v3/objects/contacts', method: 'POST', fields: [
+      { key: 'email', label: 'Email', type: 'email', required: true, default: '', description: 'Contact email address', options: [] },
+      { key: 'firstname', label: 'First Name', type: 'string', required: false, default: '', description: 'Contact first name', options: [] },
+      { key: 'lastname', label: 'Last Name', type: 'string', required: false, default: '', description: 'Contact last name', options: [] },
+    ]},
+    { key: 'create_deal', label: 'Create Deal', description: 'Create a new deal', type: 'action', endpoint: '/crm/v3/objects/deals', method: 'POST', fields: [
+      { key: 'dealname', label: 'Deal Name', type: 'string', required: true, default: '', description: 'Name of the deal', options: [] },
+      { key: 'amount', label: 'Amount', type: 'number', required: false, default: '', description: 'Deal amount', options: [] },
+    ]},
+    { key: 'new_contact', label: 'New Contact', description: 'Triggers on new contact', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'sendgrid', name: 'SendGrid', description: 'Send transactional and marketing emails', category: 'Email', icon_url: 'https://cdn.simpleicons.org/sendgrid', color: '#1A82E2', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://app.sendgrid.com/settings/api_keys', action_count: 1, trigger_count: 0, actions: [
+    { key: 'send_email', label: 'Send Email', description: 'Send a transactional email', type: 'action', endpoint: '/mail/send', method: 'POST', fields: [
+      { key: 'to', label: 'To Email', type: 'email', required: true, default: '', description: 'Recipient email address', options: [] },
+      { key: 'subject', label: 'Subject', type: 'string', required: true, default: '', description: 'Email subject line', options: [] },
+      { key: 'content', label: 'Content', type: 'text', required: true, default: '', description: 'Email body (HTML or plain text)', options: [] },
+      { key: 'from', label: 'From Email', type: 'email', required: true, default: '', description: 'Verified sender email', options: [] },
+    ]},
+  ]},
+  { id: 'twilio', name: 'Twilio', description: 'Send SMS, make calls, WhatsApp messaging', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/twilio', color: '#F22F46', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://console.twilio.com', action_count: 2, trigger_count: 0, actions: [
+    { key: 'send_sms', label: 'Send SMS', description: 'Send an SMS message', type: 'action', endpoint: '/Accounts/{account_sid}/Messages.json', method: 'POST', fields: [
+      { key: 'To', label: 'To Phone Number', type: 'string', required: true, default: '', description: 'Recipient phone (E.164 format)', options: [] },
+      { key: 'From', label: 'From Phone Number', type: 'string', required: true, default: '', description: 'Your Twilio phone number', options: [] },
+      { key: 'Body', label: 'Message Body', type: 'text', required: true, default: '', description: 'The SMS message text', options: [] },
+    ]},
+  ]},
+  { id: 'discord', name: 'Discord', description: 'Send messages, manage servers', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/discord', color: '#5865F2', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://discord.com/developers/applications', action_count: 2, trigger_count: 0, actions: [
+    { key: 'send_message', label: 'Send Message', description: 'Send a message to a channel', type: 'action', endpoint: '/channels/{channel_id}/messages', method: 'POST', fields: [
+      { key: 'channel_id', label: 'Channel ID', type: 'string', required: true, default: '', description: 'The Discord channel ID', options: [] },
+      { key: 'content', label: 'Message Content', type: 'text', required: true, default: '', description: 'The message text', options: [] },
+    ]},
+  ]},
+  { id: 'anthropic_app', name: 'Anthropic', description: 'Claude AI for text generation and analysis', category: 'AI & ML', icon_url: 'https://cdn.simpleicons.org/anthropic/white', color: '#191919', auth_type: 'api_key', is_available: true, is_popular: true, api_key_url: 'https://console.anthropic.com/settings/keys', action_count: 1, trigger_count: 0, actions: [
+    { key: 'create_message', label: 'Create Message', description: 'Generate a response with Claude', type: 'action', endpoint: '/messages', method: 'POST', fields: [
+      { key: 'model', label: 'Model', type: 'string', required: true, default: 'claude-sonnet-4-20250514', description: 'Model ID', options: [] },
+      { key: 'messages', label: 'Messages', type: 'text', required: true, default: '', description: 'JSON array of messages [{role, content}]', options: [] },
+      { key: 'max_tokens', label: 'Max Tokens', type: 'number', required: true, default: '1024', description: 'Maximum tokens to generate', options: [] },
+    ]},
+  ]},
+  { id: 'airtable', name: 'Airtable', description: 'Create, read, update records in bases', category: 'Productivity', icon_url: 'https://cdn.simpleicons.org/airtable', color: '#18BFFF', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://airtable.com/create/tokens', action_count: 2, trigger_count: 1, actions: [
+    { key: 'create_record', label: 'Create Record', description: 'Create a new record', type: 'action', endpoint: '/{base_id}/{table_name}', method: 'POST', fields: [
+      { key: 'base_id', label: 'Base ID', type: 'string', required: true, default: '', description: 'The Airtable base ID', options: [] },
+      { key: 'table_name', label: 'Table Name', type: 'string', required: true, default: '', description: 'Name of the table', options: [] },
+      { key: 'fields', label: 'Fields', type: 'text', required: true, default: '', description: 'JSON object of field name to value pairs', options: [] },
+    ]},
+    { key: 'new_record', label: 'New Record', description: 'Triggers on new record', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'jira', name: 'Jira', description: 'Create issues, manage sprints, track projects', category: 'Developer Tools', icon_url: 'https://cdn.simpleicons.org/jira', color: '#0052CC', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://id.atlassian.com/manage-profile/security/api-tokens', action_count: 2, trigger_count: 1, actions: [
+    { key: 'create_issue', label: 'Create Issue', description: 'Create a new Jira issue', type: 'action', endpoint: '/rest/api/3/issue', method: 'POST', fields: [
+      { key: 'project_key', label: 'Project Key', type: 'string', required: true, default: '', description: 'Jira project key (e.g., PROJ)', options: [] },
+      { key: 'summary', label: 'Summary', type: 'string', required: true, default: '', description: 'Issue title/summary', options: [] },
+      { key: 'description', label: 'Description', type: 'text', required: false, default: '', description: 'Issue description', options: [] },
+      { key: 'issuetype', label: 'Issue Type', type: 'select', required: true, default: 'Task', description: 'Type of issue', options: ['Task', 'Bug', 'Story', 'Epic'] },
+    ]},
+    { key: 'new_issue', label: 'New Issue', description: 'Triggers on new issue', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
+  { id: 'salesforce', name: 'Salesforce', description: 'Manage leads, contacts, opportunities', category: 'CRM & Sales', icon_url: 'https://cdn.simpleicons.org/salesforce', color: '#00A1E0', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://help.salesforce.com/s/articleView?id=sf.user_security_token.htm', action_count: 2, trigger_count: 0, actions: [
+    { key: 'create_lead', label: 'Create Lead', description: 'Create a new lead', type: 'action', endpoint: '/sobjects/Lead', method: 'POST', fields: [
+      { key: 'LastName', label: 'Last Name', type: 'string', required: true, default: '', description: 'Lead last name', options: [] },
+      { key: 'Company', label: 'Company', type: 'string', required: true, default: '', description: 'Company name', options: [] },
+      { key: 'Email', label: 'Email', type: 'email', required: false, default: '', description: 'Lead email', options: [] },
+    ]},
+    { key: 'create_opportunity', label: 'Create Opportunity', description: 'Create a new opportunity', type: 'action', endpoint: '/sobjects/Opportunity', method: 'POST', fields: [
+      { key: 'Name', label: 'Opportunity Name', type: 'string', required: true, default: '', description: 'Name of the opportunity', options: [] },
+      { key: 'StageName', label: 'Stage', type: 'string', required: true, default: '', description: 'Opportunity stage', options: [] },
+      { key: 'CloseDate', label: 'Close Date', type: 'string', required: true, default: '', description: 'Expected close date (YYYY-MM-DD)', options: [] },
+    ]},
+  ]},
+  { id: 'webhook', name: 'Webhooks', description: 'Send and receive HTTP webhooks to any URL', category: 'Automation', icon_url: 'https://cdn.simpleicons.org/webhook/white', color: '#000000', auth_type: 'none', is_available: true, is_popular: true, action_count: 1, trigger_count: 1, actions: [
+    { key: 'send_request', label: 'Send HTTP Request', description: 'Make a custom HTTP request to any URL', type: 'action', endpoint: '', method: 'POST', fields: [
+      { key: 'url', label: 'URL', type: 'url', required: true, default: '', description: 'The full URL to send the request to', options: [] },
+      { key: 'method', label: 'HTTP Method', type: 'select', required: true, default: 'POST', description: 'HTTP method', options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+      { key: 'headers', label: 'Headers', type: 'text', required: false, default: '', description: 'JSON object of headers', options: [] },
+      { key: 'body', label: 'Body', type: 'text', required: false, default: '', description: 'Request body (JSON)', options: [] },
+    ]},
+    { key: 'receive_webhook', label: 'Receive Webhook', description: 'Triggers on incoming webhook', type: 'trigger', endpoint: '', method: 'POST', fields: [] },
+  ]},
 ];
 
 // ══════════════════════════════════════════════════════════════
@@ -634,78 +775,146 @@ export const firestoreIntegrations = {
   },
 
   connections: async (): Promise<AppConnection[]> => {
+    // Try backend first — it has the encrypted credentials and real token status
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/integrations/connections`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) return res.json();
+    } catch {
+      // Backend unavailable — fall through to Firestore
+    }
     return getAllDocs<AppConnection>('connections');
   },
 
   connectApiKey: async (app_id: string, _api_key?: string, _metadata?: Record<string, unknown>): Promise<{ status: string; app_id: string }> => {
-    const id = `conn-${Date.now()}`;
-    const conn: AppConnection = {
-      id,
-      provider: app_id,
-      status: 'connected',
-      scopes: 'read,write',
-      metadata: _metadata || {},
-      connected_at: new Date().toISOString(),
-      token_expires_at: null,
-    };
-    await setDoc(userDoc('connections', id), conn);
-    return { status: 'connected', app_id };
-  },
-
-  getOAuthUrl: async (app_id: string, redirect_uri: string): Promise<{ authorize_url: string }> => {
-    // Attempt to get a real OAuth URL from the backend
+    // Send API key to backend for encrypted storage + execution
     try {
       const token = await auth.currentUser?.getIdToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
-      const res = await fetch(`${backendUrl}/api/integrations/${app_id}/oauth-url?redirect_uri=${encodeURIComponent(redirect_uri)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        return await res.json();
-      }
-    } catch {
-      // Backend unavailable — fall through
-    }
-    // If backend is unavailable or OAuth is not configured, inform the user
-    throw new Error(`OAuth for ${app_id} is not yet configured. Please connect using an API key instead, or contact support.`);
-  },
-
-  oauthCallback: async (app_id: string, code: string, redirect_uri: string): Promise<{ status: string; app_id: string }> => {
-    // Forward callback to backend for token exchange
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
-      const res = await fetch(`${backendUrl}/api/integrations/${app_id}/oauth-callback`, {
+      const res = await fetch(`${backendUrl}/api/integrations/connect/api-key`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, redirect_uri }),
+        body: JSON.stringify({ app_id, api_key: _api_key || '', metadata: _metadata || {} }),
       });
       if (res.ok) {
-        const result = await res.json();
-        // Store connection locally too
+        // Also store locally for fast UI reads
         const id = `conn-${Date.now()}`;
         const conn: AppConnection = {
           id,
           provider: app_id,
           status: 'connected',
-          scopes: result.scopes || 'read,write',
-          metadata: {},
+          scopes: 'read,write',
+          metadata: _metadata || {},
           connected_at: new Date().toISOString(),
-          token_expires_at: result.token_expires_at || null,
+          token_expires_at: null,
         };
         await setDoc(userDoc('connections', id), conn);
         return { status: 'connected', app_id };
       }
-      throw new Error('OAuth callback failed');
+      const err = await res.json().catch(() => ({ detail: 'Connection failed' }));
+      throw new Error(err.detail || `Failed to connect ${app_id}`);
     } catch (e) {
-      throw new Error(`OAuth connection for ${app_id} failed: ${(e as Error).message}`);
+      if (e instanceof Error && !e.message.includes('fetch')) throw e;
+      // Backend unavailable — store locally only (won't work for execution)
+      const id = `conn-${Date.now()}`;
+      const conn: AppConnection = {
+        id,
+        provider: app_id,
+        status: 'connected',
+        scopes: 'read,write',
+        metadata: _metadata || {},
+        connected_at: new Date().toISOString(),
+        token_expires_at: null,
+      };
+      await setDoc(userDoc('connections', id), conn);
+      return { status: 'connected', app_id };
     }
+  },
+
+  getOAuthUrl: async (app_id: string, redirect_uri: string): Promise<{ authorize_url: string }> => {
+    // Get OAuth URL from backend
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const res = await fetch(`${backendUrl}/api/integrations/oauth/authorize-url/${app_id}?redirect_uri=${encodeURIComponent(redirect_uri)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+      const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
+      throw new Error(err.detail || `OAuth URL request failed (${res.status})`);
+    } catch (e) {
+      if (e instanceof Error && !e.message.includes('fetch')) throw e;
+      throw new Error(`OAuth for ${app_id} is not yet configured. Please connect using an API key instead, or contact support.`);
+    }
+  },
+
+  oauthCallback: async (app_id: string, code: string, redirect_uri: string): Promise<{ status: string; app_id: string }> => {
+    // Forward callback to backend for token exchange
+    const token = await auth.currentUser?.getIdToken();
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+    const res = await fetch(`${backendUrl}/api/integrations/connect/oauth/callback`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app_id, code, redirect_uri }),
+    });
+    if (res.ok) {
+      const result = await res.json();
+      // Store connection locally too
+      const id = `conn-${Date.now()}`;
+      const conn: AppConnection = {
+        id,
+        provider: app_id,
+        status: 'connected',
+        scopes: result.scopes || 'read,write',
+        metadata: {},
+        connected_at: new Date().toISOString(),
+        token_expires_at: result.token_expires_at || null,
+      };
+      await setDoc(userDoc('connections', id), conn);
+      return { status: 'connected', app_id };
+    }
+    const err = await res.json().catch(() => ({ detail: 'OAuth callback failed' }));
+    throw new Error(err.detail || `OAuth connection for ${app_id} failed`);
+  },
+
+  refresh: async (app_id: string): Promise<{ status: string; app_id: string }> => {
+    const token = await auth.currentUser?.getIdToken();
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+    const res = await fetch(`${backendUrl}/api/integrations/connections/${app_id}/refresh`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      // Update local connection status
+      const conns = await getAllDocs<AppConnection>('connections');
+      const conn = conns.find(c => c.provider === app_id);
+      if (conn) {
+        await setDoc(userDoc('connections', conn.id), { ...conn, status: 'connected', token_expires_at: null });
+      }
+      return res.json();
+    }
+    const err = await res.json().catch(() => ({ detail: 'Refresh failed' }));
+    throw new Error(err.detail || `Token refresh for ${app_id} failed. Please reconnect.`);
   },
 
   disconnect: async (app_id: string): Promise<{ status: string; app_id: string }> => {
     const conns = await getAllDocs<AppConnection>('connections');
     const conn = conns.find(c => c.provider === app_id);
     if (conn) await deleteDoc(userDoc('connections', conn.id));
+    // Also disconnect on backend
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      await fetch(`${backendUrl}/api/integrations/connections/${app_id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch { /* Backend disconnect is best-effort */ }
     return { status: 'disconnected', app_id };
   },
 };
