@@ -28,6 +28,9 @@ JWT_EXPIRATION_HOURS = 24
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./stryda.db")
 
+# Frontend URL — used for OAuth redirect URIs
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+
 # CORS — restrict in production
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8000").split(",")
 
