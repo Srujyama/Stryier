@@ -182,10 +182,13 @@ _cors_origins = [
     "https://stryda.fly.dev",
     "http://localhost:5173",
     "http://localhost:8000",
+    "http://localhost:5050",
+    "http://localhost:3000",
 ] + ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins if IS_PRODUCTION else ["*"],
+    # Embed endpoints (chatbot widget) must work from any origin — customer websites
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

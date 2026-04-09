@@ -20,18 +20,22 @@ import {
   firestorePlatformKeys,
 } from './firestoreApi';
 
+// Singleton — all underlying objects are module-level, so this never needs to change.
+// Returning the same reference prevents stale closures in useCallback/useEffect deps.
+const API = {
+  dashboard: firestoreDashboard,
+  workflows: firestoreWorkflows,
+  approvals: firestoreApprovals,
+  budget: firestoreBudget,
+  templates: firestoreTemplates,
+  memory: firestoreMemory,
+  settings: firestoreSettings,
+  notifications: firestoreNotifications,
+  integrations: firestoreIntegrations,
+  webhooks: firestoreWebhooks,
+  platformKeys: firestorePlatformKeys,
+};
+
 export function useApi() {
-  return {
-    dashboard: firestoreDashboard,
-    workflows: firestoreWorkflows,
-    approvals: firestoreApprovals,
-    budget: firestoreBudget,
-    templates: firestoreTemplates,
-    memory: firestoreMemory,
-    settings: firestoreSettings,
-    notifications: firestoreNotifications,
-    integrations: firestoreIntegrations,
-    webhooks: firestoreWebhooks,
-    platformKeys: firestorePlatformKeys,
-  };
+  return API;
 }

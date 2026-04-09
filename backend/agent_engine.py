@@ -118,6 +118,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 })
                 run.status = "completed"
                 run.steps = steps
+                run.output = {"final_answer": parsed["final_answer"]}
                 run.total_steps = step_num
                 run.total_tokens = total_tokens
                 run.total_cost = total_cost

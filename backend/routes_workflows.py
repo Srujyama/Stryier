@@ -1,6 +1,9 @@
 import asyncio
 import json
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
+
+logger = logging.getLogger(__name__)
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -250,8 +253,25 @@ async def run_workflow(
 async def _run_in_background(run_id: str):
     """Execute a workflow run in the background with its own DB session."""
     from database import async_session
-    async with async_session() as db:
-        await execute_workflow(run_id, db)
+    try:
+        async with async_session() as db:
+            await execute_workflow(run_id, db)
+    except Exception as e:
+        # If execution crashes, mark the run as failed so it doesn't stay stuck on "running"
+        logger.error(f"Background workflow execution failed for run {run_id}: {e}", exc_info=True)
+        try:
+            async with async_session() as db:
+                from sqlalchemy import select
+                result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
+                run = result.scalar_one_or_none()
+                if run and run.status == "running":
+                    run.status = "failed"
+                    run.output_data = {"error": str(e)}
+                    from datetime import datetime, timezone
+                    run.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+        except Exception:
+            pass  # Last resort — at least we logged the original error
 
 
 @router.get("/{workflow_id}/runs", response_model=list[RunOut])

@@ -80,7 +80,6 @@ async def webhook_ingress(slug: str, request: Request):
                 Workflow.user_id == endpoint.user_id,
                 Workflow.trigger_type == "webhook",
                 Workflow.webhook_id == endpoint.id,
-                Workflow.is_active == True,
             )
         )
         workflow = wf_result.scalar_one_or_none()
@@ -114,8 +113,21 @@ async def webhook_ingress(slug: str, request: Request):
         wf_id = workflow.id
 
         async def _run_workflow_bg(rid: str):
-            async with async_session() as bg_db:
-                await execute_workflow(rid, bg_db)
+            try:
+                async with async_session() as bg_db:
+                    await execute_workflow(rid, bg_db)
+            except Exception as e:
+                logger.error(f"Webhook-triggered workflow failed: {e}", exc_info=True)
+                try:
+                    async with async_session() as bg_db:
+                        r = await bg_db.execute(select(WorkflowRun).where(WorkflowRun.id == rid))
+                        wr = r.scalar_one_or_none()
+                        if wr and wr.status == "running":
+                            wr.status = "failed"
+                            wr.output_data = {"error": str(e)}
+                            await bg_db.commit()
+                except Exception:
+                    pass
 
         asyncio.create_task(_run_workflow_bg(run_id))
 

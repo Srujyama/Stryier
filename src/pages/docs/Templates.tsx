@@ -165,7 +165,7 @@ export default function Templates() {
         <CodeBlock
           language="bash"
           code={`curl -X POST https://api.stryda.io/v1/templates/tpl_support_triage/instantiate \\
-  -H "Authorization: Bearer sk_live_abc123def456" \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "name": "My Custom Support Triage",
