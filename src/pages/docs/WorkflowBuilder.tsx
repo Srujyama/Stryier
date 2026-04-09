@@ -30,7 +30,7 @@ const nodeTypes = [
     description:
       'Sends a prompt to an LLM and returns the raw response text.',
     details:
-      'Configure the model (Claude 3.5 Sonnet, Claude 3 Opus, GPT-4o, GPT-4 Turbo, GPT-3.5 Turbo), system prompt, temperature (0.0–2.0), and max tokens. The prompt can reference outputs from upstream nodes via {{node_id.output}} template syntax.',
+      'Configure the model (Claude Opus 4, Claude Sonnet 4.5, GPT-4.1, GPT-4o, Gemini 2.5 Pro, and 16 more), system prompt, temperature (0.0–2.0), and max tokens. The prompt can reference outputs from upstream nodes via {{node_id.output}} template syntax.',
   },
   {
     name: 'AI Decision',

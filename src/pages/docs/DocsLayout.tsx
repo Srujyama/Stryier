@@ -11,6 +11,9 @@ import {
   ArrowLeft,
   Search,
   ExternalLink,
+  MessageSquare,
+  Bot,
+  Database,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useState } from 'react';
@@ -36,9 +39,9 @@ const sidebarSections: SidebarSection[] = [
     ],
   },
   {
-    title: 'Core Concepts',
+    title: 'Products',
     items: [
-      { to: '/docs/workflow-builder', label: 'Workflow Builder', icon: Blocks },
+      { to: '/docs/workflow-builder', label: 'Workflows', icon: Blocks },
       { to: '/docs/human-in-the-loop', label: 'Human-in-the-Loop', icon: UserCheck },
       { to: '/docs/cost-control', label: 'Cost Control', icon: DollarSign },
     ],

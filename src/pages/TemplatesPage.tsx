@@ -1,103 +1,364 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2 } from 'lucide-react';
+import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2, MessageSquare, Cpu, Table2, FileText, Search, Zap } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { TemplateOut } from '../api/client';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
+import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 
+// ── Product types ──
+type ProductType = 'all' | 'workflow' | 'chatbot' | 'agent' | 'table' | 'form';
+
+const PRODUCT_TABS: { key: ProductType; label: string; icon: typeof Zap }[] = [
+  { key: 'all', label: 'All', icon: BookTemplate },
+  { key: 'workflow', label: 'Workflows', icon: GitBranch },
+  { key: 'chatbot', label: 'Chatbots', icon: MessageSquare },
+  { key: 'agent', label: 'Agents', icon: Cpu },
+  { key: 'table', label: 'Tables', icon: Table2 },
+  { key: 'form', label: 'Forms', icon: FileText },
+];
+
+// ── Static templates for non-workflow products ──
+interface StaticTemplate {
+  id: string;
+  product: ProductType;
+  category: string;
+  name: string;
+  description: string;
+}
+
+const CHATBOT_TEMPLATES: StaticTemplate[] = [
+  // Customer Support
+  { id: 'cb-support-general', product: 'chatbot', category: 'customer-support', name: 'General Support Bot', description: 'Answer common questions about your product, pricing, and features using a knowledge base.' },
+  { id: 'cb-support-technical', product: 'chatbot', category: 'customer-support', name: 'Technical Support Bot', description: 'Help users troubleshoot issues with step-by-step guidance and documentation links.' },
+  { id: 'cb-support-onboarding', product: 'chatbot', category: 'customer-support', name: 'Onboarding Assistant', description: 'Guide new users through setup, account configuration, and first steps.' },
+  { id: 'cb-support-faq', product: 'chatbot', category: 'customer-support', name: 'FAQ Bot', description: 'Instant answers to frequently asked questions. Reduces ticket volume by 40-60%.' },
+  // Sales
+  { id: 'cb-sales-lead', product: 'chatbot', category: 'sales', name: 'Lead Qualification Bot', description: 'Qualify inbound leads by asking budget, timeline, and needs before routing to sales.' },
+  { id: 'cb-sales-product', product: 'chatbot', category: 'sales', name: 'Product Recommendation Bot', description: 'Recommend products based on customer preferences and browsing history.' },
+  { id: 'cb-sales-booking', product: 'chatbot', category: 'sales', name: 'Demo Booking Bot', description: 'Let prospects book demos directly through chat. Integrates with calendar tools.' },
+  // Internal
+  { id: 'cb-internal-hr', product: 'chatbot', category: 'internal', name: 'HR Policy Bot', description: 'Answer employee questions about PTO, benefits, expenses, and company policies.' },
+  { id: 'cb-internal-it', product: 'chatbot', category: 'internal', name: 'IT Helpdesk Bot', description: 'Handle common IT requests: password resets, VPN setup, software access.' },
+  { id: 'cb-internal-wiki', product: 'chatbot', category: 'internal', name: 'Knowledge Base Search', description: 'Chat interface for your internal wiki. Finds answers across Notion, Confluence, or Google Docs.' },
+  // E-commerce
+  { id: 'cb-ecom-order', product: 'chatbot', category: 'e-commerce', name: 'Order Status Bot', description: 'Let customers check order status, tracking, and estimated delivery times.' },
+  { id: 'cb-ecom-returns', product: 'chatbot', category: 'e-commerce', name: 'Returns & Refunds Bot', description: 'Guide customers through the return process and initiate refund requests.' },
+];
+
+const AGENT_TEMPLATES: StaticTemplate[] = [
+  // Research
+  { id: 'ag-research-market', product: 'agent', category: 'research', name: 'Market Research Agent', description: 'Research competitors, market trends, and industry reports. Outputs structured summaries.' },
+  { id: 'ag-research-content', product: 'agent', category: 'research', name: 'Content Research Agent', description: 'Research topics, find sources, and compile outlines for blog posts and articles.' },
+  { id: 'ag-research-academic', product: 'agent', category: 'research', name: 'Academic Research Agent', description: 'Search papers, summarize findings, and identify key citations for a research topic.' },
+  { id: 'ag-research-competitor', product: 'agent', category: 'research', name: 'Competitor Intelligence Agent', description: 'Monitor competitor product launches, pricing changes, job postings, and press releases.' },
+  { id: 'ag-research-patent', product: 'agent', category: 'research', name: 'Patent Research Agent', description: 'Search patent databases for prior art, analyze claims, and summarize relevant filings.' },
+  // Data Processing
+  { id: 'ag-data-extract', product: 'agent', category: 'data-processing', name: 'Data Extraction Agent', description: 'Extract structured data from unstructured sources (PDFs, emails, web pages).' },
+  { id: 'ag-data-clean', product: 'agent', category: 'data-processing', name: 'Data Cleaning Agent', description: 'Identify and fix data quality issues: duplicates, missing fields, format inconsistencies.' },
+  { id: 'ag-data-enrich', product: 'agent', category: 'data-processing', name: 'Data Enrichment Agent', description: 'Enrich records with additional data from APIs, web scraping, or AI inference.' },
+  { id: 'ag-data-migrate', product: 'agent', category: 'data-processing', name: 'Data Migration Agent', description: 'Map fields between schemas, transform data formats, and validate after migration.' },
+  { id: 'ag-data-reconcile', product: 'agent', category: 'data-processing', name: 'Data Reconciliation Agent', description: 'Compare records across two systems, identify discrepancies, and generate a diff report.' },
+  // Automation
+  { id: 'ag-auto-email', product: 'agent', category: 'automation', name: 'Email Triage Agent', description: 'Read incoming emails, classify priority, draft responses, and route to the right team.' },
+  { id: 'ag-auto-social', product: 'agent', category: 'automation', name: 'Social Media Agent', description: 'Monitor mentions, draft responses, and schedule posts across platforms.' },
+  { id: 'ag-auto-report', product: 'agent', category: 'automation', name: 'Report Generation Agent', description: 'Pull data from multiple sources, analyze trends, and generate weekly reports.' },
+  { id: 'ag-auto-scheduler', product: 'agent', category: 'automation', name: 'Meeting Scheduler Agent', description: 'Find optimal meeting times across calendars, send invites, and handle rescheduling.' },
+  { id: 'ag-auto-followup', product: 'agent', category: 'automation', name: 'Follow-up Agent', description: 'Track conversations and tasks, send follow-up reminders, and escalate overdue items.' },
+  { id: 'ag-auto-invoice', product: 'agent', category: 'automation', name: 'Invoice Processing Agent', description: 'Read invoices, extract line items, match to POs, and route for approval.' },
+  // Code & DevOps
+  { id: 'ag-dev-review', product: 'agent', category: 'code-devops', name: 'Code Review Agent', description: 'Review pull requests for bugs, security issues, and style violations.' },
+  { id: 'ag-dev-docs', product: 'agent', category: 'code-devops', name: 'Documentation Agent', description: 'Generate and update documentation from code comments, READMEs, and API specs.' },
+  { id: 'ag-dev-incident', product: 'agent', category: 'code-devops', name: 'Incident Response Agent', description: 'Analyze alerts, check logs, identify root cause, and suggest fixes.' },
+  { id: 'ag-dev-migration', product: 'agent', category: 'code-devops', name: 'Dependency Update Agent', description: 'Check for outdated dependencies, assess breaking changes, and create upgrade PRs.' },
+  { id: 'ag-dev-test', product: 'agent', category: 'code-devops', name: 'Test Generation Agent', description: 'Analyze code and generate unit tests, edge cases, and integration test scaffolds.' },
+  { id: 'ag-dev-deploy', product: 'agent', category: 'code-devops', name: 'Deploy Monitor Agent', description: 'Watch deployments, check health metrics post-deploy, and auto-rollback on error spikes.' },
+  // Sales & CRM
+  { id: 'ag-sales-lead', product: 'agent', category: 'sales', name: 'Lead Scoring Agent', description: 'Score inbound leads based on firmographics, behavior, and engagement signals.' },
+  { id: 'ag-sales-outreach', product: 'agent', category: 'sales', name: 'Outreach Personalization Agent', description: 'Research prospects and craft personalized outreach emails based on their company and role.' },
+  { id: 'ag-sales-proposal', product: 'agent', category: 'sales', name: 'Proposal Writer Agent', description: 'Draft sales proposals tailored to prospect needs, pulling from case studies and pricing.' },
+  { id: 'ag-sales-crm', product: 'agent', category: 'sales', name: 'CRM Hygiene Agent', description: 'Audit CRM data, flag stale deals, update missing fields, and deduplicate contacts.' },
+  // Customer Success
+  { id: 'ag-cs-onboard', product: 'agent', category: 'customer-success', name: 'Onboarding Agent', description: 'Guide new customers through setup, check milestone completion, and send helpful resources.' },
+  { id: 'ag-cs-health', product: 'agent', category: 'customer-success', name: 'Health Score Agent', description: 'Calculate customer health scores from usage, support tickets, NPS, and engagement data.' },
+  { id: 'ag-cs-renewal', product: 'agent', category: 'customer-success', name: 'Renewal Prep Agent', description: 'Prepare renewal packages: usage summary, ROI metrics, expansion opportunities.' },
+  // Legal & Compliance
+  { id: 'ag-legal-contract', product: 'agent', category: 'legal', name: 'Contract Review Agent', description: 'Review contracts for risky clauses, non-standard terms, and missing protections.' },
+  { id: 'ag-legal-privacy', product: 'agent', category: 'legal', name: 'Privacy Audit Agent', description: 'Scan codebase and data flows for GDPR/CCPA compliance issues and PII exposure.' },
+  { id: 'ag-legal-compliance', product: 'agent', category: 'legal', name: 'Regulatory Monitor Agent', description: 'Track regulatory changes in your industry and assess impact on your business.' },
+];
+
+const TABLE_TEMPLATES: StaticTemplate[] = [
+  // CRM
+  { id: 'tb-crm-contacts', product: 'table', category: 'crm', name: 'Contacts', description: 'Track contacts with name, email, company, phone, status, and notes.' },
+  { id: 'tb-crm-deals', product: 'table', category: 'crm', name: 'Deal Pipeline', description: 'Track deals through stages: Lead > Qualified > Proposal > Negotiation > Won/Lost.' },
+  { id: 'tb-crm-companies', product: 'table', category: 'crm', name: 'Companies', description: 'Company directory with size, industry, revenue, and associated contacts.' },
+  // Project Management
+  { id: 'tb-pm-tasks', product: 'table', category: 'project-management', name: 'Task Tracker', description: 'Track tasks with assignee, priority, due date, status, and tags.' },
+  { id: 'tb-pm-bugs', product: 'table', category: 'project-management', name: 'Bug Tracker', description: 'Log bugs with severity, steps to reproduce, assignee, and resolution status.' },
+  { id: 'tb-pm-sprints', product: 'table', category: 'project-management', name: 'Sprint Board', description: 'Manage sprint items: story points, status (Backlog/In Progress/Done), and assignees.' },
+  // Content
+  { id: 'tb-content-calendar', product: 'table', category: 'content', name: 'Content Calendar', description: 'Plan content with publish date, author, status, channel, and topic.' },
+  { id: 'tb-content-assets', product: 'table', category: 'content', name: 'Asset Library', description: 'Organize images, videos, and documents with tags, URLs, and usage notes.' },
+  // Operations
+  { id: 'tb-ops-inventory', product: 'table', category: 'operations', name: 'Inventory', description: 'Track products with SKU, quantity, location, reorder point, and supplier.' },
+  { id: 'tb-ops-vendors', product: 'table', category: 'operations', name: 'Vendor Directory', description: 'Manage vendors with contact info, contract terms, and payment details.' },
+];
+
+const FORM_TEMPLATES: StaticTemplate[] = [
+  // Feedback
+  { id: 'fm-feedback-nps', product: 'form', category: 'feedback', name: 'NPS Survey', description: 'Net Promoter Score survey with rating and open-ended follow-up question.' },
+  { id: 'fm-feedback-csat', product: 'form', category: 'feedback', name: 'Customer Satisfaction', description: 'Rate satisfaction with support interaction. Star rating + comments.' },
+  { id: 'fm-feedback-product', product: 'form', category: 'feedback', name: 'Product Feedback', description: 'Collect feature requests, bug reports, and improvement suggestions.' },
+  // Lead Generation
+  { id: 'fm-lead-contact', product: 'form', category: 'lead-generation', name: 'Contact Form', description: 'Simple contact form with name, email, subject, and message.' },
+  { id: 'fm-lead-demo', product: 'form', category: 'lead-generation', name: 'Demo Request', description: 'Capture demo requests with company size, use case, and preferred time.' },
+  { id: 'fm-lead-waitlist', product: 'form', category: 'lead-generation', name: 'Waitlist Signup', description: 'Early access waitlist with email, role, and what they are looking forward to.' },
+  // HR & Recruiting
+  { id: 'fm-hr-application', product: 'form', category: 'hr', name: 'Job Application', description: 'Collect applications with resume upload, cover letter, and work history.' },
+  { id: 'fm-hr-onboarding', product: 'form', category: 'hr', name: 'Employee Onboarding', description: 'New hire checklist: personal info, emergency contact, equipment preferences.' },
+  { id: 'fm-hr-timeoff', product: 'form', category: 'hr', name: 'Time Off Request', description: 'PTO request form with date range, type, and manager approval.' },
+  // Events
+  { id: 'fm-event-rsvp', product: 'form', category: 'events', name: 'Event RSVP', description: 'Event registration with name, email, dietary preferences, and plus-one option.' },
+  { id: 'fm-event-speaker', product: 'form', category: 'events', name: 'Speaker Submission', description: 'Call for speakers form with talk title, abstract, bio, and topic tags.' },
+];
+
+const ALL_STATIC_TEMPLATES = [...CHATBOT_TEMPLATES, ...AGENT_TEMPLATES, ...TABLE_TEMPLATES, ...FORM_TEMPLATES];
+
 export default function TemplatesPage() {
-  const [items, setItems] = useState<TemplateOut[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
-  const [selectedCat, setSelectedCat] = useState('');
+  const [workflowTemplates, setWorkflowTemplates] = useState<TemplateOut[]>([]);
+  const [workflowCategories, setWorkflowCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [cloning, setCloning] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [productType, setProductType] = useState<ProductType>('all');
+  const [selectedCat, setSelectedCat] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
   const api = useApi();
-
-  const [error, setError] = useState<string | null>(null);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     Promise.all([api.templates.list(), api.templates.categories()])
-      .then(([t, c]) => { setItems(t); setCategories(c); })
+      .then(([t, c]) => { setWorkflowTemplates(t); setWorkflowCategories(c); })
       .catch((e) => setError((e as Error).message || 'Failed to load templates'))
       .finally(() => setLoading(false));
   }, []);
 
-  const filtered = selectedCat ? items.filter(t => t.template_category === selectedCat) : items;
+  // Build categories for the selected product type
+  const getCategoriesForProduct = (): string[] => {
+    if (productType === 'all') return [];
+    if (productType === 'workflow') return workflowCategories;
+    const templates = ALL_STATIC_TEMPLATES.filter(t => t.product === productType);
+    return [...new Set(templates.map(t => t.category))];
+  };
 
-  const handleClone = async (id: string) => {
+  const currentCategories = getCategoriesForProduct();
+
+  // Filter templates
+  const getFilteredTemplates = (): { id: string; product: string; category: string; name: string; description: string; canvas_data?: any }[] => {
+    const q = searchQuery.toLowerCase();
+    let results: any[] = [];
+
+    // Workflow templates (from backend)
+    if (productType === 'all' || productType === 'workflow') {
+      const wfFiltered = workflowTemplates
+        .filter(t => !selectedCat || t.template_category === selectedCat)
+        .filter(t => !q || t.name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q))
+        .map(t => ({ ...t, product: 'workflow', category: t.template_category }));
+      results.push(...wfFiltered);
+    }
+
+    // Static templates
+    if (productType === 'all' || productType !== 'workflow') {
+      const staticFiltered = ALL_STATIC_TEMPLATES
+        .filter(t => productType === 'all' || t.product === productType)
+        .filter(t => !selectedCat || t.category === selectedCat)
+        .filter(t => !q || t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q));
+      results.push(...staticFiltered);
+    }
+
+    return results;
+  };
+
+  const filtered = getFilteredTemplates();
+
+  const handleCloneWorkflow = async (id: string) => {
     setCloning(id);
     try {
       const wf = await api.templates.clone(id);
       navigate(`/workflows/${wf.id}`);
     } catch (e) {
-      if (import.meta.env.DEV) console.error('Failed to clone template:', e);
       setError((e as Error).message || 'Failed to clone template');
       setTimeout(() => setError(null), 4000);
     } finally { setCloning(null); }
   };
 
+  const handleUseStatic = (template: StaticTemplate) => {
+    // Navigate to the create page for the product with the template name pre-filled
+    const routes: Record<string, string> = {
+      chatbot: '/chatbots',
+      agent: '/agents',
+      table: '/tables',
+      form: '/forms',
+    };
+    navigate(routes[template.product] || '/templates', { state: { templateName: template.name, templateDescription: template.description } });
+  };
+
+  const getProductIcon = (product: string) => {
+    const icons: Record<string, typeof Zap> = { workflow: GitBranch, chatbot: MessageSquare, agent: Cpu, table: Table2, form: FileText };
+    return icons[product] || BookTemplate;
+  };
+
+  const getProductColor = (product: string) => {
+    const colors: Record<string, string> = {
+      workflow: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+      chatbot: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+      agent: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+      table: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+      form: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
+    };
+    return colors[product] || 'bg-muted text-muted-foreground';
+  };
+
+  // Count per product
+  const counts: Record<string, number> = {
+    all: workflowTemplates.length + ALL_STATIC_TEMPLATES.length,
+    workflow: workflowTemplates.length,
+    chatbot: CHATBOT_TEMPLATES.length,
+    agent: AGENT_TEMPLATES.length,
+    table: TABLE_TEMPLATES.length,
+    form: FORM_TEMPLATES.length,
+  };
+
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
-      <div className="mb-10">
-        <h1 className="text-3xl font-semibold tracking-tight">Templates</h1>
-        <p className="text-muted-foreground mt-1">Pre-built workflows ready to customize and deploy</p>
+      <div className="flex items-start justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Templates</h1>
+          <p className="text-muted-foreground mt-1">Pre-built templates for workflows, chatbots, agents, tables, and forms</p>
+        </div>
+        <div className="relative">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search templates..."
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            className="pl-9 w-64"
+          />
+        </div>
       </div>
 
-      {/* Category filter */}
-      <div className="flex gap-1 mb-8 border-b border-border">
-        <button onClick={() => setSelectedCat('')} className={cn(
-          'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
-          !selectedCat ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-        )}>All</button>
-        {categories.map(c => (
-          <button key={c} onClick={() => setSelectedCat(c)} className={cn(
-            'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors capitalize',
-            selectedCat === c ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}>{c.replaceAll('-', ' ')}</button>
-        ))}
+      {/* Product type tabs */}
+      <div className="flex gap-1 mb-6 border-b border-border">
+        {PRODUCT_TABS.map(tab => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => { setProductType(tab.key); setSelectedCat(''); }}
+              className={cn(
+                'flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
+                productType === tab.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <Icon size={14} />
+              {tab.label}
+              <span className="text-xs text-muted-foreground ml-1">({counts[tab.key]})</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Error toast */}
-      {error && (
-        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-6 text-sm text-destructive">
-          {error}
+      {/* Category filter (within selected product) */}
+      {currentCategories.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-6">
+          <button
+            onClick={() => setSelectedCat('')}
+            className={cn(
+              'px-3 py-1.5 text-xs font-medium rounded-full transition-colors border',
+              !selectedCat ? 'bg-foreground text-background border-foreground' : 'bg-transparent text-muted-foreground border-border hover:text-foreground hover:border-foreground/30',
+            )}
+          >
+            All
+          </button>
+          {currentCategories.map(c => (
+            <button
+              key={c}
+              onClick={() => setSelectedCat(c)}
+              className={cn(
+                'px-3 py-1.5 text-xs font-medium rounded-full transition-colors border capitalize',
+                selectedCat === c ? 'bg-foreground text-background border-foreground' : 'bg-transparent text-muted-foreground border-border hover:text-foreground hover:border-foreground/30',
+              )}
+            >
+              {c.replaceAll('-', ' ')}
+            </button>
+          ))}
         </div>
       )}
 
+      {/* Error */}
+      {error && (
+        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-6 text-sm text-destructive">{error}</div>
+      )}
+
+      {/* Templates grid */}
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20">
           <BookTemplate size={28} className="text-muted-foreground/30 mx-auto mb-4" />
-          <p className="text-muted-foreground">No templates in this category</p>
+          <p className="text-muted-foreground">{searchQuery ? 'No templates match your search' : 'No templates in this category'}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((t, i) => {
-            const nodes = t.canvas_data?.nodes || [];
+            const isWorkflow = (t as any).product === 'workflow' || (t as any).is_template;
+            const product = (t as any).product || 'workflow';
+            const ProductIcon = getProductIcon(product);
+            const nodes = isWorkflow ? ((t as any).canvas_data?.nodes || []) : [];
             const nodeCount = nodes.length;
             const aiCount = nodes.filter((n: any) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length;
             const hitlCount = nodes.filter((n: any) => n.data?.requiresApproval).length;
+            const category = (t as any).category || (t as any).template_category || '';
+
             return (
-              <Card key={t.id} className="group hover:border-foreground/10 transition-colors animate-fade-in" style={{ animationDelay: `${i * 40}ms` }}>
+              <Card key={t.id} className="group hover:border-foreground/10 transition-colors animate-fade-in" style={{ animationDelay: `${Math.min(i, 20) * 30}ms` }}>
                 <CardContent className="p-5">
-                  <div className="flex items-start justify-between mb-3">
-                    <Badge variant="secondary" className="capitalize text-[10px]">{t.template_category.replaceAll('-', ' ')}</Badge>
+                  <div className="flex items-center gap-2 mb-3">
+                    <Badge className={cn('text-[10px] border', getProductColor(product))}>
+                      <ProductIcon size={10} className="mr-1" />
+                      {product}
+                    </Badge>
+                    {category && (
+                      <Badge variant="secondary" className="capitalize text-[10px]">{category.replaceAll('-', ' ')}</Badge>
+                    )}
                   </div>
-                  <h3 className="text-base font-semibold mb-1">{t.name}</h3>
+                  <h3 className="text-sm font-semibold mb-1">{t.name}</h3>
                   <p className="text-xs text-muted-foreground line-clamp-2 mb-4">{t.description}</p>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground mb-4">
-                    <span className="flex items-center gap-1"><GitBranch size={10} /> {nodeCount} nodes</span>
-                    {aiCount > 0 && <span className="flex items-center gap-1"><Bot size={10} /> {aiCount} AI</span>}
-                    {hitlCount > 0 && <span className="flex items-center gap-1"><Shield size={10} /> {hitlCount} gates</span>}
-                  </div>
-                  <Button size="sm" className="w-full" onClick={() => handleClone(t.id)} disabled={cloning === t.id}>
-                    {cloning === t.id ? <><Loader2 size={12} className="animate-spin" /> Cloning...</> : <><Copy size={12} /> Use template</>}
+
+                  {isWorkflow && nodeCount > 0 && (
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground mb-4">
+                      <span className="flex items-center gap-1"><GitBranch size={10} /> {nodeCount} nodes</span>
+                      {aiCount > 0 && <span className="flex items-center gap-1"><Bot size={10} /> {aiCount} AI</span>}
+                      {hitlCount > 0 && <span className="flex items-center gap-1"><Shield size={10} /> {hitlCount} gates</span>}
+                    </div>
+                  )}
+
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={() => isWorkflow ? handleCloneWorkflow(t.id) : handleUseStatic(t as any)}
+                    disabled={cloning === t.id}
+                  >
+                    {cloning === t.id ? (
+                      <><Loader2 size={12} className="animate-spin" /> Cloning...</>
+                    ) : (
+                      <><Copy size={12} /> {isWorkflow ? 'Use template' : 'Get started'}</>
+                    )}
                   </Button>
                 </CardContent>
               </Card>
