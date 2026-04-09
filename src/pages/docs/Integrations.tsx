@@ -388,11 +388,11 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
           language="bash"
           code={`# Create a secret via API
 curl -X POST https://api.stryda.io/v1/secrets \\
-  -H "Authorization: Bearer sk_live_abc123def456" \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "name": "CRM_API_KEY",
-    "value": "crm_sk_live_xxxxxxxxxxxx"
+    "value": "your-crm-api-key-here"
   }'
 
 # Response

@@ -334,63 +334,55 @@ export default function ChatbotEditorPage() {
 
         {/* ── Appearance Tab ── */}
         {activeTab === 'appearance' && (
-          <div className="max-w-4xl mx-auto p-8 animate-fade-in">
+          <div className="max-w-5xl mx-auto p-8 animate-fade-in">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Settings */}
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <h2 className="text-lg font-semibold">Widget Appearance</h2>
 
+                {/* Color */}
                 <div>
-                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Primary Color</label>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Brand Color</label>
                   <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={primaryColor}
-                      onChange={e => setPrimaryColor(e.target.value)}
-                      className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent"
-                    />
-                    <Input
-                      value={primaryColor}
-                      onChange={e => setPrimaryColor(e.target.value)}
-                      placeholder="#7c3aed"
-                      className="w-32 font-mono text-sm"
-                    />
+                    <input type="color" value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent" />
+                    <Input value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} placeholder="#7c3aed" className="w-32 font-mono text-sm" />
+                  </div>
+                  <div className="flex gap-2 mt-2">
+                    {['#7c3aed', '#2563eb', '#059669', '#dc2626', '#d97706', '#0891b2', '#7c3aed', '#000000'].map(c => (
+                      <button key={c} onClick={() => setPrimaryColor(c)} className="w-7 h-7 rounded-full border-2 transition-all" style={{ backgroundColor: c, borderColor: primaryColor === c ? 'white' : 'transparent', boxShadow: primaryColor === c ? `0 0 0 2px ${c}` : 'none' }} />
+                    ))}
                   </div>
                 </div>
 
+                {/* Position */}
                 <div>
-                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Position</label>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setPosition('bottom-right')}
-                      className={`px-4 py-2 text-xs rounded-lg border transition-colors ${
-                        position === 'bottom-right'
-                          ? 'border-violet-400 bg-violet-500/10 text-violet-400'
-                          : 'border-border text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      Bottom Right
-                    </button>
-                    <button
-                      onClick={() => setPosition('bottom-left')}
-                      className={`px-4 py-2 text-xs rounded-lg border transition-colors ${
-                        position === 'bottom-left'
-                          ? 'border-violet-400 bg-violet-500/10 text-violet-400'
-                          : 'border-border text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      Bottom Left
-                    </button>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Widget Position</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['bottom-right', 'bottom-left'] as const).map(pos => (
+                      <button key={pos} onClick={() => setPosition(pos)} className={`px-4 py-2.5 text-xs rounded-lg border transition-colors capitalize ${position === pos ? 'border-violet-400 bg-violet-500/10 text-violet-400' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+                        {pos.replace('-', ' ')}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
+                {/* Avatar */}
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Avatar URL</label>
-                  <Input
-                    value={avatarUrl}
-                    onChange={e => setAvatarUrl(e.target.value)}
-                    placeholder="https://example.com/avatar.png"
-                  />
+                  <Input value={avatarUrl} onChange={e => setAvatarUrl(e.target.value)} placeholder="https://example.com/avatar.png" />
+                  <p className="text-[11px] text-muted-foreground mt-1">Leave empty for default bot icon. Use a square image (64x64 or larger).</p>
+                </div>
+
+                {/* Welcome Message */}
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Welcome Message</label>
+                  <Textarea value={welcomeMessage} onChange={e => setWelcomeMessage(e.target.value)} placeholder="Hi! How can I help you today?" rows={2} />
+                </div>
+
+                {/* Bot Name */}
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Display Name</label>
+                  <Input value={name} onChange={e => setName(e.target.value)} placeholder="Support Bot" />
                 </div>
 
                 <Button onClick={handleSave} disabled={saving} className="gap-1.5">
@@ -401,72 +393,68 @@ export default function ChatbotEditorPage() {
               {/* Live preview */}
               <div>
                 <h2 className="text-lg font-semibold mb-4">Preview</h2>
-                <div className="bg-muted rounded-xl p-6 relative min-h-[400px] border border-border">
-                  {/* Mock page background */}
+                <div className="bg-muted rounded-xl p-6 relative min-h-[480px] border border-border">
+                  {/* Mock page */}
                   <div className="space-y-3 opacity-20">
                     <div className="h-4 bg-foreground/20 rounded w-3/4" />
                     <div className="h-4 bg-foreground/20 rounded w-1/2" />
                     <div className="h-4 bg-foreground/20 rounded w-2/3" />
                     <div className="h-20 bg-foreground/10 rounded mt-6" />
+                    <div className="h-4 bg-foreground/20 rounded w-5/6 mt-4" />
+                    <div className="h-4 bg-foreground/20 rounded w-1/3" />
                   </div>
 
                   {/* Chat widget preview */}
-                  <div
-                    className={`absolute bottom-4 ${position === 'bottom-right' ? 'right-4' : 'left-4'}`}
-                  >
-                    {/* Chat window */}
-                    <div className="w-72 bg-card border border-border rounded-xl shadow-2xl overflow-hidden mb-3">
-                      {/* Widget header */}
-                      <div
-                        className="px-4 py-3 flex items-center gap-2"
-                        style={{ backgroundColor: primaryColor }}
-                      >
+                  <div className={`absolute bottom-4 ${position === 'bottom-right' ? 'right-4' : 'left-4'}`}>
+                    <div className="w-[300px] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden mb-3">
+                      <div className="px-4 py-3 flex items-center gap-2.5" style={{ backgroundColor: primaryColor }}>
                         {avatarUrl ? (
-                          <img src={avatarUrl} alt="" className="w-7 h-7 rounded-full object-cover" />
+                          <img src={avatarUrl} alt="" className="w-8 h-8 rounded-xl object-cover" />
                         ) : (
-                          <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
-                            <Bot size={14} className="text-white" />
+                          <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                            <Bot size={15} className="text-white" />
                           </div>
                         )}
-                        <span className="text-sm font-medium text-white">{name || 'Chatbot'}</span>
+                        <div>
+                          <span className="text-sm font-semibold text-white block">{name || 'Chatbot'}</span>
+                          <span className="text-[10px] text-white/60">Online</span>
+                        </div>
+                        <span className="ml-auto text-white/60 text-lg cursor-pointer">&times;</span>
                       </div>
-                      {/* Messages preview */}
-                      <div className="p-3 space-y-2 bg-card">
+                      <div className="p-3 space-y-2.5 bg-card min-h-[140px]">
                         <div className="flex gap-2">
-                          <div className="w-6 h-6 rounded-full shrink-0 flex items-center justify-center" style={{ backgroundColor: `${primaryColor}20` }}>
+                          <div className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center" style={{ backgroundColor: `${primaryColor}15` }}>
                             <Bot size={10} style={{ color: primaryColor }} />
                           </div>
-                          <div className="bg-muted rounded-lg rounded-tl-none px-3 py-2 text-xs text-foreground max-w-[200px]">
+                          <div className="bg-muted rounded-xl rounded-tl-sm px-3 py-2 text-xs text-foreground max-w-[220px]">
                             {welcomeMessage || 'Hi! How can I help you today?'}
                           </div>
                         </div>
                         <div className="flex justify-end">
-                          <div className="rounded-lg rounded-tr-none px-3 py-2 text-xs text-white max-w-[200px]" style={{ backgroundColor: primaryColor }}>
+                          <div className="rounded-xl rounded-tr-sm px-3 py-2 text-xs text-white max-w-[220px]" style={{ backgroundColor: primaryColor }}>
                             Tell me about pricing
                           </div>
                         </div>
-                      </div>
-                      {/* Input preview */}
-                      <div className="border-t border-border px-3 py-2 flex items-center gap-2">
-                        <div className="flex-1 bg-muted rounded-md px-3 py-1.5 text-xs text-muted-foreground">
-                          Type a message...
-                        </div>
-                        <div
-                          className="w-7 h-7 rounded-md flex items-center justify-center"
-                          style={{ backgroundColor: primaryColor }}
-                        >
-                          <Send size={10} className="text-white" />
+                        <div className="flex gap-2">
+                          <div className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center" style={{ backgroundColor: `${primaryColor}15` }}>
+                            <Bot size={10} style={{ color: primaryColor }} />
+                          </div>
+                          <div className="bg-muted rounded-xl rounded-tl-sm px-3 py-2 text-xs text-foreground max-w-[220px]">
+                            We offer Free, Pro, and Enterprise plans...
+                          </div>
                         </div>
                       </div>
+                      <div className="border-t border-border px-3 py-2.5 flex items-center gap-2">
+                        <div className="flex-1 bg-muted rounded-lg px-3 py-2 text-xs text-muted-foreground">Type a message...</div>
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: primaryColor }}>
+                          <Send size={12} className="text-white" />
+                        </div>
+                      </div>
+                      <div className="text-center py-1.5 text-[9px] text-muted-foreground">Powered by <span style={{ color: primaryColor }}>Stryda</span></div>
                     </div>
-
-                    {/* FAB button */}
                     <div className={`flex ${position === 'bottom-right' ? 'justify-end' : 'justify-start'}`}>
-                      <div
-                        className="w-12 h-12 rounded-full shadow-lg flex items-center justify-center cursor-pointer"
-                        style={{ backgroundColor: primaryColor }}
-                      >
-                        <MessageSquare size={20} className="text-white" />
+                      <div className="w-14 h-14 rounded-2xl shadow-lg flex items-center justify-center cursor-pointer transition-transform hover:scale-105" style={{ backgroundColor: primaryColor }}>
+                        <MessageSquare size={22} className="text-white" />
                       </div>
                     </div>
                   </div>

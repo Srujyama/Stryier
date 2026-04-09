@@ -398,6 +398,7 @@ class AgentRun(Base):
     status: Mapped[str] = mapped_column(String(30), default="running")
     trigger: Mapped[str] = mapped_column(String(20), default="manual")
     input_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    output: Mapped[dict] = mapped_column(JSON, default=dict)
     steps: Mapped[dict] = mapped_column(JSON, default=list)
     total_steps: Mapped[int] = mapped_column(Integer, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, default=0)

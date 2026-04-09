@@ -198,6 +198,7 @@ class IntegrationConnect(BaseModel):
 # ── Webhooks ──
 class WebhookCreate(BaseModel):
     name: str
+    workflow_id: str | None = None
 
 
 class WebhookOut(BaseModel):
