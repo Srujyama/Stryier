@@ -6,38 +6,54 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 // Eagerly loaded — needed on first paint for every user
 import AppLayout from './components/layout/AppLayout';
 
+// Lazy import with auto-reload on stale chunk 404.
+// After deploy, old chunk hashes no longer exist. This catches the import error
+// and forces a full page reload to get the new index.html with correct hashes.
+function lazyLoad(factory: () => Promise<{ default: React.ComponentType<any> }>) {
+  return lazy(() =>
+    factory().catch((err) => {
+      const reloaded = sessionStorage.getItem('chunk_reload');
+      if (!reloaded) {
+        sessionStorage.setItem('chunk_reload', '1');
+        window.location.reload();
+      }
+      throw err;
+    })
+  );
+}
+
 // Lazy loaded — split into separate chunks
-const AuthPage = lazy(() => import('./components/auth/AuthPage'));
-const LandingPage = lazy(() => import('./pages/LandingPage'));
-const FeaturesPage = lazy(() => import('./pages/landing/FeaturesPage'));
-const HowItWorksPage = lazy(() => import('./pages/landing/HowItWorksPage'));
-const PricingPage = lazy(() => import('./pages/landing/PricingPage'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const WorkflowsPage = lazy(() => import('./pages/WorkflowsPage'));
-const WorkflowEditorPage = lazy(() => import('./pages/WorkflowEditorPage'));
-const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
-const CostControlPage = lazy(() => import('./pages/CostControlPage'));
-const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
-const MemoryPage = lazy(() => import('./pages/MemoryPage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'));
-const ChatbotsPage = lazy(() => import('./pages/ChatbotsPage'));
-const ChatbotEditorPage = lazy(() => import('./pages/ChatbotEditorPage'));
-const AgentsPage = lazy(() => import('./pages/AgentsPage'));
-const AgentEditorPage = lazy(() => import('./pages/AgentEditorPage'));
-const TablesPage = lazy(() => import('./pages/TablesPage'));
-const TableEditorPage = lazy(() => import('./pages/TableEditorPage'));
-const FormsPage = lazy(() => import('./pages/FormsPage'));
-const FormBuilderPage = lazy(() => import('./pages/FormBuilderPage'));
-const AuditPage = lazy(() => import('./pages/AuditPage'));
-const DeployPage = lazy(() => import('./pages/DeployPage'));
-const DocsLayout = lazy(() => import('./pages/docs/DocsLayout'));
-const GettingStarted = lazy(() => import('./pages/docs/GettingStarted'));
-const WorkflowBuilder = lazy(() => import('./pages/docs/WorkflowBuilder'));
-const HumanInTheLoop = lazy(() => import('./pages/docs/HumanInTheLoop'));
-const CostControlDocs = lazy(() => import('./pages/docs/CostControl'));
-const APIReference = lazy(() => import('./pages/docs/APIReference'));
-const IntegrationsDocs = lazy(() => import('./pages/docs/Integrations'));
+const AuthPage = lazyLoad(() => import('./components/auth/AuthPage'));
+const LandingPage = lazyLoad(() => import('./pages/LandingPage'));
+const FeaturesPage = lazyLoad(() => import('./pages/landing/FeaturesPage'));
+const HowItWorksPage = lazyLoad(() => import('./pages/landing/HowItWorksPage'));
+const PricingPage = lazyLoad(() => import('./pages/landing/PricingPage'));
+const DashboardPage = lazyLoad(() => import('./pages/DashboardPage'));
+const WorkflowsPage = lazyLoad(() => import('./pages/WorkflowsPage'));
+const WorkflowEditorPage = lazyLoad(() => import('./pages/WorkflowEditorPage'));
+const ApprovalsPage = lazyLoad(() => import('./pages/ApprovalsPage'));
+const CostControlPage = lazyLoad(() => import('./pages/CostControlPage'));
+const TemplatesPage = lazyLoad(() => import('./pages/TemplatesPage'));
+const MemoryPage = lazyLoad(() => import('./pages/MemoryPage'));
+const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'));
+const ConnectionsPage = lazyLoad(() => import('./pages/ConnectionsPage'));
+const ChatbotsPage = lazyLoad(() => import('./pages/ChatbotsPage'));
+const ChatbotEditorPage = lazyLoad(() => import('./pages/ChatbotEditorPage'));
+const AgentsPage = lazyLoad(() => import('./pages/AgentsPage'));
+const AgentEditorPage = lazyLoad(() => import('./pages/AgentEditorPage'));
+const TablesPage = lazyLoad(() => import('./pages/TablesPage'));
+const TableEditorPage = lazyLoad(() => import('./pages/TableEditorPage'));
+const FormsPage = lazyLoad(() => import('./pages/FormsPage'));
+const FormBuilderPage = lazyLoad(() => import('./pages/FormBuilderPage'));
+const AuditPage = lazyLoad(() => import('./pages/AuditPage'));
+const DeployPage = lazyLoad(() => import('./pages/DeployPage'));
+const DocsLayout = lazyLoad(() => import('./pages/docs/DocsLayout'));
+const GettingStarted = lazyLoad(() => import('./pages/docs/GettingStarted'));
+const WorkflowBuilder = lazyLoad(() => import('./pages/docs/WorkflowBuilder'));
+const HumanInTheLoop = lazyLoad(() => import('./pages/docs/HumanInTheLoop'));
+const CostControlDocs = lazyLoad(() => import('./pages/docs/CostControl'));
+const APIReference = lazyLoad(() => import('./pages/docs/APIReference'));
+const IntegrationsDocs = lazyLoad(() => import('./pages/docs/Integrations'));
 const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
 
 function Spinner() {
