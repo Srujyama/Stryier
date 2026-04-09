@@ -1,8 +1,8 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, Cloud,
+  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -30,11 +30,11 @@ const mainNav = [
 ];
 
 const secondaryNav = [
-  { to: '/memory', icon: Database, label: 'Memory', badge: 'New' },
+  { to: '/memory', icon: Database, label: 'Memory' },
   { to: '/templates', icon: BookTemplate, label: 'Templates' },
   { to: '/connections', icon: Plug, label: 'Connections' },
   { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
-  { to: '/deploy', icon: Cloud, label: 'Deploy' },
+  { to: '/settings?tab=billing', icon: CreditCard, label: 'Billing' },
 ];
 
 interface SidebarProps {
@@ -45,7 +45,7 @@ interface SidebarProps {
 function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   const { theme, toggleTheme } = useThemeStore();
   const btn = (
-    <Button variant="ghost" size="icon" className="h-8 flex-1" onClick={toggleTheme}>
+    <Button variant="ghost" size="icon" className="h-7 flex-1" onClick={toggleTheme}>
       {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
     </Button>
   );
@@ -61,13 +61,18 @@ function ThemeToggle({ collapsed }: { collapsed: boolean }) {
 }
 
 function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: string; icon: typeof LayoutDashboard; label: string; badge?: string; collapsed: boolean }) {
+  const location = useLocation();
+  // For links with query params (e.g. /settings?tab=billing), check manually
+  const hasQuery = to.includes('?');
+  const manualActive = hasQuery && location.pathname + location.search === to;
+
   const link = (
     <NavLink
       to={to}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-3 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all duration-150',
-          isActive
+          'flex items-center gap-3 px-3 py-[5px] rounded-lg text-[13px] font-medium transition-all duration-150',
+          (hasQuery ? manualActive : isActive)
             ? 'bg-sidebar-accent text-sidebar-accent-foreground'
             : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50',
           collapsed && 'justify-center px-2',
@@ -109,12 +114,12 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     <TooltipProvider delayDuration={0}>
       <aside
         className={cn(
-          'flex flex-col min-h-screen bg-sidebar border-r border-sidebar-border transition-all duration-200',
+          'flex flex-col h-screen sticky top-0 bg-sidebar border-r border-sidebar-border transition-all duration-200',
           collapsed ? 'w-16' : 'w-60',
         )}
       >
         {/* Logo */}
-        <div className={cn('flex items-center h-12 px-3 shrink-0', collapsed ? 'justify-center' : 'gap-2.5')}>
+        <div className={cn('flex items-center h-11 px-3 shrink-0', collapsed ? 'justify-center' : 'gap-2.5')}>
           <LogoIcon size={collapsed ? 22 : 24} />
           {!collapsed && (
             <p className="text-sm font-semibold text-foreground truncate">Stryda</p>
@@ -124,31 +129,31 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         <Separator />
 
         {/* All nav items — compact, no scroll */}
-        <nav className="flex-1 px-2 py-2 space-y-0.5">
+        <nav className="flex-1 px-2 py-1.5 space-y-px overflow-hidden">
           {mainNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
 
-          <div className="py-1"><Separator /></div>
+          <div className="py-0.5"><Separator /></div>
 
           {secondaryNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
 
-          <div className="py-1"><Separator /></div>
+          <div className="py-0.5"><Separator /></div>
 
           <NavItem to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />
         </nav>
 
         {/* Compact upgrade — only for free plan users */}
         {isGuest && !collapsed && (
-          <div className="px-3 pb-2">
-            <Button size="sm" className="w-full" variant="outline" onClick={() => navigate('/login')}>
-              Sign up free <ExternalLink size={12} />
+          <div className="px-3 pb-1">
+            <Button size="sm" className="w-full h-7 text-xs" variant="outline" onClick={() => navigate('/login')}>
+              Sign up free <ExternalLink size={11} />
             </Button>
           </div>
         )}
         {!isGuest && !collapsed && (
-          <div className="px-3 pb-2">
+          <div className="px-3 pb-1">
             <button
               onClick={() => navigate('/settings?tab=billing')}
-              className="w-full text-[11px] text-muted-foreground hover:text-foreground py-1.5 transition-colors"
+              className="w-full text-[11px] text-muted-foreground hover:text-foreground py-1 transition-colors"
             >
               Upgrade plan
             </button>
@@ -156,11 +161,11 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
 
         {/* User section */}
-        <div className={cn('p-2 shrink-0', collapsed && 'flex justify-center')}>
+        <div className={cn('px-2 py-1 shrink-0', collapsed && 'flex justify-center')}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className={cn(
-                'flex items-center gap-2 w-full rounded-lg p-2 hover:bg-accent transition-colors text-left',
+                'flex items-center gap-2 w-full rounded-lg p-1.5 hover:bg-accent transition-colors text-left',
                 collapsed && 'justify-center p-1.5',
               )}>
                 <Avatar className="h-7 w-7">
@@ -204,9 +209,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </div>
 
         {/* Theme toggle + Collapse */}
-        <div className="p-2 shrink-0 border-t border-sidebar-border flex items-center gap-1">
+        <div className="px-2 py-1 shrink-0 border-t border-sidebar-border flex items-center gap-1">
           <ThemeToggle collapsed={collapsed} />
-          <Button variant="ghost" size="icon" className="h-8 flex-1" onClick={onToggle}>
+          <Button variant="ghost" size="icon" className="h-7 flex-1" onClick={onToggle}>
             {collapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
           </Button>
         </div>

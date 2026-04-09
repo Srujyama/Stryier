@@ -23,39 +23,26 @@ function CodeBlock({ code, language = 'json' }: { code: string; language?: strin
   );
 }
 
+const categories = [
+  { name: 'AI & Machine Learning', count: 15, examples: 'OpenAI, Anthropic, Google Gemini, Hugging Face, Stability AI' },
+  { name: 'Communication', count: 22, examples: 'Slack, Discord, Microsoft Teams, Twilio, SendGrid' },
+  { name: 'CRM & Sales', count: 18, examples: 'Salesforce, HubSpot, Pipedrive, Close, Freshsales' },
+  { name: 'Databases', count: 12, examples: 'PostgreSQL, MySQL, MongoDB, Redis, Supabase' },
+  { name: 'Cloud & DevOps', count: 16, examples: 'AWS, Google Cloud, Azure, Vercel, Cloudflare' },
+  { name: 'Project Management', count: 14, examples: 'Jira, Linear, Asana, Trello, Monday.com' },
+  { name: 'Marketing', count: 12, examples: 'Mailchimp, ConvertKit, Brevo, ActiveCampaign' },
+  { name: 'E-commerce', count: 10, examples: 'Shopify, Stripe, WooCommerce, Square' },
+  { name: 'Document & Storage', count: 15, examples: 'Google Drive, Dropbox, S3, Notion, Airtable' },
+  { name: 'Analytics', count: 8, examples: 'Google Analytics, Mixpanel, Segment, PostHog' },
+  { name: 'Social Media', count: 10, examples: 'Twitter/X, LinkedIn, Facebook, Instagram' },
+  { name: 'Development', count: 14, examples: 'GitHub, GitLab, Bitbucket, npm, Docker Hub' },
+];
+
 const integrations = [
-  {
-    name: 'Slack',
-    icon: MessageSquare,
-    color: 'bg-zinc-500/10 text-zinc-400',
-    status: 'Generally available',
-    description:
-      'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.',
-  },
-  {
-    name: 'Email (SMTP / SendGrid)',
-    icon: Mail,
-    color: 'bg-zinc-500/10 text-zinc-400',
-    status: 'Generally available',
-    description:
-      'Send transactional emails from workflow outputs. Supports custom SMTP or SendGrid as the delivery provider.',
-  },
-  {
-    name: 'Webhooks (Inbound)',
-    icon: Webhook,
-    color: 'bg-zinc-500/10 text-zinc-400',
-    status: 'Generally available',
-    description:
-      'Receive external events to trigger workflows. Each workflow with a webhook trigger gets a unique URL.',
-  },
-  {
-    name: 'HTTP Requests (Outbound)',
-    icon: Globe,
-    color: 'bg-zinc-500/10 text-zinc-400',
-    status: 'Generally available',
-    description:
-      'Make arbitrary HTTP requests to any REST API mid-workflow. Use the Webhook node for full control over method, headers, and body.',
-  },
+  { name: 'Slack', icon: MessageSquare, color: 'bg-zinc-500/10 text-zinc-400', status: '223 total', description: 'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.' },
+  { name: 'Email (SMTP / Resend)', icon: Mail, color: 'bg-zinc-500/10 text-zinc-400', status: 'Available', description: 'Send transactional emails via Resend (primary) or SMTP (fallback). Supports custom templates.' },
+  { name: 'Webhooks', icon: Webhook, color: 'bg-zinc-500/10 text-zinc-400', status: 'Available', description: 'Inbound webhooks to trigger workflows. Each endpoint gets a unique slug URL with optional HMAC verification.' },
+  { name: 'HTTP Requests', icon: Globe, color: 'bg-zinc-500/10 text-zinc-400', status: 'Available', description: 'Make outbound HTTP requests to any REST API. Full control over method, headers, body, and auth.' },
 ];
 
 export default function Integrations() {
@@ -65,14 +52,30 @@ export default function Integrations() {
       <div>
         <h1 className="text-3xl font-bold text-white tracking-tight">Integrations</h1>
         <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
-          Connect your Stryda workflows to external services. Send results to Slack,
-          deliver emails, receive webhooks, and call any HTTP API.
+          223 integrations across 27 categories. Connect workflows, chatbots, and agents to
+          external services. Use built-in connectors or make HTTP requests to any API.
         </p>
       </div>
 
-      {/* Overview grid */}
+      {/* Categories */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Available Integrations</h2>
+        <h2 className="text-2xl font-semibold text-white">Integration Categories</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {categories.map(cat => (
+            <div key={cat.name} className="border border-white/10 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-1">
+                <h3 className="text-sm font-semibold text-white">{cat.name}</h3>
+                <span className="text-xs text-zinc-500">{cat.count}</span>
+              </div>
+              <p className="text-xs text-zinc-500">{cat.examples}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Core integrations */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-white">Core Integrations</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {integrations.map((integration) => (
             <div
