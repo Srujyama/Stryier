@@ -34,7 +34,7 @@ const secondaryNav = [
   { to: '/templates', icon: BookTemplate, label: 'Templates' },
   { to: '/connections', icon: Plug, label: 'Connections' },
   { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
-  { to: '/settings?tab=billing', icon: CreditCard, label: 'Billing' },
+  { to: '/billing', icon: CreditCard, label: 'Billing' },
 ];
 
 interface SidebarProps {
