@@ -47,6 +47,7 @@ const FormsPage = lazyLoad(() => import('./pages/FormsPage'));
 const FormBuilderPage = lazyLoad(() => import('./pages/FormBuilderPage'));
 const AuditPage = lazyLoad(() => import('./pages/AuditPage'));
 const DeployPage = lazyLoad(() => import('./pages/DeployPage'));
+const BillingPage = lazyLoad(() => import('./pages/BillingPage'));
 const DocsLayout = lazyLoad(() => import('./pages/docs/DocsLayout'));
 const GettingStarted = lazyLoad(() => import('./pages/docs/GettingStarted'));
 const WorkflowBuilder = lazyLoad(() => import('./pages/docs/WorkflowBuilder'));
@@ -131,6 +132,7 @@ export default function App() {
               <Route path="forms" element={<FormsPage />} />
               <Route path="audit" element={<AuditPage />} />
               <Route path="deploy" element={<DeployPage />} />
+              <Route path="billing" element={<BillingPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
