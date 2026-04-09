@@ -9,13 +9,14 @@ import os
 import logging
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Integration
 from auth import get_current_user
-from encryption import encrypt_value
+from encryption import encrypt_value, decrypt_value
 from integrations_catalog import get_all_apps, get_app, get_categories, search_apps
 from pydantic import BaseModel
 
@@ -39,19 +40,24 @@ async def list_catalog(
     if popular_only:
         apps = [a for a in apps if a.is_popular]
 
-    # Check which OAuth apps have platform-level creds configured
-    def is_oauth_ready(a) -> bool:
+    def has_oauth_creds(a) -> bool:
         if a.auth_type != "oauth2":
-            return True  # API key and webhook apps are always connectable
-        cid = os.getenv(f"{a.id.upper()}_CLIENT_ID", "")
-        return bool(cid)
+            return False
+        return bool(os.getenv(f"{a.id.upper()}_CLIENT_ID", ""))
 
     return [{
         "id": a.id, "name": a.name, "description": a.description,
         "category": a.category, "icon_url": a.icon_url, "color": a.color,
-        "auth_type": a.auth_type, "is_available": is_oauth_ready(a),
+        "auth_type": a.auth_type, "is_available": True,
         "is_popular": a.is_popular, "api_key_url": a.api_key_url or None,
-        "actions": [{"key": ac.key, "label": ac.label, "description": ac.description, "type": ac.type} for ac in a.actions],
+        "oauth_configured": has_oauth_creds(a),
+        "actions": [{
+            "key": ac.key, "label": ac.label, "description": ac.description, "type": ac.type,
+            "endpoint": ac.endpoint, "method": ac.method,
+            "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required,
+                         "default": f.default, "description": f.description, "options": f.options}
+                        for f in ac.fields],
+        } for ac in a.actions],
         "action_count": len([ac for ac in a.actions if ac.type == "action"]),
         "trigger_count": len([ac for ac in a.actions if ac.type == "trigger"]),
     } for a in apps]
@@ -74,12 +80,25 @@ async def list_connections(
     result = await db.execute(
         select(Integration).where(Integration.user_id == user.id).order_by(Integration.connected_at.desc())
     )
-    return [{
-        "id": c.id, "provider": c.provider, "status": c.status,
-        "scopes": c.scopes, "metadata": c.provider_metadata,
-        "connected_at": c.connected_at.isoformat(),
-        "token_expires_at": c.token_expires_at.isoformat() if c.token_expires_at else None,
-    } for c in result.scalars().all()]
+    now = datetime.now(timezone.utc)
+    connections_list = []
+    for c in result.scalars().all():
+        is_expired = c.token_expires_at and c.token_expires_at < now
+        expires_soon = (
+            c.token_expires_at
+            and not is_expired
+            and c.token_expires_at < now + timedelta(hours=1)
+        )
+        connections_list.append({
+            "id": c.id, "provider": c.provider,
+            "status": "expired" if is_expired else c.status,
+            "scopes": c.scopes, "metadata": c.provider_metadata,
+            "connected_at": c.connected_at.isoformat(),
+            "token_expires_at": c.token_expires_at.isoformat() if c.token_expires_at else None,
+            "is_expired": bool(is_expired),
+            "expires_soon": bool(expires_soon),
+        })
+    return connections_list
 
 
 # ── Connect with API key ──
@@ -229,6 +248,99 @@ async def connect_oauth_callback(
     return {"status": "connected", "app_id": req.app_id}
 
 
+# ── Token refresh ──
+
+async def refresh_oauth_token(integration: Integration, app_def, db: AsyncSession) -> bool:
+    """Refresh an OAuth token using the stored refresh token.
+
+    Returns True if refresh succeeded (token updated in DB), False otherwise.
+    This is called both by the manual refresh endpoint and automatically
+    by the execution engine on 401 responses.
+    """
+    if not integration.refresh_token_encrypted:
+        logger.warning(f"No refresh token stored for {integration.provider}")
+        return False
+
+    client_id = os.getenv(f"{integration.provider.upper()}_CLIENT_ID", "")
+    client_secret = os.getenv(f"{integration.provider.upper()}_CLIENT_SECRET", "")
+    if not client_id or not client_secret:
+        logger.warning(f"Missing OAuth credentials for {integration.provider}")
+        return False
+
+    refresh_token = decrypt_value(integration.refresh_token_encrypted)
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            token_resp = await client.post(
+                app_def.oauth_token_url,
+                data={
+                    "grant_type": "refresh_token",
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "refresh_token": refresh_token,
+                },
+                headers={"Accept": "application/json"},
+            )
+
+        if token_resp.status_code != 200:
+            logger.error(f"Token refresh failed for {integration.provider}: {token_resp.text[:300]}")
+            integration.status = "expired"
+            await db.commit()
+            return False
+
+        token_data = token_resp.json()
+        new_access = token_data.get("access_token", "")
+        new_refresh = token_data.get("refresh_token", refresh_token)  # Some providers rotate refresh tokens
+        expires_in = token_data.get("expires_in")
+
+        if not new_access:
+            logger.error(f"No access token in refresh response for {integration.provider}")
+            return False
+
+        integration.access_token_encrypted = encrypt_value(new_access)
+        if new_refresh != refresh_token:
+            integration.refresh_token_encrypted = encrypt_value(new_refresh)
+        integration.token_expires_at = (
+            datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))
+            if expires_in else None
+        )
+        integration.status = "connected"
+        await db.commit()
+        logger.info(f"Token refreshed for {integration.provider}")
+        return True
+
+    except Exception as e:
+        logger.error(f"Token refresh error for {integration.provider}: {e}")
+        return False
+
+
+@router.post("/connections/{app_id}/refresh")
+async def refresh_connection(
+    app_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Manually refresh an OAuth token for a connected app."""
+    app_def = get_app(app_id)
+    if not app_def:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+    if app_def.auth_type != "oauth2":
+        raise HTTPException(status_code=400, detail="Only OAuth2 integrations support token refresh")
+
+    result = await db.execute(
+        select(Integration).where(Integration.user_id == user.id, Integration.provider == app_id)
+    )
+    integration = result.scalar_one_or_none()
+    if not integration:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    success = await refresh_oauth_token(integration, app_def, db)
+    if not success:
+        raise HTTPException(status_code=400, detail="Token refresh failed. Please reconnect the app.")
+
+    return {"status": "connected", "app_id": app_id}
+
+
 # ── Disconnect ──
 
 @router.delete("/connections/{app_id}")
@@ -244,6 +356,6 @@ async def disconnect_app(
     if not integration:
         raise HTTPException(status_code=404, detail="Connection not found")
 
-    db.delete(integration)
+    await db.delete(integration)
     await db.commit()
     return {"status": "disconnected", "app_id": app_id}

@@ -201,6 +201,26 @@ export interface ProviderKeyOut {
 }
 
 // ── Integrations ──
+export interface ActionField {
+  key: string;
+  label: string;
+  type: 'string' | 'number' | 'boolean' | 'email' | 'url' | 'text' | 'select';
+  required: boolean;
+  default: string;
+  description: string;
+  options: string[];
+}
+
+export interface AppAction {
+  key: string;
+  label: string;
+  description: string;
+  type: 'action' | 'trigger';
+  endpoint: string;
+  method: string;
+  fields: ActionField[];
+}
+
 export interface CatalogApp {
   id: string;
   name: string;
@@ -212,7 +232,8 @@ export interface CatalogApp {
   is_available: boolean;
   is_popular: boolean;
   api_key_url?: string;
-  actions: { key: string; label: string; description: string; type: 'action' | 'trigger' }[];
+  oauth_configured?: boolean;
+  actions: AppAction[];
   action_count: number;
   trigger_count: number;
 }
@@ -225,6 +246,8 @@ export interface AppConnection {
   metadata: Record<string, unknown>;
   connected_at: string;
   token_expires_at: string | null;
+  is_expired?: boolean;
+  expires_soon?: boolean;
 }
 
 export interface CategoryCount {

@@ -9,9 +9,10 @@ import {
   Upload, FileDown, FileSpreadsheet,
   ScrollText, Archive,
 } from 'lucide-react';
-import type { NodeData } from '../../api/types';
+import type { NodeData, CatalogApp } from '../../api/types';
 import { useApi } from '../../api/useApi';
 import type { WebhookEndpointOut } from '../../api/types';
+import IntegrationActionConfig from './IntegrationActionConfig';
 import clsx from 'clsx';
 
 interface Props {
@@ -111,6 +112,34 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const api = useApi();
+
+  // ── Integration catalog lookup ──
+  // If node type matches a catalog app, show dynamic integration config
+  const [catalogApp, setCatalogApp] = useState<CatalogApp | null>(null);
+  const [integrationAction, setIntegrationAction] = useState(String(data.integrationAction || ''));
+  const [actionData, setActionData] = useState<Record<string, string>>(
+    (data.actionData as Record<string, string>) || {}
+  );
+  const knownNodeTypes = new Set([
+    'trigger', 'schedule', 'email_trigger', 'form_trigger',
+    'ai_action', 'ai_decision', 'ai_transform', 'ai_summarize', 'ai_classify', 'ai_extract', 'ai_generate_image', 'ai_sentiment',
+    'condition', 'switch', 'loop', 'filter', 'merge', 'error_handler',
+    'webhook', 'email_send', 'slack', 'database', 'google_sheets', 'api_response',
+    'delay', 'output', 'set_variable', 'code', 'json_parse', 'text_template', 'math',
+    'sms', 'push_notification', 'discord', 'file_upload', 'pdf_generate', 'csv_parse',
+    'logger', 'cache', 'sub_workflow', 'lookup_table', 'formatter',
+  ]);
+  const isKnownNodeType = knownNodeTypes.has(nodeType);
+
+  useEffect(() => {
+    if (!isKnownNodeType) {
+      // Node type might be an integration app — look it up in catalog
+      api.integrations.catalog({ search: nodeType }).then(apps => {
+        const match = apps.find(a => a.id === nodeType);
+        if (match) setCatalogApp(match);
+      }).catch(() => {});
+    }
+  }, [nodeType, isKnownNodeType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load existing webhook if trigger type is webhook
   useEffect(() => {
@@ -218,6 +247,16 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
     if (nodeType === 'logger') Object.assign(updates, { logLevel, logMessage });
     if (nodeType === 'cache') Object.assign(updates, { cacheAction, cacheKey });
 
+    // Dynamic integration action config
+    if (catalogApp) {
+      Object.assign(updates, {
+        integrationAction,
+        actionData,
+        action: integrationAction,
+        action_data: actionData,
+      });
+    }
+
     onUpdate(nodeId, updates);
   };
 
@@ -243,6 +282,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
     sms: 'SMS', push_notification: 'Push Notify', discord: 'Discord',
     file_upload: 'Upload', pdf_generate: 'PDF', csv_parse: 'CSV Parse',
     logger: 'Logger', cache: 'Cache',
+    ...(catalogApp ? { [nodeType]: catalogApp.name } : {}),
   };
 
   return (
@@ -983,6 +1023,19 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               <input value={cacheKey} onChange={(e) => setCacheKey(e.target.value)}
                 className="w-full px-2 py-1.5 bg-muted/50 border border-slate-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-slate-500 outline-none font-mono" placeholder="cache_key" />
             </div>
+          </div>
+        )}
+
+        {/* ── Dynamic Integration Config ── */}
+        {catalogApp && (
+          <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
+            <IntegrationActionConfig
+              app={catalogApp}
+              selectedAction={integrationAction}
+              actionData={actionData}
+              onActionChange={(key) => setIntegrationAction(key)}
+              onFieldChange={(key, value) => setActionData(prev => ({ ...prev, [key]: value }))}
+            />
           </div>
         )}
 
