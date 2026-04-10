@@ -3,7 +3,7 @@ Test suite for Stryda Agent API.
 Tests: create agent, run it, poll for completion, verify output.
 
 Usage:
-  python tests/test_agents.py --base-url https://stryda.fly.dev --token FIREBASE_TOKEN
+  python tests/test_agents.py --base-url https://stryda.ai --token FIREBASE_TOKEN
 
 Requires: requests (pip install requests)
 """
@@ -124,7 +124,7 @@ def test_delete_agent(base_url, headers, agent_id):
 
 def main():
     parser = argparse.ArgumentParser(description="Test Stryda Agent API")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev", help="Backend base URL")
+    parser.add_argument("--base-url", default="https://stryda.ai", help="Backend base URL")
     parser.add_argument("--token", default="", help="Firebase auth token (Bearer)")
     parser.add_argument("--skip-cleanup", action="store_true", help="Don't delete test agent")
     args = parser.parse_args()

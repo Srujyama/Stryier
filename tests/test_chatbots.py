@@ -3,7 +3,7 @@ Test suite for Stryda Chatbot API.
 Tests: create chatbot, send test message, test public embed endpoint.
 
 Usage:
-  python tests/test_chatbots.py --base-url https://stryda.fly.dev --token FIREBASE_TOKEN
+  python tests/test_chatbots.py --base-url https://stryda.ai --token FIREBASE_TOKEN
 
 Requires: requests (pip install requests)
 """
@@ -136,7 +136,7 @@ def test_delete_chatbot(base_url, headers, chatbot_id):
 
 def main():
     parser = argparse.ArgumentParser(description="Test Stryda Chatbot API")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev", help="Backend base URL")
+    parser.add_argument("--base-url", default="https://stryda.ai", help="Backend base URL")
     parser.add_argument("--token", default="", help="Firebase auth token (Bearer)")
     parser.add_argument("--skip-cleanup", action="store_true", help="Don't delete test chatbot")
     args = parser.parse_args()

@@ -25,7 +25,7 @@ export default function AICopilot({ onGenerate, onClose }: AICopilotProps) {
     setError('');
 
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const { auth } = await import('../../lib/firebase');
       const token = await auth.currentUser?.getIdToken();
 

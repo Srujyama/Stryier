@@ -419,7 +419,7 @@ export const firestoreApprovals = {
     try {
       const { backendWorkflows } = await import('./backendApi');
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/approvals/${id}`, {
         method: 'POST',
         headers: {
@@ -731,7 +731,7 @@ export const firestoreIntegrations = {
     // Try backend first (has 200+ integrations)
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const qp = new URLSearchParams();
       if (params?.category) qp.set('category', params.category);
       if (params?.search) qp.set('search', params.search);
@@ -761,7 +761,7 @@ export const firestoreIntegrations = {
     // Try backend first
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/categories`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -778,7 +778,7 @@ export const firestoreIntegrations = {
     // Try backend first — it has the encrypted credentials and real token status
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/connections`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
@@ -793,7 +793,7 @@ export const firestoreIntegrations = {
     // Send API key to backend for encrypted storage + execution
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/connect/api-key`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -838,7 +838,7 @@ export const firestoreIntegrations = {
     // Get OAuth URL from backend
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/oauth/authorize-url/${app_id}?redirect_uri=${encodeURIComponent(redirect_uri)}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -856,7 +856,7 @@ export const firestoreIntegrations = {
   oauthCallback: async (app_id: string, code: string, redirect_uri: string): Promise<{ status: string; app_id: string }> => {
     // Forward callback to backend for token exchange
     const token = await auth.currentUser?.getIdToken();
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
     const res = await fetch(`${backendUrl}/api/integrations/connect/oauth/callback`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -884,7 +884,7 @@ export const firestoreIntegrations = {
 
   refresh: async (app_id: string): Promise<{ status: string; app_id: string }> => {
     const token = await auth.currentUser?.getIdToken();
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
     const res = await fetch(`${backendUrl}/api/integrations/connections/${app_id}/refresh`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
@@ -909,7 +909,7 @@ export const firestoreIntegrations = {
     // Also disconnect on backend
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       await fetch(`${backendUrl}/api/integrations/connections/${app_id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
@@ -968,7 +968,7 @@ export const firestoreSettings = {
     // Save to backend (Postgres) so the execution engine and test endpoint can use it
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/auth/provider-keys`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -1010,7 +1010,7 @@ export const firestoreSettings = {
     // Try to validate via the backend first
     try {
       const token = await auth.currentUser?.getIdToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/auth/provider-keys/${provider}/test`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

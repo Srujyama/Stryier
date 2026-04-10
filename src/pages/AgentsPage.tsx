@@ -9,7 +9,7 @@ import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 interface Agent {
   id: string;
