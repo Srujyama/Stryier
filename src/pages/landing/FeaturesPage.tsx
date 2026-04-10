@@ -51,7 +51,7 @@ const PILLARS = [
           { icon: ArrowRight,label:'Send response',         sub:'OUTPUT',   color:'#d4d4d8' },
         ].map((n, i) => (
           <div key={i}>
-            {i > 0 && <div style={{ width:1, height:12, background:'rgba(255,255,255,0.08)', margin:'0 auto 10px' }}/>}
+            {i > 0 && <div style={{ width:1, height:12, background:'var(--lp-border)', margin:'0 auto 10px' }}/>}
             <div style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 14px', borderRadius:10, border:`1px solid ${n.color}30`, background:`${n.color}0a` }}>
               <n.icon size={14} style={{ color:n.color, flexShrink:0 }}/>
               <div>
@@ -82,20 +82,20 @@ const PILLARS = [
           <Shield size={14} style={{ color:'#a1a1aa' }}/>
           <span style={{ fontSize:13, fontWeight:700, color:'#a1a1aa' }}>Approval Required</span>
         </div>
-        <p style={{ fontSize:12, color:'#a1a1aa', marginBottom:6 }}>Your agent wants to process a <strong style={{ color:'#fff' }}>$289 refund</strong> for Acme Corp.</p>
-        <p style={{ fontSize:10, color:'#52525b', marginBottom:12 }}>Product defect · warranty valid · confidence 94%</p>
-        <div style={{ background:'rgba(255,255,255,0.03)', borderRadius:8, padding:'10px 12px', marginBottom:14, fontFamily:'monospace', fontSize:10, color:'#52525b', lineHeight:1.7 }}>
-          <span style={{ color:'#3f3f46' }}>context:</span><br/>
+        <p style={{ fontSize:12, color:'var(--lp-text)', marginBottom:6 }}>Your agent wants to process a <strong style={{ color:'var(--lp-heading)' }}>$289 refund</strong> for Acme Corp.</p>
+        <p style={{ fontSize:10, color:'var(--lp-text)', marginBottom:12 }}>Product defect · warranty valid · confidence 94%</p>
+        <div style={{ background:'var(--lp-shell-bar)', borderRadius:8, padding:'10px 12px', marginBottom:14, fontFamily:'monospace', fontSize:10, color:'var(--lp-text)', lineHeight:1.7 }}>
+          <span style={{ color:'var(--lp-subtle)' }}>context:</span><br/>
           <span>customer: sarah@acme.com</span><br/>
           <span>order #4821 · $289 · warranty valid</span><br/>
           <span>ai_recommendation: full_refund</span><br/>
-          <span style={{ color:'#a1a1aa' }}>run_cost_so_far: $0.03</span>
+          <span style={{ color:'var(--lp-text)' }}>run_cost_so_far: $0.03</span>
         </div>
         <div style={{ display:'flex', gap:10 }}>
-          <div style={{ flex:1, background:'#d4d4d8', color:'#09090b', textAlign:'center', padding:'9px', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer' }}>Approve</div>
-          <div style={{ flex:1, background:'rgba(255,255,255,0.05)', color:'#a1a1aa', border:'1px solid rgba(255,255,255,0.1)', textAlign:'center', padding:'9px', borderRadius:8, fontSize:12, fontWeight:600, cursor:'pointer' }}>Reject</div>
+          <div style={{ flex:1, background:'var(--lp-btn-primary-bg)', color:'var(--lp-btn-primary-text)', textAlign:'center', padding:'9px', borderRadius:8, fontSize:12, fontWeight:700, cursor:'pointer' }}>Approve</div>
+          <div style={{ flex:1, background:'var(--lp-shell-bar)', color:'var(--lp-text)', border:'1px solid var(--lp-border)', textAlign:'center', padding:'9px', borderRadius:8, fontSize:12, fontWeight:600, cursor:'pointer' }}>Reject</div>
         </div>
-        <div style={{ display:'flex', gap:12, marginTop:10, fontSize:10, color:'#3f3f46' }}>
+        <div style={{ display:'flex', gap:12, marginTop:10, fontSize:10, color:'var(--lp-subtle)' }}>
           <span>⏱ auto-rejects in 24h</span>
           <span>· Slack + email sent</span>
         </div>
@@ -116,10 +116,10 @@ const PILLARS = [
     ],
     graphic: (
       <div>
-        <p style={{ fontSize:11, color:'#3f3f46', fontFamily:'monospace', textTransform:'uppercase', letterSpacing:'0.1em', marginBottom:12 }}>monthly spend</p>
-        <p style={{ fontSize:36, fontWeight:700, color:'#fff', letterSpacing:'-0.03em', marginBottom:4 }}>$47.23</p>
-        <p style={{ fontSize:12, color:'#52525b', marginBottom:10 }}>of $100.00 budget · 47%</p>
-        <div style={{ height:6, background:'rgba(255,255,255,0.05)', borderRadius:999, marginBottom:20, overflow:'hidden' }}>
+        <p style={{ fontSize:11, color:'var(--lp-subtle)', fontFamily:'monospace', textTransform:'uppercase', letterSpacing:'0.1em', marginBottom:12 }}>monthly spend</p>
+        <p style={{ fontSize:36, fontWeight:700, color:'var(--lp-heading)', letterSpacing:'-0.03em', marginBottom:4 }}>$47.23</p>
+        <p style={{ fontSize:12, color:'var(--lp-text)', marginBottom:10 }}>of $100.00 budget · 47%</p>
+        <div style={{ height:6, background:'var(--lp-border)', borderRadius:999, marginBottom:20, overflow:'hidden' }}>
           <div style={{ height:'100%', width:'47%', background:'linear-gradient(90deg,#d4d4d8,#d4d4d8)', borderRadius:999 }}/>
         </div>
         {[
@@ -127,12 +127,12 @@ const PILLARS = [
           { name:'Content Moderation',    cost:'$12.87', runs:'89 runs',  pct:27 },
           { name:'Lead Qualification',    cost:'$5.95',  runs:'34 runs',  pct:13 },
         ].map(w => (
-          <div key={w.name} style={{ borderTop:'1px solid rgba(255,255,255,0.04)', padding:'8px 0', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8 }}>
+          <div key={w.name} style={{ borderTop:'1px solid var(--lp-border)', padding:'8px 0', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8 }}>
             <div style={{ flex:1, minWidth:0 }}>
-              <p style={{ fontSize:12, color:'#a1a1aa', fontWeight:500, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{w.name}</p>
-              <p style={{ fontSize:10, color:'#52525b' }}>{w.runs}</p>
+              <p style={{ fontSize:12, color:'var(--lp-text)', fontWeight:500, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{w.name}</p>
+              <p style={{ fontSize:10, color:'var(--lp-subtle)' }}>{w.runs}</p>
             </div>
-            <span style={{ fontSize:12, fontFamily:'monospace', color:'#71717a' }}>{w.cost}</span>
+            <span style={{ fontSize:12, fontFamily:'monospace', color:'var(--lp-text)' }}>{w.cost}</span>
           </div>
         ))}
       </div>
@@ -188,11 +188,11 @@ const PILLARS = [
           { n:'4', t:'Act',      d:'Agent responds with grounded, accurate information — not hallucinations.', color:'#a1a1aa' },
         ].map((s, i) => (
           <div key={s.n} style={{ display:'flex', alignItems:'flex-start', gap:12, paddingBottom: i < 3 ? 16 : 0, position:'relative' }}>
-            {i < 3 && <div style={{ position:'absolute', left:12, top:32, bottom:0, width:1, background:'rgba(255,255,255,0.2)' }}/>}
+            {i < 3 && <div style={{ position:'absolute', left:12, top:32, bottom:0, width:1, background:'var(--lp-border)' }}/>}
             <div style={{ width:26, height:26, borderRadius:'50%', background:`${s.color}20`, border:`1px solid ${s.color}40`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:700, color:s.color, flexShrink:0, zIndex:1 }}>{s.n}</div>
             <div>
-              <p style={{ fontSize:13, fontWeight:600, color:'#fff', marginBottom:2 }}>{s.t}</p>
-              <p style={{ fontSize:11, color:'#71717a', lineHeight:1.5, fontWeight:300 }}>{s.d}</p>
+              <p style={{ fontSize:13, fontWeight:600, color:'var(--lp-heading)', marginBottom:2 }}>{s.t}</p>
+              <p style={{ fontSize:11, color:'var(--lp-text)', lineHeight:1.5, fontWeight:300 }}>{s.d}</p>
             </div>
           </div>
         ))}
@@ -215,7 +215,7 @@ const PLATFORM_CAPS = [
 
 export default function FeaturesPage() {
   return (
-    <div className="fp">
+    <div className="fp landing-root">
       <style>{PAGE_CSS}</style>
       <div className="grain"/>
       <LandingNav/>
@@ -315,21 +315,21 @@ export default function FeaturesPage() {
 }
 
 const PAGE_CSS = `
-.fp { background:#0a0a12; color:#a1a1aa; font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
-.fp ::selection { background:rgba(255,255,255,0.12); color:#fff; }
+.fp { background:var(--lp-bg); color:var(--lp-text); font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
+.fp ::selection { background:var(--lp-selection-bg); color:var(--lp-selection-color); }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .fp-aurora { display:none; }
 .fp-blob { display:none; }
-.fp-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(161,161,170,0.18),transparent); max-width:1100px; margin:0 auto; }
-.fp-divider-accent { background:linear-gradient(90deg,transparent,rgba(161,161,170,0.3),transparent); }
+.fp-divider { height:1px; background:linear-gradient(90deg,transparent,var(--lp-border),transparent); max-width:1100px; margin:0 auto; }
+.fp-divider-accent { background:linear-gradient(90deg,transparent,var(--lp-border),transparent); }
 
 .fp-hero { position:relative; padding:7rem 1.5rem 5rem; overflow:hidden; text-align:left; }
 .fp-hero-inner { position:relative; z-index:10; max-width:760px; margin:0 auto; }
 .fp-eyebrow { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; margin-bottom:1rem; color:#8b5cf6; font-family:'JetBrains Mono','Fira Code',monospace; }
-.fp-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
+.fp-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:var(--lp-heading); margin-bottom:1.25rem; }
 .fp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
-.fp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:#e4e4e7; margin-bottom:1rem; }
-.fp-lead { font-size:1rem; color:#52525b; line-height:1.72; font-weight:300; max-width:640px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
+.fp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:var(--lp-heading); margin-bottom:1rem; }
+.fp-lead { font-size:1rem; color:var(--lp-text); line-height:1.72; font-weight:300; max-width:640px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 
 .fp-spine-wrap { position:relative; }
 .fp-spine { display:none; }
@@ -342,28 +342,28 @@ const PAGE_CSS = `
 
 .fp-num { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; margin-bottom:1rem; display:block; font-family:'JetBrains Mono','Fira Code',monospace; }
 .fp-icon-badge { width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; margin-bottom:1.25rem; }
-.fp-pillar-h2 { font-size:clamp(1.6rem,2.8vw,2.4rem); font-weight:400; line-height:1.15; letter-spacing:-0.02em; color:#e4e4e7; margin-bottom:1rem; }
-.fp-pillar-body { color:#52525b; line-height:1.72; font-weight:300; font-size:0.95rem; margin-bottom:1.25rem; font-family:'JetBrains Mono','Fira Code',monospace; }
+.fp-pillar-h2 { font-size:clamp(1.6rem,2.8vw,2.4rem); font-weight:400; line-height:1.15; letter-spacing:-0.02em; color:var(--lp-heading); margin-bottom:1rem; }
+.fp-pillar-body { color:var(--lp-text); line-height:1.72; font-weight:300; font-size:0.95rem; margin-bottom:1.25rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 .fp-checklist { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
-.fp-checklist li { display:flex; align-items:flex-start; gap:8px; font-size:13px; color:#a1a1aa; line-height:1.5; font-weight:300; }
+.fp-checklist li { display:flex; align-items:flex-start; gap:8px; font-size:13px; color:var(--lp-text); line-height:1.5; font-weight:300; }
 
-.fp-graphic-shell { background:#0d0d15; border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:20px; box-shadow:0 24px 48px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.04); }
+.fp-graphic-shell { background:var(--lp-shell-bg); border:1px solid var(--lp-shell-border); border-radius:16px; padding:20px; box-shadow:0 24px 48px rgba(0,0,0,0.12); }
 
 .fp-caps { padding:5rem 1.5rem; }
 .fp-caps-header { text-align:left; max-width:640px; margin:0 auto 3.5rem; }
 .fp-caps-grid { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
 @media(max-width:900px){.fp-caps-grid{grid-template-columns:1fr 1fr;}}
 @media(max-width:600px){.fp-caps-grid{grid-template-columns:1fr;}}
-.fp-cap-card { background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.06); border-radius:14px; padding:20px; transition:border-color 0.4s,transform 0.4s cubic-bezier(0.16,1,0.3,1); }
-.fp-cap-card:hover { border-color:rgba(255,255,255,0.12); transform:translateY(-3px); }
+.fp-cap-card { background:var(--lp-card-bg); border:1px solid var(--lp-border); border-radius:14px; padding:20px; transition:border-color 0.4s,transform 0.4s cubic-bezier(0.16,1,0.3,1); }
+.fp-cap-card:hover { border-color:var(--lp-text); transform:translateY(-3px); }
 .fp-cap-icon { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; margin-bottom:12px; }
-.fp-cap-title { font-size:13px; font-weight:600; color:#fff; margin-bottom:5px; }
-.fp-cap-desc { font-size:12px; color:#52525b; line-height:1.6; font-weight:300; }
+.fp-cap-title { font-size:13px; font-weight:600; color:var(--lp-heading); margin-bottom:5px; }
+.fp-cap-desc { font-size:12px; color:var(--lp-text); line-height:1.6; font-weight:300; }
 
 .fp-cta { position:relative; padding:8rem 1.5rem; text-align:left; overflow:hidden; }
 .fp-cta-inner { position:relative; z-index:10; max-width:600px; margin:0 auto; }
-.fp-btn-white { display:inline-flex; align-items:center; gap:8px; background:#fafafa; color:#0a0a12; font-weight:600; font-size:14px; padding:13px 28px; border-radius:6px; text-decoration:none; transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
-.fp-btn-white:hover { background:#e4e4e7; box-shadow:0 0 50px rgba(255,255,255,0.1); }
-.fp-btn-ghost { display:inline-flex; align-items:center; gap:8px; color:#71717a; font-weight:500; font-size:14px; padding:13px 24px; border-radius:6px; text-decoration:none; border:1px solid rgba(255,255,255,0.1); transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
-.fp-btn-ghost:hover { color:#fff; border-color:rgba(255,255,255,0.2); }
+.fp-btn-white { display:inline-flex; align-items:center; gap:8px; background:var(--lp-btn-primary-bg); color:var(--lp-btn-primary-text); font-weight:600; font-size:14px; padding:13px 28px; border-radius:6px; text-decoration:none; transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
+.fp-btn-white:hover { opacity:0.9; }
+.fp-btn-ghost { display:inline-flex; align-items:center; gap:8px; color:var(--lp-btn-ghost-text); font-weight:500; font-size:14px; padding:13px 24px; border-radius:6px; text-decoration:none; border:1px solid var(--lp-btn-ghost-border); transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
+.fp-btn-ghost:hover { color:var(--lp-heading); border-color:var(--lp-text); }
 `;

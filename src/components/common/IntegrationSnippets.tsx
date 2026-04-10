@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Copy, Check, Code2, Globe, Terminal, Webhook, Clock, Key } from 'lucide-react';
 
-const BASE = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+const BASE = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 function CopyBlock({ code, lang = 'bash' }: { code: string; lang?: string }) {
   const [copied, setCopied] = useState(false);
@@ -12,12 +12,12 @@ function CopyBlock({ code, lang = 'bash' }: { code: string; lang?: string }) {
   };
   return (
     <div className="relative group">
-      <pre className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-xs text-zinc-300 overflow-x-auto font-mono leading-relaxed whitespace-pre-wrap break-all">
+      <pre className="bg-muted border border-border rounded-lg p-3 text-xs text-foreground/80 overflow-x-auto font-mono leading-relaxed whitespace-pre-wrap break-words">
         <code>{code}</code>
       </pre>
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 transition-colors opacity-0 group-hover:opacity-100"
+        className="absolute top-2 right-2 p-1.5 rounded-md bg-accent hover:bg-accent/80 text-muted-foreground hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
       >
         {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
       </button>
@@ -40,18 +40,18 @@ export function WorkflowDeployPanel({ workflowId, workflowName }: { workflowId: 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-xs">
-        <Key size={12} className="text-zinc-500" />
-        <span className="text-zinc-500">API key required. Get one in</span>
+        <Key size={12} className="text-muted-foreground" />
+        <span className="text-muted-foreground">API key required. Get one in</span>
         <a href="/settings?tab=apikeys" className="text-violet-400 hover:underline">Settings &gt; API Keys</a>
       </div>
 
-      <div className="flex gap-1 border-b border-zinc-800 pb-0">
+      <div className="flex gap-1 border-b border-border pb-0">
         {tabs.map(t => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${
-              tab === t.key ? 'bg-zinc-800/60 text-zinc-200 border-b-2 border-violet-500' : 'text-zinc-500 hover:text-zinc-300'
+              tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <t.icon size={12} /> {t.label}
@@ -62,15 +62,15 @@ export function WorkflowDeployPanel({ workflowId, workflowName }: { workflowId: 
       {tab === 'api' && (
         <div className="space-y-3">
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Endpoint</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Endpoint</p>
             <CopyBlock code={`POST ${BASE}/api/v1/workflows/${workflowId}/run`} />
           </div>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Headers</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Headers</p>
             <CopyBlock code={`x-api-key: YOUR_API_KEY\nContent-Type: application/json`} />
           </div>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Body (optional)</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Body (optional)</p>
             <CopyBlock lang="json" code={`{\n  "input_data": {\n    "prompt": "Your input here"\n  }\n}`} />
           </div>
         </div>
@@ -121,14 +121,14 @@ print(f"Status: {run['status']}")`} />
 
       {tab === 'webhook' && (
         <div className="space-y-3">
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-muted-foreground">
             Create a webhook endpoint in <a href="/connections" className="text-violet-400 hover:underline">Connections</a>, then link it to this workflow. External services can POST JSON to your webhook URL to trigger this workflow automatically.
           </p>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Webhook URL format</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Webhook URL format</p>
             <CopyBlock code={`POST ${BASE}/hooks/YOUR_WEBHOOK_SLUG`} />
           </div>
-          <p className="text-xs text-zinc-500">The JSON payload is passed as <code className="text-zinc-300">input_data</code> to the workflow.</p>
+          <p className="text-xs text-muted-foreground">The JSON payload is passed as <code className="text-foreground">input_data</code> to the workflow.</p>
         </div>
       )}
     </div>
@@ -154,10 +154,10 @@ export function ChatbotDeployPanel({ chatbotId, embedId }: { chatbotId: string; 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1 border-b border-border pb-0">
+      <div className="flex gap-1 overflow-x-auto border-b border-border pb-0">
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'}`}>
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors shrink-0 ${tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'}`}>
             <t.icon size={12} /> {t.label}
           </button>
         ))}
@@ -390,18 +390,18 @@ export function AgentDeployPanel({ agentId }: { agentId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-xs">
-        <Key size={12} className="text-zinc-500" />
-        <span className="text-zinc-500">API key required. Get one in</span>
+        <Key size={12} className="text-muted-foreground" />
+        <span className="text-muted-foreground">API key required. Get one in</span>
         <a href="/settings?tab=apikeys" className="text-violet-400 hover:underline">Settings &gt; API Keys</a>
       </div>
 
-      <div className="flex gap-1 border-b border-zinc-800 pb-0">
+      <div className="flex gap-1 border-b border-border pb-0">
         {tabs.map(t => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${
-              tab === t.key ? 'bg-zinc-800/60 text-zinc-200 border-b-2 border-violet-500' : 'text-zinc-500 hover:text-zinc-300'
+              tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <t.icon size={12} /> {t.label}
@@ -412,19 +412,19 @@ export function AgentDeployPanel({ agentId }: { agentId: string }) {
       {tab === 'api' && (
         <div className="space-y-3">
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Run agent</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Run agent</p>
             <CopyBlock code={`POST ${BASE}/api/v1/agents/${agentId}/run`} />
           </div>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Headers</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Headers</p>
             <CopyBlock code={`x-api-key: YOUR_API_KEY\nContent-Type: application/json`} />
           </div>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Body</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Body</p>
             <CopyBlock lang="json" code={`{\n  "input_data": {\n    "task": "Research the latest AI trends and summarize findings"\n  }\n}`} />
           </div>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Check run status</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Check run status</p>
             <CopyBlock code={`GET ${BASE}/api/agents/${agentId}/runs/{run_id}`} />
           </div>
         </div>
@@ -500,11 +500,11 @@ print(f"Final status: {run['status']}")`} />
 
       {tab === 'schedule' && (
         <div className="space-y-3">
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-muted-foreground">
             Run this agent on a schedule using cron. Set the cron expression in the agent settings, or trigger via API from your own scheduler (GitHub Actions, cron, Vercel Cron, etc).
           </p>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">GitHub Actions example</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">GitHub Actions example</p>
             <CopyBlock lang="yaml" code={`name: Run Stryda Agent
 on:
   schedule:
@@ -521,7 +521,7 @@ jobs:
             -d '{"input_data": {"task": "Daily report"}}'`} />
           </div>
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">Vercel Cron</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Vercel Cron</p>
             <CopyBlock lang="javascript" code={`// api/cron/agent.ts
 export const config = { schedule: "0 9 * * 1-5" };
 
@@ -561,13 +561,13 @@ export function FormDeployPanel({ formSlug }: { formSlug: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 border-b border-zinc-800 pb-0">
+      <div className="flex gap-1 border-b border-border pb-0">
         {tabs.map(t => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${
-              tab === t.key ? 'bg-zinc-800/60 text-zinc-200 border-b-2 border-violet-500' : 'text-zinc-500 hover:text-zinc-300'
+              tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <t.icon size={12} /> {t.label}
@@ -577,24 +577,24 @@ export function FormDeployPanel({ formSlug }: { formSlug: string }) {
 
       {tab === 'link' && (
         <div className="space-y-3">
-          <p className="text-xs text-zinc-400">Share this link with anyone. No login required.</p>
+          <p className="text-xs text-muted-foreground">Share this link with anyone. No login required.</p>
           <CopyBlock code={publicUrl} />
         </div>
       )}
 
       {tab === 'embed' && (
         <div className="space-y-3">
-          <p className="text-xs text-zinc-400">Embed the form on any website using an iframe.</p>
+          <p className="text-xs text-muted-foreground">Embed the form on any website using an iframe.</p>
           <CopyBlock lang="html" code={`<iframe\n  src="${publicUrl}"\n  width="100%"\n  height="500"\n  style="border: none; border-radius: 12px;"\n></iframe>`} />
         </div>
       )}
 
       {tab === 'api' && (
         <div className="space-y-3">
-          <p className="text-xs text-zinc-400">Submit form data programmatically from any application.</p>
+          <p className="text-xs text-muted-foreground">Submit form data programmatically from any application.</p>
           <CopyBlock code={`curl -X POST ${publicUrl}/submit \\\n  -H "Content-Type: application/json" \\\n  -d '{"fields": {"name": "John", "email": "john@example.com"}}'`} />
           <div>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">JavaScript</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">JavaScript</p>
             <CopyBlock lang="javascript" code={`await fetch("${publicUrl}/submit", {
   method: "POST",
   headers: { "Content-Type": "application/json" },

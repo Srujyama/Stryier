@@ -34,7 +34,7 @@ interface ChatMessage {
   content: string;
 }
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await auth.currentUser?.getIdToken();
@@ -393,7 +393,7 @@ export default function ChatbotEditorPage() {
               {/* Live preview */}
               <div>
                 <h2 className="text-lg font-semibold mb-4">Preview</h2>
-                <div className="bg-muted rounded-xl p-6 relative min-h-[480px] border border-border">
+                <div className="bg-muted rounded-xl p-6 relative min-h-[380px] lg:min-h-[480px] border border-border">
                   {/* Mock page */}
                   <div className="space-y-3 opacity-20">
                     <div className="h-4 bg-foreground/20 rounded w-3/4" />
@@ -406,7 +406,7 @@ export default function ChatbotEditorPage() {
 
                   {/* Chat widget preview */}
                   <div className={`absolute bottom-4 ${position === 'bottom-right' ? 'right-4' : 'left-4'}`}>
-                    <div className="w-[300px] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden mb-3">
+                    <div className="w-[280px] sm:w-[300px] bg-card border border-border rounded-2xl shadow-2xl overflow-hidden mb-3">
                       <div className="px-4 py-3 flex items-center gap-2.5" style={{ backgroundColor: primaryColor }}>
                         {avatarUrl ? (
                           <img src={avatarUrl} alt="" className="w-8 h-8 rounded-xl object-cover" />
@@ -535,7 +535,7 @@ export default function ChatbotEditorPage() {
               {/* Right: test chat */}
               <div className="flex flex-col">
                 <h2 className="text-lg font-semibold mb-4">Test Chat</h2>
-                <Card className="flex-1 flex flex-col min-h-[500px]">
+                <Card className="flex-1 flex flex-col min-h-[400px] lg:min-h-[500px]">
                   {/* Chat header */}
                   <div className="px-4 py-3 border-b border-border flex items-center gap-2">
                     <div className="w-7 h-7 rounded-full bg-violet-500/10 flex items-center justify-center">
@@ -563,13 +563,13 @@ export default function ChatbotEditorPage() {
                           </div>
                         )}
                         <div
-                          className={`rounded-lg px-3 py-2 text-sm max-w-[80%] ${
+                          className={`rounded-lg px-3 py-2 text-sm max-w-[85%] sm:max-w-[80%] ${
                             msg.role === 'user'
                               ? 'bg-violet-500/20 text-foreground rounded-tr-none'
                               : 'bg-muted text-foreground rounded-tl-none'
                           }`}
                         >
-                          <p className="whitespace-pre-wrap">{msg.content}</p>
+                          <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                         </div>
                       </div>
                     ))}
