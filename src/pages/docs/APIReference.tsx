@@ -82,7 +82,7 @@ function Endpoint({
   );
 }
 
-const BASE = 'https://stryda.fly.dev';
+const BASE = 'https://stryda.ai';
 
 export default function APIReference() {
   return (
