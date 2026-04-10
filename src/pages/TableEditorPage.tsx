@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 // ── Types ──
 

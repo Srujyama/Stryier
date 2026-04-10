@@ -16,7 +16,7 @@ import sys
 import time
 import requests
 
-BASE = "https://stryda.fly.dev"
+BASE = "https://stryda.ai"
 
 
 def create_research_agent(headers):
@@ -121,7 +121,7 @@ def main():
     parser = argparse.ArgumentParser(description="Research Agent Demo")
     parser.add_argument("--token", required=True, help="Firebase auth token")
     parser.add_argument("--topic", default="How AI agents are changing software development in 2026", help="Research topic")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev")
+    parser.add_argument("--base-url", default="https://stryda.ai")
     args = parser.parse_args()
 
     global BASE

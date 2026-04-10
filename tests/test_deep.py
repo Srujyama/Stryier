@@ -13,7 +13,7 @@ import time
 import requests
 import uuid
 
-BASE_URL = "https://stryda.fly.dev"
+BASE_URL = "https://stryda.ai"
 PASSED = 0
 FAILED = 0
 
@@ -374,7 +374,7 @@ def test_audit_trail(headers):
 def main():
     global BASE_URL
     parser = argparse.ArgumentParser(description="Deep test suite for Stryda")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev")
+    parser.add_argument("--base-url", default="https://stryda.ai")
     parser.add_argument("--token", required=True, help="Firebase auth token")
     args = parser.parse_args()
     BASE_URL = args.base_url

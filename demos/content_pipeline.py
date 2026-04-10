@@ -20,7 +20,7 @@ import sys
 import time
 import requests
 
-BASE = "https://stryda.fly.dev"
+BASE = "https://stryda.ai"
 
 def create_content_workflow(headers):
     """Create a 3-step content generation workflow."""
@@ -143,7 +143,7 @@ def main():
     parser = argparse.ArgumentParser(description="AI Content Pipeline Demo")
     parser.add_argument("--token", required=True, help="Firebase auth token")
     parser.add_argument("--topic", default="The future of AI agents in business automation", help="Blog topic")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev")
+    parser.add_argument("--base-url", default="https://stryda.ai")
     args = parser.parse_args()
 
     global BASE
