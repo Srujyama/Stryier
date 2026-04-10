@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
-import { ArrowRight, Play, Check, X } from 'lucide-react';
+import { ArrowRight, Play, Check, X, Workflow, MessageSquare, Bot, Brain, Table2, FileText, Headphones, ShoppingCart, TrendingUp, Megaphone, Code2, DollarSign, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import LandingNav from './landing/LandingNav';
 import Footer from '../components/common/Footer';
@@ -533,26 +533,54 @@ export default function LandingPage() {
 
       {/* ══════ HERO — left-aligned, Sylor-style ══════ */}
       <section className="hero-wrap">
+        <div className="hero-aurora"/>
         <div className="hero-inner">
-          <h1 className="hero-h1">
-            AI agents that<br/>remember everything
-          </h1>
+          <div className="hero-content">
+            <div className="hero-left">
+              <h1 className="hero-h1">
+                AI agents that<br/><span className="hero-gradient-text">remember everything</span>
+              </h1>
 
-          <p className="hero-p">
-            workflows that learn from every interaction. chatbots that<br/>
-            remember customer history. agents that get smarter over time.<br/>
-            context-aware AI automation. 223 integrations.
-          </p>
+              <p className="hero-p">
+                workflows that learn from every interaction. chatbots that<br/>
+                remember customer history. agents that get smarter over time.<br/>
+                context-aware AI automation. 223 integrations.
+              </p>
 
-          {error && <div className="err-pill">{error}</div>}
+              {error && <div className="err-pill">{error}</div>}
 
-          <div className="hero-btns">
-            <button onClick={()=>guestLogin()} disabled={loading} className="btn-primary">
-              {loading?'loading…':'Try Demo'} <ArrowRight size={14} className="arr"/>
-            </button>
-            <Link to="/login" className="btn-ghost">
-              Sign Up
-            </Link>
+              <div className="hero-btns">
+                <button onClick={()=>guestLogin()} disabled={loading} className="btn-primary">
+                  {loading?'loading…':'Try Demo'} <ArrowRight size={14} className="arr"/>
+                </button>
+                <Link to="/login" className="btn-ghost">
+                  Sign Up
+                </Link>
+              </div>
+            </div>
+
+            {/* Floating workflow graphic */}
+            <div className="hero-graphic">
+              <div className="hero-node hero-node-1">
+                <Sparkles size={16} />
+                <span>Trigger</span>
+              </div>
+              <div className="hero-edge hero-edge-1"/>
+              <div className="hero-node hero-node-2">
+                <Brain size={16} />
+                <span>AI Process</span>
+              </div>
+              <div className="hero-edge hero-edge-2"/>
+              <div className="hero-node hero-node-3">
+                <Check size={16} />
+                <span>Approve</span>
+              </div>
+              <div className="hero-edge hero-edge-3"/>
+              <div className="hero-node hero-node-4">
+                <ArrowRight size={16} />
+                <span>Action</span>
+              </div>
+            </div>
           </div>
 
           {/* Stats row */}
@@ -584,16 +612,20 @@ export default function LandingPage() {
         <R delay={60}>
           <div className="product-grid">
             {[
-              { name:'Workflows', desc:'Visual builder with 30+ node types. Every AI node auto-injects memories from past runs — your workflows learn and improve over time.', label:'Build', color:'#8b5cf6' },
-              { name:'Chatbots', desc:'AI chatbots that remember every customer. Past orders, previous tickets, conversation history — all injected as context automatically.', label:'Deploy', color:'#06b6d4' },
-              { name:'Agents', desc:'Autonomous agents that get smarter with each run. They remember what worked, what failed, and adapt their approach accordingly.', label:'Automate', color:'#f59e0b' },
-              { name:'Memory', desc:'The context layer that makes everything smart. Customer history, learned patterns, team knowledge — automatically recalled by every AI node.', label:'Remember', color:'#a855f7' },
-              { name:'Tables', desc:'Structured data that powers your automations. Customer records, order history, ticket logs — queryable by workflows and agents.', label:'Store', color:'#22c55e' },
-              { name:'Forms', desc:'Collect data from customers and trigger workflows. Submissions auto-populate tables and feed context into your AI memory.', label:'Collect', color:'#3b82f6' },
+              { name:'Workflows', desc:'Visual builder with 30+ node types. Every AI node auto-injects memories from past runs — your workflows learn and improve over time.', label:'Build', color:'#8b5cf6', Icon: Workflow },
+              { name:'Chatbots', desc:'AI chatbots that remember every customer. Past orders, previous tickets, conversation history — all injected as context automatically.', label:'Deploy', color:'#06b6d4', Icon: MessageSquare },
+              { name:'Agents', desc:'Autonomous agents that get smarter with each run. They remember what worked, what failed, and adapt their approach accordingly.', label:'Automate', color:'#f59e0b', Icon: Bot },
+              { name:'Memory', desc:'The context layer that makes everything smart. Customer history, learned patterns, team knowledge — automatically recalled by every AI node.', label:'Remember', color:'#a855f7', Icon: Brain },
+              { name:'Tables', desc:'Structured data that powers your automations. Customer records, order history, ticket logs — queryable by workflows and agents.', label:'Store', color:'#22c55e', Icon: Table2 },
+              { name:'Forms', desc:'Collect data from customers and trigger workflows. Submissions auto-populate tables and feed context into your AI memory.', label:'Collect', color:'#3b82f6', Icon: FileText },
             ].map((p, i) => (
               <R key={p.name} delay={i * 40}>
-                <div className="product-card">
+                <div className="product-card" style={{ '--product-accent': p.color } as React.CSSProperties}>
+                  <div className="product-icon" style={{ color: p.color, background: `${p.color}12` }}>
+                    <p.Icon size={18} />
+                  </div>
                   <h3 className="product-name">{p.name}</h3>
+                  <span className="product-label" style={{ color: p.color }}>{p.label}</span>
                   <p className="product-desc">{p.desc}</p>
                 </div>
               </R>
@@ -605,7 +637,7 @@ export default function LandingPage() {
       {/* ══════ DASHBOARD PREVIEW — Sylor-style terminal card ══════ */}
       <section className="sec">
         <R delay={60}>
-          <div className="dash-preview">
+          <div className="dash-preview dash-glow">
             <div className="dash-bar">
               <div className="dash-dots"><i/><i/><i/></div>
               <span className="dash-path">stryda / workflows / production</span>
@@ -642,7 +674,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ AI MODELS — clean text section ══════ */}
-      <section className="sec" style={{ borderTop:'1px solid var(--lp-border)' }}>
+      <section className="sec sec-providers">
         <R>
           <p className="sec-label">AI PROVIDERS</p>
           <h2 className="sec-h2">three providers. 22 models. your key.</h2>
@@ -654,7 +686,7 @@ export default function LandingPage() {
               {name:'OpenAI',models:'GPT-4.1, GPT-4o, o3, o4-mini',color:'#22c55e'},
               {name:'Google',models:'Gemini 2.5 Pro, Flash, Flash Lite',color:'#3b82f6'},
             ].map(p=>(
-              <div key={p.name} className="provider-card">
+              <div key={p.name} className="provider-card" style={{ '--provider-accent': p.color } as React.CSSProperties}>
                 <div className="provider-dot" style={{background:p.color}}/>
                 <span className="provider-name">{p.name}</span>
                 <span className="provider-models">{p.models}</span>
@@ -673,17 +705,21 @@ export default function LandingPage() {
         <R delay={60}>
           <div className="usecase-grid">
             {[
-              { title:'Customer Support', desc:'AI that remembers every customer. Past orders, previous complaints, sentiment history — every ticket gets personalized context, not a generic response.', teams:'Support, CX, E-commerce' },
-              { title:'E-commerce', desc:'Shopify sellers: automate support triage with full order history. AI knows the customer bought 3x this month and had a return last week.', teams:'Shopify, DTC, E-commerce' },
-              { title:'Sales Ops', desc:'Score leads with context. AI remembers past interactions, deal history, and company research. Follow-ups reference real conversations.', teams:'Sales, RevOps' },
-              { title:'Marketing', desc:'Content workflows that learn your brand voice. Each run improves based on past performance data stored in memory.', teams:'Marketing, Content' },
-              { title:'Engineering', desc:'Incident response bots that remember past outages. Code review agents that learn your codebase patterns over time.', teams:'Engineering, DevOps' },
-              { title:'Finance', desc:'Invoice processing that remembers vendor patterns. Expense auditing that learns your policy exceptions.', teams:'Finance, Ops' },
+              { title:'Customer Support', desc:'AI that remembers every customer. Past orders, previous complaints, sentiment history — every ticket gets personalized context, not a generic response.', teams:'Support, CX, E-commerce', color:'#8b5cf6', Icon: Headphones },
+              { title:'E-commerce', desc:'Shopify sellers: automate support triage with full order history. AI knows the customer bought 3x this month and had a return last week.', teams:'Shopify, DTC, E-commerce', color:'#06b6d4', Icon: ShoppingCart },
+              { title:'Sales Ops', desc:'Score leads with context. AI remembers past interactions, deal history, and company research. Follow-ups reference real conversations.', teams:'Sales, RevOps', color:'#f59e0b', Icon: TrendingUp },
+              { title:'Marketing', desc:'Content workflows that learn your brand voice. Each run improves based on past performance data stored in memory.', teams:'Marketing, Content', color:'#a855f7', Icon: Megaphone },
+              { title:'Engineering', desc:'Incident response bots that remember past outages. Code review agents that learn your codebase patterns over time.', teams:'Engineering, DevOps', color:'#22c55e', Icon: Code2 },
+              { title:'Finance', desc:'Invoice processing that remembers vendor patterns. Expense auditing that learns your policy exceptions.', teams:'Finance, Ops', color:'#3b82f6', Icon: DollarSign },
             ].map((uc, i) => (
               <R key={uc.title} delay={i * 30}>
-                <div className="usecase-card">
+                <div className="usecase-card" style={{ '--uc-accent': uc.color } as React.CSSProperties}>
+                  <div className="usecase-icon" style={{ color: uc.color, background: `${uc.color}12` }}>
+                    <uc.Icon size={18} />
+                  </div>
                   <h4 className="usecase-title">{uc.title}</h4>
                   <p className="usecase-desc">{uc.desc}</p>
+                  <span className="usecase-teams">{uc.teams}</span>
                 </div>
               </R>
             ))}
@@ -700,22 +736,47 @@ export default function LandingPage() {
             Slack, Gmail, Sheets, HubSpot, Stripe, GitHub, Notion, Jira, Salesforce, and 214 more. OAuth or API key. One-click connect.
           </p>
         </R>
+        <R delay={60}>
+          <div className="integration-marquee-wrap">
+            <div className="integration-marquee">
+              {[...Array(2)].map((_, setIdx) => (
+                <div key={setIdx} className="integration-marquee-track">
+                  {['Slack','Gmail','Google Sheets','HubSpot','Stripe','GitHub','Notion','Jira','Salesforce','Shopify','Airtable','Twilio','Zendesk','Intercom','Linear','Figma','Discord','Trello','Asana','Mailchimp'].map((app) => (
+                    <span key={`${setIdx}-${app}`} className="integration-chip">{app}</span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="integration-marquee" style={{ animationDirection: 'reverse' }}>
+              {[...Array(2)].map((_, setIdx) => (
+                <div key={setIdx} className="integration-marquee-track integration-marquee-track-reverse">
+                  {['AWS','Dropbox','Box','Monday','ClickUp','Calendly','Typeform','Webflow','Supabase','Firebase','PostgreSQL','MongoDB','Redis','SendGrid','Mixpanel','Amplitude','Segment','Zapier','Make','n8n'].map((app) => (
+                    <span key={`${setIdx}-${app}`} className="integration-chip">{app}</span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </R>
       </section>
 
       {/* ══════ CTA ══════ */}
-      <section className="sec" style={{ padding:'6rem 1.5rem', borderTop:'1px solid var(--lp-border)' }}>
+      <section className="cta-section">
+        <div className="cta-bg-pattern"/>
         <R>
-          <h2 className="sec-h2" style={{ fontSize:'clamp(1.8rem,4vw,2.8rem)', maxWidth:600 }}>
-            stop juggling tools. start building the system.
-          </h2>
-          <p className="sec-body" style={{ maxWidth:480, marginBottom:'2rem' }}>
-            workflows, chatbots, agents, tables, forms. one platform, one price. start free. upgrade when you're ready.
-          </p>
-          <div className="hero-btns">
-            <button onClick={()=>guestLogin()} disabled={loading} className="btn-primary">
-              {loading?'loading…':'Try Demo'} <ArrowRight size={14} className="arr"/>
-            </button>
-            <Link to="/pricing" className="btn-ghost" style={{ textDecoration:'none' }}>view pricing</Link>
+          <div className="cta-inner">
+            <h2 className="cta-h2">
+              stop juggling tools. start building the system.
+            </h2>
+            <p className="cta-body">
+              workflows, chatbots, agents, tables, forms. one platform, one price. start free. upgrade when you're ready.
+            </p>
+            <div className="hero-btns" style={{ justifyContent: 'center' }}>
+              <button onClick={()=>guestLogin()} disabled={loading} className="btn-primary btn-primary-glow">
+                {loading?'loading…':'Try Demo'} <ArrowRight size={14} className="arr"/>
+              </button>
+              <Link to="/pricing" className="btn-ghost" style={{ textDecoration:'none' }}>view pricing</Link>
+            </div>
           </div>
         </R>
       </section>
@@ -733,30 +794,93 @@ const GLOBAL_CSS = `
 .lp { background:var(--lp-bg); color:var(--lp-text); font-family:'DM Sans',system-ui,sans-serif; overflow-x:hidden; }
 
 /* ─ hero ─ */
-.hero-wrap { min-height:90vh; display:flex; align-items:center; padding:8rem 1.5rem 4rem; }
-.hero-inner { max-width:1080px; margin:0 auto; width:100%; }
+.hero-wrap { min-height:90vh; display:flex; align-items:center; padding:8rem 1.5rem 4rem; position:relative; overflow:hidden; }
+.hero-inner { max-width:1080px; margin:0 auto; width:100%; position:relative; z-index:1; }
+.hero-content { display:flex; align-items:center; gap:4rem; }
+.hero-left { flex:1; min-width:0; }
 .hero-tag { display:none; }
 .hero-h1 { font-size:clamp(2.8rem,6vw,4.5rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:var(--lp-heading); margin-bottom:1.5rem; font-family:'DM Sans',system-ui,sans-serif; }
+.hero-gradient-text { background:linear-gradient(135deg, #8b5cf6, #06b6d4, #f59e0b); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
 .hero-p { font-size:14px; color:var(--lp-text); line-height:1.8; max-width:520px; margin-bottom:2.5rem; font-family:'JetBrains Mono','Fira Code',monospace; font-weight:400; }
 .err-pill { background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.15); color:#f87171; padding:10px 16px; border-radius:6px; font-size:13px; margin-bottom:1.5rem; }
 .hero-btns { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:3rem; }
-.btn-primary { display:inline-flex; align-items:center; gap:8px; background:var(--lp-btn-primary-bg); color:var(--lp-btn-primary-text); font-weight:500; font-size:13px; padding:10px 22px; border-radius:6px; text-decoration:none; transition:all 0.15s ease; font-family:'JetBrains Mono','Fira Code',monospace; }
-.btn-primary:hover { opacity:0.85; }
+
+/* aurora background */
+.hero-aurora {
+  position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 60% 50% at 20% 50%, rgba(139,92,246,var(--lp-aurora-opacity)) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 40% at 70% 30%, rgba(6,182,212,var(--lp-aurora-opacity)) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 50% at 80% 70%, rgba(245,158,11,var(--lp-aurora-opacity)) 0%, transparent 70%);
+  animation: auroraShift 12s ease-in-out infinite alternate;
+}
+@keyframes auroraShift {
+  0% { filter:blur(60px) hue-rotate(0deg); opacity:1; }
+  50% { filter:blur(80px) hue-rotate(15deg); opacity:0.8; }
+  100% { filter:blur(60px) hue-rotate(-10deg); opacity:1; }
+}
+
+/* floating workflow graphic */
+.hero-graphic {
+  flex-shrink:0; width:280px; display:flex; flex-direction:column; align-items:center; gap:0;
+  animation: heroFloat 6s ease-in-out infinite;
+}
+@keyframes heroFloat {
+  0%,100% { transform:translateY(0); }
+  50% { transform:translateY(-12px); }
+}
+.hero-node {
+  display:flex; align-items:center; gap:8px; padding:10px 18px; border-radius:10px;
+  background:var(--lp-card-bg); border:1px solid var(--lp-border);
+  font-size:12px; font-family:'JetBrains Mono','Fira Code',monospace; color:var(--lp-heading);
+  box-shadow:0 2px 12px rgba(0,0,0,0.06);
+  transition:all 0.3s ease; position:relative; z-index:1;
+}
+.hero-node:hover { transform:scale(1.05); box-shadow:0 4px 20px rgba(0,0,0,0.1); }
+.hero-node-1 { color:#8b5cf6; }
+.hero-node-2 { color:#06b6d4; }
+.hero-node-3 { color:#f59e0b; }
+.hero-node-4 { color:#22c55e; }
+.hero-edge { width:1px; height:24px; background:var(--lp-border); position:relative; }
+.hero-edge::after { content:''; position:absolute; bottom:-3px; left:-3px; width:7px; height:7px; border-right:1.5px solid var(--lp-subtle); border-bottom:1.5px solid var(--lp-subtle); transform:rotate(45deg); }
+@media(max-width:768px){
+  .hero-content { flex-direction:column; }
+  .hero-graphic { display:none; }
+}
+
+/* buttons */
+.btn-primary { display:inline-flex; align-items:center; gap:8px; background:var(--lp-btn-primary-bg); color:var(--lp-btn-primary-text); font-weight:500; font-size:13px; padding:12px 26px; border-radius:8px; text-decoration:none; transition:all 0.2s ease; font-family:'JetBrains Mono','Fira Code',monospace; box-shadow:0 1px 3px rgba(0,0,0,0.1), 0 0 0 0 rgba(139,92,246,0); border:none; cursor:pointer; }
+.btn-primary:hover { opacity:0.9; box-shadow:0 4px 16px rgba(0,0,0,0.15), 0 0 20px rgba(139,92,246,0.15); transform:translateY(-1px); }
 .btn-primary:hover .arr { transform:translateX(3px); }
+.btn-primary:active { transform:translateY(0); }
+.btn-primary-glow { box-shadow:0 2px 8px rgba(0,0,0,0.1), 0 0 30px rgba(139,92,246,0.12); }
 .arr { transition:transform 0.15s; }
-.btn-ghost { display:inline-flex; align-items:center; gap:8px; color:var(--lp-btn-ghost-text); font-weight:400; font-size:13px; padding:10px 22px; border-radius:6px; cursor:pointer; background:none; border:1px solid var(--lp-btn-ghost-border); transition:all 0.15s ease; text-decoration:none; font-family:'JetBrains Mono','Fira Code',monospace; }
-.btn-ghost:hover { border-color:var(--lp-btn-ghost-border); color:var(--lp-heading); }
+.btn-ghost { display:inline-flex; align-items:center; gap:8px; color:var(--lp-btn-ghost-text); font-weight:400; font-size:13px; padding:12px 26px; border-radius:8px; cursor:pointer; background:none; border:1px solid var(--lp-btn-ghost-border); transition:all 0.2s ease; text-decoration:none; font-family:'JetBrains Mono','Fira Code',monospace; }
+.btn-ghost:hover { border-color:var(--lp-heading); color:var(--lp-heading); background:var(--lp-card-bg); box-shadow:0 2px 8px rgba(0,0,0,0.06); }
 .btn-ghost:disabled { opacity:0.4; cursor:not-allowed; }
-.hero-stats { display:flex; gap:3rem; }
+
+/* stats */
+.hero-stats { display:flex; gap:0; }
+.hero-stat { padding:1.25rem 2rem; background:var(--lp-card-bg); border:1px solid var(--lp-border); position:relative; }
+.hero-stat:first-child { border-radius:10px 0 0 10px; }
+.hero-stat:last-child { border-radius:0 10px 10px 0; }
+.hero-stat:not(:last-child) { border-right:none; }
 .hero-stat-val { display:block; font-size:1.6rem; font-weight:600; color:var(--lp-heading); letter-spacing:-0.02em; font-family:'JetBrains Mono','Fira Code',monospace; }
 .hero-stat-label { font-size:11px; color:var(--lp-subtle); font-family:'JetBrains Mono','Fira Code',monospace; }
-@media(max-width:600px){ .hero-stats { gap:1.5rem; flex-wrap:wrap; } }
+@media(max-width:600px){ .hero-stats { gap:0; flex-wrap:wrap; } .hero-stat { border-radius:0!important; border-right:none; } }
 
 /* ─ sections ─ */
 .sec { padding:5rem 1.5rem; max-width:1080px; margin:0 auto; }
-.sec-label { font-size:12px; color:var(--lp-text); margin-bottom:0.5rem; font-weight:400; }
+.sec-label { font-size:11px; color:var(--lp-text); margin-bottom:0.5rem; font-weight:500; text-transform:uppercase; letter-spacing:0.1em; }
 .sec-h2 { font-size:clamp(1.5rem,2.5vw,2rem); font-weight:400; line-height:1.3; letter-spacing:-0.01em; color:var(--lp-heading); margin-bottom:1rem; }
 .sec-body { font-size:14px; color:var(--lp-text); line-height:1.7; font-family:'JetBrains Mono','Fira Code',monospace; }
+
+/* providers section */
+.sec-providers { border-top:1px solid var(--lp-border); position:relative; }
+.sec-providers::before {
+  content:''; position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:radial-gradient(ellipse 70% 50% at 50% 0%, rgba(139,92,246,0.04) 0%, transparent 70%);
+}
 
 /* ─ two column layout ─ */
 .two-col { display:grid; grid-template-columns:1fr 1fr; gap:4rem; align-items:center; }
@@ -766,9 +890,12 @@ const GLOBAL_CSS = `
 .g-shell {
   background:var(--lp-shell-bg);
   border:1px solid var(--lp-shell-border);
-  border-radius:8px; overflow:hidden;
+  border-radius:10px; overflow:hidden;
   font-family:'JetBrains Mono','Fira Code',monospace; font-size:12px;
+  box-shadow:0 4px 24px rgba(0,0,0,0.06), 0 0 0 1px var(--lp-shell-border);
+  transition:box-shadow 0.3s ease;
 }
+.g-shell:hover { box-shadow:0 8px 40px rgba(0,0,0,0.1), 0 0 0 1px var(--lp-shell-border); }
 .g-bar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--lp-shell-border); background:var(--lp-shell-bar); }
 .g-dots { display:flex; gap:5px; align-items:center; }
 .gd { display:block; width:10px; height:10px; border-radius:50%; }
@@ -788,22 +915,55 @@ const GLOBAL_CSS = `
 @keyframes gBlink { 0%,100%{opacity:1} 50%{opacity:0} }
 
 /* ─ product grid ─ */
-.product-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--lp-border); border-radius:6px; overflow:hidden; }
-.product-card { background:var(--lp-card-bg); padding:1.5rem 1.25rem; }
-.product-name { font-size:15px; font-weight:500; color:var(--lp-heading); margin-bottom:6px; }
+.product-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--lp-border); border-radius:10px; overflow:hidden; }
+.product-card {
+  background:var(--lp-card-bg); padding:1.75rem 1.5rem; position:relative;
+  border-left:3px solid transparent; transition:all 0.3s cubic-bezier(0.25,1,0.5,1);
+}
+.product-card:hover {
+  background:var(--lp-shell-bg);
+  border-left-color:var(--product-accent, var(--lp-border));
+  transform:translateY(-2px);
+  box-shadow:0 8px 24px rgba(0,0,0,0.06);
+  z-index:1;
+}
+.product-icon {
+  width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+  margin-bottom:12px; transition:transform 0.3s ease;
+}
+.product-card:hover .product-icon { transform:scale(1.1); }
+.product-name { font-size:15px; font-weight:500; color:var(--lp-heading); margin-bottom:4px; }
+.product-label { font-size:10px; font-weight:500; text-transform:uppercase; letter-spacing:0.1em; display:block; margin-bottom:8px; font-family:'JetBrains Mono','Fira Code',monospace; }
 .product-desc { font-size:13px; color:var(--lp-text); line-height:1.65; }
 @media(max-width:768px){ .product-grid { grid-template-columns:1fr; } }
 
 /* ─ use case grid ─ */
-.usecase-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--lp-border); border-radius:8px; overflow:hidden; }
-.usecase-card { background:var(--lp-card-bg); padding:1.5rem; }
+.usecase-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--lp-border); border-radius:10px; overflow:hidden; }
+.usecase-card {
+  background:var(--lp-card-bg); padding:1.75rem 1.5rem; position:relative;
+  border-left:3px solid transparent; transition:all 0.3s cubic-bezier(0.25,1,0.5,1);
+}
+.usecase-card:hover {
+  background:var(--lp-shell-bg);
+  border-left-color:var(--uc-accent, var(--lp-border));
+  transform:translateY(-2px);
+  box-shadow:0 8px 24px rgba(0,0,0,0.06);
+  z-index:1;
+}
+.usecase-icon {
+  width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+  margin-bottom:12px; transition:transform 0.3s ease;
+}
+.usecase-card:hover .usecase-icon { transform:scale(1.1); }
 .usecase-title { font-size:14px; font-weight:500; color:var(--lp-heading); margin-bottom:6px; }
 .usecase-desc { font-size:12px; color:var(--lp-text); line-height:1.6; margin-bottom:10px; font-family:'JetBrains Mono','Fira Code',monospace; }
 .usecase-teams { font-size:10px; color:var(--lp-subtle); text-transform:uppercase; letter-spacing:0.12em; font-family:'JetBrains Mono','Fira Code',monospace; }
 @media(max-width:768px){ .usecase-grid { grid-template-columns:1fr; } }
 
 /* ─ dashboard preview ─ */
-.dash-preview { background:var(--lp-shell-bg); border:1px solid var(--lp-shell-border); border-radius:8px; overflow:hidden; font-family:'JetBrains Mono','Fira Code',monospace; }
+.dash-preview { background:var(--lp-shell-bg); border:1px solid var(--lp-shell-border); border-radius:10px; overflow:hidden; font-family:'JetBrains Mono','Fira Code',monospace; transition:box-shadow 0.3s ease; }
+.dash-glow { box-shadow:0 4px 24px rgba(0,0,0,0.08), 0 0 60px rgba(139,92,246,0.06); }
+.dash-glow:hover { box-shadow:0 8px 40px rgba(0,0,0,0.12), 0 0 80px rgba(139,92,246,0.1); }
 .dash-bar { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--lp-shell-border); }
 .dash-dots { display:flex; gap:5px; }
 .dash-dots i { display:block; width:8px; height:8px; border-radius:50%; background:var(--lp-dot-dim); }
@@ -821,13 +981,51 @@ const GLOBAL_CSS = `
 .dash-activity-item i { display:block; width:6px; height:6px; border-radius:50%; }
 
 /* ─ provider cards ─ */
-.provider-row { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--lp-border); border-radius:8px; overflow:hidden; margin-top:2rem; }
-.provider-card { background:var(--lp-card-bg); padding:1.5rem; display:flex; flex-direction:column; gap:6px; }
-.provider-dot { width:6px; height:6px; border-radius:50%; margin-bottom:2px; }
-.provider-name { font-size:14px; font-weight:500; color:var(--lp-heading); }
+.provider-row { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--lp-border); border-radius:10px; overflow:hidden; margin-top:2rem; }
+.provider-card {
+  background:var(--lp-card-bg); padding:1.75rem 1.5rem; display:flex; flex-direction:column; gap:6px;
+  border-top:3px solid var(--provider-accent, transparent);
+  transition:all 0.3s cubic-bezier(0.25,1,0.5,1);
+}
+.provider-card:hover { background:var(--lp-shell-bg); transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,0,0,0.06); z-index:1; }
+.provider-dot { width:8px; height:8px; border-radius:50%; margin-bottom:4px; box-shadow:0 0 8px currentColor; }
+.provider-name { font-size:15px; font-weight:500; color:var(--lp-heading); }
 .provider-models { font-size:11px; color:var(--lp-subtle); font-family:'JetBrains Mono','Fira Code',monospace; line-height:1.6; }
 @media(max-width:600px){ .provider-row { grid-template-columns:1fr; } }
 
-/* ─ cta ─ */
+/* ─ integrations marquee ─ */
+.integration-marquee-wrap { overflow:hidden; mask-image:linear-gradient(90deg, transparent, black 10%, black 90%, transparent); -webkit-mask-image:linear-gradient(90deg, transparent, black 10%, black 90%, transparent); display:flex; flex-direction:column; gap:12px; }
+.integration-marquee { display:flex; width:max-content; animation:marqueeScroll 30s linear infinite; }
+.integration-marquee-track { display:flex; gap:10px; padding-right:10px; }
+.integration-marquee-track-reverse { animation-direction:reverse; }
+@keyframes marqueeScroll {
+  0% { transform:translateX(0); }
+  100% { transform:translateX(-50%); }
+}
+.integration-chip {
+  display:inline-flex; align-items:center; padding:8px 16px; border-radius:8px;
+  background:var(--lp-card-bg); border:1px solid var(--lp-border);
+  font-size:12px; font-family:'JetBrains Mono','Fira Code',monospace; color:var(--lp-heading);
+  white-space:nowrap; transition:all 0.2s ease;
+}
+.integration-chip:hover { background:var(--lp-shell-bg); border-color:var(--lp-heading); transform:scale(1.05); }
+
+/* ─ cta section ─ */
+.cta-section {
+  position:relative; padding:6rem 1.5rem; text-align:center; overflow:hidden;
+  border-top:1px solid var(--lp-border);
+}
+.cta-bg-pattern {
+  position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 100%, rgba(139,92,246,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 30% 0%, rgba(6,182,212,0.04) 0%, transparent 50%),
+    radial-gradient(ellipse 60% 40% at 70% 0%, rgba(245,158,11,0.04) 0%, transparent 50%);
+}
+.cta-inner { max-width:640px; margin:0 auto; position:relative; z-index:1; }
+.cta-h2 { font-size:clamp(1.8rem,4vw,2.8rem); font-weight:400; line-height:1.2; letter-spacing:-0.02em; color:var(--lp-heading); margin-bottom:1.25rem; max-width:600px; margin-left:auto; margin-right:auto; }
+.cta-body { font-size:14px; color:var(--lp-text); line-height:1.7; font-family:'JetBrains Mono','Fira Code',monospace; max-width:480px; margin:0 auto 2rem; }
+
+/* ─ cta (legacy) ─ */
 .cta-content { max-width:640px; margin:0 auto; }
 `;

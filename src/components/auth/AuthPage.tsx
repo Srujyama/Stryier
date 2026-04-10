@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
-import { ArrowLeft, Play, Mail, ArrowRight, GitBranch, Shield, DollarSign, Database } from 'lucide-react';
+import { ArrowLeft, Play, Mail, ArrowRight, GitBranch, Shield, DollarSign, Database, Sparkles } from 'lucide-react';
 import { LogoIcon } from '../common/Logo';
 
 export default function AuthPage() {
-  // Default to register if coming from landing CTA
   const [mode, setMode] = useState<'choice' | 'login' | 'register'>('choice');
-
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -22,10 +20,10 @@ export default function AuthPage() {
   };
 
   const features = [
-    { icon: GitBranch, label: 'Visual workflow builder', color: '#a1a1aa' },
-    { icon: Shield, label: 'Human-in-the-loop gates', color: '#a1a1aa' },
-    { icon: DollarSign, label: 'Real-time cost control', color: '#a1a1aa' },
-    { icon: Database, label: 'Persistent agent memory', color: '#a1a1aa' },
+    { icon: GitBranch, label: 'Visual workflow builder', color: '#8b5cf6' },
+    { icon: Shield, label: 'Human-in-the-loop gates', color: '#6366f1' },
+    { icon: DollarSign, label: 'Real-time cost control', color: '#a78bfa' },
+    { icon: Database, label: 'Persistent agent memory', color: '#8b5cf6' },
   ];
 
   return (
@@ -38,13 +36,38 @@ export default function AuthPage() {
         }
         .auth-root ::selection { background: var(--lp-selection-bg); color: var(--lp-selection-color); }
 
+        /* Enhanced aurora with animation */
         .auth-aurora {
           position: absolute; inset: 0; pointer-events: none;
           opacity: var(--lp-aurora-opacity);
           background:
-            radial-gradient(ellipse 70% 80% at 15% 50%, rgba(128,128,128,0.5) 0%, transparent 60%),
-            radial-gradient(ellipse 50% 60% at 85% 20%, rgba(6,182,212,0.25) 0%, transparent 60%),
-            radial-gradient(ellipse 40% 50% at 50% 90%, rgba(168,85,247,0.2) 0%, transparent 60%);
+            radial-gradient(ellipse 60% 70% at 10% 40%, rgba(139,92,246,0.4) 0%, transparent 60%),
+            radial-gradient(ellipse 50% 60% at 85% 20%, rgba(99,102,241,0.25) 0%, transparent 60%),
+            radial-gradient(ellipse 40% 50% at 60% 90%, rgba(167,139,250,0.2) 0%, transparent 60%),
+            radial-gradient(ellipse 30% 40% at 40% 10%, rgba(139,92,246,0.15) 0%, transparent 50%);
+          animation: auth-aurora-drift 14s ease-in-out infinite alternate;
+        }
+        @keyframes auth-aurora-drift {
+          0% { transform: scale(1) translate(0,0); }
+          50% { transform: scale(1.04) translate(-1%,1%); }
+          100% { transform: scale(1) translate(1%,-1%); }
+        }
+
+        /* Decorative node pattern */
+        .auth-nodes {
+          position: absolute; inset: 0; pointer-events: none; z-index: 0;
+          opacity: 0.04;
+          background-image:
+            radial-gradient(circle 2px at 20% 30%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 40% 60%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 60% 20%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 80% 50%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 30% 80%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 70% 75%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 50% 45%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 15% 65%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 85% 35%, var(--lp-heading) 1px, transparent 1px),
+            radial-gradient(circle 2px at 45% 15%, var(--lp-heading) 1px, transparent 1px);
         }
 
         .auth-grain {
@@ -53,6 +76,36 @@ export default function AuthPage() {
           background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
         }
 
+        /* Frosted glass auth card */
+        .auth-card {
+          border-radius: 20px;
+          padding: 2.5rem;
+          background: color-mix(in srgb, var(--lp-card-bg) 85%, transparent);
+          border: 1px solid var(--lp-card-border);
+          backdrop-filter: blur(24px);
+          -webkit-backdrop-filter: blur(24px);
+          box-shadow:
+            0 24px 48px rgba(0,0,0,0.06),
+            0 0 0 1px rgba(255,255,255,0.05) inset;
+          transition: box-shadow 0.4s;
+        }
+        .auth-card:hover {
+          box-shadow:
+            0 28px 56px rgba(0,0,0,0.08),
+            0 0 0 1px rgba(255,255,255,0.05) inset;
+        }
+
+        /* Form labels */
+        .auth-label {
+          display: block;
+          font-size: 12px;
+          font-weight: 500;
+          color: var(--lp-text);
+          margin-bottom: 6px;
+          letter-spacing: 0.02em;
+        }
+
+        /* Enhanced input styling */
         .auth-input {
           width: 100%;
           padding: 12px 16px;
@@ -62,13 +115,96 @@ export default function AuthPage() {
           color: var(--lp-heading);
           font-size: 14px;
           outline: none;
-          transition: border-color 0.2s, box-shadow 0.2s;
+          transition: border-color 0.3s, box-shadow 0.3s, background 0.3s;
           font-family: inherit;
         }
         .auth-input::placeholder { color: var(--lp-input-placeholder); }
         .auth-input:focus {
-          border-color: var(--lp-input-focus-border);
-          box-shadow: 0 0 0 3px var(--lp-input-focus-ring);
+          border-color: #8b5cf6;
+          box-shadow: 0 0 0 3px rgba(139,92,246,0.12), 0 2px 8px rgba(139,92,246,0.08);
+          background: var(--lp-card-bg);
+        }
+        .auth-input:hover:not(:focus) {
+          border-color: color-mix(in srgb, var(--lp-input-border) 60%, var(--lp-heading));
+        }
+
+        /* Primary button — gradient with glow */
+        .auth-btn-primary {
+          width: 100%;
+          display: flex; align-items: center; justify-content: center; gap: 10px;
+          padding: 13px 24px;
+          background: linear-gradient(135deg, #8b5cf6, #6366f1);
+          color: #fff;
+          font-weight: 600; font-size: 14px;
+          border-radius: 12px;
+          border: none; cursor: pointer;
+          transition: all 0.3s;
+          box-shadow: 0 4px 16px rgba(139,92,246,0.25);
+          font-family: inherit;
+        }
+        .auth-btn-primary:hover {
+          box-shadow: 0 8px 24px rgba(139,92,246,0.4);
+          transform: translateY(-1px);
+        }
+        .auth-btn-primary:active { transform: translateY(0); }
+        .auth-btn-primary:disabled {
+          opacity: 0.5; cursor: not-allowed;
+          box-shadow: none; transform: none;
+        }
+
+        /* Demo button — solid dark */
+        .auth-btn-demo {
+          width: 100%;
+          display: flex; align-items: center; justify-content: center; gap: 10px;
+          padding: 13px 24px;
+          background: var(--lp-btn-primary-bg);
+          color: var(--lp-btn-primary-text);
+          font-weight: 600; font-size: 14px;
+          border-radius: 12px;
+          border: none; cursor: pointer;
+          transition: all 0.3s;
+          font-family: inherit;
+        }
+        .auth-btn-demo:hover { opacity: 0.9; transform: translateY(-1px); }
+        .auth-btn-demo:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        /* Google button — polished */
+        .auth-btn-google {
+          width: 100%;
+          display: flex; align-items: center; justify-content: center; gap: 12px;
+          padding: 13px 24px;
+          background: var(--lp-card-bg);
+          border: 1px solid var(--lp-border);
+          color: var(--lp-heading);
+          font-weight: 600; font-size: 14px;
+          border-radius: 12px;
+          cursor: pointer;
+          transition: all 0.3s;
+          font-family: inherit;
+        }
+        .auth-btn-google:hover {
+          border-color: color-mix(in srgb, var(--lp-border) 40%, var(--lp-heading));
+          box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+          transform: translateY(-1px);
+        }
+        .auth-btn-google:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        /* Secondary buttons */
+        .auth-btn-secondary {
+          display: flex; align-items: center; justify-content: center; gap: 8px;
+          padding: 12px 16px;
+          background: var(--lp-input-bg);
+          border: 1px solid var(--lp-card-border);
+          color: var(--lp-text);
+          font-weight: 500; font-size: 13px;
+          border-radius: 12px;
+          cursor: pointer;
+          transition: all 0.3s;
+          font-family: inherit;
+        }
+        .auth-btn-secondary:hover {
+          border-color: var(--lp-text);
+          background: color-mix(in srgb, var(--lp-input-bg) 80%, var(--lp-heading));
         }
 
         .left-panel-grid {
@@ -88,17 +224,42 @@ export default function AuthPage() {
 
         .feature-row {
           display: flex; align-items: center; gap: 12px;
-          padding: 10px 0;
+          padding: 12px 0;
           border-bottom: 1px solid var(--lp-border);
           animation: authFadeUp 0.6s cubic-bezier(0.16,1,0.3,1) both;
+          transition: padding-left 0.3s;
         }
         .feature-row:last-child { border-bottom: none; }
+        .feature-row:hover { padding-left: 4px; }
+
+        .feature-icon-wrap {
+          width: 36px; height: 36px; border-radius: 12px;
+          display: flex; align-items: center; justify-content: center;
+          flex-shrink: 0;
+          transition: box-shadow 0.3s;
+        }
+        .feature-row:hover .feature-icon-wrap {
+          box-shadow: 0 4px 12px rgba(139,92,246,0.15);
+        }
+
+        /* Tagline above card */
+        .auth-tagline {
+          text-align: center; margin-bottom: 2rem;
+        }
+        .auth-tagline-icon {
+          display: inline-flex; align-items: center; justify-content: center;
+          width: 48px; height: 48px; border-radius: 16px;
+          background: linear-gradient(135deg, rgba(139,92,246,0.12), rgba(99,102,241,0.08));
+          border: 1px solid rgba(139,92,246,0.15);
+          margin-bottom: 12px;
+        }
       `}</style>
 
       <div className="auth-aurora" />
+      <div className="auth-nodes" />
       <div className="auth-grain" />
 
-      {/* ── Left panel — shown on desktop ── */}
+      {/* Left panel -- desktop */}
       <div className="hidden lg:flex flex-col justify-between w-1/2 p-14 relative z-10">
         <div className="left-panel-grid" />
 
@@ -110,7 +271,7 @@ export default function AuthPage() {
 
         {/* Center content */}
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] font-medium mb-6" style={{ color: 'var(--lp-text)' }}>AI Workflow Platform</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] font-medium mb-6" style={{ color: '#8b5cf6' }}>AI Workflow Platform</p>
           <h2 className="font-bold leading-[1.1] mb-8" style={{ fontSize: 'clamp(2rem, 3vw, 3.2rem)', fontFamily: 'Georgia, serif', fontStyle: 'italic', color: 'var(--lp-heading)' }}>
             Build AI workflows<br />your team actually<br />trusts.
           </h2>
@@ -118,14 +279,14 @@ export default function AuthPage() {
             {features.map((f, i) => (
               <div key={f.label} className="feature-row" style={{ animationDelay: `${i * 80}ms` }}>
                 <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: `${f.color}15`, border: `1px solid ${f.color}25` }}
+                  className="feature-icon-wrap"
+                  style={{ background: `${f.color}12`, border: `1px solid ${f.color}22` }}
                 >
-                  <f.icon size={14} style={{ color: f.color }} />
+                  <f.icon size={15} style={{ color: f.color }} />
                 </div>
-                <span className="text-sm" style={{ fontWeight: 300, color: 'var(--lp-text)' }}>{f.label}</span>
-                <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center" style={{ background: 'var(--lp-border)' }}>
-                  <div className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--lp-text)' }} />
+                <span className="text-sm" style={{ fontWeight: 400, color: 'var(--lp-text)' }}>{f.label}</span>
+                <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center" style={{ background: `${f.color}15` }}>
+                  <div className="w-1.5 h-1.5 rounded-full" style={{ background: f.color }} />
                 </div>
               </div>
             ))}
@@ -139,7 +300,7 @@ export default function AuthPage() {
         </div>
       </div>
 
-      {/* ── Right panel — auth card ── */}
+      {/* Right panel -- auth card */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 relative z-10">
         <div className="w-full max-w-md auth-panel">
           {/* Mobile logo */}
@@ -148,22 +309,25 @@ export default function AuthPage() {
             <span className="text-lg font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
           </div>
 
-          <Link to="/" className="inline-flex items-center gap-2 text-xs transition-colors mb-8" style={{ color: 'var(--lp-subtle)' }}>
+          <Link to="/" className="inline-flex items-center gap-2 text-xs transition-colors mb-6" style={{ color: 'var(--lp-subtle)' }}>
             <ArrowLeft size={12} /> Back to home
           </Link>
 
-          <div
-            className="rounded-2xl p-8"
-            style={{
-              background: 'var(--lp-card-bg)',
-              border: '1px solid var(--lp-card-border)',
-              backdropFilter: 'blur(24px)',
-            }}
-          >
+          {/* Tagline with icon */}
+          <div className="auth-tagline">
+            <div className="auth-tagline-icon">
+              <Sparkles size={22} style={{ color: '#8b5cf6' }}/>
+            </div>
+            <p className="text-[11px] uppercase tracking-[0.15em] font-medium" style={{ color: 'var(--lp-subtle)' }}>
+              {mode === 'choice' ? 'Welcome to Stryda' : mode === 'login' ? 'Welcome back' : 'Join Stryda'}
+            </p>
+          </div>
+
+          <div className="auth-card">
             {mode === 'choice' ? (
               <>
-                <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--lp-heading)' }}>Get started</h1>
-                <p className="text-sm mb-8" style={{ color: 'var(--lp-subtle)' }}>Choose how you want to sign in</p>
+                <h1 className="text-2xl font-bold mb-1 text-center" style={{ color: 'var(--lp-heading)' }}>Get started</h1>
+                <p className="text-sm mb-8 text-center" style={{ color: 'var(--lp-subtle)' }}>Choose how you want to sign in</p>
 
                 {error && (
                   <div className="px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>
@@ -172,26 +336,14 @@ export default function AuthPage() {
                   </div>
                 )}
 
-                {/* Demo — most prominent */}
-                <button
-                  onClick={handleGuest}
-                  disabled={loading}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-semibold mb-3 transition-all duration-300 disabled:opacity-50"
-                  style={{
-                    background: 'var(--lp-btn-primary-bg)',
-                    color: 'var(--lp-btn-primary-text)',
-                  }}
-                >
+                {/* Demo -- most prominent */}
+                <button onClick={handleGuest} disabled={loading} className="auth-btn-demo mb-3">
                   <Play size={14} fill="currentColor" />
-                  {loading ? 'Setting up demo…' : 'Try Demo — no signup needed'}
+                  {loading ? 'Setting up demo...' : 'Try Demo -- no signup needed'}
                 </button>
 
                 {/* Google */}
-                <button
-                  onClick={handleGoogle}
-                  disabled={loading}
-                  className="w-full flex items-center justify-center gap-3 bg-white text-black py-3.5 rounded-xl font-semibold hover:bg-zinc-100 transition-all duration-300 disabled:opacity-50 mb-5"
-                >
+                <button onClick={handleGoogle} disabled={loading} className="auth-btn-google mb-5">
                   <svg width="16" height="16" viewBox="0 0 48 48">
                     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
                     <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
@@ -209,18 +361,10 @@ export default function AuthPage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => { clearError(); setMode('login'); }}
-                    className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium transition-all duration-200"
-                    style={{ background: 'var(--lp-input-bg)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}
-                  >
+                  <button onClick={() => { clearError(); setMode('login'); }} className="auth-btn-secondary">
                     <Mail size={13} /> Sign in
                   </button>
-                  <button
-                    onClick={() => { clearError(); setMode('register'); }}
-                    className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium transition-all duration-200"
-                    style={{ background: 'var(--lp-input-bg)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}
-                  >
+                  <button onClick={() => { clearError(); setMode('register'); }} className="auth-btn-secondary">
                     <ArrowRight size={13} /> Sign up
                   </button>
                 </div>
@@ -246,30 +390,32 @@ export default function AuthPage() {
                   <div className="px-4 py-3 rounded-xl mb-5 text-sm" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>{error}</div>
                 )}
 
-                <form onSubmit={handleEmailSubmit} className="space-y-3">
+                <form onSubmit={handleEmailSubmit} className="space-y-4">
                   {mode === 'register' && (
-                    <input
-                      type="text" value={name} onChange={(e) => setName(e.target.value)}
-                      className="auth-input" placeholder="Your name"
-                    />
+                    <div>
+                      <label className="auth-label">Full name</label>
+                      <input
+                        type="text" value={name} onChange={(e) => setName(e.target.value)}
+                        className="auth-input" placeholder="Your name"
+                      />
+                    </div>
                   )}
-                  <input
-                    type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                    className="auth-input" placeholder="you@company.com" required
-                  />
-                  <input
-                    type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                    className="auth-input" placeholder="Password (min 6 chars)" required minLength={6}
-                  />
-                  <button
-                    type="submit" disabled={loading}
-                    className="w-full py-3.5 rounded-xl font-semibold transition-all duration-300 disabled:opacity-50 mt-1"
-                    style={{
-                      background: 'var(--lp-btn-primary-bg)',
-                      color: 'var(--lp-btn-primary-text)',
-                    }}
-                  >
-                    {loading ? 'Loading…' : mode === 'login' ? 'Sign In' : 'Create Account'}
+                  <div>
+                    <label className="auth-label">Email address</label>
+                    <input
+                      type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                      className="auth-input" placeholder="you@company.com" required
+                    />
+                  </div>
+                  <div>
+                    <label className="auth-label">Password</label>
+                    <input
+                      type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                      className="auth-input" placeholder="Min 6 characters" required minLength={6}
+                    />
+                  </div>
+                  <button type="submit" disabled={loading} className="auth-btn-primary mt-2">
+                    {loading ? 'Loading...' : mode === 'login' ? 'Sign In' : 'Create Account'}
                   </button>
                 </form>
 
@@ -277,8 +423,8 @@ export default function AuthPage() {
                   {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
                   <button
                     onClick={() => { clearError(); setMode(mode === 'login' ? 'register' : 'login'); }}
-                    className="transition-colors"
-                    style={{ color: 'var(--lp-text)' }}
+                    className="transition-colors font-medium"
+                    style={{ color: '#8b5cf6' }}
                   >
                     {mode === 'login' ? 'Sign up' : 'Sign in'}
                   </button>
