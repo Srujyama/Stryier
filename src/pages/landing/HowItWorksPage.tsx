@@ -40,39 +40,39 @@ function BuildGraphic() {
     { icon: CheckCircle,label:'output_email',   color:'#a1a1aa' },
   ];
   return (
-    <div style={{ background:'#0d0d15', border:'1px solid rgba(255,255,255,0.07)', borderRadius:16, padding:20, boxShadow:'0 24px 48px rgba(0,0,0,0.5),inset 0 1px 0 rgba(255,255,255,0.04)', fontFamily:'monospace' }}>
+    <div style={{ background:'var(--lp-shell-bg)', border:'1px solid var(--lp-shell-border)', borderRadius:16, padding:20, boxShadow:'0 24px 48px rgba(0,0,0,0.12)', fontFamily:'monospace' }}>
       <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:16 }}>
-        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#71717a', opacity:0.7 }}/>
-        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#52525b', opacity:0.7 }}/>
-        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'#a1a1aa', opacity:0.7 }}/>
-        <span style={{ fontSize:10, color:'#3f3f46', marginLeft:6 }}>workflow_canvas.tsx</span>
+        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'var(--lp-text)', opacity:0.7 }}/>
+        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'var(--lp-subtle)', opacity:0.7 }}/>
+        <i style={{ display:'block', width:10, height:10, borderRadius:'50%', background:'var(--lp-text)', opacity:0.7 }}/>
+        <span style={{ fontSize:10, color:'var(--lp-subtle)', marginLeft:6 }}>workflow_canvas.tsx</span>
       </div>
       {nodes.map((n, i) => (
         <div key={n.label}>
           <div style={{
             display:'flex', alignItems:'center', gap:10, padding:'9px 12px', borderRadius:9,
-            border:`1px solid ${i <= step ? `${n.color}40` : 'rgba(255,255,255,0.05)'}`,
+            border:`1px solid ${i <= step ? `${n.color}40` : 'var(--lp-border)'}`,
             background: i === step ? `${n.color}12` : i < step ? `${n.color}07` : 'transparent',
             boxShadow: i === step ? `0 0 18px ${n.color}20` : 'none',
             transform: i === step ? 'scale(1.02)' : 'scale(1)',
             transition: 'all 0.4s cubic-bezier(0.16,1,0.3,1)',
           }}>
-            <n.icon size={13} style={{ color: i <= step ? n.color : '#3f3f46', transition:'color 0.4s', flexShrink:0 }}/>
-            <span style={{ fontSize:11, color: i <= step ? '#a1a1aa' : '#3f3f46', transition:'color 0.4s' }}>{n.label}</span>
+            <n.icon size={13} style={{ color: i <= step ? n.color : 'var(--lp-subtle)', transition:'color 0.4s', flexShrink:0 }}/>
+            <span style={{ fontSize:11, color: i <= step ? 'var(--lp-text)' : 'var(--lp-subtle)', transition:'color 0.4s' }}>{n.label}</span>
             {i < step && <span style={{ marginLeft:'auto', fontSize:9, color:'#d4d4d8' }}>✓</span>}
             {i === step && <span style={{ marginLeft:'auto', fontSize:9, color:n.color, animation:'hiw-pulse 1s ease-in-out infinite' }}>◉ active</span>}
           </div>
           {i < nodes.length - 1 && (
             <div style={{ display:'flex', justifyContent:'center', margin:'4px 0' }}>
-              <div style={{ width:1, height:10, background: i < step ? nodes[i].color + '50' : 'rgba(255,255,255,0.06)', transition:'background 0.5s' }}/>
+              <div style={{ width:1, height:10, background: i < step ? nodes[i].color + '50' : 'var(--lp-border)', transition:'background 0.5s' }}/>
             </div>
           )}
         </div>
       ))}
-      <div style={{ marginTop:14, padding:'8px 12px', background:'rgba(255,255,255,0.02)', borderRadius:8, border:'1px solid rgba(255,255,255,0.04)' }}>
-        <div style={{ display:'flex', justifyContent:'space-between', fontSize:10, color:'#52525b' }}>
+      <div style={{ marginTop:14, padding:'8px 12px', background:'var(--lp-shell-bar)', borderRadius:8, border:'1px solid var(--lp-border)' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', fontSize:10, color:'var(--lp-text)' }}>
           <span>est_cost_per_run</span>
-          <span style={{ color:'#d4d4d8' }}>$0.0063</span>
+          <span style={{ color:'var(--lp-heading)' }}>$0.0063</span>
         </div>
       </div>
     </div>
@@ -90,9 +90,9 @@ function AnalogyGraphic() {
       ].map(a => (
         <div key={a.title} style={{ background:`${a.color}08`, border:`1px solid ${a.color}22`, borderRadius:14, padding:'18px 16px', textAlign:'center' }}>
           <div style={{ fontSize:24, marginBottom:10 }}>{a.icon}</div>
-          <p style={{ fontSize:12, fontWeight:700, color:'#fff', marginBottom:3 }}>{a.title}</p>
+          <p style={{ fontSize:12, fontWeight:700, color:'var(--lp-heading)', marginBottom:3 }}>{a.title}</p>
           <p style={{ fontSize:9, color:a.color, textTransform:'uppercase', letterSpacing:'0.1em', marginBottom:8 }}>{a.sub}</p>
-          <p style={{ fontSize:11, color:'#71717a', lineHeight:1.5, fontWeight:300 }}>{a.desc}</p>
+          <p style={{ fontSize:11, color:'var(--lp-text)', lineHeight:1.5, fontWeight:300 }}>{a.desc}</p>
         </div>
       ))}
     </div>
@@ -138,7 +138,7 @@ const USE_CASES = [
 export default function HowItWorksPage() {
   const { guestLogin, loading } = useAuthStore();
   return (
-    <div className="hiw">
+    <div className="hiw landing-root">
       <style>{PAGE_CSS}</style>
       <div className="grain"/>
       <LandingNav/>
@@ -242,21 +242,21 @@ export default function HowItWorksPage() {
 }
 
 const PAGE_CSS = `
-.hiw { background:#0a0a12; color:#a1a1aa; font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
-.hiw ::selection { background:rgba(255,255,255,0.12); color:#fff; }
+.hiw { background:var(--lp-bg); color:var(--lp-text); font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
+.hiw ::selection { background:var(--lp-selection-bg); color:var(--lp-selection-color); }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .hiw-aurora { display:none; }
 .hiw-blob { display:none; }
-.hiw-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.05),transparent); max-width:800px; margin:0 auto; }
-.hiw-divider-accent { height:1px; background:linear-gradient(90deg,transparent,rgba(161,161,170,0.2),transparent); max-width:1100px; margin:0 auto; }
+.hiw-divider { height:1px; background:linear-gradient(90deg,transparent,var(--lp-border),transparent); max-width:800px; margin:0 auto; }
+.hiw-divider-accent { height:1px; background:linear-gradient(90deg,transparent,var(--lp-border),transparent); max-width:1100px; margin:0 auto; }
 
 .hiw-hero { position:relative; padding:7rem 1.5rem 5rem; text-align:left; overflow:hidden; }
 .hiw-hero-inner { position:relative; z-index:10; max-width:700px; margin:0 auto; }
 .hiw-eyebrow { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; color:#8b5cf6; margin-bottom:1rem; font-family:'JetBrains Mono','Fira Code',monospace; }
-.hiw-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
+.hiw-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:var(--lp-heading); margin-bottom:1.25rem; }
 .hiw-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
-.hiw-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:#e4e4e7; margin-bottom:1rem; }
-.hiw-lead { font-size:1rem; color:#52525b; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
+.hiw-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:var(--lp-heading); margin-bottom:1rem; }
+.hiw-lead { font-size:1rem; color:var(--lp-text); line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 
 .hiw-steps-wrap { position:relative; }
 .hiw-spine { display:none; }
@@ -269,9 +269,9 @@ const PAGE_CSS = `
 
 .hiw-step-num { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; margin-bottom:1rem; display:block; font-family:'JetBrains Mono','Fira Code',monospace; }
 .hiw-step-icon { width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; margin-bottom:1.25rem; }
-.hiw-step-h2 { font-size:clamp(1.6rem,2.8vw,2.4rem); font-weight:400; line-height:1.15; letter-spacing:-0.02em; color:#e4e4e7; margin-bottom:1rem; }
-.hiw-step-body { color:#52525b; line-height:1.72; font-weight:300; font-size:0.95rem; margin-bottom:1rem; font-family:'JetBrains Mono','Fira Code',monospace; }
-.hiw-step-detail { font-size:11px; font-family:'JetBrains Mono','Fira Code',monospace; color:#3f3f46; letter-spacing:0.05em; }
+.hiw-step-h2 { font-size:clamp(1.6rem,2.8vw,2.4rem); font-weight:400; line-height:1.15; letter-spacing:-0.02em; color:var(--lp-heading); margin-bottom:1rem; }
+.hiw-step-body { color:var(--lp-text); line-height:1.72; font-weight:300; font-size:0.95rem; margin-bottom:1rem; font-family:'JetBrains Mono','Fira Code',monospace; }
+.hiw-step-detail { font-size:11px; font-family:'JetBrains Mono','Fira Code',monospace; color:var(--lp-subtle); letter-spacing:0.05em; }
 .hiw-placeholder { border:1px solid; border-radius:16px; height:240px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
 
 .hiw-analogy { position:relative; padding:5rem 1.5rem; overflow:hidden; }
@@ -282,16 +282,16 @@ const PAGE_CSS = `
 .hiw-uc-grid { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
 @media(max-width:900px){ .hiw-uc-grid { grid-template-columns:1fr 1fr; } }
 @media(max-width:600px){ .hiw-uc-grid { grid-template-columns:1fr; } }
-.hiw-uc-card { background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.06); border-radius:14px; padding:20px; transition:border-color 0.4s,transform 0.4s cubic-bezier(0.16,1,0.3,1); position:relative; overflow:hidden; }
-.hiw-uc-card:hover { border-color:rgba(255,255,255,0.12); transform:translateY(-3px); }
+.hiw-uc-card { background:var(--lp-card-bg); border:1px solid var(--lp-border); border-radius:14px; padding:20px; transition:border-color 0.4s,transform 0.4s cubic-bezier(0.16,1,0.3,1); position:relative; overflow:hidden; }
+.hiw-uc-card:hover { border-color:var(--lp-text); transform:translateY(-3px); }
 .hiw-uc-dot { width:6px; height:6px; border-radius:50%; margin-bottom:12px; }
-.hiw-uc-title { font-size:13px; font-weight:700; color:#fff; margin-bottom:7px; }
-.hiw-uc-desc { font-size:12px; color:#52525b; line-height:1.6; font-weight:300; }
+.hiw-uc-title { font-size:13px; font-weight:700; color:var(--lp-heading); margin-bottom:7px; }
+.hiw-uc-desc { font-size:12px; color:var(--lp-text); line-height:1.6; font-weight:300; }
 
 .hiw-cta { position:relative; padding:8rem 1.5rem; text-align:left; overflow:hidden; }
 .hiw-cta-inner { position:relative; z-index:10; max-width:560px; margin:0 auto; }
-.hiw-cta-btn { display:inline-flex; align-items:center; gap:8px; background:#fafafa; color:#0a0a12; font-weight:600; font-size:15px; padding:14px 32px; border-radius:6px; cursor:pointer; border:none; transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
-.hiw-cta-btn:hover { background:#e4e4e7; box-shadow:0 0 60px rgba(255,255,255,0.1); }
+.hiw-cta-btn { display:inline-flex; align-items:center; gap:8px; background:var(--lp-btn-primary-bg); color:var(--lp-btn-primary-text); font-weight:600; font-size:15px; padding:14px 32px; border-radius:6px; cursor:pointer; border:none; transition:all 0.3s; font-family:'JetBrains Mono','Fira Code',monospace; }
+.hiw-cta-btn:hover { opacity:0.9; }
 .hiw-cta-btn:disabled { opacity:0.5; cursor:not-allowed; }
 @keyframes hiw-pulse { 0%,100%{opacity:0.6} 50%{opacity:1} }
 `;

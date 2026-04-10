@@ -72,7 +72,7 @@ export default function PricingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   return (
-    <div className="pp">
+    <div className="pp landing-root">
       <style>{PAGE_CSS}</style>
       <div className="grain"/>
       <LandingNav/>
@@ -90,11 +90,11 @@ export default function PricingPage() {
           <div className="pp-toggle">
             <button
               onClick={() => setAnnual(false)}
-              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: !annual ? '#7c3aed' : 'transparent', color: !annual ? '#fff' : '#71717a', transition:'all 0.25s' }}
+              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: !annual ? '#7c3aed' : 'transparent', color: !annual ? '#fff' : 'var(--lp-text)', transition:'all 0.25s' }}
             >Monthly</button>
             <button
               onClick={() => setAnnual(true)}
-              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: annual ? '#7c3aed' : 'transparent', color: annual ? '#fff' : '#71717a', transition:'all 0.25s', display:'flex', alignItems:'center', gap:6 }}
+              style={{ padding:'8px 18px', borderRadius:9999, fontSize:13, fontWeight:500, cursor:'pointer', border:'none', background: annual ? '#7c3aed' : 'transparent', color: annual ? '#fff' : 'var(--lp-text)', transition:'all 0.25s', display:'flex', alignItems:'center', gap:6 }}
             >
               Annual <span style={{ fontSize:10, color:'#d4d4d8', background:'rgba(212,212,216,0.12)', padding:'1px 6px', borderRadius:4 }}>−20%</span>
             </button>
@@ -115,8 +115,8 @@ export default function PricingPage() {
                 <div
                   className="pp-card"
                   style={{
-                    borderColor: plan.highlight ? `rgba(124,58,237,0.4)` : 'rgba(255,255,255,0.07)',
-                    background: plan.highlight ? 'rgba(124,58,237,0.03)' : 'rgba(255,255,255,0.02)',
+                    borderColor: plan.highlight ? `rgba(124,58,237,0.4)` : 'var(--lp-border)',
+                    background: plan.highlight ? 'rgba(124,58,237,0.03)' : 'var(--lp-card-bg)',
                     boxShadow: plan.highlight ? '0 0 60px rgba(124,58,237,0.1), inset 0 1px 0 rgba(124,58,237,0.15)' : 'none',
                   }}
                 >
@@ -130,15 +130,15 @@ export default function PricingPage() {
                     <p className="pp-plan-desc">{plan.desc}</p>
                   </div>
                   <div style={{ marginBottom:20 }}>
-                    {isFree && <><span className="pp-price">$0</span><span style={{ color:'#52525b', fontSize:13 }}>/mo</span></>}
-                    {isCloud && <><span className="pp-price">$0.01</span><span style={{ color:'#52525b', fontSize:13 }}>/task</span></>}
-                    {isSelfHosted && <><span className="pp-price">$10</span><span style={{ color:'#52525b', fontSize:13 }}>/mo</span></>}
+                    {isFree && <><span className="pp-price">$0</span><span style={{ color:'var(--lp-text)', fontSize:13 }}>/mo</span></>}
+                    {isCloud && <><span className="pp-price">$0.01</span><span style={{ color:'var(--lp-text)', fontSize:13 }}>/task</span></>}
+                    {isSelfHosted && <><span className="pp-price">$10</span><span style={{ color:'var(--lp-text)', fontSize:13 }}>/mo</span></>}
                     {isEnterprise && <span className="pp-price">Custom</span>}
-                    {isCloud && <p style={{ fontSize:10, color:'#71717a', marginTop:3 }}>$5/mo minimum</p>}
+                    {isCloud && <p style={{ fontSize:10, color:'var(--lp-subtle)', marginTop:3 }}>$5/mo minimum</p>}
                   </div>
                   {isEnterprise
-                    ? <a href="mailto:info@stryda.ai?subject=Enterprise" className="pp-cta-btn" style={{ background:'rgba(255,255,255,0.06)', color:'#d4d4d8', borderColor:'rgba(255,255,255,0.1)' }}>Contact us</a>
-                    : <Link to="/login" className="pp-cta-btn" style={{ background: plan.highlight ? '#7c3aed' : 'rgba(255,255,255,0.07)', color: plan.highlight ? '#fff' : '#d4d4d8', borderColor: plan.highlight ? 'transparent' : 'rgba(255,255,255,0.1)' }}>{isFree ? 'Start free' : isCloud ? 'Start building' : 'Get started'}</Link>
+                    ? <a href="mailto:info@stryda.ai?subject=Enterprise" className="pp-cta-btn" style={{ background:'var(--lp-border)', color:'var(--lp-heading)', borderColor:'var(--lp-shell-border)' }}>Contact us</a>
+                    : <Link to="/login" className="pp-cta-btn" style={{ background: plan.highlight ? '#7c3aed' : 'var(--lp-border)', color: plan.highlight ? '#fff' : 'var(--lp-heading)', borderColor: plan.highlight ? 'transparent' : 'var(--lp-shell-border)' }}>{isFree ? 'Start free' : isCloud ? 'Start building' : 'Get started'}</Link>
                   }
                   <ul className="pp-features">
                     {plan.features.map(f => (
@@ -169,12 +169,12 @@ export default function PricingPage() {
               { name:'Stryda',  price:'$29/mo',   note:'All five systems. Flat pricing. No per-task fees.', dim:false },
             ].map(v => (
               <div key={v.name} className="pp-vs-card" style={{
-                borderColor: !v.dim ? 'rgba(161,161,170,0.4)' : 'rgba(255,255,255,0.06)',
-                background: !v.dim ? 'rgba(161,161,170,0.05)' : 'rgba(255,255,255,0.02)',
+                borderColor: !v.dim ? 'rgba(161,161,170,0.4)' : 'var(--lp-border)',
+                background: !v.dim ? 'rgba(161,161,170,0.05)' : 'var(--lp-card-bg)',
               }}>
-                <p style={{ fontSize:12, color: v.dim ? '#52525b' : '#a1a1aa', fontWeight:600, marginBottom:4 }}>{v.name}</p>
-                <p style={{ fontSize:24, fontWeight:700, color: v.dim ? '#52525b' : '#fff', letterSpacing:'-0.03em', marginBottom:6 }}>{v.price}</p>
-                <p style={{ fontSize:11, color: v.dim ? '#3f3f46' : '#71717a', lineHeight:1.5, fontWeight:300 }}>{v.note}</p>
+                <p style={{ fontSize:12, color: v.dim ? 'var(--lp-text)' : 'var(--lp-heading)', fontWeight:600, marginBottom:4 }}>{v.name}</p>
+                <p style={{ fontSize:24, fontWeight:700, color: v.dim ? 'var(--lp-text)' : 'var(--lp-heading)', letterSpacing:'-0.03em', marginBottom:6 }}>{v.price}</p>
+                <p style={{ fontSize:11, color: v.dim ? 'var(--lp-subtle)' : 'var(--lp-text)', lineHeight:1.5, fontWeight:300 }}>{v.note}</p>
               </div>
             ))}
           </div>
@@ -185,12 +185,12 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section className="pp-overages">
         <R className="pp-overages-inner">
-          <Zap size={28} style={{ color:'#a1a1aa', marginBottom:16 }}/>
+          <Zap size={28} style={{ color:'var(--lp-text)', marginBottom:16 }}/>
           <h2 className="pp-h2">transparent overages.</h2>
           <p className="pp-lead" style={{ marginBottom:'1.5rem', fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>go over your plan limit? no sudden shutoffs. just flat overage pricing.</p>
           <div className="pp-overage-pill">
-            <span style={{ fontSize:'2.5rem', fontWeight:700, color:'#fff', letterSpacing:'-0.03em' }}>$0.01</span>
-            <span style={{ color:'#71717a', fontSize:14 }}>/run over limit</span>
+            <span style={{ fontSize:'2.5rem', fontWeight:700, color:'var(--lp-heading)', letterSpacing:'-0.03em' }}>$0.01</span>
+            <span style={{ color:'var(--lp-text)', fontSize:14 }}>/run over limit</span>
           </div>
         </R>
       </section>
@@ -207,10 +207,10 @@ export default function PricingPage() {
             <R key={a.name} delay={i * 60}>
               <div className="pp-addon-card">
                 <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', gap:8, marginBottom:8 }}>
-                  <h3 style={{ fontSize:13, fontWeight:600, color:'#fff' }}>{a.name}</h3>
-                  <span style={{ fontSize:11, color:'#71717a', fontFamily:'monospace', flexShrink:0 }}>{a.price}</span>
+                  <h3 style={{ fontSize:13, fontWeight:600, color:'var(--lp-heading)' }}>{a.name}</h3>
+                  <span style={{ fontSize:11, color:'var(--lp-text)', fontFamily:'monospace', flexShrink:0 }}>{a.price}</span>
                 </div>
-                <p style={{ fontSize:11, color:'#52525b', lineHeight:1.5, fontWeight:300 }}>{a.desc}</p>
+                <p style={{ fontSize:11, color:'var(--lp-text)', lineHeight:1.5, fontWeight:300 }}>{a.desc}</p>
               </div>
             </R>
           ))}
@@ -221,7 +221,7 @@ export default function PricingPage() {
       <div className="pp-divider"/>
       <section style={{ padding:'4rem 1.5rem', maxWidth:700, margin:'0 auto' }}>
         <R>
-          <h2 style={{ fontSize:'clamp(1.4rem,2.5vw,1.8rem)', fontWeight:400, color:'#e4e4e7', marginBottom:'2rem' }}>how pricing works</h2>
+          <h2 style={{ fontSize:'clamp(1.4rem,2.5vw,1.8rem)', fontWeight:400, color:'var(--lp-heading)', marginBottom:'2rem' }}>how pricing works</h2>
         </R>
         <R delay={40}>
           <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
@@ -230,9 +230,9 @@ export default function PricingPage() {
               { q:'Self-Hosted ($10/mo)', a:'Run the entire platform on your own servers with Docker. Unlimited tasks, unlimited users. $10/month covers the license and updates. You provide the server and AI keys.' },
               { q:'Enterprise (custom)', a:'We deploy on your AWS/GCP/Azure, white-label it with your domain, maintain it for you. HIPAA/SOC2 ready. For agencies deploying for clients or companies that need managed infrastructure.' },
             ].map(item => (
-              <div key={item.q} style={{ background:'rgba(255,255,255,0.02)', border:'1px solid rgba(255,255,255,0.06)', borderRadius:8, padding:'1.25rem' }}>
-                <p style={{ fontSize:14, fontWeight:500, color:'#d4d4d8', marginBottom:6 }}>{item.q}</p>
-                <p style={{ fontSize:13, color:'#52525b', lineHeight:1.65 }}>{item.a}</p>
+              <div key={item.q} style={{ background:'var(--lp-card-bg)', border:'1px solid var(--lp-border)', borderRadius:8, padding:'1.25rem' }}>
+                <p style={{ fontSize:14, fontWeight:500, color:'var(--lp-heading)', marginBottom:6 }}>{item.q}</p>
+                <p style={{ fontSize:13, color:'var(--lp-text)', lineHeight:1.65 }}>{item.a}</p>
               </div>
             ))}
           </div>
@@ -251,15 +251,15 @@ export default function PricingPage() {
             <R key={f.q} delay={i * 50}>
               <div
                 className="pp-faq-item"
-                style={{ borderColor: openFaq === i ? 'rgba(161,161,170,0.3)' : 'rgba(255,255,255,0.06)' }}
+                style={{ borderColor: openFaq === i ? 'var(--lp-text)' : 'var(--lp-border)' }}
                 onClick={() => setOpenFaq(openFaq === i ? null : i)}
               >
                 <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:16, cursor:'pointer' }}>
-                  <p style={{ fontSize:14, fontWeight:600, color: openFaq === i ? '#fff' : '#a1a1aa' }}>{f.q}</p>
-                  <span style={{ color:'#52525b', fontSize:18, flexShrink:0, transform: openFaq === i ? 'rotate(45deg)' : 'none', transition:'transform 0.3s' }}>+</span>
+                  <p style={{ fontSize:14, fontWeight:600, color: openFaq === i ? 'var(--lp-heading)' : 'var(--lp-text)' }}>{f.q}</p>
+                  <span style={{ color:'var(--lp-text)', fontSize:18, flexShrink:0, transform: openFaq === i ? 'rotate(45deg)' : 'none', transition:'transform 0.3s' }}>+</span>
                 </div>
                 {openFaq === i && (
-                  <p style={{ fontSize:13, color:'#71717a', lineHeight:1.7, fontWeight:300, marginTop:12, paddingTop:12, borderTop:'1px solid rgba(255,255,255,0.05)' }}>{f.a}</p>
+                  <p style={{ fontSize:13, color:'var(--lp-text)', lineHeight:1.7, fontWeight:300, marginTop:12, paddingTop:12, borderTop:'1px solid var(--lp-border)' }}>{f.a}</p>
                 )}
               </div>
             </R>
@@ -276,10 +276,10 @@ export default function PricingPage() {
           <h2 className="pp-h2">start your free trial today.</h2>
           <p className="pp-lead" style={{ marginBottom:'2rem', fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>14 days free. no credit card. cancel anytime.</p>
           <div style={{ display:'flex', flexWrap:'wrap', gap:12, justifyContent:'center' }}>
-            <Link to="/login" style={{ display:'inline-flex', alignItems:'center', gap:8, background:'#fafafa', color:'#0a0a12', fontWeight:600, fontSize:15, padding:'13px 30px', borderRadius:6, textDecoration:'none', transition:'all 0.3s', fontFamily:"'JetBrains Mono','Fira Code',monospace" }}>
+            <Link to="/login" style={{ display:'inline-flex', alignItems:'center', gap:8, background:'var(--lp-btn-primary-bg)', color:'var(--lp-btn-primary-text)', fontWeight:600, fontSize:15, padding:'13px 30px', borderRadius:6, textDecoration:'none', transition:'all 0.3s', fontFamily:"'JetBrains Mono','Fira Code',monospace" }}>
               start free trial <ArrowRight size={14}/>
             </Link>
-            <Link to="/how-it-works" style={{ display:'inline-flex', alignItems:'center', gap:8, color:'#71717a', fontWeight:500, fontSize:15, padding:'13px 24px', borderRadius:6, textDecoration:'none', border:'1px solid rgba(255,255,255,0.1)', transition:'all 0.3s', fontFamily:"'JetBrains Mono','Fira Code',monospace" }}>
+            <Link to="/how-it-works" style={{ display:'inline-flex', alignItems:'center', gap:8, color:'var(--lp-btn-ghost-text)', fontWeight:500, fontSize:15, padding:'13px 24px', borderRadius:6, textDecoration:'none', border:'1px solid var(--lp-btn-ghost-border)', transition:'all 0.3s', fontFamily:"'JetBrains Mono','Fira Code',monospace" }}>
               see how it works
             </Link>
           </div>
@@ -292,22 +292,21 @@ export default function PricingPage() {
 }
 
 const PAGE_CSS = `
-.pp { background:#0a0a12; color:#a1a1aa; font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
-.pp ::selection { background:rgba(255,255,255,0.12); color:#fff; }
+.pp { background:var(--lp-bg); color:var(--lp-text); font-family:'JetBrains Mono','Fira Code',monospace; overflow-x:hidden; }
 .grain { position:fixed; inset:0; pointer-events:none; z-index:9997; opacity:0; }
 .pp-aurora { display:none; }
 .pp-blob { display:none; }
-.pp-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(161,161,170,0.18),transparent); max-width:1100px; margin:0 auto; }
+.pp-divider { height:1px; background:linear-gradient(90deg,transparent,var(--lp-border),transparent); max-width:1100px; margin:0 auto; }
 
 .pp-hero { position:relative; padding:7rem 1.5rem 4rem; text-align:left; overflow:hidden; }
 .pp-hero-inner { position:relative; z-index:10; max-width:700px; margin:0 auto; }
 .pp-eyebrow { font-size:10px; text-transform:lowercase; letter-spacing:0.2em; font-weight:500; color:#8b5cf6; margin-bottom:1rem; font-family:'JetBrains Mono','Fira Code',monospace; }
-.pp-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:#fff; margin-bottom:1.25rem; }
+.pp-h1 { font-size:clamp(2.4rem,5vw,4.8rem); font-weight:400; line-height:1.1; letter-spacing:-0.03em; color:var(--lp-heading); margin-bottom:1.25rem; }
 .pp-h1 em { font-family:'Instrument Serif',Georgia,serif; font-style:italic; color:#c4b5fd; }
-.pp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:#e4e4e7; margin-bottom:1rem; }
-.pp-lead { font-size:1rem; color:#52525b; line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
+.pp-h2 { font-size:clamp(1.8rem,3.5vw,3rem); font-weight:400; line-height:1.12; letter-spacing:-0.025em; color:var(--lp-heading); margin-bottom:1rem; }
+.pp-lead { font-size:1rem; color:var(--lp-text); line-height:1.72; font-weight:300; max-width:580px; margin:0 auto 1.5rem; font-family:'JetBrains Mono','Fira Code',monospace; }
 
-.pp-toggle { display:inline-flex; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.07); border-radius:9999px; padding:4px; margin-top:1rem; }
+.pp-toggle { display:inline-flex; background:var(--lp-border); border:1px solid var(--lp-shell-border); border-radius:9999px; padding:4px; margin-top:1rem; }
 
 .pp-plans-section { padding:4rem 1.5rem 5rem; }
 .pp-plans-grid { max-width:1160px; margin:0 auto; display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
@@ -317,13 +316,13 @@ const PAGE_CSS = `
 .pp-card { border:1px solid; border-radius:18px; padding:24px; position:relative; transition:transform 0.4s cubic-bezier(0.16,1,0.3,1); }
 .pp-card:hover { transform:translateY(-4px); }
 .pp-plan-dot { width:8px; height:8px; border-radius:50%; margin-bottom:10px; }
-.pp-plan-name { font-size:17px; font-weight:700; color:#fff; margin-bottom:3px; }
-.pp-plan-desc { font-size:12px; color:#52525b; margin-bottom:16px; font-weight:300; }
-.pp-price { font-size:36px; font-weight:700; color:#fff; letter-spacing:-0.03em; }
+.pp-plan-name { font-size:17px; font-weight:700; color:var(--lp-heading); margin-bottom:3px; }
+.pp-plan-desc { font-size:12px; color:var(--lp-text); margin-bottom:16px; font-weight:300; }
+.pp-price { font-size:36px; font-weight:700; color:var(--lp-heading); letter-spacing:-0.03em; }
 .pp-cta-btn { display:block; width:100%; padding:11px; border-radius:6px; font-weight:600; font-size:13px; text-align:center; text-decoration:none; border:1px solid; margin-bottom:20px; transition:all 0.25s; cursor:pointer; font-family:'JetBrains Mono','Fira Code',monospace; }
 .pp-cta-btn:hover { opacity:0.85; }
 .pp-features { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:7px; }
-.pp-features li { display:flex; align-items:flex-start; gap:7px; font-size:12px; color:#a1a1aa; line-height:1.4; font-weight:300; }
+.pp-features li { display:flex; align-items:flex-start; gap:7px; font-size:12px; color:var(--lp-text); line-height:1.4; font-weight:300; }
 
 .pp-vs { padding:5rem 1.5rem; }
 .pp-vs-inner { max-width:860px; margin:0 auto; text-align:left; }
@@ -333,19 +332,19 @@ const PAGE_CSS = `
 
 .pp-overages { padding:5rem 1.5rem; text-align:left; }
 .pp-overages-inner { max-width:500px; margin:0 auto; }
-.pp-overage-pill { display:inline-flex; align-items:baseline; gap:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:16px; padding:20px 32px; }
+.pp-overage-pill { display:inline-flex; align-items:baseline; gap:10px; background:var(--lp-card-bg); border:1px solid var(--lp-shell-border); border-radius:16px; padding:20px 32px; }
 
 .pp-addons { padding:5rem 1.5rem; }
 .pp-addons-header { text-align:left; margin-bottom:2.5rem; }
 .pp-addons-grid { max-width:900px; margin:0 auto; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
 @media(max-width:700px){ .pp-addons-grid { grid-template-columns:1fr 1fr; } }
-.pp-addon-card { background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.06); border-radius:12px; padding:16px; transition:border-color 0.3s; }
-.pp-addon-card:hover { border-color:rgba(255,255,255,0.12); }
+.pp-addon-card { background:var(--lp-card-bg); border:1px solid var(--lp-border); border-radius:12px; padding:16px; transition:border-color 0.3s; }
+.pp-addon-card:hover { border-color:var(--lp-text); }
 
 .pp-faq { padding:5rem 1.5rem; }
 .pp-faq-header { text-align:left; margin-bottom:2.5rem; }
 .pp-faq-list { max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
-.pp-faq-item { background:rgba(255,255,255,0.02); border:1px solid; border-radius:12px; padding:18px 20px; transition:border-color 0.3s; }
+.pp-faq-item { background:var(--lp-card-bg); border:1px solid; border-radius:12px; padding:18px 20px; transition:border-color 0.3s; }
 
 .pp-cta { position:relative; padding:8rem 1.5rem; text-align:left; overflow:hidden; }
 .pp-cta-inner { position:relative; z-index:10; max-width:600px; margin:0 auto; }

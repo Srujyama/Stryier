@@ -36,25 +36,27 @@ export default function LandingNav() {
       <nav
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
         style={{
-          background: scrolled || mobileOpen ? 'rgba(10,10,18,0.95)' : 'transparent',
-          borderBottom: `1px solid ${scrolled || mobileOpen ? 'rgba(255,255,255,0.05)' : 'transparent'}`,
+          background: scrolled || mobileOpen ? 'var(--lp-nav-bg)' : 'transparent',
+          borderBottom: `1px solid ${scrolled || mobileOpen ? 'var(--lp-nav-border)' : 'transparent'}`,
         }}
       >
         <div className="max-w-[1080px] mx-auto px-6 h-14 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
             <LogoIcon size={22} />
-            <span className="text-[14px] font-medium tracking-tight text-white" style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}>stryda</span>
+            <span className="text-[14px] font-medium tracking-tight" style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace", color: 'var(--lp-heading)' }}>stryda</span>
           </Link>
 
           <div className="hidden md:flex items-center gap-6">
             {links.map(l => (
               <Link
                 key={l.to} to={l.to}
-                className={clsx(
-                  'text-[12px] transition-colors duration-200',
-                  location.pathname === l.to ? 'text-zinc-200' : 'text-zinc-500 hover:text-zinc-300'
-                )}
-                style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
+                className="text-[12px] transition-colors duration-200"
+                style={{
+                  fontFamily: "'JetBrains Mono','Fira Code',monospace",
+                  color: location.pathname === l.to ? 'var(--lp-heading)' : 'var(--lp-text)',
+                }}
+                onMouseEnter={e => { if (location.pathname !== l.to) (e.currentTarget as HTMLElement).style.color = 'var(--lp-heading)'; }}
+                onMouseLeave={e => { if (location.pathname !== l.to) (e.currentTarget as HTMLElement).style.color = 'var(--lp-text)'; }}
               >
                 {l.label}
               </Link>
@@ -64,16 +66,22 @@ export default function LandingNav() {
           <div className="hidden md:flex items-center gap-3">
             <Link
               to="/login"
-              className="text-[12px] text-zinc-500 hover:text-white transition-colors duration-200"
-              style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
+              className="text-[12px] transition-colors duration-200"
+              style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace", color: 'var(--lp-text)' }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = 'var(--lp-heading)'; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'var(--lp-text)'; }}
             >
               Sign In
             </Link>
             <button
               onClick={() => guestLogin()}
               disabled={loading}
-              className="text-[12px] text-white border border-white/20 px-4 py-[6px] rounded-md hover:bg-white/5 transition-all duration-200 disabled:opacity-50"
-              style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
+              className="text-[12px] px-4 py-[6px] rounded-md transition-all duration-200 disabled:opacity-50"
+              style={{
+                fontFamily: "'JetBrains Mono','Fira Code',monospace",
+                color: 'var(--lp-heading)',
+                border: '1px solid var(--lp-btn-ghost-border)',
+              }}
             >
               {loading ? '...' : 'Try Demo'}
             </button>
@@ -81,34 +89,37 @@ export default function LandingNav() {
 
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden p-2 text-zinc-400 hover:text-white transition-colors"
+            className="md:hidden p-2 transition-colors"
+            style={{ color: 'var(--lp-text)' }}
           >
             {mobileOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
 
         {mobileOpen && (
-          <div className="md:hidden border-t border-white/[0.05] px-6 py-4 space-y-1 animate-fade-in" style={{ background: 'rgba(10,10,18,0.98)' }}>
+          <div className="md:hidden px-6 py-4 space-y-1 animate-fade-in" style={{ background: 'var(--lp-nav-bg)', borderTop: '1px solid var(--lp-nav-border)' }}>
             {links.map(l => (
               <Link
                 key={l.to} to={l.to}
-                className={clsx(
-                  'block px-4 py-3 text-sm rounded-md transition-colors',
-                  location.pathname === l.to ? 'text-white bg-white/[0.04]' : 'text-zinc-400 hover:text-white hover:bg-white/[0.02]'
-                )}
-                style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace" }}
+                className="block px-4 py-3 text-sm rounded-md transition-colors"
+                style={{
+                  fontFamily: "'JetBrains Mono','Fira Code',monospace",
+                  color: location.pathname === l.to ? 'var(--lp-heading)' : 'var(--lp-text)',
+                  background: location.pathname === l.to ? 'var(--lp-border)' : 'transparent',
+                }}
               >
                 {l.label}
               </Link>
             ))}
-            <div className="pt-3 mt-3 border-t border-white/[0.05] space-y-2">
-              <Link to="/login" className="block px-4 py-3 text-sm text-zinc-400 hover:text-white rounded-md transition-colors">
+            <div className="pt-3 mt-3 space-y-2" style={{ borderTop: '1px solid var(--lp-nav-border)' }}>
+              <Link to="/login" className="block px-4 py-3 text-sm rounded-md transition-colors" style={{ color: 'var(--lp-text)' }}>
                 Sign In
               </Link>
               <button
                 onClick={() => guestLogin()}
                 disabled={loading}
-                className="w-full text-white border border-white/20 py-3 rounded-md text-sm hover:bg-white/5 transition-colors disabled:opacity-50"
+                className="w-full py-3 rounded-md text-sm transition-colors disabled:opacity-50"
+                style={{ color: 'var(--lp-heading)', border: '1px solid var(--lp-btn-ghost-border)' }}
               >
                 {loading ? 'loading...' : 'Try Demo'}
               </button>
