@@ -29,21 +29,22 @@ export default function AuthPage() {
   ];
 
   return (
-    <div className="auth-root min-h-screen flex relative overflow-hidden">
+    <div className="auth-root landing-root min-h-screen flex relative overflow-hidden">
       <style>{`
         .auth-root {
-          background: #060609;
-          color: #e4e4e7;
+          background: var(--lp-bg);
+          color: var(--lp-heading);
           font-family: 'Inter', system-ui, -apple-system, sans-serif;
         }
-        .auth-root ::selection { background: rgba(255,255,255,0.4); color: white; }
+        .auth-root ::selection { background: var(--lp-selection-bg); color: var(--lp-selection-color); }
 
         .auth-aurora {
           position: absolute; inset: 0; pointer-events: none;
+          opacity: var(--lp-aurora-opacity);
           background:
-            radial-gradient(ellipse 70% 80% at 15% 50%, rgba(255,255,255,0.2) 0%, transparent 60%),
-            radial-gradient(ellipse 50% 60% at 85% 20%, rgba(6,182,212,0.1) 0%, transparent 60%),
-            radial-gradient(ellipse 40% 50% at 50% 90%, rgba(168,85,247,0.08) 0%, transparent 60%);
+            radial-gradient(ellipse 70% 80% at 15% 50%, rgba(128,128,128,0.5) 0%, transparent 60%),
+            radial-gradient(ellipse 50% 60% at 85% 20%, rgba(6,182,212,0.25) 0%, transparent 60%),
+            radial-gradient(ellipse 40% 50% at 50% 90%, rgba(168,85,247,0.2) 0%, transparent 60%);
         }
 
         .auth-grain {
@@ -55,26 +56,26 @@ export default function AuthPage() {
         .auth-input {
           width: 100%;
           padding: 12px 16px;
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.08);
+          background: var(--lp-input-bg);
+          border: 1px solid var(--lp-input-border);
           border-radius: 12px;
-          color: white;
+          color: var(--lp-heading);
           font-size: 14px;
           outline: none;
           transition: border-color 0.2s, box-shadow 0.2s;
           font-family: inherit;
         }
-        .auth-input::placeholder { color: rgba(255,255,255,0.2); }
+        .auth-input::placeholder { color: var(--lp-input-placeholder); }
         .auth-input:focus {
-          border-color: rgba(255,255,255,0.5);
-          box-shadow: 0 0 0 3px rgba(255,255,255,0.1);
+          border-color: var(--lp-input-focus-border);
+          box-shadow: 0 0 0 3px var(--lp-input-focus-ring);
         }
 
         .left-panel-grid {
           position: absolute; inset: 0; pointer-events: none;
           background-image:
-            linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+            linear-gradient(var(--lp-border) 1px, transparent 1px),
+            linear-gradient(90deg, var(--lp-border) 1px, transparent 1px);
           background-size: 40px 40px;
           mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, black, transparent);
         }
@@ -88,7 +89,7 @@ export default function AuthPage() {
         .feature-row {
           display: flex; align-items: center; gap: 12px;
           padding: 10px 0;
-          border-bottom: 1px solid rgba(255,255,255,0.04);
+          border-bottom: 1px solid var(--lp-border);
           animation: authFadeUp 0.6s cubic-bezier(0.16,1,0.3,1) both;
         }
         .feature-row:last-child { border-bottom: none; }
@@ -104,13 +105,13 @@ export default function AuthPage() {
         {/* Logo */}
         <Link to="/" className="flex items-center gap-3">
           <LogoIcon size={30} />
-          <span className="text-lg font-semibold text-white tracking-tight">Stryda</span>
+          <span className="text-lg font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
         </Link>
 
         {/* Center content */}
         <div>
-          <p className="text-[11px] text-zinc-400 uppercase tracking-[0.2em] font-medium mb-6">AI Workflow Platform</p>
-          <h2 className="font-bold text-white leading-[1.1] mb-8" style={{ fontSize: 'clamp(2rem, 3vw, 3.2rem)', fontFamily: 'Georgia, serif', fontStyle: 'italic' }}>
+          <p className="text-[11px] uppercase tracking-[0.2em] font-medium mb-6" style={{ color: 'var(--lp-text)' }}>AI Workflow Platform</p>
+          <h2 className="font-bold leading-[1.1] mb-8" style={{ fontSize: 'clamp(2rem, 3vw, 3.2rem)', fontFamily: 'Georgia, serif', fontStyle: 'italic', color: 'var(--lp-heading)' }}>
             Build AI workflows<br />your team actually<br />trusts.
           </h2>
           <div>
@@ -122,9 +123,9 @@ export default function AuthPage() {
                 >
                   <f.icon size={14} style={{ color: f.color }} />
                 </div>
-                <span className="text-sm text-zinc-400" style={{ fontWeight: 300 }}>{f.label}</span>
-                <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center" style={{ background: '#a1a1aa15' }}>
-                  <div className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
+                <span className="text-sm" style={{ fontWeight: 300, color: 'var(--lp-text)' }}>{f.label}</span>
+                <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center" style={{ background: 'var(--lp-border)' }}>
+                  <div className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--lp-text)' }} />
                 </div>
               </div>
             ))}
@@ -133,8 +134,8 @@ export default function AuthPage() {
 
         {/* Bottom tag */}
         <div>
-          <p className="text-[11px] text-zinc-700 mb-1">From $29/month</p>
-          <p className="text-[11px] text-zinc-700">No credit card required to start</p>
+          <p className="text-[11px] mb-1" style={{ color: 'var(--lp-subtle)' }}>From $29/month</p>
+          <p className="text-[11px]" style={{ color: 'var(--lp-subtle)' }}>No credit card required to start</p>
         </div>
       </div>
 
@@ -144,30 +145,30 @@ export default function AuthPage() {
           {/* Mobile logo */}
           <div className="lg:hidden mb-8 flex items-center gap-3">
             <LogoIcon size={28} />
-            <span className="text-lg font-semibold text-white tracking-tight">Stryda</span>
+            <span className="text-lg font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
           </div>
 
-          <Link to="/" className="inline-flex items-center gap-2 text-xs text-zinc-600 hover:text-zinc-300 transition-colors mb-8">
+          <Link to="/" className="inline-flex items-center gap-2 text-xs transition-colors mb-8" style={{ color: 'var(--lp-subtle)' }}>
             <ArrowLeft size={12} /> Back to home
           </Link>
 
           <div
             className="rounded-2xl p-8"
             style={{
-              background: 'rgba(255,255,255,0.025)',
-              border: '1px solid rgba(255,255,255,0.07)',
+              background: 'var(--lp-card-bg)',
+              border: '1px solid var(--lp-card-border)',
               backdropFilter: 'blur(24px)',
             }}
           >
             {mode === 'choice' ? (
               <>
-                <h1 className="text-2xl font-bold text-white mb-1">Get started</h1>
-                <p className="text-sm text-zinc-600 mb-8">Choose how you want to sign in</p>
+                <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--lp-heading)' }}>Get started</h1>
+                <p className="text-sm mb-8" style={{ color: 'var(--lp-subtle)' }}>Choose how you want to sign in</p>
 
                 {error && (
-                  <div className="bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3">
+                  <div className="px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>
                     <span>{error}</span>
-                    <button onClick={clearError} className="text-xs text-zinc-500/60 hover:text-zinc-400 underline shrink-0">dismiss</button>
+                    <button onClick={clearError} className="text-xs underline shrink-0" style={{ color: 'var(--lp-subtle)' }}>dismiss</button>
                   </div>
                 )}
 
@@ -175,15 +176,13 @@ export default function AuthPage() {
                 <button
                   onClick={handleGuest}
                   disabled={loading}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-semibold text-white mb-3 transition-all duration-300 disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-semibold mb-3 transition-all duration-300 disabled:opacity-50"
                   style={{
-                    background: 'rgba(255,255,255,0.06)',
-                    boxShadow: '0 0 0 1px rgba(255,255,255,0.3), 0 8px 32px rgba(255,255,255,0.2)',
+                    background: 'var(--lp-btn-primary-bg)',
+                    color: 'var(--lp-btn-primary-text)',
                   }}
-                  onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 0 0 1px rgba(255,255,255,0.5), 0 12px 40px rgba(255,255,255,0.35)')}
-                  onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 0 0 1px rgba(255,255,255,0.3), 0 8px 32px rgba(255,255,255,0.2)')}
                 >
-                  <Play size={14} fill="white" />
+                  <Play size={14} fill="currentColor" />
                   {loading ? 'Setting up demo…' : 'Try Demo — no signup needed'}
                 </button>
 
@@ -204,23 +203,23 @@ export default function AuthPage() {
 
                 {/* Divider */}
                 <div className="flex items-center gap-3 mb-5">
-                  <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />
-                  <span className="text-xs text-zinc-700">or use email</span>
-                  <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.07)' }} />
+                  <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
+                  <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>or use email</span>
+                  <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => { clearError(); setMode('login'); }}
-                    className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white transition-all duration-200"
-                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
+                    className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium transition-all duration-200"
+                    style={{ background: 'var(--lp-input-bg)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}
                   >
                     <Mail size={13} /> Sign in
                   </button>
                   <button
                     onClick={() => { clearError(); setMode('register'); }}
-                    className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white transition-all duration-200"
-                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
+                    className="flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium transition-all duration-200"
+                    style={{ background: 'var(--lp-input-bg)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}
                   >
                     <ArrowRight size={13} /> Sign up
                   </button>
@@ -230,20 +229,21 @@ export default function AuthPage() {
               <>
                 <button
                   onClick={() => { clearError(); setMode('choice'); }}
-                  className="flex items-center gap-1.5 text-xs text-zinc-600 hover:text-zinc-300 transition-colors mb-6"
+                  className="flex items-center gap-1.5 text-xs transition-colors mb-6"
+                  style={{ color: 'var(--lp-subtle)' }}
                 >
                   <ArrowLeft size={11} /> Back
                 </button>
 
-                <h1 className="text-2xl font-bold text-white mb-1">
+                <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--lp-heading)' }}>
                   {mode === 'login' ? 'Welcome back' : 'Create account'}
                 </h1>
-                <p className="text-sm text-zinc-600 mb-7">
+                <p className="text-sm mb-7" style={{ color: 'var(--lp-subtle)' }}>
                   {mode === 'login' ? 'Sign in to your workspace' : 'Start building AI workflows'}
                 </p>
 
                 {error && (
-                  <div className="bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 px-4 py-3 rounded-xl mb-5 text-sm">{error}</div>
+                  <div className="px-4 py-3 rounded-xl mb-5 text-sm" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>{error}</div>
                 )}
 
                 <form onSubmit={handleEmailSubmit} className="space-y-3">
@@ -263,21 +263,22 @@ export default function AuthPage() {
                   />
                   <button
                     type="submit" disabled={loading}
-                    className="w-full py-3.5 rounded-xl font-semibold text-white transition-all duration-300 disabled:opacity-50 mt-1"
+                    className="w-full py-3.5 rounded-xl font-semibold transition-all duration-300 disabled:opacity-50 mt-1"
                     style={{
-                      background: 'rgba(255,255,255,0.06)',
-                      boxShadow: '0 0 0 1px rgba(255,255,255,0.3), 0 8px 32px rgba(255,255,255,0.2)',
+                      background: 'var(--lp-btn-primary-bg)',
+                      color: 'var(--lp-btn-primary-text)',
                     }}
                   >
                     {loading ? 'Loading…' : mode === 'login' ? 'Sign In' : 'Create Account'}
                   </button>
                 </form>
 
-                <p className="text-center text-xs text-zinc-700 mt-5">
+                <p className="text-center text-xs mt-5" style={{ color: 'var(--lp-subtle)' }}>
                   {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
                   <button
                     onClick={() => { clearError(); setMode(mode === 'login' ? 'register' : 'login'); }}
-                    className="text-zinc-400 hover:text-zinc-300 transition-colors"
+                    className="transition-colors"
+                    style={{ color: 'var(--lp-text)' }}
                   >
                     {mode === 'login' ? 'Sign up' : 'Sign in'}
                   </button>
@@ -286,11 +287,11 @@ export default function AuthPage() {
             )}
           </div>
 
-          <p className="text-center text-[11px] text-zinc-800 mt-6">
+          <p className="text-center text-[11px] mt-6" style={{ color: 'var(--lp-subtle)' }}>
             By continuing you agree to our{' '}
-            <Link to="/" className="text-zinc-600 hover:text-zinc-400 transition-colors">Terms</Link>
+            <Link to="/" className="transition-colors" style={{ color: 'var(--lp-text)' }}>Terms</Link>
             {' '}and{' '}
-            <Link to="/" className="text-zinc-600 hover:text-zinc-400 transition-colors">Privacy Policy</Link>
+            <Link to="/" className="transition-colors" style={{ color: 'var(--lp-text)' }}>Privacy Policy</Link>
           </p>
         </div>
       </div>

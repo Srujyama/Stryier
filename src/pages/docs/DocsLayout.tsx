@@ -75,8 +75,8 @@ function SidebarLink({
         clsx(
           'flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-all duration-200',
           isActive
-            ? 'bg-zinc-500/10 text-zinc-400 font-medium'
-            : 'text-zinc-500 hover:text-white hover:bg-white/[0.04]'
+            ? 'bg-muted text-foreground font-medium'
+            : 'text-muted-foreground hover:text-foreground hover:bg-muted/30'
         )
       }
     >
@@ -98,36 +98,36 @@ export default function DocsLayout() {
     })?.label ?? 'Docs';
 
   return (
-    <div className="min-h-screen bg-[#09090b]">
+    <div className="min-h-screen bg-background">
       {/* Top bar */}
-      <header className="sticky top-0 z-50 border-b border-white/[0.05] bg-[#09090b]/90">
+      <header className="sticky top-0 z-50 border-b border-border bg-background/90">
         <div className="max-w-[90rem] mx-auto px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link to="/" className="flex items-center gap-2 group">
               <LogoIcon size={24} />
-              <span className="text-base font-bold tracking-tight text-white">Stryda</span>
+              <span className="text-base font-bold tracking-tight text-foreground">Stryda</span>
             </Link>
-            <span className="text-zinc-700 text-sm">/</span>
-            <span className="text-sm font-medium text-zinc-500">Documentation</span>
+            <span className="text-muted-foreground text-sm">/</span>
+            <span className="text-sm font-medium text-muted-foreground">Documentation</span>
           </div>
 
           <div className="flex items-center gap-3">
             <div className="relative hidden md:block">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600" />
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
                 placeholder="Search docs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-64 pl-9 pr-3 py-1.5 text-sm border border-white/[0.06] rounded-lg bg-white/[0.03] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-zinc-500/30 focus:border-zinc-500/30 transition-all"
+                className="w-64 pl-9 pr-3 py-1.5 text-sm border border-border rounded-lg bg-muted/30 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring transition-all"
               />
-              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-zinc-600 bg-white/[0.04] border border-white/[0.06] rounded px-1.5 py-0.5">
+              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted-foreground bg-muted/30 border border-border rounded px-1.5 py-0.5">
                 /
               </kbd>
             </div>
             <Link
               to="/dashboard"
-              className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-400 transition-colors"
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               Go to app
               <ExternalLink size={13} />
@@ -138,11 +138,11 @@ export default function DocsLayout() {
 
       <div className="max-w-[90rem] mx-auto flex">
         {/* Sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0 border-r border-white/[0.04]">
+        <aside className="hidden lg:block w-64 shrink-0 border-r border-border">
           <nav className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto py-6 px-4 space-y-6">
             {sidebarSections.map((section) => (
               <div key={section.title}>
-                <h4 className="px-3 mb-1.5 text-xs font-semibold text-zinc-600 uppercase tracking-wider">
+                <h4 className="px-3 mb-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   {section.title}
                 </h4>
                 <div className="space-y-0.5">
@@ -153,10 +153,10 @@ export default function DocsLayout() {
               </div>
             ))}
 
-            <div className="border-t border-white/[0.04] pt-4">
+            <div className="border-t border-border pt-4">
               <Link
                 to="/"
-                className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-600 hover:text-white rounded-lg hover:bg-white/[0.04] transition-colors"
+                className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted/30 transition-colors"
               >
                 <ArrowLeft size={14} />
                 Back to home
@@ -168,15 +168,15 @@ export default function DocsLayout() {
         {/* Main content */}
         <main className="flex-1 min-w-0">
           {/* Breadcrumb */}
-          <div className="border-b border-white/[0.04] px-8 py-3">
-            <div className="flex items-center gap-1.5 text-sm text-zinc-600">
-              <Link to="/docs" className="hover:text-zinc-400 transition-colors">
+          <div className="border-b border-border px-8 py-3">
+            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Link to="/docs" className="hover:text-foreground transition-colors">
                 Docs
               </Link>
               {breadcrumbLabel !== 'Introduction' && breadcrumbLabel !== 'Docs' && (
                 <>
                   <ChevronRight size={13} />
-                  <span className="text-zinc-400">{breadcrumbLabel}</span>
+                  <span className="text-foreground">{breadcrumbLabel}</span>
                 </>
               )}
             </div>
