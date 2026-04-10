@@ -181,11 +181,52 @@ html { scroll-behavior: smooth; }
 /* ═══════════════════════════════════════════════════════════════
    Landing page overrides (keeps its own dark treatment)
    ═══════════════════════════════════════════════════════════════ */
+/* Landing page theme */
 .landing-root {
-  background: #0a0a12 !important;
-  color: #71717a !important;
+  --lp-bg: #FAFAF8;
+  --lp-bg-alt: #F0EDE8;
+  --lp-text: #52525b;
+  --lp-heading: #1A1A17;
+  --lp-subtle: #78756E;
+  --lp-border: rgba(0,0,0,0.08);
+  --lp-card-bg: #FFFFFF;
+  --lp-shell-bg: #F5F3EF;
+  --lp-shell-border: rgba(0,0,0,0.06);
+  --lp-shell-bar: rgba(0,0,0,0.03);
+  --lp-code-text: #1A1A17;
+  --lp-dot-dim: #D4D4D8;
+  --lp-selection-bg: rgba(0,0,0,0.1);
+  --lp-selection-color: #1A1A17;
+  --lp-btn-primary-bg: #1A1A17;
+  --lp-btn-primary-text: #FAFAF8;
+  --lp-btn-ghost-border: rgba(0,0,0,0.12);
+  --lp-btn-ghost-text: #78756E;
+  --lp-nav-bg: rgba(250,250,248,0.95);
+  --lp-nav-border: rgba(0,0,0,0.06);
+}
+.dark .landing-root {
+  --lp-bg: #0a0a12;
+  --lp-bg-alt: #0d0d15;
+  --lp-text: #71717a;
+  --lp-heading: #e4e4e7;
+  --lp-subtle: #3f3f46;
+  --lp-border: rgba(255,255,255,0.06);
+  --lp-card-bg: #0a0a12;
+  --lp-shell-bg: #0d0d15;
+  --lp-shell-border: rgba(255,255,255,0.06);
+  --lp-shell-bar: rgba(255,255,255,0.015);
+  --lp-code-text: #9c998f;
+  --lp-dot-dim: #3f3f46;
+  --lp-selection-bg: rgba(255,255,255,0.12);
+  --lp-selection-color: #fff;
+  --lp-btn-primary-bg: #fafafa;
+  --lp-btn-primary-text: #0a0a12;
+  --lp-btn-ghost-border: rgba(255,255,255,0.1);
+  --lp-btn-ghost-text: #71717a;
+  --lp-nav-bg: rgba(10,10,18,0.95);
+  --lp-nav-border: rgba(255,255,255,0.05);
 }
 .landing-root ::selection {
-  background: rgba(255,255,255,0.15);
-  color: white;
+  background: var(--lp-selection-bg);
+  color: var(--lp-selection-color);
 }
