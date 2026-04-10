@@ -12,11 +12,11 @@ import {
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
   return (
-    <div className="relative rounded-xl border border-white/[0.06] bg-white/[0.03] overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.04]">
-        <span className="text-xs font-medium text-zinc-500 uppercase">{language}</span>
+    <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-950 dark:bg-zinc-950">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.03]">
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{language}</span>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-foreground">
         <code>{code}</code>
       </pre>
     </div>
@@ -39,10 +39,10 @@ const categories = [
 ];
 
 const integrations = [
-  { name: 'Slack', icon: MessageSquare, color: 'bg-zinc-500/10 text-zinc-400', status: '223 total', description: 'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.' },
-  { name: 'Email (SMTP / Resend)', icon: Mail, color: 'bg-zinc-500/10 text-zinc-400', status: 'Available', description: 'Send transactional emails via Resend (primary) or SMTP (fallback). Supports custom templates.' },
-  { name: 'Webhooks', icon: Webhook, color: 'bg-zinc-500/10 text-zinc-400', status: 'Available', description: 'Inbound webhooks to trigger workflows. Each endpoint gets a unique slug URL with optional HMAC verification.' },
-  { name: 'HTTP Requests', icon: Globe, color: 'bg-zinc-500/10 text-zinc-400', status: 'Available', description: 'Make outbound HTTP requests to any REST API. Full control over method, headers, body, and auth.' },
+  { name: 'Slack', icon: MessageSquare, color: 'bg-zinc-500/10 text-muted-foreground', status: '223 total', description: 'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.' },
+  { name: 'Email (SMTP / Resend)', icon: Mail, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Send transactional emails via Resend (primary) or SMTP (fallback). Supports custom templates.' },
+  { name: 'Webhooks', icon: Webhook, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Inbound webhooks to trigger workflows. Each endpoint gets a unique slug URL with optional HMAC verification.' },
+  { name: 'HTTP Requests', icon: Globe, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Make outbound HTTP requests to any REST API. Full control over method, headers, body, and auth.' },
 ];
 
 export default function Integrations() {
@@ -50,8 +50,8 @@ export default function Integrations() {
     <div className="space-y-12">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-white tracking-tight">Integrations</h1>
-        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
+        <h1 className="text-3xl font-bold text-foreground tracking-tight">Integrations</h1>
+        <p className="mt-3 text-lg text-muted-foreground leading-relaxed max-w-2xl">
           223 integrations across 27 categories. Connect workflows, chatbots, and agents to
           external services. Use built-in connectors or make HTTP requests to any API.
         </p>
@@ -59,15 +59,15 @@ export default function Integrations() {
 
       {/* Categories */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Integration Categories</h2>
+        <h2 className="text-2xl font-semibold text-foreground">Integration Categories</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {categories.map(cat => (
-            <div key={cat.name} className="border border-white/10 rounded-xl p-4">
+            <div key={cat.name} className="border border-border rounded-xl p-4">
               <div className="flex items-center justify-between mb-1">
-                <h3 className="text-sm font-semibold text-white">{cat.name}</h3>
-                <span className="text-xs text-zinc-500">{cat.count}</span>
+                <h3 className="text-sm font-semibold text-foreground">{cat.name}</h3>
+                <span className="text-xs text-muted-foreground">{cat.count}</span>
               </div>
-              <p className="text-xs text-zinc-500">{cat.examples}</p>
+              <p className="text-xs text-muted-foreground">{cat.examples}</p>
             </div>
           ))}
         </div>
@@ -75,12 +75,12 @@ export default function Integrations() {
 
       {/* Core integrations */}
       <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Core Integrations</h2>
+        <h2 className="text-2xl font-semibold text-foreground">Core Integrations</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {integrations.map((integration) => (
             <div
               key={integration.name}
-              className="border border-white/10 rounded-xl p-5 space-y-3"
+              className="border border-border rounded-xl p-5 space-y-3"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -89,16 +89,16 @@ export default function Integrations() {
                   >
                     <integration.icon size={20} />
                   </div>
-                  <h3 className="text-base font-semibold text-white">
+                  <h3 className="text-base font-semibold text-foreground">
                     {integration.name}
                   </h3>
                 </div>
-                <span className="flex items-center gap-1 text-xs font-medium text-zinc-400">
+                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
                   <CheckCircle2 size={12} />
                   {integration.status}
                 </span>
               </div>
-              <p className="text-sm text-zinc-500">{integration.description}</p>
+              <p className="text-sm text-muted-foreground">{integration.description}</p>
             </div>
           ))}
         </div>
@@ -108,32 +108,32 @@ export default function Integrations() {
       <section className="space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
-            <MessageSquare size={18} className="text-zinc-400" />
+            <MessageSquare size={18} className="text-muted-foreground" />
           </div>
-          <h2 className="text-2xl font-semibold text-white">Slack</h2>
+          <h2 className="text-2xl font-semibold text-foreground">Slack</h2>
         </div>
 
-        <h3 className="text-lg font-semibold text-white">Setup</h3>
-        <ol className="space-y-2 text-sm text-zinc-400">
+        <h3 className="text-lg font-semibold text-foreground">Setup</h3>
+        <ol className="space-y-2 text-sm text-muted-foreground">
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">1</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">1</span>
             <span>Go to <strong>Settings &gt; Integrations &gt; Slack</strong> and click <strong>Connect</strong>.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">2</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">2</span>
             <span>Authorize the Stryda Slack app in your workspace. It requests <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">chat:write</code>, <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">incoming-webhook</code>, and <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">commands</code> scopes.</span>
           </li>
           <li className="flex gap-3">
-            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-zinc-400 flex items-center justify-center text-xs font-bold">3</span>
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">3</span>
             <span>Select a default channel for notifications. You can override this per-workflow.</span>
           </li>
         </ol>
 
-        <h3 className="text-lg font-semibold text-white mt-6">Sending Messages</h3>
-        <p className="text-zinc-400 leading-relaxed">
+        <h3 className="text-lg font-semibold text-foreground mt-6">Sending Messages</h3>
+        <p className="text-muted-foreground leading-relaxed">
           Use the Output node or Webhook node to post messages to Slack. The message body
           supports Slack's{' '}
-          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-foreground rounded text-xs font-mono">
             mrkdwn
           </code>{' '}
           formatting and can include data from upstream nodes.
@@ -151,8 +151,8 @@ export default function Integrations() {
 }`}
         />
 
-        <h3 className="text-lg font-semibold text-white mt-6">Approval Notifications</h3>
-        <p className="text-zinc-400 leading-relaxed">
+        <h3 className="text-lg font-semibold text-foreground mt-6">Approval Notifications</h3>
+        <p className="text-muted-foreground leading-relaxed">
           When a node with HITL is pending approval, Stryda posts an interactive message
           to the configured Slack channel. The message includes a summary of the node
           output and a link to the approval page.
@@ -191,17 +191,17 @@ export default function Integrations() {
       <section className="space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
-            <Mail size={18} className="text-zinc-400" />
+            <Mail size={18} className="text-muted-foreground" />
           </div>
-          <h2 className="text-2xl font-semibold text-white">Email</h2>
+          <h2 className="text-2xl font-semibold text-foreground">Email</h2>
         </div>
 
-        <p className="text-zinc-400 leading-relaxed">
+        <p className="text-muted-foreground leading-relaxed">
           Stryda supports two email delivery methods: custom SMTP and SendGrid. Configure
           your provider under <strong>Settings &gt; Integrations &gt; Email</strong>.
         </p>
 
-        <h3 className="text-lg font-semibold text-white">Configuration</h3>
+        <h3 className="text-lg font-semibold text-foreground">Configuration</h3>
         <CodeBlock
           language="json"
           code={`// SMTP configuration
@@ -224,7 +224,7 @@ export default function Integrations() {
 }`}
         />
 
-        <h3 className="text-lg font-semibold text-white mt-6">Sending Emails from Workflows</h3>
+        <h3 className="text-lg font-semibold text-foreground mt-6">Sending Emails from Workflows</h3>
         <CodeBlock
           language="json"
           code={`// Output node configuration for email delivery
@@ -243,12 +243,12 @@ export default function Integrations() {
       <section className="space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
-            <Webhook size={18} className="text-zinc-400" />
+            <Webhook size={18} className="text-muted-foreground" />
           </div>
-          <h2 className="text-2xl font-semibold text-white">Webhooks (Inbound)</h2>
+          <h2 className="text-2xl font-semibold text-foreground">Webhooks (Inbound)</h2>
         </div>
 
-        <p className="text-zinc-400 leading-relaxed">
+        <p className="text-muted-foreground leading-relaxed">
           Every workflow with a webhook trigger gets a unique URL. External systems can
           POST JSON payloads to this URL to start a workflow execution.
         </p>
@@ -272,8 +272,8 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
 }`}
         />
 
-        <h3 className="text-lg font-semibold text-white mt-6">Webhook Security</h3>
-        <p className="text-zinc-400 leading-relaxed">
+        <h3 className="text-lg font-semibold text-foreground mt-6">Webhook Security</h3>
+        <p className="text-muted-foreground leading-relaxed">
           Stryda signs every webhook request with an HMAC-SHA256 signature using your
           webhook secret. You can also restrict incoming webhooks by IP address or require
           a shared secret in a custom header.
@@ -282,27 +282,27 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-white/10">
-                <th className="text-left py-3 pr-4 font-semibold text-white">Option</th>
-                <th className="text-left py-3 font-semibold text-white">Description</th>
+              <tr className="border-b border-border">
+                <th className="text-left py-3 pr-4 font-semibold text-foreground">Option</th>
+                <th className="text-left py-3 font-semibold text-foreground">Description</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
               <tr>
-                <td className="py-3 pr-4 font-medium text-zinc-300">HMAC signature</td>
-                <td className="py-3 text-zinc-400">
+                <td className="py-3 pr-4 font-medium text-foreground">HMAC signature</td>
+                <td className="py-3 text-muted-foreground">
                   Verify the <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">X-Stryda-Signature</code> header against your webhook secret.
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-zinc-300">IP allowlist</td>
-                <td className="py-3 text-zinc-400">
+                <td className="py-3 pr-4 font-medium text-foreground">IP allowlist</td>
+                <td className="py-3 text-muted-foreground">
                   Restrict inbound webhooks to specific IP ranges (e.g. your infrastructure's egress IPs).
                 </td>
               </tr>
               <tr>
-                <td className="py-3 pr-4 font-medium text-zinc-300">Shared secret header</td>
-                <td className="py-3 text-zinc-400">
+                <td className="py-3 pr-4 font-medium text-foreground">Shared secret header</td>
+                <td className="py-3 text-muted-foreground">
                   Require a custom header (e.g. <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">X-Webhook-Secret: mysecret</code>) on all incoming requests.
                 </td>
               </tr>
@@ -315,12 +315,12 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
       <section className="space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
-            <Globe size={18} className="text-zinc-400" />
+            <Globe size={18} className="text-muted-foreground" />
           </div>
-          <h2 className="text-2xl font-semibold text-white">HTTP Requests (Outbound)</h2>
+          <h2 className="text-2xl font-semibold text-foreground">HTTP Requests (Outbound)</h2>
         </div>
 
-        <p className="text-zinc-400 leading-relaxed">
+        <p className="text-muted-foreground leading-relaxed">
           The <strong>Webhook node</strong> lets you make arbitrary HTTP requests to any
           REST API mid-workflow. This is how you connect Stryda to services that don't have
           a first-party integration.
@@ -353,12 +353,12 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
 }`}
         />
 
-        <h3 className="text-lg font-semibold text-white mt-6">Response Handling</h3>
-        <p className="text-zinc-400 leading-relaxed">
+        <h3 className="text-lg font-semibold text-foreground mt-6">Response Handling</h3>
+        <p className="text-muted-foreground leading-relaxed">
           The response from an outbound HTTP request is parsed as JSON and made available
           to downstream nodes. If the response is not valid JSON, the raw text is stored
           under{' '}
-          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-foreground rounded text-xs font-mono">
             {'{{node_id.output.raw_body}}'}
           </code>
           . Non-2xx status codes are treated as errors and can be caught with a Condition
@@ -370,15 +370,15 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
       <section className="space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-white/[0.06] flex items-center justify-center">
-            <Settings size={18} className="text-zinc-400" />
+            <Settings size={18} className="text-muted-foreground" />
           </div>
-          <h2 className="text-2xl font-semibold text-white">Secrets Management</h2>
+          <h2 className="text-2xl font-semibold text-foreground">Secrets Management</h2>
         </div>
 
-        <p className="text-zinc-400 leading-relaxed">
+        <p className="text-muted-foreground leading-relaxed">
           Store API keys, tokens, and passwords securely using Stryda's secrets vault.
           Secrets are encrypted at rest and referenced in node configurations via the{' '}
-          <code className="px-1.5 py-0.5 bg-white/[0.06] text-zinc-300 rounded text-xs font-mono">
+          <code className="px-1.5 py-0.5 bg-white/[0.06] text-foreground rounded text-xs font-mono">
             {'{{$secrets.SECRET_NAME}}'}
           </code>{' '}
           syntax. Secrets are never exposed in logs, execution outputs, or API responses.
@@ -405,17 +405,17 @@ curl -X POST https://api.stryda.io/v1/secrets \\
       </section>
 
       {/* Navigation */}
-      <div className="border-t border-white/10 pt-6 flex justify-between items-center">
+      <div className="border-t border-border pt-6 flex justify-between items-center">
         <Link
           to="/docs/api"
-          className="flex items-center gap-2 text-sm font-medium text-zinc-500 hover:text-zinc-300 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={14} />
           API Reference
         </Link>
         <Link
           to="/docs/templates"
-          className="flex items-center gap-2 text-sm font-medium text-zinc-400 hover:text-zinc-400 transition-colors"
+          className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-muted-foreground transition-colors"
         >
           Next: Templates
           <ArrowRight size={14} />

@@ -15,163 +15,492 @@ import {
   Table2,
   FileText,
   Database,
+  CheckCircle2,
+  AlertTriangle,
+  Info,
+  Lightbulb,
+  Terminal,
+  Key,
+  Layers,
+  Workflow,
+  Globe,
+  Lock,
+  Cpu,
+  Sparkles,
 } from 'lucide-react';
+import { useState } from 'react';
+
+/* ── Reusable components ── */
+
+function CodeBlock({ code, language = 'bash', title }: { code: string; language?: string; title?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-950 dark:bg-zinc-950">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.03]">
+        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wide">{title || language}</span>
+        <button
+          onClick={handleCopy}
+          className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06]"
+        >
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
+      </div>
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function Callout({ type = 'info', title, children }: { type?: 'info' | 'tip' | 'warning'; title?: string; children: React.ReactNode }) {
+  const styles = {
+    info: {
+      border: 'border-blue-500/20',
+      bg: 'bg-blue-500/5',
+      icon: <Info size={16} className="text-blue-400 shrink-0 mt-0.5" />,
+      titleColor: 'text-blue-400',
+    },
+    tip: {
+      border: 'border-emerald-500/20',
+      bg: 'bg-emerald-500/5',
+      icon: <Lightbulb size={16} className="text-emerald-400 shrink-0 mt-0.5" />,
+      titleColor: 'text-emerald-400',
+    },
+    warning: {
+      border: 'border-amber-500/20',
+      bg: 'bg-amber-500/5',
+      icon: <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />,
+      titleColor: 'text-amber-400',
+    },
+  };
+  const s = styles[type];
+
+  return (
+    <div className={`rounded-xl border ${s.border} ${s.bg} p-4 flex gap-3`}>
+      {s.icon}
+      <div className="min-w-0">
+        {title && <p className={`text-sm font-semibold ${s.titleColor} mb-1`}>{title}</p>}
+        <div className="text-sm text-muted-foreground leading-relaxed">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Data ── */
 
 const quickLinks = [
-  { to: '/docs/workflow-builder', icon: Blocks, title: 'Workflow Builder', description: 'Visual drag-and-drop editor with 8+ node types' },
-  { to: '/docs/human-in-the-loop', icon: UserCheck, title: 'Human-in-the-Loop', description: 'Add approval gates to any step in your workflow' },
-  { to: '/docs/cost-control', icon: DollarSign, title: 'Cost Control', description: 'Budgets, cost tracking, and spend alerts per workflow' },
-  { to: '/docs/api', icon: Code2, title: 'API Reference', description: 'REST API and MCP tools for all 6 products' },
-  { to: '/docs/integrations', icon: Plug, title: 'Integrations', description: '223 integrations across 27 categories' },
-  { to: '/docs/templates', icon: LayoutTemplate, title: 'Templates', description: '29 pre-built workflows across 12 categories' },
+  { to: '/docs/workflow-builder', icon: Blocks, title: 'Workflow Builder', description: 'Visual drag-and-drop editor with 8+ node types for composing AI pipelines.' },
+  { to: '/docs/human-in-the-loop', icon: UserCheck, title: 'Human-in-the-Loop', description: 'Add approval gates to any step. Review and edit AI outputs before they ship.' },
+  { to: '/docs/cost-control', icon: DollarSign, title: 'Cost Control', description: 'Per-run and monthly budget caps with real-time spend tracking and alerts.' },
+  { to: '/docs/api', icon: Code2, title: 'API Reference', description: 'REST API covering all 6 products with code examples in cURL, JS, and Python.' },
+  { to: '/docs/integrations', icon: Plug, title: 'Integrations', description: '223 integrations across 27 categories including Slack, email, CRM, and more.' },
+  { to: '/docs/templates', icon: LayoutTemplate, title: 'Templates', description: '29 pre-built workflows with optimized prompts and cost estimates.' },
 ];
+
+const products = [
+  {
+    icon: Blocks,
+    name: 'Workflows',
+    desc: 'Visual drag-and-drop automation builder with 8 node types. Trigger via API, webhook, or schedule. AI actions, branching, HITL, and PDF output.',
+    to: '/docs/workflow-builder',
+    color: 'text-violet-400',
+    bgColor: 'bg-violet-500/10',
+  },
+  {
+    icon: MessageSquare,
+    name: 'Chatbots',
+    desc: 'Deploy AI chatbots with a single script tag or iframe. Knowledge base support, custom styling, public page, and REST API for programmatic chat.',
+    to: '/chatbots',
+    color: 'text-blue-400',
+    bgColor: 'bg-blue-500/10',
+  },
+  {
+    icon: Bot,
+    name: 'Agents',
+    desc: 'Autonomous AI agents with tool access. ReAct-style execution with configurable actions, approval gates, cost limits, and memory integration.',
+    to: '/agents',
+    color: 'text-emerald-400',
+    bgColor: 'bg-emerald-500/10',
+  },
+  {
+    icon: Table2,
+    name: 'Tables',
+    desc: 'Structured data storage with inline editing, column types, and formulas. Connected to workflows and forms for automated data pipelines.',
+    to: '/tables',
+    color: 'text-amber-400',
+    bgColor: 'bg-amber-500/10',
+  },
+  {
+    icon: FileText,
+    name: 'Forms',
+    desc: 'Public forms with custom slugs, QR codes, and embed support. Submissions trigger workflows and populate tables automatically.',
+    to: '/forms',
+    color: 'text-rose-400',
+    bgColor: 'bg-rose-500/10',
+  },
+  {
+    icon: Database,
+    name: 'Memory',
+    desc: 'Persistent memory across workflows and agents. Basic keyword search on all plans; semantic search via Pinecone for context-aware AI responses.',
+    to: '/memory',
+    color: 'text-cyan-400',
+    bgColor: 'bg-cyan-500/10',
+  },
+];
+
+/* ── Page ── */
 
 export default function GettingStarted() {
   return (
-    <div className="space-y-12">
-      {/* Hero */}
+    <div className="space-y-14">
+      {/* ── Hero ── */}
       <div>
-        <div className="flex items-center gap-2 mb-3">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-violet-500/10 text-violet-400 rounded-full">
+        <div className="flex items-center gap-2.5 mb-4">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-violet-500/10 text-violet-400 rounded-full border border-violet-500/20">
             <Zap size={12} />
             Platform v3.0
           </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-emerald-500/10 text-emerald-400 rounded-full border border-emerald-500/20">
+            <CheckCircle2 size={12} />
+            Stable
+          </span>
         </div>
-        <h1 className="text-4xl font-bold text-white tracking-tight">Stryda Documentation</h1>
-        <p className="mt-3 text-lg text-zinc-500 leading-relaxed max-w-2xl">
-          Build, deploy, and manage AI-powered automations with 6 products: Workflows, Chatbots,
-          Agents, Tables, Forms, and AI Copilot. Connect 22 AI models from Anthropic, OpenAI, and
-          Google with 223 integrations.
+        <h1 className="text-4xl sm:text-5xl font-bold text-foreground tracking-tight">
+          Stryda Documentation
+        </h1>
+        <p className="mt-4 text-lg text-muted-foreground leading-relaxed max-w-2xl">
+          Build, deploy, and manage AI-powered automations with 6 products, 22 AI models from
+          Anthropic, OpenAI, and Google, and 223 integrations. This guide covers everything from
+          your first workflow to advanced API usage.
         </p>
       </div>
 
-      {/* What is Stryda */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">What is Stryda?</h2>
-        <p className="text-zinc-400 leading-relaxed">
-          Stryda is a workflow automation platform purpose-built for AI. Instead of writing brittle
-          glue code between LLM calls, you compose workflows visually, deploy chatbots with one
-          script tag, run autonomous agents with tool access, and store structured data in tables
-          and forms — all from a single platform with built-in cost control, human approval gates,
-          and semantic memory.
+      {/* ── What is Stryda? ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">What is Stryda?</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Stryda is an AI workflow automation platform. Instead of writing brittle glue code between
+          LLM calls, you compose workflows visually, deploy chatbots with one script tag, run
+          autonomous agents with tool access, and store structured data in tables and forms -- all
+          from a single platform with built-in cost control, human approval gates, and semantic memory.
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
-            { icon: Zap, title: '6 Products', desc: 'Workflows, Chatbots, Agents, Tables, Forms, Copilot' },
-            { icon: Brain, title: '22 AI Models', desc: 'Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro' },
-            { icon: Shield, title: 'Production-Ready', desc: 'HITL, budgets, audit trail, API keys, webhooks' },
+            {
+              icon: Zap,
+              title: '6 Products',
+              desc: 'Workflows, Chatbots, Agents, Tables, Forms, Memory',
+              color: 'text-violet-400',
+              bg: 'bg-violet-500/10',
+            },
+            {
+              icon: Brain,
+              title: '22 AI Models',
+              desc: 'Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro, and more',
+              color: 'text-blue-400',
+              bg: 'bg-blue-500/10',
+            },
+            {
+              icon: Shield,
+              title: 'Production-Ready',
+              desc: 'HITL gates, budget caps, audit trail, API keys, webhooks',
+              color: 'text-emerald-400',
+              bg: 'bg-emerald-500/10',
+            },
           ].map((item) => (
-            <div key={item.title} className="border border-white/10 rounded-xl p-4 space-y-2">
-              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
-                <item.icon size={18} className="text-zinc-400" />
+            <div key={item.title} className="border border-border rounded-xl p-5 space-y-3 hover:border-border/80 transition-colors">
+              <div className={`w-10 h-10 rounded-lg ${item.bg} flex items-center justify-center`}>
+                <item.icon size={20} className={item.color} />
               </div>
-              <h3 className="text-sm font-semibold text-white">{item.title}</h3>
-              <p className="text-sm text-zinc-500">{item.desc}</p>
+              <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+              <p className="text-sm text-muted-foreground">{item.desc}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Products overview */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Products</h2>
+      {/* ── Prerequisites ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Prerequisites</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Before you begin, make sure you have the following:
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { icon: Blocks, name: 'Workflows', desc: 'Visual drag-and-drop automation builder. Trigger via API, webhook, or schedule. AI actions, conditions, HITL, PDF output.', to: '/workflows' },
-            { icon: MessageSquare, name: 'Chatbots', desc: 'Deploy AI chatbots with one script tag. Knowledge base, custom styling, public page, REST API for programmatic chat.', to: '/chatbots' },
-            { icon: Bot, name: 'Agents', desc: 'Autonomous AI agents with tool access. ReAct-style execution with configurable actions, approval gates, and cost limits.', to: '/agents' },
-            { icon: Table2, name: 'Tables', desc: 'Structured data storage with inline editing. Connected to workflows and forms for automated data pipelines.', to: '/tables' },
-            { icon: FileText, name: 'Forms', desc: 'Public forms with custom slugs, QR codes, and embed support. Submissions trigger workflows and populate tables.', to: '/forms' },
-            { icon: Database, name: 'Memory', desc: 'Persistent memory across workflows and agents. Optional semantic search via Pinecone for context-aware AI responses.', to: '/memory' },
-          ].map(p => (
-            <Link key={p.name} to={p.to} className="border border-white/10 rounded-xl p-4 hover:border-zinc-500/30 transition-colors group">
-              <div className="flex items-center gap-2 mb-1.5">
-                <p.icon size={16} className="text-zinc-500" />
-                <h3 className="text-sm font-semibold text-white">{p.name}</h3>
+            {
+              icon: Globe,
+              title: 'Stryda Account',
+              desc: 'Sign up at stryda.ai or click "Try Demo" for an instant sandbox with sample data.',
+            },
+            {
+              icon: Key,
+              title: 'AI Provider API Key',
+              desc: 'At least one key from Anthropic, OpenAI, or Google. Keys are encrypted at rest.',
+            },
+            {
+              icon: Terminal,
+              title: 'API Access (optional)',
+              desc: 'Generate a Stryda API key in Settings > API Keys for programmatic access.',
+            },
+            {
+              icon: Lock,
+              title: 'Integrations (optional)',
+              desc: 'Connect Slack, email, or webhooks for notifications and delivery.',
+            },
+          ].map((item) => (
+            <div key={item.title} className="flex gap-3 p-4 rounded-xl border border-border">
+              <div className="w-9 h-9 shrink-0 rounded-lg bg-muted/50 flex items-center justify-center">
+                <item.icon size={16} className="text-muted-foreground" />
               </div>
-              <p className="text-xs text-zinc-500">{p.desc}</p>
-            </Link>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">{item.desc}</p>
+              </div>
+            </div>
           ))}
         </div>
       </section>
 
-      {/* Quick start */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Quick Start</h2>
-        <p className="text-zinc-400 leading-relaxed">
+      {/* ── Quick Start ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Quick Start</h2>
+        <p className="text-muted-foreground leading-relaxed">
           Get your first automation running in under five minutes.
         </p>
 
-        <ol className="space-y-4">
+        <Callout type="tip" title="Demo Mode">
+          Don't have API keys yet? Use "Try Demo" to explore with pre-configured sandbox data. Demo
+          users can create and edit workflows but cannot trigger live runs.
+        </Callout>
+
+        <ol className="space-y-5 mt-2">
           {[
-            { step: '1', title: 'Create an account', desc: 'Sign up at stryda.ai or click "Try Demo" for an instant sandbox. Demo users can create and edit but not run workflows.' },
-            { step: '2', title: 'Add your AI keys', desc: 'Go to Settings > API Keys and add your Anthropic, OpenAI, or Google Gemini key. Keys are encrypted at rest.' },
-            { step: '3', title: 'Create a workflow', desc: 'Click "New Workflow" or start from a template. Drag AI Action, Condition, and Output nodes onto the canvas. Connect them by dragging edges between ports.' },
-            { step: '4', title: 'Configure AI nodes', desc: 'Select each AI node to pick a model (Claude Opus 4, GPT-4.1, Gemini 2.5 Pro, etc.), write a prompt, and set temperature/tokens.' },
-            { step: '5', title: 'Add approval gates', desc: 'Toggle "Require Approval" on any node. The workflow pauses at that step until you approve or reject.' },
-            { step: '6', title: 'Set a budget', desc: 'Set per-run and monthly budget limits. Stryda halts execution if spending exceeds the cap.' },
-            { step: '7', title: 'Publish and integrate', desc: 'Click "Publish" then "Integrate" to get API endpoints, cURL commands, JavaScript/Python code snippets, and webhook URLs.' },
+            {
+              step: '1',
+              title: 'Create an account',
+              desc: 'Sign up at stryda.ai. You will land on the dashboard with sample workflows, chatbots, and agents.',
+            },
+            {
+              step: '2',
+              title: 'Add your AI keys',
+              desc: 'Navigate to Settings > API Keys. Paste your Anthropic, OpenAI, or Google Gemini key. Keys are encrypted at rest with AES-256.',
+            },
+            {
+              step: '3',
+              title: 'Create a workflow',
+              desc: 'Click "New Workflow" or start from a template. The visual editor opens with a blank canvas. Drag nodes from the toolbar onto the canvas.',
+            },
+            {
+              step: '4',
+              title: 'Configure AI nodes',
+              desc: 'Click any AI node to select a model, write a prompt, and set parameters like temperature and max tokens. Reference upstream data with {{node_id.output}} syntax.',
+            },
+            {
+              step: '5',
+              title: 'Publish and integrate',
+              desc: 'Click "Publish" to activate your workflow. Use the Integrate tab to get API endpoints, cURL commands, JavaScript and Python snippets, and webhook URLs.',
+            },
           ].map((item) => (
             <li key={item.step} className="flex gap-4">
-              <div className="w-8 h-8 shrink-0 rounded-full bg-violet-600 text-white flex items-center justify-center text-sm font-bold">
+              <div className="w-9 h-9 shrink-0 rounded-full bg-violet-600 text-white flex items-center justify-center text-sm font-bold shadow-lg shadow-violet-500/20">
                 {item.step}
               </div>
-              <div>
-                <h3 className="text-sm font-semibold text-white">{item.title}</h3>
-                <p className="text-sm text-zinc-500 mt-0.5">{item.desc}</p>
+              <div className="pt-1">
+                <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                <p className="text-sm text-muted-foreground mt-1">{item.desc}</p>
               </div>
             </li>
           ))}
         </ol>
+
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-foreground mb-3">Run your first workflow via API</h3>
+          <CodeBlock
+            language="bash"
+            code={`# Trigger a workflow run
+curl -X POST https://stryda.ai/api/v1/workflows/YOUR_WORKFLOW_ID/run \\
+  -H "x-api-key: YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "input_data": {
+      "prompt": "Summarize this customer email and classify priority"
+    }
+  }'`}
+          />
+        </div>
+
+        <div className="mt-2">
+          <CodeBlock
+            language="javascript"
+            title="Node.js"
+            code={`const response = await fetch('https://stryda.ai/api/v1/workflows/YOUR_ID/run', {
+  method: 'POST',
+  headers: {
+    'x-api-key': process.env.STRYDA_API_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    input_data: { prompt: 'Analyze this support ticket...' },
+  }),
+});
+
+const run = await response.json();
+console.log(run.id, run.status); // "run-456" "running"`}
+          />
+        </div>
       </section>
 
-      {/* Navigation cards */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Explore the Docs</h2>
+      {/* ── Products ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Products</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Stryda provides six products that work together as a unified platform.
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {quickLinks.map((link) => (
-            <Link key={link.to} to={link.to} className="group border border-white/10 rounded-xl p-5 hover:border-zinc-500/30 hover:shadow-sm transition-all duration-200">
-              <div className="flex items-start justify-between">
-                <div className="w-10 h-10 rounded-lg bg-white/[0.03] group-hover:bg-violet-500/10 flex items-center justify-center transition-colors">
-                  <link.icon size={20} className="text-zinc-600 group-hover:text-violet-400 transition-colors" />
+          {products.map((p) => (
+            <Link
+              key={p.name}
+              to={p.to}
+              className="group border border-border rounded-xl p-5 hover:border-violet-500/30 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200"
+            >
+              <div className="flex items-center gap-3 mb-2">
+                <div className={`w-9 h-9 rounded-lg ${p.bgColor} flex items-center justify-center`}>
+                  <p.icon size={18} className={p.color} />
                 </div>
-                <ArrowRight size={16} className="text-zinc-700 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all" />
+                <h3 className="text-sm font-semibold text-foreground group-hover:text-violet-400 transition-colors">
+                  {p.name}
+                </h3>
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-white">{link.title}</h3>
-              <p className="mt-1 text-sm text-zinc-500">{link.description}</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">{p.desc}</p>
             </Link>
           ))}
         </div>
       </section>
 
-      {/* Key concepts */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Key Concepts</h2>
-        <div className="overflow-x-auto">
+      {/* ── Architecture Overview ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Architecture Overview</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Stryda is built on a FastAPI backend with a React frontend. Here is how the pieces
+          connect:
+        </p>
+
+        <div className="rounded-xl border border-border overflow-hidden">
+          <div className="p-6 space-y-4">
+            {[
+              {
+                icon: Layers,
+                title: 'Frontend (React + Tailwind)',
+                desc: 'Dashboard, workflow editor, chatbot builder, and docs. Communicates with the backend via REST API calls to /api/*.',
+              },
+              {
+                icon: Cpu,
+                title: 'Backend (FastAPI)',
+                desc: 'Handles auth, CRUD for all 6 products, workflow execution, AI model routing, cost tracking, and HITL approval flow.',
+              },
+              {
+                icon: Brain,
+                title: 'AI Model Router',
+                desc: 'Routes prompts to 22 models across Anthropic, OpenAI, and Google. Calculates token usage and cost per call in real time.',
+              },
+              {
+                icon: Database,
+                title: 'Data Layer',
+                desc: 'PostgreSQL for structured data (workflows, tables, forms). Optional Pinecone integration for semantic memory search.',
+              },
+              {
+                icon: Plug,
+                title: 'Integrations Layer',
+                desc: '223 connectors for external services. Webhook inbound/outbound, Slack, email, CRM, cloud storage, and more.',
+              },
+              {
+                icon: Shield,
+                title: 'Safety & Governance',
+                desc: 'HITL approval gates, per-run and monthly budget caps, spending alerts, API key management, and full audit logging.',
+              },
+            ].map((item, i) => (
+              <div key={i} className="flex gap-4 items-start">
+                <div className="w-10 h-10 shrink-0 rounded-lg bg-muted/50 border border-border flex items-center justify-center">
+                  <item.icon size={18} className="text-muted-foreground" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                  <p className="text-sm text-muted-foreground mt-0.5">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <Callout type="info" title="API-First Design">
+          Every action you can perform in the Stryda UI is available through the REST API. This
+          means you can build custom dashboards, integrate with CI/CD pipelines, or automate
+          Stryda management itself.
+        </Callout>
+      </section>
+
+      {/* ── Explore the Docs ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Explore the Docs</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {quickLinks.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className="group border border-border rounded-xl p-5 hover:border-violet-500/30 hover:shadow-lg hover:shadow-violet-500/5 transition-all duration-200"
+            >
+              <div className="flex items-start justify-between">
+                <div className="w-10 h-10 rounded-lg bg-muted/50 group-hover:bg-violet-500/10 flex items-center justify-center transition-colors">
+                  <link.icon size={20} className="text-muted-foreground group-hover:text-violet-400 transition-colors" />
+                </div>
+                <ArrowRight size={16} className="text-muted-foreground/30 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all" />
+              </div>
+              <h3 className="mt-3 text-sm font-semibold text-foreground group-hover:text-violet-400 transition-colors">
+                {link.title}
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">{link.description}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Key Concepts ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Key Concepts</h2>
+        <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-white/10">
-                <th className="text-left py-3 pr-4 font-semibold text-white">Concept</th>
-                <th className="text-left py-3 font-semibold text-white">Description</th>
+              <tr className="border-b border-border bg-muted/30">
+                <th className="text-left py-3 px-4 font-semibold text-foreground">Concept</th>
+                <th className="text-left py-3 px-4 font-semibold text-foreground">Description</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-border">
               {[
                 ['Workflow', 'A visual automation pipeline built from connected nodes. Triggered manually, via API, webhook, or schedule.'],
-                ['Node', 'A single step: Trigger, AI Action, AI Decision, AI Transform, Condition, Output, Webhook, or Delay.'],
+                ['Node', 'A single step in a workflow: Trigger, AI Action, AI Decision, AI Transform, Condition, Output, Webhook, or Delay.'],
                 ['Chatbot', 'An AI chat interface deployable via script tag, iframe, or REST API. Supports knowledge bases and custom styling.'],
                 ['Agent', 'An autonomous AI that uses tools (integrations) to complete tasks. ReAct-style reasoning with configurable limits.'],
-                ['Memory', 'Persistent context storage. Basic keyword search on all plans; semantic search (Pinecone) with Advanced Memory add-on.'],
+                ['Memory', 'Persistent context storage. Keyword search on all plans; semantic search via Pinecone on Advanced Memory add-on.'],
                 ['HITL Gate', 'Human-in-the-loop checkpoint. Execution pauses until a reviewer approves or rejects the pending step.'],
                 ['Budget Cap', 'Per-run or monthly spending limit. Stryda auto-halts execution when the cap is reached.'],
-                ['API Key', 'Authentication for the REST API. Create in Settings > API Keys. Use the x-api-key header.'],
-                ['Webhook', 'Inbound HTTP endpoint that triggers a workflow when called. Supports HMAC signature verification.'],
+                ['API Key', 'Authentication token for the REST API. Created in Settings > API Keys. Used via the x-api-key header.'],
+                ['Webhook', 'Inbound HTTP endpoint that triggers a workflow. Supports HMAC-SHA256 signature verification.'],
                 ['MCP Tools', 'Model Context Protocol tool definitions for AI coding assistants (Claude Code, Cursor, etc).'],
               ].map(([concept, desc]) => (
-                <tr key={concept}>
-                  <td className="py-3 pr-4 font-medium text-zinc-300 whitespace-nowrap">{concept}</td>
-                  <td className="py-3 text-zinc-400">{desc}</td>
+                <tr key={concept} className="hover:bg-muted/20 transition-colors">
+                  <td className="py-3 px-4 font-medium text-foreground whitespace-nowrap">
+                    <code className="px-1.5 py-0.5 bg-muted/50 rounded text-xs font-mono">{concept}</code>
+                  </td>
+                  <td className="py-3 px-4 text-muted-foreground">{desc}</td>
                 </tr>
               ))}
             </tbody>
@@ -179,24 +508,85 @@ export default function GettingStarted() {
         </div>
       </section>
 
-      {/* AI Models */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold text-white">Supported AI Models</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* ── Supported AI Models ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Supported AI Models</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Stryda routes prompts to 22 models across three providers. Choose the best model for
+          each step based on quality, speed, and cost.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
-            { provider: 'Anthropic', models: ['Claude Opus 4', 'Claude Sonnet 4', 'Claude Sonnet 4.5', 'Claude Haiku 4.5'] },
-            { provider: 'OpenAI', models: ['GPT-4.1', 'GPT-4.1 Mini', 'GPT-4o', 'GPT-4o Mini', 'o3', 'o4-mini'] },
-            { provider: 'Google', models: ['Gemini 2.5 Pro', 'Gemini 2.5 Flash', 'Gemini 2.0 Flash'] },
-          ].map(g => (
-            <div key={g.provider} className="border border-white/10 rounded-xl p-4">
-              <h3 className="text-sm font-semibold text-white mb-2">{g.provider}</h3>
-              <ul className="space-y-1">
-                {g.models.map(m => (
-                  <li key={m} className="text-xs text-zinc-500">{m}</li>
+            {
+              provider: 'Anthropic',
+              color: 'text-orange-400',
+              bgColor: 'bg-orange-500/10',
+              borderColor: 'border-orange-500/20',
+              models: ['Claude Opus 4', 'Claude Sonnet 4', 'Claude Sonnet 4.5', 'Claude Haiku 4.5'],
+            },
+            {
+              provider: 'OpenAI',
+              color: 'text-emerald-400',
+              bgColor: 'bg-emerald-500/10',
+              borderColor: 'border-emerald-500/20',
+              models: ['GPT-4.1', 'GPT-4.1 Mini', 'GPT-4o', 'GPT-4o Mini', 'o3', 'o4-mini'],
+            },
+            {
+              provider: 'Google',
+              color: 'text-blue-400',
+              bgColor: 'bg-blue-500/10',
+              borderColor: 'border-blue-500/20',
+              models: ['Gemini 2.5 Pro', 'Gemini 2.5 Flash', 'Gemini 2.0 Flash'],
+            },
+          ].map((g) => (
+            <div key={g.provider} className={`rounded-xl border ${g.borderColor} p-5`}>
+              <div className="flex items-center gap-2 mb-3">
+                <Sparkles size={16} className={g.color} />
+                <h3 className={`text-sm font-semibold ${g.color}`}>{g.provider}</h3>
+              </div>
+              <ul className="space-y-1.5">
+                {g.models.map((m) => (
+                  <li key={m} className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <div className={`w-1.5 h-1.5 rounded-full ${g.bgColor}`} />
+                    {m}
+                  </li>
                 ))}
               </ul>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* ── Next Steps ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Next Steps</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Link
+            to="/docs/workflow-builder"
+            className="group flex items-center gap-3 p-4 rounded-xl border border-border hover:border-violet-500/30 transition-all"
+          >
+            <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center">
+              <Blocks size={18} className="text-violet-400" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-sm font-semibold text-foreground">Build your first workflow</h3>
+              <p className="text-xs text-muted-foreground">Learn the visual editor and node types</p>
+            </div>
+            <ArrowRight size={16} className="text-muted-foreground/30 group-hover:text-violet-400 transition-colors" />
+          </Link>
+          <Link
+            to="/docs/api"
+            className="group flex items-center gap-3 p-4 rounded-xl border border-border hover:border-violet-500/30 transition-all"
+          >
+            <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
+              <Code2 size={18} className="text-blue-400" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-sm font-semibold text-foreground">Explore the API</h3>
+              <p className="text-xs text-muted-foreground">Programmatic access to all 6 products</p>
+            </div>
+            <ArrowRight size={16} className="text-muted-foreground/30 group-hover:text-violet-400 transition-colors" />
+          </Link>
         </div>
       </section>
     </div>
