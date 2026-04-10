@@ -32,29 +32,29 @@ export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-white/[0.05] bg-[#0a0a12]">
+    <footer style={{ background: 'var(--lp-bg)', borderTop: '1px solid var(--lp-border)' }}>
       <div className="max-w-6xl mx-auto px-6 py-16">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-12 mb-16">
           <div className="md:col-span-2">
             <Link to="/" className="flex items-center gap-2.5 mb-4">
               <LogoIcon size={24} />
-              <span className="text-[15px] font-semibold tracking-tight text-white">Stryda</span>
+              <span className="text-[15px] font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
             </Link>
-            <p className="text-sm text-zinc-600 leading-relaxed max-w-xs">
+            <p className="text-sm leading-relaxed max-w-xs" style={{ color: 'var(--lp-text)' }}>
               The AI agent platform you actually control. Visual workflows, human approval gates, real-time cost tracking.
             </p>
           </div>
 
           {footerLinks.map(section => (
             <div key={section.title}>
-              <h4 className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-4">{section.title}</h4>
+              <h4 className="text-[11px] font-medium uppercase tracking-wider mb-4" style={{ color: 'var(--lp-subtle)' }}>{section.title}</h4>
               <ul className="space-y-2.5">
                 {section.links.map(link => (
                   <li key={link.label}>
                     {link.to.startsWith('mailto:') ? (
-                      <a href={link.to} className="text-sm text-zinc-600 hover:text-white transition-colors duration-200">{link.label}</a>
+                      <a href={link.to} className="text-sm transition-colors duration-200" style={{ color: 'var(--lp-text)' }}>{link.label}</a>
                     ) : (
-                      <Link to={link.to} className="text-sm text-zinc-600 hover:text-white transition-colors duration-200">{link.label}</Link>
+                      <Link to={link.to} className="text-sm transition-colors duration-200" style={{ color: 'var(--lp-text)' }}>{link.label}</Link>
                     )}
                   </li>
                 ))}
@@ -63,12 +63,12 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="pt-8 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-zinc-700">&copy; {year} Stryda Inc. All rights reserved.</p>
-          <div className="flex items-center gap-6 text-xs text-zinc-700">
-            <Link to="/" className="hover:text-zinc-400 transition-colors">Privacy</Link>
-            <Link to="/" className="hover:text-zinc-400 transition-colors">Terms</Link>
-            <Link to="/" className="hover:text-zinc-400 transition-colors">Security</Link>
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4" style={{ borderTop: '1px solid var(--lp-border)' }}>
+          <p className="text-xs" style={{ color: 'var(--lp-subtle)' }}>&copy; {year} Stryda Inc. All rights reserved.</p>
+          <div className="flex items-center gap-6 text-xs" style={{ color: 'var(--lp-subtle)' }}>
+            <Link to="/" className="transition-colors">Privacy</Link>
+            <Link to="/" className="transition-colors">Terms</Link>
+            <Link to="/" className="transition-colors">Security</Link>
           </div>
         </div>
       </div>

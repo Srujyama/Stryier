@@ -642,7 +642,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ AI MODELS — clean text section ══════ */}
-      <section className="sec" style={{ borderTop:'1px solid rgba(255,255,255,0.05)' }}>
+      <section className="sec" style={{ borderTop:'1px solid var(--lp-border)' }}>
         <R>
           <p className="sec-label">AI PROVIDERS</p>
           <h2 className="sec-h2">three providers. 22 models. your key.</h2>
@@ -703,7 +703,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ CTA ══════ */}
-      <section className="sec" style={{ padding:'6rem 1.5rem', borderTop:'1px solid rgba(255,255,255,0.05)' }}>
+      <section className="sec" style={{ padding:'6rem 1.5rem', borderTop:'1px solid var(--lp-border)' }}>
         <R>
           <h2 className="sec-h2" style={{ fontSize:'clamp(1.8rem,4vw,2.8rem)', maxWidth:600 }}>
             stop juggling tools. start building the system.
