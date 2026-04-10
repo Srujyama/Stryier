@@ -6,9 +6,11 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-# Detect production environment (Fly.io, Railway, Render, or explicit flag)
+# Detect production environment (AWS, Fly.io, Railway, Render, or explicit flag)
 IS_PRODUCTION = bool(
-    os.getenv("FLY_APP_NAME")
+    os.getenv("AWS_EXECUTION_ENV")
+    or os.getenv("EC2_INSTANCE_ID")
+    or os.getenv("FLY_APP_NAME")
     or os.getenv("RAILWAY_ENVIRONMENT")
     or os.getenv("RENDER")
     or os.getenv("PRODUCTION")
