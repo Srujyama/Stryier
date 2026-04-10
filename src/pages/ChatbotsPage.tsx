@@ -18,7 +18,7 @@ interface Chatbot {
   created_at: string;
 }
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await auth.currentUser?.getIdToken();

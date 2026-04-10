@@ -44,7 +44,7 @@ export default function AuditPage() {
   const [filter, setFilter] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+  const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
   useEffect(() => {
     const fetchData = async () => {

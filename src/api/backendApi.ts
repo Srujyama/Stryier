@@ -9,7 +9,7 @@
 import { auth } from '../lib/firebase';
 import type { RunOut, WorkflowOut } from './types';
 
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 async function getIdToken(): Promise<string> {
   const user = auth.currentUser;

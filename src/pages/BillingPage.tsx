@@ -41,7 +41,7 @@ export default function BillingPage() {
       setUsageStats({ workflows: stats.total_workflows, runsThisMonth: stats.total_runs });
     }).catch(() => {});
 
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
     const fetchSub = async () => {
       try {
@@ -73,7 +73,7 @@ export default function BillingPage() {
     if (!guardDemo('upgrade plans')) return;
     setLoadingPlan(planKey);
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const { auth } = await import('../lib/firebase');
       const token = await auth.currentUser?.getIdToken();
       const res = await fetch(`${backendUrl}/api/billing/checkout`, {
@@ -99,7 +99,7 @@ export default function BillingPage() {
     if (!guardDemo('purchase add-ons')) return;
     setLoadingAddon(addonKey);
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const { auth } = await import('../lib/firebase');
       const token = await auth.currentUser?.getIdToken();
       const res = await fetch(`${backendUrl}/api/billing/addons/checkout`, {
@@ -124,7 +124,7 @@ export default function BillingPage() {
   const handleCancelAddon = async (addonKey: string) => {
     if (!guardDemo('cancel add-ons')) return;
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const { auth } = await import('../lib/firebase');
       const token = await auth.currentUser?.getIdToken();
       const res = await fetch(`${backendUrl}/api/billing/addons/${addonKey}/cancel`, {
@@ -145,7 +145,7 @@ export default function BillingPage() {
 
   const handleManageBilling = async () => {
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.fly.dev';
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const { auth } = await import('../lib/firebase');
       const token = await auth.currentUser?.getIdToken();
       const res = await fetch(`${backendUrl}/api/billing/portal`, {

@@ -3,7 +3,7 @@ Master test runner for Stryda API.
 Runs workflow, agent, and chatbot tests sequentially.
 
 Usage:
-  python tests/test_all.py --base-url https://stryda.fly.dev --token FIREBASE_TOKEN
+  python tests/test_all.py --base-url https://stryda.ai --token FIREBASE_TOKEN
 
 Get your Firebase token from the browser console:
   1. Open stryda.ai, log in
@@ -20,7 +20,7 @@ import sys
 import time
 import requests
 
-BASE_URL = "https://stryda.fly.dev"
+BASE_URL = "https://stryda.ai"
 PASSED = 0
 FAILED = 0
 WARNINGS = 0
@@ -69,7 +69,7 @@ def poll_run(path, headers, max_wait=60, interval=2):
 def main():
     global BASE_URL
     parser = argparse.ArgumentParser(description="Test all Stryda APIs")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev")
+    parser.add_argument("--base-url", default="https://stryda.ai")
     parser.add_argument("--token", required=True, help="Firebase auth token")
     args = parser.parse_args()
     BASE_URL = args.base_url

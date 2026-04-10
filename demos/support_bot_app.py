@@ -19,7 +19,7 @@ import time
 import requests
 import threading
 
-BASE = "https://stryda.fly.dev"
+BASE = "https://stryda.ai"
 
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
@@ -213,7 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description="Support Bot Demo")
     parser.add_argument("--token", required=True, help="Firebase auth token")
     parser.add_argument("--port", type=int, default=5050, help="Local server port")
-    parser.add_argument("--base-url", default="https://stryda.fly.dev")
+    parser.add_argument("--base-url", default="https://stryda.ai")
     args = parser.parse_args()
 
     global BASE

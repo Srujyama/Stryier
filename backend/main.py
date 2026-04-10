@@ -22,7 +22,7 @@ if SENTRY_DSN:
         dsn=SENTRY_DSN,
         traces_sample_rate=0.1,
         profiles_sample_rate=0.1,
-        environment="production" if os.getenv("FLY_APP_NAME") else "development",
+        environment="production" if os.getenv("PRODUCTION") or os.getenv("FLY_APP_NAME") else "development",
     )
     logging.getLogger(__name__).info("Sentry initialized")
 from fastapi.responses import FileResponse
@@ -160,11 +160,28 @@ app = FastAPI(
 )
 
 from config import ALLOWED_ORIGINS, IS_PRODUCTION
+import time
+from starlette.middleware.base import BaseHTTPMiddleware
 
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
+# ── Request logging middleware — logs every API request with status + duration ──
+class RequestLoggingMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        start = time.time()
+        response = await call_next(request)
+        duration = (time.time() - start) * 1000
+        path = request.url.path
+        # Only log API requests (skip static assets)
+        if path.startswith("/api/") or path.startswith("/hooks/"):
+            status = response.status_code
+            method = request.method
+            level = logging.WARNING if status >= 400 else logging.INFO
+            logger.log(level, "%s %s → %d (%.0fms)", method, path, status, duration)
+        return response
+app.add_middleware(RequestLoggingMiddleware)
+
 # Allow any origin for embed widget (chatbot runs on customer websites)
-from starlette.middleware.base import BaseHTTPMiddleware
 class EmbedCORSMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         response = await call_next(request)
@@ -175,11 +192,10 @@ class EmbedCORSMiddleware(BaseHTTPMiddleware):
         return response
 app.add_middleware(EmbedCORSMiddleware)
 
-# CORS — allow stryda.ai + AWS + fly.dev + localhost
+# CORS — allow stryda.ai + AWS + localhost
 _cors_origins = [
     "https://stryda.ai",
     "https://www.stryda.ai",
-    "https://stryda.fly.dev",
     "http://52.52.34.129",
     "http://52.52.34.129:8080",
     "http://localhost:5173",
@@ -223,6 +239,30 @@ app.include_router(public_api_router)
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "service": "stryda"}
+
+
+# ── In-memory ring buffer for recent logs (viewable at /api/logs) ──
+import collections
+_log_buffer: collections.deque = collections.deque(maxlen=500)
+
+class BufferLogHandler(logging.Handler):
+    def emit(self, record):
+        _log_buffer.append({
+            "ts": self.format(record).split(" ")[0] if hasattr(record, 'asctime') else "",
+            "time": time.strftime("%H:%M:%S"),
+            "level": record.levelname,
+            "msg": record.getMessage(),
+        })
+
+_buf_handler = BufferLogHandler()
+_buf_handler.setLevel(logging.INFO)
+logging.getLogger().addHandler(_buf_handler)
+logger.addHandler(_buf_handler)
+
+@app.get("/api/logs")
+async def get_logs(n: int = 100):
+    """View recent server logs. Use ?n=200 for more lines."""
+    return {"logs": list(_log_buffer)[-n:]}
 
 
 # Serve static frontend in production
