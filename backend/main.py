@@ -175,11 +175,13 @@ class EmbedCORSMiddleware(BaseHTTPMiddleware):
         return response
 app.add_middleware(EmbedCORSMiddleware)
 
-# CORS — allow stryda.ai + fly.dev + localhost
+# CORS — allow stryda.ai + AWS + fly.dev + localhost
 _cors_origins = [
     "https://stryda.ai",
     "https://www.stryda.ai",
     "https://stryda.fly.dev",
+    "http://52.52.34.129",
+    "http://52.52.34.129:8080",
     "http://localhost:5173",
     "http://localhost:8000",
     "http://localhost:5050",
