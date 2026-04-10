@@ -277,7 +277,7 @@ export default function WorkflowBuilder() {
       <div>
         <div className="flex items-center gap-2.5 mb-4">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-violet-500/10 text-violet-400 rounded-full border border-violet-500/20">
-            <Blocks size={12} />
+            <Layers size={12} />
             Core Product
           </span>
         </div>
