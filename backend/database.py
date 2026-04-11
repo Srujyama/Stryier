@@ -65,6 +65,7 @@ async def init_db():
                 ("users", "billing_email", "TEXT DEFAULT ''"),
                 ("users", "trial_ends_at", "TEXT"),
                 ("agent_runs", "output", "TEXT DEFAULT '{}'"),
+                ("users", "is_admin", "BOOLEAN DEFAULT 0"),
             ]
             for table, column, col_type in migrations:
                 try:

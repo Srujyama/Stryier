@@ -27,6 +27,7 @@ class User(Base):
     stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
     billing_email: Mapped[str] = mapped_column(String(255), default="")
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     workflows: Mapped[list["Workflow"]] = relationship(back_populates="owner", cascade="all, delete-orphan")

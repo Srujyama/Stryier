@@ -172,7 +172,9 @@ async def get_cost_logs(
 
 
 async def _require_analytics(user: User, db: AsyncSession):
-    """Check if user has advanced_analytics add-on or enterprise plan."""
+    """Check if user has advanced_analytics add-on, enterprise plan, or is admin."""
+    if getattr(user, "is_admin", False):
+        return
     if user.plan == "enterprise":
         return
     active = await get_user_addons(user.id, db)

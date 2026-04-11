@@ -1,0 +1,294 @@
+"""
+Admin routes — bootstrap admin account, promote users, manage platform.
+Protected by ADMIN_SECRET environment variable.
+"""
+
+import os
+import logging
+import uuid
+from datetime import datetime, timezone, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import get_db
+from models import User, UserAddon, BudgetConfig, UserProviderKey, new_id
+from auth import get_current_user
+from encryption import encrypt_value
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+# Admin emails that can be promoted — hardcoded for security
+ADMIN_EMAILS = [
+    "srujanyamali@berkeley.edu",
+]
+
+# All available add-on keys
+ALL_ADDONS = [
+    "advanced_memory",
+    "audit_compliance",
+    "advanced_analytics",
+    "priority_support",
+    "white_label",
+    "team_collab",
+]
+
+
+class BootstrapRequest(BaseModel):
+    secret: str  # Must match ADMIN_SECRET env var
+    password: str | None = None  # Optional — Firebase manages auth
+
+
+class PromoteRequest(BaseModel):
+    secret: str
+    email: str
+
+
+def _verify_admin_secret(secret: str):
+    """Verify the admin secret from the request matches the environment variable."""
+    admin_secret = os.environ.get("ADMIN_SECRET", "stryda-admin-2024")
+    if secret != admin_secret:
+        raise HTTPException(status_code=403, detail="Invalid admin secret")
+
+
+@router.post("/bootstrap")
+async def bootstrap_admin(
+    req: BootstrapRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Bootstrap the admin account for srujanyamali@berkeley.edu.
+    Creates Firebase account, local user, activates all add-ons, sets enterprise plan.
+    Call this once after deployment.
+    """
+    _verify_admin_secret(req.secret)
+
+    email = "srujanyamali@berkeley.edu"
+    name = "Srujanya Mali"
+
+    # Step 1: Create Firebase account
+    import requests as http_requests
+    FIREBASE_API_KEY = "AIzaSyCyszLMM9Mu6Twzeu8mByIfWR58nzPRN84"
+
+    # Try to sign up with email/password
+    password = req.password or "StrydaAdmin2024!"
+    signup_url = f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FIREBASE_API_KEY}"
+    signup_res = http_requests.post(signup_url, json={
+        "email": email,
+        "password": password,
+        "displayName": name,
+        "returnSecureToken": True,
+    }, timeout=15)
+
+    if signup_res.status_code == 200:
+        firebase_data = signup_res.json()
+        uid = firebase_data["localId"]
+        id_token = firebase_data["idToken"]
+        logger.info(f"Created Firebase account for {email} (uid={uid})")
+    elif signup_res.status_code == 400 and "EMAIL_EXISTS" in signup_res.text:
+        # Account already exists — sign in instead
+        signin_url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FIREBASE_API_KEY}"
+        signin_res = http_requests.post(signin_url, json={
+            "email": email,
+            "password": password,
+            "returnSecureToken": True,
+        }, timeout=15)
+        if signin_res.status_code != 200:
+            # Try the provided password
+            return {
+                "status": "error",
+                "detail": f"Firebase account exists but login failed. The password may not match. Firebase response: {signin_res.text[:200]}",
+            }
+        firebase_data = signin_res.json()
+        uid = firebase_data["localId"]
+        id_token = firebase_data["idToken"]
+        logger.info(f"Signed into existing Firebase account for {email} (uid={uid})")
+    else:
+        return {
+            "status": "error",
+            "detail": f"Firebase signup failed: {signup_res.text[:200]}",
+        }
+
+    # Step 2: Create or update local user record
+    result = await db.execute(select(User).where(User.id == uid))
+    user = result.scalar_one_or_none()
+
+    if not user:
+        # Also check by email (might have been created with different uid)
+        result = await db.execute(select(User).where(User.email == email))
+        user = result.scalar_one_or_none()
+
+    if user:
+        # Update existing user to admin
+        user.is_admin = True
+        user.plan = "enterprise"
+        user.name = name
+        if user.id != uid:
+            # Email matched but different uid — update the id
+            user.id = uid
+        logger.info(f"Updated existing user {email} to admin")
+    else:
+        # Create new admin user
+        user = User(
+            id=uid,
+            email=email,
+            hashed_password="firebase-managed",
+            name=name,
+            plan="enterprise",
+            is_admin=True,
+            trial_ends_at=datetime.now(timezone.utc) + timedelta(days=3650),  # 10-year trial
+        )
+        db.add(user)
+        await db.flush()
+        logger.info(f"Created admin user {email} (uid={uid})")
+
+    # Step 3: Create budget config if missing
+    budget_result = await db.execute(
+        select(BudgetConfig).where(BudgetConfig.user_id == user.id)
+    )
+    if not budget_result.scalar_one_or_none():
+        db.add(BudgetConfig(
+            user_id=user.id,
+            global_monthly_budget=10000.0,  # $10k budget for admin
+            alert_threshold_pct=90,
+            current_month_spend=0.0,
+        ))
+
+    # Step 4: Activate ALL add-ons
+    activated_addons = []
+    for addon_key in ALL_ADDONS:
+        existing = await db.execute(
+            select(UserAddon).where(
+                UserAddon.user_id == user.id,
+                UserAddon.addon_key == addon_key,
+            )
+        )
+        addon = existing.scalar_one_or_none()
+        if addon:
+            addon.status = "active"
+            addon.cancel_at_period_end = False
+        else:
+            db.add(UserAddon(
+                id=new_id(),
+                user_id=user.id,
+                addon_key=addon_key,
+                status="active",
+                stripe_subscription_id="admin-override",
+                stripe_price_id="admin-override",
+                current_period_end=datetime.now(timezone.utc) + timedelta(days=3650),
+            ))
+        activated_addons.append(addon_key)
+
+    # Step 5: Store the Anthropic API key from .env as the user's provider key
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if anthropic_key:
+        pk_result = await db.execute(
+            select(UserProviderKey).where(
+                UserProviderKey.user_id == user.id,
+                UserProviderKey.provider == "anthropic",
+            )
+        )
+        existing_pk = pk_result.scalar_one_or_none()
+        encrypted = encrypt_value(anthropic_key)
+        prefix = anthropic_key[:10] + "..." + anthropic_key[-4:]
+        if existing_pk:
+            existing_pk.encrypted_key = encrypted
+            existing_pk.key_prefix = prefix
+            existing_pk.is_valid = True
+        else:
+            db.add(UserProviderKey(
+                user_id=user.id,
+                provider="anthropic",
+                encrypted_key=encrypted,
+                key_prefix=prefix,
+                is_valid=True,
+            ))
+
+    await db.commit()
+
+    return {
+        "status": "success",
+        "uid": uid,
+        "email": email,
+        "plan": "enterprise",
+        "is_admin": True,
+        "addons_activated": activated_addons,
+        "anthropic_key_stored": bool(anthropic_key),
+        "firebase_token": id_token,
+        "login_instructions": {
+            "email": email,
+            "password": password,
+            "note": "Use these credentials to log in at stryda.ai/login",
+        },
+    }
+
+
+@router.post("/promote")
+async def promote_user(
+    req: PromoteRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Promote any user to admin by email. Requires admin secret."""
+    _verify_admin_secret(req.secret)
+
+    if req.email not in ADMIN_EMAILS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Email {req.email} is not in the allowed admin list. Add it to ADMIN_EMAILS in routes_admin.py.",
+        )
+
+    result = await db.execute(select(User).where(User.email == req.email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail=f"User with email {req.email} not found")
+
+    user.is_admin = True
+    user.plan = "enterprise"
+
+    # Activate all add-ons
+    for addon_key in ALL_ADDONS:
+        existing = await db.execute(
+            select(UserAddon).where(
+                UserAddon.user_id == user.id,
+                UserAddon.addon_key == addon_key,
+            )
+        )
+        if not existing.scalar_one_or_none():
+            db.add(UserAddon(
+                id=new_id(),
+                user_id=user.id,
+                addon_key=addon_key,
+                status="active",
+                stripe_subscription_id="admin-override",
+                stripe_price_id="admin-override",
+                current_period_end=datetime.now(timezone.utc) + timedelta(days=3650),
+            ))
+
+    await db.commit()
+    return {"status": "promoted", "email": req.email, "is_admin": True, "plan": "enterprise"}
+
+
+@router.get("/status")
+async def admin_status(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Check if the current user is an admin and show their privileges."""
+    addons = await db.execute(
+        select(UserAddon.addon_key, UserAddon.status).where(UserAddon.user_id == user.id)
+    )
+    addon_list = [{"key": row[0], "status": row[1]} for row in addons.all()]
+
+    return {
+        "uid": user.id,
+        "email": user.email,
+        "name": user.name,
+        "plan": user.plan,
+        "is_admin": getattr(user, "is_admin", False),
+        "addons": addon_list,
+        "trial_ends_at": user.trial_ends_at.isoformat() if user.trial_ends_at else None,
+    }
