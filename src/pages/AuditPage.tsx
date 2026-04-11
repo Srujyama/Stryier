@@ -130,7 +130,7 @@ export default function AuditPage() {
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
-  const getHeaders = useCallback(async () => {
+  const getHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const token = await auth.currentUser?.getIdToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, []);
