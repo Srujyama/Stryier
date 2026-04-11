@@ -32,6 +32,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
           ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: |
           ssh -o StrictHostKeyChecking=no ec2-user@52.52.34.129 << DEPLOY_EOF
             sudo docker load < /tmp/stryda-image.tar.gz
@@ -42,9 +43,11 @@ jobs:
             sed -i '/^ANTHROPIC_API_KEY=/d' /home/ec2-user/.env
             sed -i '/^ADMIN_SECRET=/d' /home/ec2-user/.env
             sed -i '/^ENCRYPTION_KEY=/d' /home/ec2-user/.env
+            sed -i '/^FIREBASE_API_KEY=/d' /home/ec2-user/.env
             echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}" >> /home/ec2-user/.env
             echo "ADMIN_SECRET=${ADMIN_SECRET}" >> /home/ec2-user/.env
             echo "ENCRYPTION_KEY=${ENCRYPTION_KEY}" >> /home/ec2-user/.env
+            echo "FIREBASE_API_KEY=${FIREBASE_API_KEY}" >> /home/ec2-user/.env
 
             sudo docker stop stryda 2>/dev/null || true
             sudo docker rm stryda 2>/dev/null || true
