@@ -4,7 +4,7 @@ import csv
 import io
 import json
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, or_, func, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from models import User, Memory
 from auth import get_current_user
 from schemas import MemoryCreate, MemoryOut
 from feature_gates import get_user_limits, check_semantic_search, require_addon
+from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
@@ -63,6 +64,7 @@ async def list_memories(
 @router.post("", response_model=MemoryOut)
 async def create_memory(
     req: MemoryCreate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -103,6 +105,9 @@ async def create_memory(
         except Exception:
             pass  # Non-fatal — memory is saved in DB regardless
 
+    await audit_log(db, user.id, "memory_create", "memory", memory.id, {"type": memory.type, "tags": memory.tags or []}, request)
+    await db.commit()
+
     return MemoryOut(
         id=memory.id, type=memory.type, content=memory.content,
         tags=memory.tags or [], workflow_id=memory.workflow_id,
@@ -114,6 +119,7 @@ async def create_memory(
 @router.delete("/{memory_id}")
 async def delete_memory(
     memory_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -125,7 +131,11 @@ async def delete_memory(
     if not memory:
         raise HTTPException(status_code=404, detail="Memory not found")
 
+    memory_type = memory.type
+    memory_tags = memory.tags or []
     db.delete(memory)
+    await db.commit()
+    await audit_log(db, user.id, "memory_delete", "memory", memory_id, {"type": memory_type, "tags": memory_tags}, request)
     await db.commit()
 
     # Remove from Pinecone
@@ -304,6 +314,7 @@ async def memory_insights(
 @router.post("/bulk-import")
 async def bulk_import_memories(
     memories: list[MemoryCreate],
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     _addon=Depends(require_addon("advanced_memory")),
@@ -366,6 +377,9 @@ async def bulk_import_memories(
         except Exception:
             pass  # Non-fatal
 
+    await audit_log(db, user.id, "memory_bulk_import", "memory", "", {"imported": len(created), "skipped": len(memories) - len(to_import)}, request)
+    await db.commit()
+
     return {
         "imported": len(created),
         "skipped": len(memories) - len(to_import),
@@ -375,6 +389,7 @@ async def bulk_import_memories(
 
 @router.get("/export")
 async def export_memories(
+    request: Request,
     format: str = Query(default="json", regex="^(json|csv)$"),
     type: str | None = None,
     user: User = Depends(get_current_user),
@@ -389,6 +404,9 @@ async def export_memories(
 
     result = await db.execute(query)
     memories = result.scalars().all()
+
+    await audit_log(db, user.id, "memory_export", "memory", "", {"format": format, "count": len(memories), "type_filter": type or "all"}, request)
+    await db.commit()
 
     if format == "csv":
         output = io.StringIO()

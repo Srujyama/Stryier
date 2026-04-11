@@ -3,7 +3,7 @@
 Secrets can be referenced in workflow node configs as {{$secrets.SECRET_NAME}}.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -11,6 +11,7 @@ from models import User, Secret, new_id
 from auth import get_current_user
 from schemas import SecretCreate, SecretOut
 from encryption import encrypt_value
+from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/secrets", tags=["secrets"])
 
@@ -29,6 +30,7 @@ async def list_secrets(
 @router.post("", response_model=SecretOut)
 async def create_secret(
     req: SecretCreate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -48,6 +50,8 @@ async def create_secret(
     db.add(secret)
     await db.commit()
     await db.refresh(secret)
+    await audit_log(db, user.id, "secret_create", "secret", secret.id, {"name": req.name}, request)
+    await db.commit()
     return SecretOut.model_validate(secret, from_attributes=True)
 
 
@@ -55,6 +59,7 @@ async def create_secret(
 async def update_secret(
     secret_id: str,
     req: SecretCreate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -65,16 +70,20 @@ async def update_secret(
     if not secret:
         raise HTTPException(status_code=404, detail="Secret not found")
 
+    old_name = secret.name
     secret.name = req.name
     secret.encrypted_value = encrypt_value(req.value)
     await db.commit()
     await db.refresh(secret)
+    await audit_log(db, user.id, "secret_update", "secret", secret_id, {"old_name": old_name, "new_name": req.name}, request)
+    await db.commit()
     return SecretOut.model_validate(secret, from_attributes=True)
 
 
 @router.delete("/{secret_id}")
 async def delete_secret(
     secret_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -85,6 +94,9 @@ async def delete_secret(
     if not secret:
         raise HTTPException(status_code=404, detail="Secret not found")
 
+    secret_name = secret.name
     db.delete(secret)
+    await db.commit()
+    await audit_log(db, user.id, "secret_delete", "secret", secret_id, {"name": secret_name}, request)
     await db.commit()
     return {"status": "deleted"}

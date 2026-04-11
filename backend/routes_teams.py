@@ -1,18 +1,20 @@
 """Team management routes — CRUD for teams and team members."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Team, TeamMember, new_id
 from auth import get_current_user
 from schemas import TeamMemberOut, TeamInvite
+from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/teams", tags=["teams"])
 
 
 @router.get("")
 async def get_my_team(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -33,6 +35,8 @@ async def get_my_team(
         db.add(owner_member)
         await db.commit()
         await db.refresh(team)
+        await audit_log(db, user.id, "team_create", "team", team.id, {"name": team.name}, request)
+        await db.commit()
 
     # Get members
     members_result = await db.execute(
@@ -57,6 +61,7 @@ async def get_my_team(
 @router.post("/invite")
 async def invite_member(
     req: TeamInvite,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -85,6 +90,8 @@ async def invite_member(
     )
     db.add(member)
     await db.commit()
+    await audit_log(db, user.id, "member_add", "team_member", member.id, {"email": req.email, "role": req.role, "team_id": team.id}, request)
+    await db.commit()
 
     # Send notification (best effort)
     try:
@@ -104,6 +111,7 @@ async def invite_member(
 @router.delete("/members/{member_id}")
 async def remove_member(
     member_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -121,6 +129,10 @@ async def remove_member(
     if member.role == "owner":
         raise HTTPException(status_code=400, detail="Cannot remove the team owner")
 
+    member_email = member.invited_email
+    member_role = member.role
     db.delete(member)
+    await db.commit()
+    await audit_log(db, user.id, "member_remove", "team_member", member_id, {"email": member_email, "role": member_role, "team_id": team.id}, request)
     await db.commit()
     return {"status": "removed"}

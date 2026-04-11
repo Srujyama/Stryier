@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Agent, AgentRun, new_id
+from models import User, Agent, AgentRun, AgentActionLog, new_id
 from auth import get_current_user
 from agent_engine import execute_agent
 
@@ -409,4 +409,181 @@ async def get_agent_run(
         "total_cost": run.total_cost,
         "started_at": run.started_at.isoformat(),
         "completed_at": run.completed_at.isoformat() if run.completed_at else None,
+    }
+
+
+# ── Agent Action Logs ──
+@router.get("/{agent_id}/action-logs")
+async def list_agent_action_logs(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    run_id: str | None = Query(None, description="Filter by run ID"),
+    action_type: str | None = Query(None, description="Filter by action type (thought, tool_call, tool_result, error)"),
+    status: str | None = Query(None, description="Filter by status (success, error, timeout, blocked)"),
+    tool_name: str | None = Query(None, description="Filter by tool name"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """Return queryable action logs for an agent with filtering."""
+    # Verify ownership
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    q = select(AgentActionLog).where(AgentActionLog.agent_id == agent_id)
+    if run_id:
+        q = q.where(AgentActionLog.run_id == run_id)
+    if action_type:
+        q = q.where(AgentActionLog.action_type == action_type)
+    if status:
+        q = q.where(AgentActionLog.status == status)
+    if tool_name:
+        q = q.where(AgentActionLog.tool_name == tool_name)
+
+    q = q.order_by(AgentActionLog.created_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
+    logs = result.scalars().all()
+
+    return [
+        {
+            "id": log.id,
+            "run_id": log.run_id,
+            "agent_id": log.agent_id,
+            "step_number": log.step_number,
+            "action_type": log.action_type,
+            "tool_name": log.tool_name,
+            "tool_input": log.tool_input,
+            "tool_output_summary": log.tool_output_summary,
+            "status": log.status,
+            "error_message": log.error_message,
+            "error_category": log.error_category,
+            "duration_ms": log.duration_ms,
+            "cost": log.cost,
+            "input_tokens": log.input_tokens,
+            "output_tokens": log.output_tokens,
+            "model": log.model,
+            "created_at": log.created_at.isoformat(),
+        }
+        for log in logs
+    ]
+
+
+# ── Agent Action Stats ──
+@router.get("/{agent_id}/action-stats")
+async def get_agent_action_stats(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    run_id: str | None = Query(None, description="Scope stats to a specific run"),
+):
+    """Return aggregated stats: total actions, error rate, avg duration, most-used tools, cost breakdown."""
+    # Verify ownership
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    base_filter = AgentActionLog.agent_id == agent_id
+    if run_id:
+        base_filter = (AgentActionLog.agent_id == agent_id) & (AgentActionLog.run_id == run_id)
+
+    # Total actions
+    total_result = await db.execute(
+        select(func.count()).where(base_filter)
+    )
+    total_actions = total_result.scalar() or 0
+
+    # Error count
+    error_result = await db.execute(
+        select(func.count()).where(base_filter, AgentActionLog.status == "error")
+    )
+    error_count = error_result.scalar() or 0
+
+    # Average duration (for tool_result entries which have meaningful durations)
+    avg_duration_result = await db.execute(
+        select(func.avg(AgentActionLog.duration_ms)).where(
+            base_filter, AgentActionLog.action_type == "tool_result"
+        )
+    )
+    avg_duration_ms = round(avg_duration_result.scalar() or 0, 1)
+
+    # Total cost
+    total_cost_result = await db.execute(
+        select(func.sum(AgentActionLog.cost)).where(base_filter)
+    )
+    total_cost = round(total_cost_result.scalar() or 0, 6)
+
+    # Total tokens
+    total_input_tokens_result = await db.execute(
+        select(func.sum(AgentActionLog.input_tokens)).where(base_filter)
+    )
+    total_output_tokens_result = await db.execute(
+        select(func.sum(AgentActionLog.output_tokens)).where(base_filter)
+    )
+    total_input_tokens = total_input_tokens_result.scalar() or 0
+    total_output_tokens = total_output_tokens_result.scalar() or 0
+
+    # Most-used tools (top 10)
+    tool_usage_result = await db.execute(
+        select(
+            AgentActionLog.tool_name,
+            func.count().label("count"),
+        )
+        .where(base_filter, AgentActionLog.tool_name != "")
+        .group_by(AgentActionLog.tool_name)
+        .order_by(func.count().desc())
+        .limit(10)
+    )
+    most_used_tools = [
+        {"tool_name": row.tool_name, "count": row.count}
+        for row in tool_usage_result.all()
+    ]
+
+    # Cost breakdown by tool
+    cost_by_tool_result = await db.execute(
+        select(
+            AgentActionLog.tool_name,
+            func.sum(AgentActionLog.cost).label("total_cost"),
+            func.count().label("count"),
+        )
+        .where(base_filter, AgentActionLog.tool_name != "")
+        .group_by(AgentActionLog.tool_name)
+        .order_by(func.sum(AgentActionLog.cost).desc())
+        .limit(10)
+    )
+    cost_by_tool = [
+        {"tool_name": row.tool_name, "total_cost": round(row.total_cost or 0, 6), "count": row.count}
+        for row in cost_by_tool_result.all()
+    ]
+
+    # Error breakdown by category
+    error_by_category_result = await db.execute(
+        select(
+            AgentActionLog.error_category,
+            func.count().label("count"),
+        )
+        .where(base_filter, AgentActionLog.status == "error", AgentActionLog.error_category != "")
+        .group_by(AgentActionLog.error_category)
+        .order_by(func.count().desc())
+    )
+    error_by_category = [
+        {"category": row.error_category, "count": row.count}
+        for row in error_by_category_result.all()
+    ]
+
+    return {
+        "total_actions": total_actions,
+        "error_count": error_count,
+        "error_rate": round(error_count / total_actions, 4) if total_actions > 0 else 0,
+        "avg_duration_ms": avg_duration_ms,
+        "total_cost": total_cost,
+        "total_input_tokens": total_input_tokens,
+        "total_output_tokens": total_output_tokens,
+        "most_used_tools": most_used_tools,
+        "cost_by_tool": cost_by_tool,
+        "error_by_category": error_by_category,
     }

@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Table, TableRecord, new_id
 from auth import get_current_user
+from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/tables", tags=["tables"])
 
@@ -102,6 +103,7 @@ def _record_dict(r: TableRecord) -> dict:
 @router.post("")
 async def create_table(
     req: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -116,13 +118,8 @@ async def create_table(
     db.add(t)
     await db.commit()
     await db.refresh(t)
-
-    try:
-        from routes_audit import log_audit
-        await log_audit(db=db, user_id=user.id, action="created", resource_type="table", resource_id=t.id, resource_name=t.name)
-        await db.commit()
-    except Exception:
-        pass
+    await audit_log(db, user.id, "table_create", "table", t.id, {"name": t.name}, request)
+    await db.commit()
 
     return _table_dict(t, 0)
 
@@ -153,6 +150,7 @@ async def get_table(
 async def update_table(
     table_id: str,
     req: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -163,12 +161,14 @@ async def update_table(
     if not t:
         raise HTTPException(status_code=404, detail="Table not found")
 
-    for field in ("name", "description", "fields", "views"):
-        if field in req:
-            setattr(t, field, req[field])
+    changed_fields = [f for f in ("name", "description", "fields", "views") if f in req]
+    for field in changed_fields:
+        setattr(t, field, req[field])
 
     await db.commit()
     await db.refresh(t)
+    await audit_log(db, user.id, "table_update", "table", table_id, {"name": t.name, "changed_fields": changed_fields}, request)
+    await db.commit()
 
     count_result = await db.execute(
         select(func.count()).select_from(TableRecord).where(TableRecord.table_id == t.id)
@@ -181,6 +181,7 @@ async def update_table(
 @router.delete("/{table_id}")
 async def delete_table(
     table_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -195,13 +196,8 @@ async def delete_table(
     t_id = t.id
     db.delete(t)
     await db.commit()
-
-    try:
-        from routes_audit import log_audit
-        await log_audit(db=db, user_id=user.id, action="deleted", resource_type="table", resource_id=t_id, resource_name=t_name)
-        await db.commit()
-    except Exception:
-        pass
+    await audit_log(db, user.id, "table_delete", "table", t_id, {"name": t_name}, request)
+    await db.commit()
 
     return {"message": "Deleted"}
 
@@ -248,6 +244,7 @@ async def list_records(
 async def create_record(
     table_id: str,
     req: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -265,13 +262,8 @@ async def create_record(
     db.add(record)
     await db.commit()
     await db.refresh(record)
-
-    try:
-        from routes_audit import log_audit
-        await log_audit(db=db, user_id=user.id, action="created", resource_type="record", resource_id=record.id, resource_name="", details={"table_id": table_id})
-        await db.commit()
-    except Exception:
-        pass
+    await audit_log(db, user.id, "record_create", "record", record.id, {"table_id": table_id}, request)
+    await db.commit()
 
     return _record_dict(record)
 
@@ -282,6 +274,7 @@ async def update_record(
     table_id: str,
     record_id: str,
     req: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -306,6 +299,8 @@ async def update_record(
 
     await db.commit()
     await db.refresh(record)
+    await audit_log(db, user.id, "record_update", "record", record_id, {"table_id": table_id}, request)
+    await db.commit()
     return _record_dict(record)
 
 
@@ -314,6 +309,7 @@ async def update_record(
 async def delete_record(
     table_id: str,
     record_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -332,6 +328,8 @@ async def delete_record(
 
     db.delete(record)
     await db.commit()
+    await audit_log(db, user.id, "record_delete", "record", record_id, {"table_id": table_id}, request)
+    await db.commit()
     return {"message": "Deleted"}
 
 
@@ -340,6 +338,7 @@ async def delete_record(
 async def bulk_create_records(
     table_id: str,
     req: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -368,5 +367,8 @@ async def bulk_create_records(
     await db.commit()
     for r in created:
         await db.refresh(r)
+
+    await audit_log(db, user.id, "record_bulk_create", "record", "", {"table_id": table_id, "count": len(created)}, request)
+    await db.commit()
 
     return {"created": len(created), "records": [_record_dict(r) for r in created]}
