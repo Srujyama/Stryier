@@ -130,7 +130,9 @@ async def audit_stats(
 
 
 async def _require_audit_addon(user: User, db: AsyncSession):
-    """Check that user has audit_compliance add-on or enterprise plan."""
+    """Check that user has audit_compliance add-on, enterprise plan, or is admin."""
+    if getattr(user, "is_admin", False):
+        return
     if user.plan == "enterprise":
         return
     active = await get_user_addons(user.id, db)
