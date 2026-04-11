@@ -1,10 +1,18 @@
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, func
+import csv
+import io
+import json
+from calendar import monthrange
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select, func, case, and_
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from database import get_db
 from models import User, BudgetConfig, CostLog, WorkflowRun, Workflow
 from auth import get_current_user
+from feature_gates import get_user_addons
 from schemas import BudgetConfigUpdate, BudgetConfigOut, CostLogOut
 
 router = APIRouter(prefix="/api/budget", tags=["budget"])
@@ -158,3 +166,291 @@ async def get_cost_logs(
         .limit(limit)
     )
     return [CostLogOut.model_validate(c, from_attributes=True) for c in result.scalars().all()]
+
+
+# ── Advanced Analytics (requires advanced_analytics add-on or enterprise) ──
+
+
+async def _require_analytics(user: User, db: AsyncSession):
+    """Check if user has advanced_analytics add-on or enterprise plan."""
+    if user.plan == "enterprise":
+        return
+    active = await get_user_addons(user.id, db)
+    if "advanced_analytics" not in active:
+        raise HTTPException(
+            status_code=403,
+            detail="This feature requires the Advanced Analytics add-on. Upgrade in Settings > Billing.",
+        )
+
+
+@router.get("/analytics")
+async def get_analytics(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Advanced analytics: forecasting, trends, ROI, model comparison."""
+    await _require_analytics(user, db)
+
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    days_in_month = monthrange(now.year, now.month)[1]
+    days_elapsed = now.day
+    days_remaining = days_in_month - days_elapsed
+
+    # ── Total spend this month ──
+    total_q = await db.execute(
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
+    )
+    total_month_spend = float(total_q.scalar() or 0.0)
+
+    # Budget config
+    budget_q = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
+    budget = budget_q.scalar_one_or_none()
+    budget_limit = budget.global_monthly_budget if budget else 100.0
+
+    # ── Forecast ──
+    daily_avg = total_month_spend / max(days_elapsed, 1)
+    projected_month_end = daily_avg * days_in_month
+    projected_over_budget = projected_month_end > budget_limit
+    # Simple confidence: higher if more days have passed
+    confidence = round(min(days_elapsed / days_in_month, 0.95), 2)
+
+    # ── Trends: daily spend for last 30 days ──
+    thirty_days_ago = now - timedelta(days=30)
+    daily_q = await db.execute(
+        select(
+            func.date(CostLog.created_at).label("date"),
+            func.coalesce(func.sum(CostLog.cost), 0.0).label("spend"),
+            func.count(CostLog.id).label("runs"),
+        )
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= thirty_days_ago)
+        .group_by(func.date(CostLog.created_at))
+        .order_by(func.date(CostLog.created_at))
+    )
+    daily_trend = [
+        {"date": str(r[0]), "spend": round(float(r[1]), 4), "runs": int(r[2])}
+        for r in daily_q.all()
+    ]
+
+    # Week-over-week change
+    seven_days_ago = now - timedelta(days=7)
+    fourteen_days_ago = now - timedelta(days=14)
+
+    this_week_q = await db.execute(
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= seven_days_ago)
+    )
+    this_week_spend = float(this_week_q.scalar() or 0.0)
+
+    last_week_q = await db.execute(
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(
+            Workflow.user_id == user.id,
+            CostLog.created_at >= fourteen_days_ago,
+            CostLog.created_at < seven_days_ago,
+        )
+    )
+    last_week_spend = float(last_week_q.scalar() or 0.0)
+
+    wow_change = ((this_week_spend - last_week_spend) / last_week_spend * 100) if last_week_spend > 0 else 0.0
+
+    # Month-over-month
+    last_month_start = (month_start - timedelta(days=1)).replace(day=1)
+    last_month_q = await db.execute(
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(
+            Workflow.user_id == user.id,
+            CostLog.created_at >= last_month_start,
+            CostLog.created_at < month_start,
+        )
+    )
+    last_month_spend = float(last_month_q.scalar() or 0.0)
+    mom_change = ((total_month_spend - last_month_spend) / last_month_spend * 100) if last_month_spend > 0 else 0.0
+
+    if wow_change > 5:
+        direction = "up"
+    elif wow_change < -5:
+        direction = "down"
+    else:
+        direction = "flat"
+
+    # ── Model comparison ──
+    model_q = await db.execute(
+        select(
+            CostLog.model,
+            func.coalesce(func.sum(CostLog.cost), 0.0).label("total_spend"),
+            func.count(CostLog.id).label("total_runs"),
+            func.coalesce(func.avg(CostLog.cost), 0.0).label("avg_cost"),
+            func.coalesce(func.avg(CostLog.input_tokens + CostLog.output_tokens), 0).label("avg_tokens"),
+            func.coalesce(func.sum(CostLog.output_tokens), 0).label("total_output_tokens"),
+        )
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
+        .group_by(CostLog.model)
+        .order_by(func.sum(CostLog.cost).desc())
+    )
+    model_comparison = []
+    for r in model_q.all():
+        total_spend_val = float(r[1])
+        cost_efficiency = float(r[5]) / total_spend_val if total_spend_val > 0 else 0
+        model_comparison.append({
+            "model": r[0],
+            "total_spend": round(total_spend_val, 4),
+            "total_runs": int(r[2]),
+            "avg_cost_per_run": round(float(r[3]), 6),
+            "avg_tokens_per_run": int(r[4]),
+            "avg_latency_ms": 0,  # not tracked in CostLog
+            "cost_efficiency": round(cost_efficiency, 2),
+        })
+
+    # ── Workflow ROI ──
+    workflow_q = await db.execute(
+        select(
+            Workflow.id,
+            Workflow.name,
+            func.coalesce(func.sum(CostLog.cost), 0.0).label("total_spend"),
+            func.count(WorkflowRun.id.distinct()).label("total_runs"),
+            func.coalesce(func.avg(CostLog.cost), 0.0).label("avg_cost"),
+            func.sum(
+                case((WorkflowRun.status == "completed", 1), else_=0)
+            ).label("completed_count"),
+        )
+        .join(WorkflowRun, WorkflowRun.workflow_id == Workflow.id)
+        .join(CostLog, CostLog.run_id == WorkflowRun.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
+        .group_by(Workflow.id, Workflow.name)
+        .order_by(func.sum(CostLog.cost).desc())
+    )
+    workflow_roi = []
+    for r in workflow_q.all():
+        total_runs = int(r[3])
+        completed = int(r[5]) if r[5] else 0
+        success_rate = completed / total_runs if total_runs > 0 else 0
+        workflow_roi.append({
+            "workflow_id": r[0],
+            "workflow_name": r[1],
+            "total_spend": round(float(r[2]), 4),
+            "total_runs": total_runs,
+            "avg_cost_per_run": round(float(r[4]), 6),
+            "success_rate": round(success_rate, 2),
+            "cost_trend": "flat",  # simplified — would need historical comparison
+        })
+
+    # ── Top cost drivers (top 5 by spend) ──
+    top_cost_drivers = []
+    total_all_spend = total_month_spend if total_month_spend > 0 else 1
+
+    # Add top workflows
+    for wf in workflow_roi[:3]:
+        top_cost_drivers.append({
+            "name": wf["workflow_name"],
+            "type": "workflow",
+            "spend": wf["total_spend"],
+            "pct_of_total": round(wf["total_spend"] / total_all_spend * 100, 1),
+        })
+
+    # Add top models
+    for m in model_comparison[:3]:
+        top_cost_drivers.append({
+            "name": m["model"],
+            "type": "model",
+            "spend": m["total_spend"],
+            "pct_of_total": round(m["total_spend"] / total_all_spend * 100, 1),
+        })
+
+    # Sort by spend and take top 5
+    top_cost_drivers.sort(key=lambda x: x["spend"], reverse=True)
+    top_cost_drivers = top_cost_drivers[:5]
+
+    return {
+        "forecast": {
+            "projected_month_end": round(projected_month_end, 2),
+            "daily_avg": round(daily_avg, 4),
+            "days_remaining": days_remaining,
+            "projected_over_budget": projected_over_budget,
+            "confidence": confidence,
+        },
+        "trends": {
+            "week_over_week_change": round(wow_change, 1),
+            "month_over_month_change": round(mom_change, 1),
+            "direction": direction,
+            "daily_trend": daily_trend,
+        },
+        "model_comparison": model_comparison,
+        "workflow_roi": workflow_roi,
+        "top_cost_drivers": top_cost_drivers,
+    }
+
+
+@router.get("/export")
+async def export_costs(
+    format: str = Query("csv", regex="^(csv|json)$"),
+    days: int = Query(30, ge=1, le=365),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export cost logs as CSV or JSON."""
+    await _require_analytics(user, db)
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+
+    result = await db.execute(
+        select(CostLog)
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= cutoff)
+        .order_by(CostLog.created_at.desc())
+    )
+    logs = result.scalars().all()
+
+    if format == "json":
+        data = [
+            {
+                "id": log.id,
+                "run_id": log.run_id,
+                "node_id": log.node_id,
+                "provider": log.provider,
+                "model": log.model,
+                "input_tokens": log.input_tokens,
+                "output_tokens": log.output_tokens,
+                "cost": log.cost,
+                "created_at": log.created_at.isoformat(),
+            }
+            for log in logs
+        ]
+        content = json.dumps(data, indent=2)
+        return StreamingResponse(
+            io.BytesIO(content.encode()),
+            media_type="application/json",
+            headers={"Content-Disposition": f"attachment; filename=cost_export_{days}d.json"},
+        )
+
+    # CSV format
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["id", "run_id", "node_id", "provider", "model", "input_tokens", "output_tokens", "cost", "created_at"])
+    for log in logs:
+        writer.writerow([
+            log.id, log.run_id, log.node_id, log.provider, log.model,
+            log.input_tokens, log.output_tokens, log.cost,
+            log.created_at.isoformat(),
+        ])
+
+    output.seek(0)
+    return StreamingResponse(
+        io.BytesIO(output.getvalue().encode()),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=cost_export_{days}d.csv"},
+    )

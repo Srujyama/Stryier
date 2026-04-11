@@ -24,8 +24,9 @@ import {
 import { db, auth } from '../lib/firebase';
 import type {
   DashboardStats, WorkflowOut, RunOut, ApprovalOut,
-  SpendSummary, BudgetConfigOut, TemplateOut, MemoryOut,
-  MemoryCreate, MemoryStats, WebhookEndpointOut, PlatformKeyOut,
+  SpendSummary, BudgetConfigOut, AnalyticsData, TemplateOut, MemoryOut,
+  MemoryCreate, MemoryStats, MemoryInsights, MemoryImportResult, MemorySimilarResult,
+  WebhookEndpointOut, PlatformKeyOut,
   CatalogApp, AppConnection, CategoryCount, NotificationOut,
   UserOut, ProviderKeyOut,
 } from './types';
@@ -562,6 +563,142 @@ export const firestoreBudget = {
       daily_spend: Object.entries(dailyMap).map(([date, spend]) => ({ date, spend: +spend.toFixed(4) })),
     };
   },
+
+  analytics: async (): Promise<AnalyticsData> => {
+    const runs = await getAllDocs<RunOut>('runs');
+    const budgetConfig = await firestoreBudget.get();
+    const budgetLimit = budgetConfig.global_monthly_budget || 100;
+
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysElapsed = now.getDate();
+    const daysRemaining = daysInMonth - daysElapsed;
+
+    const totalSpend = runs.reduce((sum, r) => sum + (r.total_cost || 0), 0);
+    const dailyAvg = daysElapsed > 0 ? totalSpend / daysElapsed : 0;
+    const projectedMonthEnd = dailyAvg * daysInMonth;
+
+    // Daily trend (last 30 days)
+    const dailyTrendMap: Record<string, { spend: number; runs: number }> = {};
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      dailyTrendMap[d] = { spend: 0, runs: 0 };
+    }
+    for (const run of runs) {
+      const day = run.started_at?.slice(0, 10);
+      if (day && dailyTrendMap[day] !== undefined) {
+        dailyTrendMap[day].spend += run.total_cost || 0;
+        dailyTrendMap[day].runs += 1;
+      }
+    }
+
+    // Week-over-week
+    const thisWeekStart = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const lastWeekStart = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
+    let thisWeekSpend = 0, lastWeekSpend = 0;
+    for (const run of runs) {
+      const day = run.started_at?.slice(0, 10);
+      if (day && day >= thisWeekStart) thisWeekSpend += run.total_cost || 0;
+      else if (day && day >= lastWeekStart && day < thisWeekStart) lastWeekSpend += run.total_cost || 0;
+    }
+    const wowChange = lastWeekSpend > 0 ? ((thisWeekSpend - lastWeekSpend) / lastWeekSpend) * 100 : 0;
+    const direction: 'up' | 'down' | 'flat' = wowChange > 5 ? 'up' : wowChange < -5 ? 'down' : 'flat';
+
+    // Model comparison
+    const modelMap: Record<string, { model: string; spend: number; runs: number; tokens: number; outputTokens: number }> = {};
+    for (const run of runs) {
+      if (run.node_results && typeof run.node_results === 'object') {
+        for (const nodeResult of Object.values(run.node_results)) {
+          const nr = nodeResult as { result?: { model?: string; cost?: number; input_tokens?: number; output_tokens?: number } };
+          if (nr.result?.model) {
+            const m = nr.result.model;
+            if (!modelMap[m]) modelMap[m] = { model: m, spend: 0, runs: 0, tokens: 0, outputTokens: 0 };
+            modelMap[m].spend += nr.result.cost || 0;
+            modelMap[m].runs += 1;
+            modelMap[m].tokens += (nr.result.input_tokens || 0) + (nr.result.output_tokens || 0);
+            modelMap[m].outputTokens += nr.result.output_tokens || 0;
+          }
+        }
+      }
+    }
+
+    // Workflow ROI
+    const wfMap: Record<string, { name: string; spend: number; runs: number; completed: number }> = {};
+    for (const run of runs) {
+      if (!wfMap[run.workflow_id]) wfMap[run.workflow_id] = { name: run.workflow_name, spend: 0, runs: 0, completed: 0 };
+      wfMap[run.workflow_id].spend += run.total_cost || 0;
+      wfMap[run.workflow_id].runs += 1;
+      if (run.status === 'completed') wfMap[run.workflow_id].completed += 1;
+    }
+
+    const totalAll = totalSpend || 1;
+
+    const workflowRoi = Object.entries(wfMap)
+      .map(([wid, v]) => ({
+        workflow_id: wid,
+        workflow_name: v.name,
+        total_spend: +v.spend.toFixed(4),
+        total_runs: v.runs,
+        avg_cost_per_run: v.runs > 0 ? +(v.spend / v.runs).toFixed(6) : 0,
+        success_rate: v.runs > 0 ? +(v.completed / v.runs).toFixed(2) : 0,
+        cost_trend: 'flat' as const,
+      }))
+      .sort((a, b) => b.total_spend - a.total_spend);
+
+    const modelComparison = Object.values(modelMap)
+      .map(m => ({
+        model: m.model,
+        total_spend: +m.spend.toFixed(4),
+        total_runs: m.runs,
+        avg_cost_per_run: m.runs > 0 ? +(m.spend / m.runs).toFixed(6) : 0,
+        avg_tokens_per_run: m.runs > 0 ? Math.round(m.tokens / m.runs) : 0,
+        avg_latency_ms: 0,
+        cost_efficiency: m.spend > 0 ? Math.round(m.outputTokens / m.spend) : 0,
+      }))
+      .sort((a, b) => b.total_spend - a.total_spend);
+
+    // Top cost drivers
+    const drivers: AnalyticsData['top_cost_drivers'] = [
+      ...workflowRoi.slice(0, 3).map(w => ({ name: w.workflow_name, type: 'workflow' as const, spend: w.total_spend, pct_of_total: +(w.total_spend / totalAll * 100).toFixed(1) })),
+      ...modelComparison.slice(0, 3).map(m => ({ name: m.model, type: 'model' as const, spend: m.total_spend, pct_of_total: +(m.total_spend / totalAll * 100).toFixed(1) })),
+    ].sort((a, b) => b.spend - a.spend).slice(0, 5);
+
+    return {
+      forecast: {
+        projected_month_end: +projectedMonthEnd.toFixed(2),
+        daily_avg: +dailyAvg.toFixed(4),
+        days_remaining: daysRemaining,
+        projected_over_budget: projectedMonthEnd > budgetLimit,
+        confidence: +Math.min(daysElapsed / daysInMonth, 0.95).toFixed(2),
+      },
+      trends: {
+        week_over_week_change: +wowChange.toFixed(1),
+        month_over_month_change: 0, // simplified for Firestore layer
+        direction,
+        daily_trend: Object.entries(dailyTrendMap).map(([date, v]) => ({ date, spend: +v.spend.toFixed(4), runs: v.runs })),
+      },
+      model_comparison: modelComparison,
+      workflow_roi: workflowRoi,
+      top_cost_drivers: drivers,
+    };
+  },
+
+  exportCsv: async (days: number = 30): Promise<string> => {
+    const runs = await getAllDocs<RunOut>('runs');
+    const cutoff = new Date(Date.now() - days * 86400000).toISOString();
+    const filtered = runs.filter(r => (r.started_at || '') >= cutoff);
+
+    const rows = ['workflow_id,workflow_name,run_id,status,cost,input_tokens,output_tokens,started_at'];
+    for (const run of filtered) {
+      rows.push([
+        run.workflow_id, `"${run.workflow_name}"`, run.id, run.status,
+        (run.total_cost || 0).toFixed(4),
+        run.total_input_tokens || 0, run.total_output_tokens || 0,
+        run.started_at || '',
+      ].join(','));
+    }
+    return rows.join('\n');
+  },
 };
 
 // ══════════════════════════════════════════════════════════════
@@ -649,7 +786,143 @@ export const firestoreMemory = {
       user: items.filter(m => m.type === 'user').length,
       agent: items.filter(m => m.type === 'agent').length,
       system: items.filter(m => m.type === 'system').length,
+      limit: 99999,
+      semantic_search: true,
     };
+  },
+
+  insights: async (): Promise<MemoryInsights> => {
+    const items = await getAllDocs<MemoryOut>('memories');
+    const now = Date.now();
+    const DAY = 86400000;
+
+    // Tag frequency
+    const tagCounter: Record<string, number> = {};
+    items.forEach(m => (m.tags || []).forEach(t => { tagCounter[t] = (tagCounter[t] || 0) + 1; }));
+    const most_common_tags = Object.entries(tagCounter)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([tag, count]) => ({ tag, count }));
+
+    // Workflow counts
+    const wfCounter: Record<string, number> = {};
+    items.forEach(m => {
+      const wf = m.workflow_name || 'Unknown';
+      wfCounter[wf] = (wfCounter[wf] || 0) + 1;
+    });
+    const memories_by_workflow = Object.entries(wfCounter)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([workflow_name, count]) => ({ workflow_name, count }));
+
+    // Age distribution
+    const ages = { last_24h: 0, last_7d: 0, last_30d: 0, older: 0 };
+    items.forEach(m => {
+      const age = now - new Date(m.created_at).getTime();
+      if (age < DAY) ages.last_24h++;
+      else if (age < 7 * DAY) ages.last_7d++;
+      else if (age < 30 * DAY) ages.last_30d++;
+      else ages.older++;
+    });
+
+    // Recent activity
+    const created_last_7d = items.filter(m => now - new Date(m.created_at).getTime() < 7 * DAY).length;
+
+    // Storage estimate
+    const storage_used_bytes = items.reduce((sum, m) => sum + (m.content?.length || 0) * 4, 0);
+
+    // Average relevance
+    const avg_relevance_score = items.length > 0
+      ? Math.round((items.reduce((s, m) => s + (m.relevance || 0), 0) / items.length) * 1000) / 1000
+      : 0;
+
+    return {
+      total_memories: items.length,
+      total_by_type: {
+        user: items.filter(m => m.type === 'user').length,
+        agent: items.filter(m => m.type === 'agent').length,
+        system: items.filter(m => m.type === 'system').length,
+      },
+      storage_used_bytes,
+      most_common_tags,
+      memories_by_workflow,
+      recent_activity: { created_last_7d, searched_last_7d: 0, deleted_last_7d: 0 },
+      avg_relevance_score,
+      memory_age_distribution: ages,
+    };
+  },
+
+  bulkImport: async (memories: MemoryCreate[]): Promise<MemoryImportResult> => {
+    let imported = 0;
+    for (const data of memories.slice(0, 1000)) {
+      const id = `m-${Date.now()}-${imported}`;
+      const entry: MemoryOut = {
+        id,
+        type: (data.type as MemoryOut['type']) || 'user',
+        content: data.content,
+        tags: data.tags || [],
+        workflow_id: data.workflow_id || null,
+        workflow_name: data.workflow_name || 'Import',
+        relevance: 1.0,
+        created_at: new Date().toISOString(),
+      };
+      await setDoc(userDoc('memories', id), entry);
+      imported++;
+    }
+    return { imported, skipped: Math.max(0, memories.length - 1000), total_after_import: imported };
+  },
+
+  export: async (format: 'json' | 'csv' = 'json', type?: string): Promise<string> => {
+    let items = await getAllDocs<MemoryOut>('memories');
+    if (type && type !== 'all') {
+      items = items.filter(m => m.type === type);
+    }
+    if (format === 'csv') {
+      const header = 'id,type,content,tags,workflow_name,relevance,created_at';
+      const rows = items.map(m =>
+        [m.id, m.type, `"${(m.content || '').replace(/"/g, '""')}"`, (m.tags || []).join(';'), m.workflow_name, m.relevance, m.created_at].join(',')
+      );
+      return [header, ...rows].join('\n');
+    }
+    return JSON.stringify(items, null, 2);
+  },
+
+  findSimilar: async (memoryId: string, _topK = 5): Promise<MemorySimilarResult> => {
+    // Client-side similarity: simple keyword overlap scoring
+    const items = await getAllDocs<MemoryOut>('memories');
+    const source = items.find(m => m.id === memoryId);
+    if (!source) return { source_id: memoryId, similar: [] };
+
+    const sourceWords = new Set(source.content.toLowerCase().split(/\s+/).filter(w => w.length > 3));
+    const scored = items
+      .filter(m => m.id !== memoryId)
+      .map(m => {
+        const words = m.content.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+        const overlap = words.filter(w => sourceWords.has(w)).length;
+        const score = words.length > 0 ? Math.min(1, overlap / Math.max(sourceWords.size, 1)) : 0;
+        return { id: m.id, content: m.content, score: Math.round(score * 100) / 100, type: m.type };
+      })
+      .filter(m => m.score > 0.05)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, _topK);
+
+    return { source_id: memoryId, similar: scored };
+  },
+
+  semanticSearch: async (queryText: string, _topK = 10): Promise<{ results: { id: string; content: string; score: number; type: string }[] }> => {
+    // Client-side: keyword matching as fallback for Firestore mode
+    const items = await getAllDocs<MemoryOut>('memories');
+    const queryWords = new Set(queryText.toLowerCase().split(/\s+/).filter(w => w.length > 2));
+    const scored = items.map(m => {
+      const words = m.content.toLowerCase().split(/\s+/);
+      const overlap = words.filter(w => queryWords.has(w)).length;
+      const score = words.length > 0 ? Math.min(1, overlap / Math.max(queryWords.size, 1)) : 0;
+      return { id: m.id, content: m.content, score: Math.round(score * 100) / 100, type: m.type };
+    })
+    .filter(m => m.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, _topK);
+    return { results: scored };
   },
 };
 
