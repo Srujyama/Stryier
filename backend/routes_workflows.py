@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Workflow, WorkflowRun, new_id
+from models import User, Workflow, WorkflowRun, WorkflowVersion, WorkflowApprovalChain, new_id
 from auth import get_current_user
 from schemas import (
     WorkflowCreate, WorkflowUpdate, WorkflowOut,
@@ -161,6 +161,29 @@ async def get_workflow(
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
     return WorkflowOut.model_validate(wf, from_attributes=True)
+
+
+@router.get("/{workflow_id}/export")
+async def export_workflow_endpoint(
+    workflow_id: str,
+    format: str = Query("stryda", description="Export format: stryda or n8n"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export a workflow in Stryda open format or n8n-compatible format."""
+    from export_engine import export_workflow, export_workflow_as_n8n
+
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    if format == "n8n":
+        return export_workflow_as_n8n(wf)
+    else:
+        return export_workflow(wf)
 
 
 @router.put("/{workflow_id}", response_model=WorkflowOut)
@@ -374,6 +397,24 @@ async def publish_workflow(
 
     wf.published_canvas_data = wf.canvas_data
     wf.status = "published"
+
+    # Create a WorkflowVersion snapshot
+    max_version_result = await db.execute(
+        select(func.max(WorkflowVersion.version_number)).where(
+            WorkflowVersion.workflow_id == wf.id
+        )
+    )
+    max_version = max_version_result.scalar() or 0
+    new_version = WorkflowVersion(
+        workflow_id=wf.id,
+        version_number=max_version + 1,
+        canvas_data=wf.canvas_data,
+        published_by=user.email,
+        change_summary=f"Published v{max_version + 1}",
+        status="published",
+    )
+    db.add(new_version)
+
     await db.commit()
     await db.refresh(wf)
 
@@ -553,3 +594,392 @@ async def get_error_summary(
         },
         "recent_errors": recent_errors,
     }
+
+
+# ── Version Management ──
+
+@router.get("/{workflow_id}/versions")
+async def list_versions(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all versions of a workflow, ordered by version_number descending."""
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await db.execute(
+        select(WorkflowVersion)
+        .where(WorkflowVersion.workflow_id == workflow_id)
+        .order_by(WorkflowVersion.version_number.desc())
+    )
+    versions = result.scalars().all()
+    return [
+        {
+            "id": v.id,
+            "workflow_id": v.workflow_id,
+            "version_number": v.version_number,
+            "canvas_data": v.canvas_data,
+            "published_by": v.published_by,
+            "change_summary": v.change_summary,
+            "status": v.status,
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        }
+        for v in versions
+    ]
+
+
+@router.get("/{workflow_id}/versions/{version_id}")
+async def get_version(
+    workflow_id: str,
+    version_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a specific workflow version."""
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await db.execute(
+        select(WorkflowVersion).where(
+            WorkflowVersion.id == version_id,
+            WorkflowVersion.workflow_id == workflow_id,
+        )
+    )
+    v = result.scalar_one_or_none()
+    if not v:
+        raise HTTPException(status_code=404, detail="Version not found")
+
+    return {
+        "id": v.id,
+        "workflow_id": v.workflow_id,
+        "version_number": v.version_number,
+        "canvas_data": v.canvas_data,
+        "published_by": v.published_by,
+        "change_summary": v.change_summary,
+        "status": v.status,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+    }
+
+
+@router.post("/{workflow_id}/versions/{version_id}/rollback")
+async def rollback_to_version(
+    workflow_id: str,
+    version_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rollback a workflow to a specific version.
+
+    Sets the workflow's canvas_data and published_canvas_data to the version's
+    canvas_data, then creates a new version recording the rollback.
+    """
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await db.execute(
+        select(WorkflowVersion).where(
+            WorkflowVersion.id == version_id,
+            WorkflowVersion.workflow_id == workflow_id,
+        )
+    )
+    target_version = result.scalar_one_or_none()
+    if not target_version:
+        raise HTTPException(status_code=404, detail="Version not found")
+
+    # Apply rollback
+    wf.canvas_data = target_version.canvas_data
+    wf.published_canvas_data = target_version.canvas_data
+
+    # Create a new version to record the rollback
+    max_version_result = await db.execute(
+        select(func.max(WorkflowVersion.version_number)).where(
+            WorkflowVersion.workflow_id == wf.id
+        )
+    )
+    max_version = max_version_result.scalar() or 0
+    rollback_version = WorkflowVersion(
+        workflow_id=wf.id,
+        version_number=max_version + 1,
+        canvas_data=target_version.canvas_data,
+        published_by=user.email,
+        change_summary=f"Rollback to v{target_version.version_number}",
+        status="published",
+    )
+    db.add(rollback_version)
+    await db.commit()
+    await db.refresh(wf)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="rollback", resource_type="workflow",
+            resource_id=wf.id, resource_name=wf.name,
+            details={"rolled_back_to_version": target_version.version_number},
+        )
+        await db.commit()
+    except Exception:
+        pass
+
+    return {
+        "message": f"Rolled back to v{target_version.version_number}",
+        "new_version_number": max_version + 1,
+        "workflow": WorkflowOut.model_validate(wf, from_attributes=True),
+    }
+
+
+@router.get("/{workflow_id}/versions/{v1_id}/diff/{v2_id}")
+async def diff_versions(
+    workflow_id: str,
+    v1_id: str,
+    v2_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return a JSON diff of two versions' canvas_data (added/removed/changed nodes)."""
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await db.execute(
+        select(WorkflowVersion).where(
+            WorkflowVersion.id == v1_id, WorkflowVersion.workflow_id == workflow_id,
+        )
+    )
+    v1 = result.scalar_one_or_none()
+    if not v1:
+        raise HTTPException(status_code=404, detail="Version v1 not found")
+
+    result = await db.execute(
+        select(WorkflowVersion).where(
+            WorkflowVersion.id == v2_id, WorkflowVersion.workflow_id == workflow_id,
+        )
+    )
+    v2 = result.scalar_one_or_none()
+    if not v2:
+        raise HTTPException(status_code=404, detail="Version v2 not found")
+
+    canvas1 = v1.canvas_data or {}
+    canvas2 = v2.canvas_data or {}
+
+    nodes1 = {n["id"]: n for n in canvas1.get("nodes", []) if isinstance(n, dict) and "id" in n}
+    nodes2 = {n["id"]: n for n in canvas2.get("nodes", []) if isinstance(n, dict) and "id" in n}
+
+    added = [nodes2[nid] for nid in nodes2 if nid not in nodes1]
+    removed = [nodes1[nid] for nid in nodes1 if nid not in nodes2]
+    changed = []
+    for nid in nodes1:
+        if nid in nodes2 and nodes1[nid] != nodes2[nid]:
+            changed.append({"node_id": nid, "before": nodes1[nid], "after": nodes2[nid]})
+
+    edges1 = {e.get("id", f"{e.get('source')}-{e.get('target')}"): e for e in canvas1.get("edges", []) if isinstance(e, dict)}
+    edges2 = {e.get("id", f"{e.get('source')}-{e.get('target')}"): e for e in canvas2.get("edges", []) if isinstance(e, dict)}
+
+    edges_added = [edges2[eid] for eid in edges2 if eid not in edges1]
+    edges_removed = [edges1[eid] for eid in edges1 if eid not in edges2]
+
+    return {
+        "v1": {"id": v1.id, "version_number": v1.version_number},
+        "v2": {"id": v2.id, "version_number": v2.version_number},
+        "nodes": {
+            "added": added,
+            "removed": removed,
+            "changed": changed,
+        },
+        "edges": {
+            "added": edges_added,
+            "removed": edges_removed,
+        },
+    }
+
+
+# ── Execution Policy ──
+
+@router.get("/{workflow_id}/policy")
+async def get_execution_policy(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return the execution policy for a workflow."""
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    return {
+        "workflow_id": wf.id,
+        "rate_limit_per_minute": wf.rate_limit_per_minute,
+        "max_execution_timeout_seconds": wf.max_execution_timeout_seconds,
+        "retry_policy": wf.retry_policy or {},
+        "compliance_tags": wf.compliance_tags or [],
+    }
+
+
+@router.put("/{workflow_id}/policy")
+async def update_execution_policy(
+    workflow_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update execution policy fields for a workflow."""
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    allowed_fields = {"rate_limit_per_minute", "max_execution_timeout_seconds", "retry_policy", "compliance_tags"}
+    for field, value in req.items():
+        if field in allowed_fields:
+            setattr(wf, field, value)
+
+    await db.commit()
+    await db.refresh(wf)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="updated_policy", resource_type="workflow",
+            resource_id=wf.id, resource_name=wf.name, details=req,
+        )
+        await db.commit()
+    except Exception:
+        pass
+
+    return {
+        "workflow_id": wf.id,
+        "rate_limit_per_minute": wf.rate_limit_per_minute,
+        "max_execution_timeout_seconds": wf.max_execution_timeout_seconds,
+        "retry_policy": wf.retry_policy or {},
+        "compliance_tags": wf.compliance_tags or [],
+    }
+
+
+# ── Approval Chain ──
+
+@router.get("/{workflow_id}/approval-chain")
+async def get_approval_chain(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List approval chain steps for a workflow, ordered by step_order."""
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    result = await db.execute(
+        select(WorkflowApprovalChain)
+        .where(WorkflowApprovalChain.workflow_id == workflow_id)
+        .order_by(WorkflowApprovalChain.step_order.asc())
+    )
+    steps = result.scalars().all()
+    return [
+        {
+            "id": s.id,
+            "workflow_id": s.workflow_id,
+            "step_order": s.step_order,
+            "approver_email": s.approver_email,
+            "approver_role": s.approver_role,
+            "is_required": s.is_required,
+            "timeout_minutes": s.timeout_minutes,
+            "timeout_action": s.timeout_action,
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+        }
+        for s in steps
+    ]
+
+
+@router.put("/{workflow_id}/approval-chain")
+async def replace_approval_chain(
+    workflow_id: str,
+    req: list[dict],
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replace the entire approval chain for a workflow.
+
+    Accepts an array of step objects with fields:
+    - step_order (int)
+    - approver_email (str)
+    - approver_role (str, optional)
+    - is_required (bool, optional)
+    - timeout_minutes (int, optional)
+    - timeout_action (str, optional)
+    """
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    # Delete existing chain
+    existing = await db.execute(
+        select(WorkflowApprovalChain).where(
+            WorkflowApprovalChain.workflow_id == workflow_id
+        )
+    )
+    for step in existing.scalars().all():
+        await db.delete(step)
+
+    # Create new chain
+    new_steps = []
+    for i, step_data in enumerate(req):
+        step = WorkflowApprovalChain(
+            workflow_id=workflow_id,
+            step_order=step_data.get("step_order", i + 1),
+            approver_email=step_data.get("approver_email", ""),
+            approver_role=step_data.get("approver_role", "specific_user"),
+            is_required=step_data.get("is_required", True),
+            timeout_minutes=step_data.get("timeout_minutes", 60),
+            timeout_action=step_data.get("timeout_action", "reject"),
+        )
+        db.add(step)
+        new_steps.append(step)
+
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="updated_approval_chain",
+            resource_type="workflow", resource_id=workflow_id,
+            details={"steps_count": len(new_steps)},
+        )
+        await db.commit()
+    except Exception:
+        pass
+
+    return [
+        {
+            "id": s.id,
+            "workflow_id": s.workflow_id,
+            "step_order": s.step_order,
+            "approver_email": s.approver_email,
+            "approver_role": s.approver_role,
+            "is_required": s.is_required,
+            "timeout_minutes": s.timeout_minutes,
+            "timeout_action": s.timeout_action,
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+        }
+        for s in new_steps
+    ]

@@ -13,8 +13,9 @@ from datetime import datetime, timezone
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from models import Agent, AgentRun, AgentActionLog, Memory
+from models import Agent, AgentRun, AgentActionLog, AgentApproval, Memory
 from ai_service import call_ai
+from guardrails import validate_input, validate_output, check_permission_scope
 from integrations_catalog import get_app, get_all_apps
 from engine import _execute_generic_integration, _get_user_provider_key
 
@@ -84,6 +85,15 @@ async def execute_agent(run_id: str, db: AsyncSession):
     agent = result.scalar_one_or_none()
     if not agent:
         await _fail_run(run, db, "Agent not found")
+        return
+
+    # ── Kill switch check ──
+    if agent.kill_switch:
+        run.status = "killed"
+        run.completed_at = datetime.now(timezone.utc)
+        run.steps = [{"step": 0, "thought": "Agent kill switch is active", "error": "Kill switch enabled", "timestamp": datetime.now(timezone.utc).isoformat()}]
+        await db.commit()
+        logger.warning(f"Agent {agent.id} run {run_id} killed by kill switch")
         return
 
     # ── Get user's API key ──
@@ -213,6 +223,102 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 status="success", model=agent.model,
             )
 
+            # ── Sandbox mode: skip real execution ──
+            if agent.sandbox_mode:
+                tool_output = {"sandbox": True, "tool": action, "message": "Sandbox mode — tool not executed", "simulated_output": "OK"}
+                step_entry["tool_output"] = tool_output
+                step_entry["tool_status"] = "sandbox"
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="tool_result", tool_name=action,
+                    tool_output_summary="Sandbox mode - tool not executed", status="success",
+                    duration_ms=0,
+                )
+                steps.append(step_entry)
+                conversation_history.append(
+                    f"Step {step_num}:\nThought: {thought}\nAction: {action}\n"
+                    f"Action Input: {json.dumps(action_input)}\nObservation: {json.dumps(tool_output)}"
+                )
+                run.steps = steps
+                run.total_steps = step_num
+                run.total_tokens = total_tokens
+                run.total_cost = total_cost
+                await db.commit()
+                continue
+
+            # ── Permission scope check ──
+            scope_tool = action.split(".", 1)[0] if "." in action else action
+            if not check_permission_scope(scope_tool, "execute", agent.permission_scopes or []):
+                tool_output = {"status": "error", "error": f"Permission denied: '{action}' not in agent scopes"}
+                step_entry["tool_output"] = tool_output
+                step_entry["tool_status"] = "blocked"
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="tool_result", tool_name=action,
+                    status="blocked", error_message=f"Permission scope denied for {action}",
+                    error_category="validation", duration_ms=0,
+                )
+                steps.append(step_entry)
+                conversation_history.append(
+                    f"Step {step_num}:\nThought: {thought}\nAction: {action}\n"
+                    f"Action Input: {json.dumps(action_input)}\nObservation: {json.dumps(tool_output)}"
+                )
+                run.steps = steps
+                run.total_steps = step_num
+                await db.commit()
+                continue
+
+            # ── Dangerous action approval gate ──
+            dangerous_list = agent.dangerous_action_approval or []
+            if action in dangerous_list or scope_tool in dangerous_list:
+                approval = AgentApproval(
+                    run_id=run.id,
+                    agent_id=agent.id,
+                    user_id=agent.user_id,
+                    action_type="tool_execution",
+                    tool_name=action,
+                    tool_input=_sanitize_input(action_input if isinstance(action_input, dict) else {}),
+                    status="pending",
+                )
+                db.add(approval)
+                run.status = "awaiting_approval"
+                await db.commit()
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="approval_request", tool_name=action,
+                    status="blocked", error_message=f"Awaiting approval for dangerous action: {action}",
+                    duration_ms=0,
+                )
+                logger.info(f"Agent run {run_id} paused: awaiting approval for {action}")
+                return
+
+            # ── Input guardrails ──
+            guardrails_cfg = agent.guardrails_config or {}
+            if guardrails_cfg:
+                input_result = validate_input(
+                    action_input if isinstance(action_input, dict) else {},
+                    guardrails_cfg,
+                )
+                if not input_result.passed:
+                    tool_output = {"status": "error", "error": f"Input guardrail violation: {input_result.violations}"}
+                    step_entry["tool_output"] = tool_output
+                    step_entry["tool_status"] = "blocked"
+                    await _log_action(
+                        db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                        step_number=step_num, action_type="tool_result", tool_name=action,
+                        status="blocked", error_message=f"Input guardrail: {input_result.violations}",
+                        error_category="validation", duration_ms=0,
+                    )
+                    steps.append(step_entry)
+                    conversation_history.append(
+                        f"Step {step_num}:\nThought: {thought}\nAction: {action}\n"
+                        f"Action Input: {json.dumps(action_input)}\nObservation: {json.dumps(tool_output)}"
+                    )
+                    run.steps = steps
+                    run.total_steps = step_num
+                    await db.commit()
+                    continue
+
             # Execute the action and measure duration
             tool_start = time.time()
             try:
@@ -220,6 +326,26 @@ async def execute_agent(run_id: str, db: AsyncSession):
                     action, action_input, agent, db
                 )
                 tool_duration_ms = int((time.time() - tool_start) * 1000)
+
+                # ── Output guardrails ──
+                if guardrails_cfg:
+                    output_str_for_check = json.dumps(tool_output) if isinstance(tool_output, dict) else str(tool_output)
+                    output_result = validate_output(output_str_for_check, guardrails_cfg)
+                    if not output_result.passed:
+                        logger.warning(f"Output guardrail violations for {action}: {output_result.violations}")
+                        await _log_action(
+                            db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                            step_number=step_num, action_type="guardrail_violation", tool_name=action,
+                            status="blocked", error_message=f"Output guardrail: {output_result.violations}",
+                            error_category="validation", duration_ms=0,
+                        )
+                    if output_result.redacted_text:
+                        # Use redacted version if PII was redacted
+                        try:
+                            tool_output = json.loads(output_result.redacted_text)
+                        except (json.JSONDecodeError, TypeError):
+                            tool_output = {"status": "success", "content": output_result.redacted_text}
+
                 step_entry["tool_output"] = tool_output
                 step_entry["tool_status"] = "success"
 

@@ -4,14 +4,99 @@ import { guardDemo } from '../lib/demoGuard';
 import {
   ArrowLeft, ArrowDown, Play, Settings, AlertCircle, Check,
   Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
-  Activity, List, Upload, Code2,
+  Activity, List, Upload, Code2, Shield, History, FileDown, Plus, Trash2,
+  RotateCcw, GitCompare, ChevronDown,
 } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client';
 import { LogoIcon } from '../components/common/Logo';
 import { WorkflowDeployPanel } from '../components/common/IntegrationSnippets';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
+import { auth } from '../lib/firebase';
 import clsx from 'clsx';
+
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+
+// ── Governance types ──
+
+interface WorkflowVersion {
+  version: number;
+  published_by: string;
+  created_at: string;
+  change_summary: string;
+}
+
+interface VersionDiff {
+  added_nodes: string[];
+  removed_nodes: string[];
+  changed_nodes: string[];
+  added_edges: string[];
+  removed_edges: string[];
+}
+
+interface RetryPolicy {
+  max_retries: number;
+  backoff_type: 'exponential' | 'linear';
+  initial_delay_ms: number;
+}
+
+interface ExecutionPolicy {
+  rate_limit_per_minute: number;
+  max_execution_timeout_seconds: number;
+  retry_policy: RetryPolicy;
+  compliance_tags: string[];
+}
+
+interface ApprovalStep {
+  step_order: number;
+  approver_email: string;
+  approver_role: string;
+  is_required: boolean;
+  timeout_minutes: number;
+  timeout_action: string;
+}
+
+type GovernanceTab = 'versions' | 'policy' | 'approvals';
+
+const COMPLIANCE_OPTIONS = ['GDPR', 'HIPAA', 'SOX', 'PCI-DSS', 'FERPA'];
+const ROLE_OPTIONS = ['admin', 'owner', 'reviewer', 'security', 'compliance'];
+const TIMEOUT_ACTIONS = ['approve', 'reject', 'escalate'];
+
+async function govFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const user = auth.currentUser;
+  const token = user ? await user.getIdToken() : null;
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`Backend error ${res.status}: ${text}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+async function govDownload(path: string, filename: string) {
+  const user = auth.currentUser;
+  const token = user ? await user.getIdToken() : null;
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) throw new Error(`Export failed: ${res.status}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Check }> = {
   running: { label: 'Running', color: 'text-blue-400 bg-blue-500/10 border-blue-500/20', icon: Activity },
@@ -39,6 +124,26 @@ export default function WorkflowEditorPage() {
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedRun, setSelectedRun] = useState<RunOut | null>(null);
   const [publishing, setPublishing] = useState(false);
+
+  // Governance state
+  const [showGovernance, setShowGovernance] = useState(false);
+  const [govTab, setGovTab] = useState<GovernanceTab>('versions');
+  const [versions, setVersions] = useState<WorkflowVersion[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [diffResult, setDiffResult] = useState<VersionDiff | null>(null);
+  const [diffVersions, setDiffVersions] = useState<[number | null, number | null]>([null, null]);
+  const [policy, setPolicy] = useState<ExecutionPolicy>({
+    rate_limit_per_minute: 0,
+    max_execution_timeout_seconds: 300,
+    retry_policy: { max_retries: 3, backoff_type: 'exponential', initial_delay_ms: 1000 },
+    compliance_tags: [],
+  });
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [policySaving, setPolicySaving] = useState(false);
+  const [approvalChain, setApprovalChain] = useState<ApprovalStep[]>([]);
+  const [approvalLoading, setApprovalLoading] = useState(false);
+  const [approvalSaving, setApprovalSaving] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -85,6 +190,133 @@ export default function WorkflowEditorPage() {
     }, delay);
     return () => clearTimeout(timeout);
   }, [pollCount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Governance data fetching ──
+
+  const fetchVersions = useCallback(async () => {
+    if (!id) return;
+    setVersionsLoading(true);
+    try {
+      const items = await govFetch<WorkflowVersion[]>(`/api/workflows/${id}/versions`);
+      setVersions(items);
+    } catch { setVersions([]); }
+    finally { setVersionsLoading(false); }
+  }, [id]);
+
+  const fetchPolicy = useCallback(async () => {
+    if (!id) return;
+    setPolicyLoading(true);
+    try {
+      const p = await govFetch<ExecutionPolicy>(`/api/workflows/${id}/policy`);
+      setPolicy(p);
+    } catch { /* keep defaults */ }
+    finally { setPolicyLoading(false); }
+  }, [id]);
+
+  const fetchApprovalChain = useCallback(async () => {
+    if (!id) return;
+    setApprovalLoading(true);
+    try {
+      const chain = await govFetch<ApprovalStep[]>(`/api/workflows/${id}/approval-chain`);
+      setApprovalChain(chain);
+    } catch { setApprovalChain([]); }
+    finally { setApprovalLoading(false); }
+  }, [id]);
+
+  useEffect(() => {
+    if (!showGovernance) return;
+    if (govTab === 'versions') fetchVersions();
+    if (govTab === 'policy') fetchPolicy();
+    if (govTab === 'approvals') fetchApprovalChain();
+  }, [showGovernance, govTab, fetchVersions, fetchPolicy, fetchApprovalChain]);
+
+  const handleRollback = async (vid: number) => {
+    if (!guardDemo('rollback versions')) return;
+    if (!id) return;
+    try {
+      await govFetch(`/api/workflows/${id}/versions/${vid}/rollback`, { method: 'POST' });
+      setToast({ type: 'success', message: `Rolled back to version ${vid}` });
+      setTimeout(() => setToast(null), 3000);
+      fetchVersions();
+    } catch (e) {
+      setToast({ type: 'error', message: (e as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    }
+  };
+
+  const handleCompareVersions = async () => {
+    if (!id || diffVersions[0] == null || diffVersions[1] == null) return;
+    try {
+      const diff = await govFetch<VersionDiff>(`/api/workflows/${id}/versions/${diffVersions[0]}/diff/${diffVersions[1]}`);
+      setDiffResult(diff);
+    } catch (e) {
+      setToast({ type: 'error', message: (e as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    }
+  };
+
+  const handleSavePolicy = async () => {
+    if (!guardDemo('update execution policy')) return;
+    if (!id) return;
+    setPolicySaving(true);
+    try {
+      await govFetch(`/api/workflows/${id}/policy`, { method: 'PUT', body: JSON.stringify(policy) });
+      setToast({ type: 'success', message: 'Execution policy saved' });
+      setTimeout(() => setToast(null), 3000);
+    } catch (e) {
+      setToast({ type: 'error', message: (e as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    } finally { setPolicySaving(false); }
+  };
+
+  const handleSaveApprovalChain = async () => {
+    if (!guardDemo('update approval chain')) return;
+    if (!id) return;
+    setApprovalSaving(true);
+    try {
+      await govFetch(`/api/workflows/${id}/approval-chain`, { method: 'PUT', body: JSON.stringify(approvalChain) });
+      setToast({ type: 'success', message: 'Approval chain saved' });
+      setTimeout(() => setToast(null), 3000);
+    } catch (e) {
+      setToast({ type: 'error', message: (e as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    } finally { setApprovalSaving(false); }
+  };
+
+  const handleExport = async (format: 'stryda' | 'n8n') => {
+    if (!id) return;
+    try {
+      await govDownload(`/api/workflows/${id}/export?format=${format}`, `workflow-${id}.${format === 'stryda' ? 'stryda' : 'n8n'}.json`);
+      setShowExportMenu(false);
+    } catch (e) {
+      setToast({ type: 'error', message: (e as Error).message });
+      setTimeout(() => setToast(null), 4000);
+    }
+  };
+
+  const addApprovalStep = () => {
+    setApprovalChain(prev => [
+      ...prev,
+      { step_order: prev.length + 1, approver_email: '', approver_role: 'reviewer', is_required: true, timeout_minutes: 60, timeout_action: 'escalate' },
+    ]);
+  };
+
+  const removeApprovalStep = (idx: number) => {
+    setApprovalChain(prev => prev.filter((_, i) => i !== idx).map((s, i) => ({ ...s, step_order: i + 1 })));
+  };
+
+  const updateApprovalStep = (idx: number, updates: Partial<ApprovalStep>) => {
+    setApprovalChain(prev => prev.map((s, i) => i === idx ? { ...s, ...updates } : s));
+  };
+
+  const toggleComplianceTag = (tag: string) => {
+    setPolicy(prev => ({
+      ...prev,
+      compliance_tags: prev.compliance_tags.includes(tag)
+        ? prev.compliance_tags.filter(t => t !== tag)
+        : [...prev.compliance_tags, tag],
+    }));
+  };
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
     if (!guardDemo('save workflows')) return;
@@ -211,7 +443,7 @@ export default function WorkflowEditorPage() {
             <Settings size={13} /> Settings
           </button>
           <button
-            onClick={() => { setShowDeploy(!showDeploy); setShowRuns(false); }}
+            onClick={() => { setShowDeploy(!showDeploy); setShowRuns(false); setShowGovernance(false); }}
             className={clsx(
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
               showDeploy ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
@@ -219,6 +451,35 @@ export default function WorkflowEditorPage() {
           >
             <Code2 size={13} /> Integrate
           </button>
+          <button
+            onClick={() => { setShowGovernance(!showGovernance); setShowRuns(false); setShowDeploy(false); }}
+            className={clsx(
+              'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
+              showGovernance ? 'text-amber-400 bg-amber-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
+            )}
+          >
+            <Shield size={13} /> Governance
+          </button>
+          {/* Export dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowExportMenu(!showExportMenu)}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-accent transition-colors"
+            >
+              <FileDown size={13} /> Export
+              <ChevronDown size={10} />
+            </button>
+            {showExportMenu && (
+              <div className="absolute right-0 top-full mt-1 w-52 bg-card border border-border rounded-lg shadow-xl z-50 py-1">
+                <button onClick={() => handleExport('stryda')} className="w-full px-4 py-2 text-xs text-left text-zinc-300 hover:bg-accent transition-colors">
+                  Export as Stryda JSON
+                </button>
+                <button onClick={() => handleExport('n8n')} className="w-full px-4 py-2 text-xs text-left text-zinc-300 hover:bg-accent transition-colors">
+                  Export as n8n
+                </button>
+              </div>
+            )}
+          </div>
           <span className={clsx(
             'px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider border',
             current.status === 'published'
@@ -327,6 +588,311 @@ export default function WorkflowEditorPage() {
         )}
 
         {/* Runs panel */}
+        {/* Governance panel */}
+        {showGovernance && (
+          <div className="w-[420px] bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2"><Shield size={14} className="text-amber-400" /> Governance</h3>
+              <button onClick={() => setShowGovernance(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
+                <X size={14} />
+              </button>
+            </div>
+
+            {/* Governance sub-tabs */}
+            <div className="flex border-b border-border">
+              {([['versions', 'Versions', History], ['policy', 'Policy', Settings], ['approvals', 'Approvals', Check]] as const).map(([tabId, label, Icon]) => (
+                <button
+                  key={tabId}
+                  onClick={() => setGovTab(tabId)}
+                  className={clsx(
+                    'flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-[11px] font-medium border-b-2 transition-colors',
+                    govTab === tabId ? 'border-amber-400 text-amber-400' : 'border-transparent text-zinc-500 hover:text-zinc-300',
+                  )}
+                >
+                  <Icon size={12} /> {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {/* Version History */}
+              {govTab === 'versions' && (
+                <>
+                  {versionsLoading ? (
+                    <div className="flex justify-center py-8">
+                      <div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  ) : versions.length === 0 ? (
+                    <div className="text-center py-8">
+                      <History size={20} className="text-zinc-700 mx-auto mb-2" />
+                      <p className="text-xs text-zinc-500">No versions yet</p>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Compare selector */}
+                      <div className="bg-muted/50 rounded-lg p-3 space-y-2">
+                        <p className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">Compare Versions</p>
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={diffVersions[0] ?? ''}
+                            onChange={e => setDiffVersions([e.target.value ? Number(e.target.value) : null, diffVersions[1]])}
+                            className="flex-1 px-2 py-1.5 bg-muted border border-border rounded text-xs text-foreground outline-none"
+                          >
+                            <option value="">Version A</option>
+                            {versions.map(v => <option key={v.version} value={v.version}>v{v.version}</option>)}
+                          </select>
+                          <GitCompare size={14} className="text-zinc-500" />
+                          <select
+                            value={diffVersions[1] ?? ''}
+                            onChange={e => setDiffVersions([diffVersions[0], e.target.value ? Number(e.target.value) : null])}
+                            className="flex-1 px-2 py-1.5 bg-muted border border-border rounded text-xs text-foreground outline-none"
+                          >
+                            <option value="">Version B</option>
+                            {versions.map(v => <option key={v.version} value={v.version}>v{v.version}</option>)}
+                          </select>
+                          <button
+                            onClick={handleCompareVersions}
+                            disabled={diffVersions[0] == null || diffVersions[1] == null}
+                            className="px-3 py-1.5 bg-amber-600 text-white text-[10px] font-medium rounded hover:bg-amber-500 disabled:opacity-30 transition-colors"
+                          >
+                            Compare
+                          </button>
+                        </div>
+                        {diffResult && (
+                          <div className="mt-2 space-y-1 text-[10px]">
+                            {diffResult.added_nodes.length > 0 && <p className="text-emerald-400">+ {diffResult.added_nodes.length} node(s) added</p>}
+                            {diffResult.removed_nodes.length > 0 && <p className="text-red-400">- {diffResult.removed_nodes.length} node(s) removed</p>}
+                            {diffResult.changed_nodes.length > 0 && <p className="text-amber-400">~ {diffResult.changed_nodes.length} node(s) changed</p>}
+                            {diffResult.added_edges.length > 0 && <p className="text-emerald-400">+ {diffResult.added_edges.length} edge(s) added</p>}
+                            {diffResult.removed_edges.length > 0 && <p className="text-red-400">- {diffResult.removed_edges.length} edge(s) removed</p>}
+                            {diffResult.added_nodes.length === 0 && diffResult.removed_nodes.length === 0 && diffResult.changed_nodes.length === 0 && diffResult.added_edges.length === 0 && diffResult.removed_edges.length === 0 && (
+                              <p className="text-zinc-500">No differences found</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Version list */}
+                      <div className="space-y-2">
+                        {versions.map(v => (
+                          <div key={v.version} className="bg-muted/30 border border-border rounded-lg p-3">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs font-semibold text-foreground">v{v.version}</span>
+                              <button
+                                onClick={() => handleRollback(v.version)}
+                                className="flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-amber-400 hover:bg-amber-500/10 rounded transition-colors"
+                              >
+                                <RotateCcw size={10} /> Rollback
+                              </button>
+                            </div>
+                            <p className="text-[10px] text-zinc-400">{v.published_by}</p>
+                            <p className="text-[10px] text-zinc-600 mt-0.5">{new Date(v.created_at).toLocaleString()}</p>
+                            {v.change_summary && <p className="text-[10px] text-zinc-500 mt-1 italic">{v.change_summary}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {/* Execution Policy */}
+              {govTab === 'policy' && (
+                <>
+                  {policyLoading ? (
+                    <div className="flex justify-center py-8">
+                      <div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Rate Limit (per minute, 0 = unlimited)</label>
+                        <input
+                          type="number" min={0} value={policy.rate_limit_per_minute}
+                          onChange={e => setPolicy(p => ({ ...p, rate_limit_per_minute: Math.max(0, Number(e.target.value)) }))}
+                          className="w-full px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-amber-500/30 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Max Timeout (seconds)</label>
+                        <input
+                          type="number" min={1} value={policy.max_execution_timeout_seconds}
+                          onChange={e => setPolicy(p => ({ ...p, max_execution_timeout_seconds: Math.max(1, Number(e.target.value)) }))}
+                          className="w-full px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-amber-500/30 outline-none"
+                        />
+                      </div>
+
+                      <div className="border-t border-border pt-4">
+                        <p className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-3">Retry Policy</p>
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">Max Retries</label>
+                            <input
+                              type="number" min={0} max={10} value={policy.retry_policy.max_retries}
+                              onChange={e => setPolicy(p => ({ ...p, retry_policy: { ...p.retry_policy, max_retries: Math.max(0, Number(e.target.value)) } }))}
+                              className="w-full px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">Backoff Type</label>
+                            <select
+                              value={policy.retry_policy.backoff_type}
+                              onChange={e => setPolicy(p => ({ ...p, retry_policy: { ...p.retry_policy, backoff_type: e.target.value as 'exponential' | 'linear' } }))}
+                              className="w-full px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground outline-none"
+                            >
+                              <option value="exponential">Exponential</option>
+                              <option value="linear">Linear</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">Initial Delay (ms)</label>
+                            <input
+                              type="number" min={100} step={100} value={policy.retry_policy.initial_delay_ms}
+                              onChange={e => setPolicy(p => ({ ...p, retry_policy: { ...p.retry_policy, initial_delay_ms: Math.max(100, Number(e.target.value)) } }))}
+                              className="w-full px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-border pt-4">
+                        <p className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-2">Compliance Tags</p>
+                        <div className="flex flex-wrap gap-2">
+                          {COMPLIANCE_OPTIONS.map(tag => (
+                            <button
+                              key={tag}
+                              onClick={() => toggleComplianceTag(tag)}
+                              className={clsx(
+                                'px-2.5 py-1 rounded-full text-[10px] font-medium border transition-colors',
+                                policy.compliance_tags.includes(tag)
+                                  ? 'bg-amber-500/20 border-amber-500/30 text-amber-400'
+                                  : 'bg-muted border-border text-zinc-500 hover:text-zinc-300',
+                              )}
+                            >
+                              {tag}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={handleSavePolicy}
+                        disabled={policySaving}
+                        className="w-full flex items-center justify-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-500 disabled:opacity-50 transition-colors"
+                      >
+                        {policySaving ? 'Saving...' : 'Save Policy'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Approval Chain */}
+              {govTab === 'approvals' && (
+                <>
+                  {approvalLoading ? (
+                    <div className="flex justify-center py-8">
+                      <div className="w-5 h-5 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {approvalChain.length === 0 && (
+                        <div className="text-center py-6">
+                          <Check size={20} className="text-zinc-700 mx-auto mb-2" />
+                          <p className="text-xs text-zinc-500">No approval steps configured</p>
+                        </div>
+                      )}
+                      {approvalChain.map((step, idx) => (
+                        <div key={idx} className="bg-muted/30 border border-border rounded-lg p-3 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-semibold text-zinc-400 uppercase">Step {step.step_order}</span>
+                            <button onClick={() => removeApprovalStep(idx)} className="p-1 text-zinc-600 hover:text-red-400 transition-colors">
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-zinc-500 mb-1">Approver Email</label>
+                            <input
+                              type="email" value={step.approver_email}
+                              onChange={e => updateApprovalStep(idx, { approver_email: e.target.value })}
+                              placeholder="approver@company.com"
+                              className="w-full px-2 py-1.5 bg-muted border border-border rounded text-xs text-foreground outline-none"
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] text-zinc-500 mb-1">Role</label>
+                              <select
+                                value={step.approver_role}
+                                onChange={e => updateApprovalStep(idx, { approver_role: e.target.value })}
+                                className="w-full px-2 py-1.5 bg-muted border border-border rounded text-xs text-foreground outline-none"
+                              >
+                                {ROLE_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-zinc-500 mb-1">Timeout Action</label>
+                              <select
+                                value={step.timeout_action}
+                                onChange={e => updateApprovalStep(idx, { timeout_action: e.target.value })}
+                                className="w-full px-2 py-1.5 bg-muted border border-border rounded text-xs text-foreground outline-none"
+                              >
+                                {TIMEOUT_ACTIONS.map(a => <option key={a} value={a}>{a}</option>)}
+                              </select>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] text-zinc-500 mb-1">Timeout (min)</label>
+                              <input
+                                type="number" min={1} value={step.timeout_minutes}
+                                onChange={e => updateApprovalStep(idx, { timeout_minutes: Math.max(1, Number(e.target.value)) })}
+                                className="w-full px-2 py-1.5 bg-muted border border-border rounded text-xs text-foreground outline-none"
+                              />
+                            </div>
+                            <div className="flex items-end pb-0.5">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <button
+                                  onClick={() => updateApprovalStep(idx, { is_required: !step.is_required })}
+                                  className={clsx(
+                                    'relative w-9 h-5 rounded-full transition-colors',
+                                    step.is_required ? 'bg-amber-500' : 'bg-zinc-700',
+                                  )}
+                                >
+                                  <div className={clsx(
+                                    'absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform',
+                                    step.is_required ? 'translate-x-[18px]' : 'translate-x-0.5',
+                                  )} />
+                                </button>
+                                <span className="text-[10px] text-zinc-400">Required</span>
+                              </label>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      <button
+                        onClick={addApprovalStep}
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-dashed border-zinc-700 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 hover:border-zinc-500 transition-colors"
+                      >
+                        <Plus size={12} /> Add Approval Step
+                      </button>
+                      {approvalChain.length > 0 && (
+                        <button
+                          onClick={handleSaveApprovalChain}
+                          disabled={approvalSaving}
+                          className="w-full flex items-center justify-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-500 disabled:opacity-50 transition-colors"
+                        >
+                          {approvalSaving ? 'Saving...' : 'Save Approval Chain'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {showRuns && (
           <div className="w-80 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden">
             <div className="flex items-center justify-between p-4 border-b border-border">
