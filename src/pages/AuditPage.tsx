@@ -1,10 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Shield, Search, ChevronDown, ChevronRight, Clock, Activity, Calendar, Layers, Hash } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Shield, Search, ChevronDown, ChevronRight, Clock, Activity, Calendar,
+  Layers, Hash, AlertTriangle, Download, FileText, Eye, TrendingUp,
+  Users, Trash2, Lock, RefreshCw, Filter, X,
+} from 'lucide-react';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { auth } from '../lib/firebase';
 import { cn } from '../lib/utils';
+
+/* ── Types ── */
 
 interface AuditEntry {
   id: string;
@@ -22,7 +30,35 @@ interface AuditStats {
   this_week: number;
   by_resource_type: Record<string, number>;
   by_action: Record<string, number>;
+  retention_days: number;
 }
+
+interface Anomaly {
+  type: 'high_volume' | 'off_hours' | 'bulk_delete' | 'new_ip';
+  severity: 'low' | 'medium' | 'high';
+  description: string;
+  timestamp: string;
+  details: Record<string, unknown>;
+}
+
+interface AnomalyData {
+  anomalies: Anomaly[];
+  risk_score: number;
+  last_checked: string;
+}
+
+interface ComplianceReport {
+  period: string;
+  total_events: number;
+  events_by_action: Record<string, number>;
+  events_by_resource: Record<string, number>;
+  unique_users: number;
+  data_modifications: number;
+  approval_stats: { total: number; approved: number; rejected: number; avg_response_time_minutes: number };
+  security_events: { new_ips: number; off_hours_access: number; bulk_operations: number };
+}
+
+/* ── Constants ── */
 
 const ACTION_LABELS: Record<string, string> = {
   run: 'Executed', created: 'Created', updated: 'Updated', deleted: 'Deleted',
@@ -39,22 +75,71 @@ const ACTION_COLORS: Record<string, string> = {
   published: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
 };
 
-const STAT_ICONS = [Hash, Calendar, Activity, Layers];
+const TIMELINE_DOT_COLORS: Record<string, string> = {
+  run: 'bg-blue-500',
+  created: 'bg-emerald-500',
+  updated: 'bg-amber-500',
+  deleted: 'bg-red-500',
+  approved: 'bg-violet-500',
+  rejected: 'bg-red-500',
+  published: 'bg-violet-500',
+};
+
+const SEVERITY_STYLES: Record<string, string> = {
+  low: 'text-yellow-700 dark:text-yellow-400 bg-yellow-500/10 border-yellow-500/30',
+  medium: 'text-orange-700 dark:text-orange-400 bg-orange-500/10 border-orange-500/30',
+  high: 'text-red-700 dark:text-red-400 bg-red-500/10 border-red-500/30',
+};
+
+const ANOMALY_ICONS: Record<string, typeof AlertTriangle> = {
+  high_volume: TrendingUp,
+  off_hours: Clock,
+  bulk_delete: Trash2,
+  new_ip: Eye,
+};
+
+const DATE_RANGES = [
+  { label: '7 days', value: 7 },
+  { label: '30 days', value: 30 },
+  { label: '90 days', value: 90 },
+  { label: '365 days', value: 365 },
+];
+
+/* ── Component ── */
 
 export default function AuditPage() {
+  const navigate = useNavigate();
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  // Premium state
+  const [hasAddon, setHasAddon] = useState(false);
+  const [anomalyData, setAnomalyData] = useState<AnomalyData | null>(null);
+  const [complianceReport, setComplianceReport] = useState<ComplianceReport | null>(null);
+  const [dismissedAnomalies, setDismissedAnomalies] = useState<Set<string>>(new Set());
+  const [exportLoading, setExportLoading] = useState<string | null>(null);
+  const [reportPeriod, setReportPeriod] = useState<'week' | 'month' | 'quarter' | 'year'>('month');
+  const [dateRange, setDateRange] = useState(30);
+  const [resourceFilter, setResourceFilter] = useState('');
+  const [actionFilter, setActionFilter] = useState('');
+  const [anomalyLoading, setAnomalyLoading] = useState(false);
+  const [reportLoading, setReportLoading] = useState(false);
+
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
+  const getHeaders = useCallback(async () => {
+    const token = await auth.currentUser?.getIdToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }, []);
+
+  // Fetch core data
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const token = await auth.currentUser?.getIdToken();
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const headers = await getHeaders();
         const [logsRes, statsRes] = await Promise.all([
           fetch(`${backendUrl}/api/audit?limit=100`, { headers }),
           fetch(`${backendUrl}/api/audit/stats`, { headers }),
@@ -63,12 +148,70 @@ export default function AuditPage() {
           const data = await logsRes.json();
           setLogs(data.logs || []);
         }
-        if (statsRes.ok) setStats(await statsRes.json());
-      } catch {}
+        if (statsRes.ok) {
+          const statsData = await statsRes.json();
+          setStats(statsData);
+        }
+
+        // Try fetching premium endpoints — 403 means no addon
+        const anomalyRes = await fetch(`${backendUrl}/api/audit/anomalies`, { headers });
+        if (anomalyRes.ok) {
+          setHasAddon(true);
+          setAnomalyData(await anomalyRes.json());
+
+          const reportRes = await fetch(`${backendUrl}/api/audit/compliance-report?period=month`, { headers });
+          if (reportRes.ok) setComplianceReport(await reportRes.json());
+        } else {
+          setHasAddon(false);
+        }
+      } catch { /* network error — silently degrade */ }
       setLoading(false);
     };
     fetchData();
-  }, [backendUrl]);
+  }, [backendUrl, getHeaders]);
+
+  const refreshAnomalies = async () => {
+    setAnomalyLoading(true);
+    try {
+      const headers = await getHeaders();
+      const res = await fetch(`${backendUrl}/api/audit/anomalies`, { headers });
+      if (res.ok) setAnomalyData(await res.json());
+    } catch { /* ignore */ }
+    setAnomalyLoading(false);
+  };
+
+  const fetchReport = async (period: 'week' | 'month' | 'quarter' | 'year') => {
+    setReportPeriod(period);
+    setReportLoading(true);
+    try {
+      const headers = await getHeaders();
+      const res = await fetch(`${backendUrl}/api/audit/compliance-report?period=${period}`, { headers });
+      if (res.ok) setComplianceReport(await res.json());
+    } catch { /* ignore */ }
+    setReportLoading(false);
+  };
+
+  const handleExport = async (format: 'csv' | 'json') => {
+    setExportLoading(format);
+    try {
+      const headers = await getHeaders();
+      const params = new URLSearchParams({ format, days: String(dateRange) });
+      if (resourceFilter) params.set('resource_type', resourceFilter);
+      if (actionFilter) params.set('action', actionFilter);
+
+      const res = await fetch(`${backendUrl}/api/audit/export?${params}`, { headers });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `audit_export.${format}`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch { /* ignore */ }
+    setExportLoading(null);
+  };
 
   const filteredLogs = filter
     ? logs.filter(l =>
@@ -78,36 +221,161 @@ export default function AuditPage() {
       )
     : logs;
 
+  const visibleAnomalies = (anomalyData?.anomalies || []).filter(
+    a => !dismissedAnomalies.has(`${a.type}-${a.timestamp}`)
+  );
+
+  const dataModifications = stats
+    ? (stats.by_action['created'] || 0) + (stats.by_action['updated'] || 0) + (stats.by_action['deleted'] || 0)
+    : 0;
+
+  const uniqueResourceTypes = stats ? Object.keys(stats.by_resource_type) : [];
+  const uniqueActions = stats ? Object.keys(stats.by_action) : [];
+
+  /* ── Risk score color ── */
+  const riskColor = (score: number) => {
+    if (score <= 25) return 'text-emerald-600 dark:text-emerald-400';
+    if (score <= 60) return 'text-amber-600 dark:text-amber-400';
+    return 'text-red-600 dark:text-red-400';
+  };
+
+  const riskBg = (score: number) => {
+    if (score <= 25) return 'from-emerald-500/20 to-emerald-500/5';
+    if (score <= 60) return 'from-amber-500/20 to-amber-500/5';
+    return 'from-red-500/20 to-red-500/5';
+  };
+
+  const riskLabel = (score: number) => {
+    if (score <= 25) return 'Low Risk';
+    if (score <= 60) return 'Moderate Risk';
+    return 'High Risk';
+  };
+
+  /* ── Bar chart helper ── */
+  const BarChart = ({ data, colorClass }: { data: Record<string, number>; colorClass?: string }) => {
+    const max = Math.max(...Object.values(data), 1);
+    return (
+      <div className="space-y-2">
+        {Object.entries(data).sort((a, b) => b[1] - a[1]).map(([key, value]) => (
+          <div key={key} className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground w-20 truncate capitalize">{key}</span>
+            <div className="flex-1 bg-muted rounded-full h-2.5 overflow-hidden">
+              <div
+                className={cn('h-full rounded-full transition-all duration-500', colorClass || 'bg-primary')}
+                style={{ width: `${(value / max) * 100}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium text-foreground w-10 text-right">{value}</span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   return (
-    <div className="p-8 lg:p-12 max-w-5xl mx-auto animate-fade-in">
+    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Audit Trail</h1>
           <p className="text-muted-foreground mt-1">Complete activity log for compliance and transparency</p>
         </div>
         <div className="flex items-center gap-2">
+          {hasAddon && (
+            <Badge variant="secondary" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
+              <Shield size={10} className="mr-1" /> Compliance Active
+            </Badge>
+          )}
           <Badge variant="secondary">{stats?.total || 0} total events</Badge>
         </div>
       </div>
 
-      {/* Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {[
-            { label: 'Total Events', value: stats.total },
-            { label: 'Today', value: stats.today },
-            { label: 'This Week', value: stats.this_week },
-            { label: 'Resource Types', value: Object.keys(stats.by_resource_type).length },
-          ].map((s, i) => {
-            const Icon = STAT_ICONS[i];
-            return (
-              <Card key={s.label} className="shadow-sm hover:shadow-md transition-shadow">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <Icon size={12} className="text-muted-foreground" />
-                    <p className="text-xs text-muted-foreground uppercase tracking-widest">{s.label}</p>
+      {/* ── Security Score Card (premium) ── */}
+      {hasAddon && anomalyData && (
+        <Card className={cn('mb-6 overflow-hidden border-0 shadow-lg')}>
+          <div className={cn('bg-gradient-to-r p-6', riskBg(anomalyData.risk_score))}>
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="flex items-center gap-5">
+                <div className="relative">
+                  <div className={cn(
+                    'w-20 h-20 rounded-full border-4 flex items-center justify-center',
+                    anomalyData.risk_score <= 25 ? 'border-emerald-500/50' :
+                    anomalyData.risk_score <= 60 ? 'border-amber-500/50' : 'border-red-500/50'
+                  )}>
+                    <span className={cn('text-2xl font-bold', riskColor(anomalyData.risk_score))}>
+                      {anomalyData.risk_score}
+                    </span>
                   </div>
-                  <p className="text-2xl font-semibold">{s.value}</p>
+                </div>
+                <div>
+                  <h2 className={cn('text-xl font-semibold', riskColor(anomalyData.risk_score))}>
+                    {riskLabel(anomalyData.risk_score)}
+                  </h2>
+                  <p className="text-sm text-muted-foreground mt-0.5">
+                    {visibleAnomalies.length === 0
+                      ? 'No anomalies detected — all activity looks normal'
+                      : `${visibleAnomalies.length} anomal${visibleAnomalies.length === 1 ? 'y' : 'ies'} found`}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Last checked: {new Date(anomalyData.last_checked).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={refreshAnomalies}
+                disabled={anomalyLoading}
+                className="transition-colors"
+              >
+                <RefreshCw size={14} className={cn('mr-1.5', anomalyLoading && 'animate-spin')} />
+                Re-scan
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* ── Anomaly Alerts Panel (premium) ── */}
+      {hasAddon && visibleAnomalies.length > 0 && (
+        <div className="space-y-3 mb-6">
+          <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+            <AlertTriangle size={14} /> Active Anomalies
+          </h3>
+          {visibleAnomalies.map((anomaly) => {
+            const Icon = ANOMALY_ICONS[anomaly.type] || AlertTriangle;
+            const key = `${anomaly.type}-${anomaly.timestamp}`;
+            return (
+              <Card key={key} className={cn('border', SEVERITY_STYLES[anomaly.severity])}>
+                <CardContent className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <Icon size={18} className="mt-0.5 shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <Badge className={cn('text-[10px] border', SEVERITY_STYLES[anomaly.severity])}>
+                            {anomaly.severity.toUpperCase()}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground capitalize">
+                            {anomaly.type.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                        <p className="text-sm text-foreground">{anomaly.description}</p>
+                        <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
+                          <Clock size={10} />
+                          {new Date(anomaly.timestamp).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDismissedAnomalies(prev => new Set([...prev, key]))}
+                      className="shrink-0 transition-colors"
+                    >
+                      <X size={14} />
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -115,7 +383,237 @@ export default function AuditPage() {
         </div>
       )}
 
-      {/* Search */}
+      {/* ── Stats Grid (6 cards) ── */}
+      {stats && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+          {[
+            { label: 'Total Events', value: stats.total, icon: Hash },
+            { label: 'Today', value: stats.today, icon: Calendar },
+            { label: 'This Week', value: stats.this_week, icon: Activity },
+            { label: 'Resource Types', value: Object.keys(stats.by_resource_type).length, icon: Layers },
+            { label: 'Data Modifications', value: dataModifications, icon: FileText },
+            { label: 'Unique Actions', value: Object.keys(stats.by_action).length, icon: Users },
+          ].map((s) => (
+            <Card key={s.label} className="shadow-sm hover:shadow-md transition-shadow">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <s.icon size={12} className="text-muted-foreground" />
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest">{s.label}</p>
+                </div>
+                <p className="text-2xl font-semibold">{s.value}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* ── Export & Compliance Panel (premium or upsell) ── */}
+      <div className="relative mb-8">
+        {!hasAddon && (
+          <div className="absolute inset-0 z-10 backdrop-blur-sm bg-background/60 rounded-xl flex flex-col items-center justify-center gap-4 p-6">
+            <Lock size={32} className="text-muted-foreground" />
+            <div className="text-center max-w-md">
+              <h3 className="text-lg font-semibold mb-1">Unlock Audit Trail & Compliance</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                Export logs, detect anomalies, and generate compliance reports with 365-day retention.
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground mb-5">
+                <div className="flex items-center gap-1.5"><Download size={12} /> CSV / JSON Export</div>
+                <div className="flex items-center gap-1.5"><AlertTriangle size={12} /> Anomaly Detection</div>
+                <div className="flex items-center gap-1.5"><FileText size={12} /> Compliance Reports</div>
+                <div className="flex items-center gap-1.5"><Clock size={12} /> 365-Day Retention</div>
+              </div>
+              <Button onClick={() => navigate('/billing')} className="transition-colors">
+                <Shield size={14} className="mr-1.5" /> Upgrade for $29/mo
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <Card className={cn(!hasAddon && 'pointer-events-none select-none')}>
+          <CardContent className="p-5">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
+              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+                <Download size={14} /> Export & Filters
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                {DATE_RANGES.map((r) => (
+                  <Button
+                    key={r.value}
+                    variant={dateRange === r.value ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setDateRange(r.value)}
+                    className="text-xs transition-colors"
+                  >
+                    {r.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              {/* Resource type filter */}
+              <div className="relative flex-1">
+                <Filter size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <select
+                  value={resourceFilter}
+                  onChange={e => setResourceFilter(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="">All resource types</option>
+                  {uniqueResourceTypes.map(rt => (
+                    <option key={rt} value={rt}>{rt}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Action filter */}
+              <div className="relative flex-1">
+                <Filter size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <select
+                  value={actionFilter}
+                  onChange={e => setActionFilter(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="">All actions</option>
+                  {uniqueActions.map(a => (
+                    <option key={a} value={a}>{ACTION_LABELS[a] || a}</option>
+                  ))}
+                </select>
+              </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleExport('csv')}
+                disabled={exportLoading === 'csv'}
+                className="transition-colors"
+              >
+                <Download size={14} className="mr-1.5" />
+                {exportLoading === 'csv' ? 'Exporting...' : 'Export CSV'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleExport('json')}
+                disabled={exportLoading === 'json'}
+                className="transition-colors"
+              >
+                <FileText size={14} className="mr-1.5" />
+                {exportLoading === 'json' ? 'Exporting...' : 'Export JSON'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ── Compliance Summary (premium or upsell) ── */}
+      <div className="relative mb-8">
+        {!hasAddon && (
+          <div className="absolute inset-0 z-10 backdrop-blur-sm bg-background/60 rounded-xl flex items-center justify-center">
+            <p className="text-sm text-muted-foreground">Upgrade to view compliance reports</p>
+          </div>
+        )}
+
+        <Card className={cn(!hasAddon && 'pointer-events-none select-none')}>
+          <CardContent className="p-5">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-5">
+              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+                <FileText size={14} /> Compliance Summary
+              </h3>
+              <div className="flex items-center gap-2">
+                {(['week', 'month', 'quarter', 'year'] as const).map(p => (
+                  <Button
+                    key={p}
+                    variant={reportPeriod === p ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => fetchReport(p)}
+                    disabled={reportLoading}
+                    className="text-xs capitalize transition-colors"
+                  >
+                    {p}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            {complianceReport ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Events by Action */}
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-widest mb-3">Events by Action</p>
+                  <BarChart data={complianceReport.events_by_action} colorClass="bg-primary" />
+                </div>
+
+                {/* Events by Resource */}
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-widest mb-3">Events by Resource</p>
+                  <BarChart data={complianceReport.events_by_resource} colorClass="bg-violet-500" />
+                </div>
+
+                {/* Summary stats */}
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-widest mb-3">Key Metrics</p>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Total Events</span>
+                      <span className="font-medium">{complianceReport.total_events}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Data Modifications</span>
+                      <span className="font-medium">{complianceReport.data_modifications}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Unique Users/IPs</span>
+                      <span className="font-medium">{complianceReport.unique_users}</span>
+                    </div>
+                    {complianceReport.approval_stats.total > 0 && (
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">Approval Rate</span>
+                        <span className="font-medium">
+                          {Math.round((complianceReport.approval_stats.approved / complianceReport.approval_stats.total) * 100)}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Security events */}
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-widest mb-3">Security Events</p>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground flex items-center gap-1.5">
+                        <Eye size={12} /> New IP Addresses
+                      </span>
+                      <Badge variant="secondary">{complianceReport.security_events.new_ips}</Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground flex items-center gap-1.5">
+                        <Clock size={12} /> Off-Hours Access
+                      </span>
+                      <Badge variant="secondary">{complianceReport.security_events.off_hours_access}</Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground flex items-center gap-1.5">
+                        <Trash2 size={12} /> Bulk Operations
+                      </span>
+                      <Badge variant="secondary">{complianceReport.security_events.bulk_operations}</Badge>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <Activity size={20} className="text-muted-foreground mx-auto mb-2 animate-pulse" />
+                <p className="text-sm text-muted-foreground">Loading compliance report...</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ── Search ── */}
       <div className="relative mb-6">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -126,8 +624,8 @@ export default function AuditPage() {
         />
       </div>
 
-      {/* Log entries */}
-      <div className="space-y-1.5">
+      {/* ── Activity Timeline + Log entries ── */}
+      <div className="space-y-0">
         {loading && (
           <div className="text-center py-12">
             <Activity size={24} className="text-muted-foreground mx-auto mb-3 animate-pulse" />
@@ -143,54 +641,73 @@ export default function AuditPage() {
           </div>
         )}
 
-        {filteredLogs.map(log => {
-          const expanded = expandedId === log.id;
-          return (
-            <button
-              key={log.id}
-              onClick={() => setExpandedId(expanded ? null : log.id)}
-              className={cn(
-                'w-full text-left bg-card border border-border rounded-lg p-3 transition-colors',
-                expanded ? 'bg-accent/20 border-border' : 'hover:bg-accent/30'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-muted-foreground shrink-0">
-                  {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                </span>
+        {!loading && filteredLogs.length > 0 && (
+          <div className="relative">
+            {/* Timeline vertical line */}
+            <div className="absolute left-[19px] top-3 bottom-3 w-px bg-border" />
 
-                <Badge className={cn('text-[10px] border', ACTION_COLORS[log.action] || 'text-muted-foreground bg-muted border-border')}>
-                  {ACTION_LABELS[log.action] || log.action}
-                </Badge>
+            <div className="space-y-1">
+              {filteredLogs.map((log) => {
+                const expanded = expandedId === log.id;
+                const dotColor = TIMELINE_DOT_COLORS[log.action] || 'bg-muted-foreground';
 
-                <span className="text-xs text-muted-foreground capitalize">{log.resource_type}</span>
+                return (
+                  <button
+                    key={log.id}
+                    onClick={() => setExpandedId(expanded ? null : log.id)}
+                    className={cn(
+                      'w-full text-left rounded-lg p-3 pl-12 relative transition-colors',
+                      expanded ? 'bg-accent/20' : 'hover:bg-accent/10'
+                    )}
+                  >
+                    {/* Timeline dot */}
+                    <div className={cn(
+                      'absolute left-3.5 top-[18px] w-2.5 h-2.5 rounded-full ring-2 ring-background z-10',
+                      dotColor
+                    )} />
 
-                <span className="text-sm text-foreground font-medium truncate flex-1">{log.resource_name || log.resource_id}</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-muted-foreground shrink-0">
+                        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      </span>
 
-                <span className="text-[11px] text-muted-foreground flex items-center gap-1 shrink-0">
-                  <Clock size={10} />
-                  {new Date(log.created_at).toLocaleString()}
-                </span>
-              </div>
+                      <Badge className={cn('text-[10px] border', ACTION_COLORS[log.action] || 'text-muted-foreground bg-muted border-border')}>
+                        {ACTION_LABELS[log.action] || log.action}
+                      </Badge>
 
-              {expanded && log.details && Object.keys(log.details).length > 0 && (
-                <div className="mt-3 ml-7 p-3 bg-muted/50 rounded-lg border border-border/50">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Details</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {Object.entries(log.details).map(([k, v]) => (
-                      <div key={k}>
-                        <span className="text-[10px] text-muted-foreground">{k.replace(/_/g, ' ')}</span>
-                        <span className="text-xs text-foreground ml-2 font-mono">
-                          {typeof v === 'number' && k.includes('cost') ? `$${(v as number).toFixed(4)}` : String(v)}
-                        </span>
+                      <span className="text-xs text-muted-foreground capitalize">{log.resource_type}</span>
+
+                      <span className="text-sm text-foreground font-medium truncate flex-1">
+                        {log.resource_name || log.resource_id}
+                      </span>
+
+                      <span className="text-[11px] text-muted-foreground flex items-center gap-1 shrink-0">
+                        <Clock size={10} />
+                        {new Date(log.created_at).toLocaleString()}
+                      </span>
+                    </div>
+
+                    {expanded && log.details && Object.keys(log.details).length > 0 && (
+                      <div className="mt-3 ml-7 p-3 bg-muted/50 rounded-lg border border-border/50">
+                        <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Details</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {Object.entries(log.details).map(([k, v]) => (
+                            <div key={k}>
+                              <span className="text-[10px] text-muted-foreground">{k.replace(/_/g, ' ')}</span>
+                              <span className="text-xs text-foreground ml-2 font-mono">
+                                {typeof v === 'number' && k.includes('cost') ? `$${(v as number).toFixed(4)}` : String(v)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </button>
-          );
-        })}
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

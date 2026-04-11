@@ -55,6 +55,7 @@ const sidebarSections: SidebarSection[] = [
       { to: '/docs/workflow-builder', label: 'Workflows', icon: Blocks },
       { to: '/docs/human-in-the-loop', label: 'Human-in-the-Loop', icon: UserCheck },
       { to: '/docs/cost-control', label: 'Cost Control', icon: DollarSign },
+      { to: '/docs/memory', label: 'Memory', icon: Brain },
     ],
   },
   {
