@@ -51,7 +51,9 @@ class PromoteRequest(BaseModel):
 
 def _verify_admin_secret(secret: str):
     """Verify the admin secret from the request matches the environment variable."""
-    admin_secret = os.environ.get("ADMIN_SECRET", "stryda-admin-2024")
+    admin_secret = os.environ.get("ADMIN_SECRET")
+    if not admin_secret:
+        raise HTTPException(status_code=503, detail="ADMIN_SECRET not configured on server")
     if secret != admin_secret:
         raise HTTPException(status_code=403, detail="Invalid admin secret")
 
@@ -74,10 +76,14 @@ async def bootstrap_admin(
 
     # Step 1: Create Firebase account
     import requests as http_requests
-    FIREBASE_API_KEY = "AIzaSyCyszLMM9Mu6Twzeu8mByIfWR58nzPRN84"
+    FIREBASE_API_KEY = os.environ.get("FIREBASE_API_KEY")
+    if not FIREBASE_API_KEY:
+        raise HTTPException(status_code=503, detail="FIREBASE_API_KEY not configured on server")
 
     # Try to sign up with email/password
-    password = req.password or "StrydaAdmin2024!"
+    if not req.password:
+        raise HTTPException(status_code=400, detail="Password is required for bootstrap")
+    password = req.password
     signup_url = f"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={FIREBASE_API_KEY}"
     signup_res = http_requests.post(signup_url, json={
         "email": email,
