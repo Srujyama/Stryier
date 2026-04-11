@@ -94,11 +94,11 @@ const MODELS = [
   { value: 'claude-opus-4-20250514', label: 'Claude Opus' },
 ];
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; variant: 'info' | 'success' | 'destructive' | 'secondary' | 'warning' }> = {
-  running:   { label: 'Running',   color: 'text-blue-400',    variant: 'info' },
-  completed: { label: 'Completed', color: 'text-emerald-400', variant: 'success' },
-  failed:    { label: 'Failed',    color: 'text-red-400',     variant: 'destructive' },
-  cancelled: { label: 'Cancelled', color: 'text-zinc-400',    variant: 'secondary' },
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; borderColor: string; variant: 'info' | 'success' | 'destructive' | 'secondary' | 'warning' }> = {
+  running:   { label: 'Running',   color: 'text-blue-600 dark:text-blue-400',    bg: 'bg-blue-500/10',    borderColor: 'border-blue-500/20',    variant: 'info' },
+  completed: { label: 'Completed', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10', borderColor: 'border-emerald-500/20', variant: 'success' },
+  failed:    { label: 'Failed',    color: 'text-red-600 dark:text-red-400',     bg: 'bg-red-500/10',     borderColor: 'border-red-500/20',     variant: 'destructive' },
+  cancelled: { label: 'Cancelled', color: 'text-muted-foreground',              bg: 'bg-muted',          borderColor: 'border-border',         variant: 'secondary' },
 };
 
 type TabId = 'configure' | 'tools' | 'activity' | 'deploy';
@@ -345,7 +345,7 @@ export default function AgentEditorPage() {
         <select
           value={model}
           onChange={e => setModel(e.target.value)}
-          className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-violet-500/40 outline-none"
+          className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-ring outline-none transition-colors"
         >
           {MODELS.map(m => (
             <option key={m.value} value={m.value}>{m.label}</option>
@@ -384,12 +384,12 @@ export default function AgentEditorPage() {
                   onClick={() => toggleTool(integration.id)}
                   className={`relative p-4 rounded-xl border text-left transition-all duration-150 ${
                     isEnabled
-                      ? 'border-violet-500/40 bg-violet-500/5 shadow-sm shadow-violet-500/10'
-                      : 'border-border bg-card hover:border-border hover:bg-accent/50'
+                      ? 'border-primary/40 bg-primary/5 shadow-sm shadow-primary/10'
+                      : 'border-border bg-card hover:border-border hover:bg-accent/50 hover:shadow-sm'
                   }`}
                 >
                   {isEnabled && (
-                    <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-violet-500 flex items-center justify-center">
+                    <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
                       <Check size={12} className="text-white" />
                     </div>
                   )}
@@ -410,7 +410,7 @@ export default function AgentEditorPage() {
         {/* Human approval toggle */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Shield size={14} className="text-amber-400" />
+            <Shield size={14} className="text-amber-600 dark:text-amber-400" />
             <div>
               <p className="text-sm font-medium">Require human approval before actions</p>
               <p className="text-xs text-muted-foreground">Agent will pause and ask before executing tools</p>
@@ -419,7 +419,7 @@ export default function AgentEditorPage() {
           <button
             onClick={() => setRequireApproval(!requireApproval)}
             className={`relative w-11 h-6 rounded-full transition-colors ${
-              requireApproval ? 'bg-violet-500' : 'bg-muted'
+              requireApproval ? 'bg-primary' : 'bg-muted'
             }`}
           >
             <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
@@ -432,7 +432,7 @@ export default function AgentEditorPage() {
         <div>
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
-              <Zap size={14} className="text-violet-400" />
+              <Zap size={14} className="text-primary" />
               <p className="text-sm font-medium">Max actions per run</p>
             </div>
             <span className="text-sm font-mono text-foreground bg-muted px-2 py-0.5 rounded">{maxActions}</span>
@@ -443,7 +443,7 @@ export default function AgentEditorPage() {
             max={20}
             value={maxActions}
             onChange={e => setMaxActions(Number(e.target.value))}
-            className="w-full accent-violet-500"
+            className="w-full accent-primary"
           />
           <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
             <span>1</span>
@@ -455,7 +455,7 @@ export default function AgentEditorPage() {
         {/* Cost limit */}
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <DollarSign size={14} className="text-emerald-400" />
+            <DollarSign size={14} className="text-emerald-600 dark:text-emerald-400" />
             <p className="text-sm font-medium">Cost limit per run</p>
           </div>
           <div className="flex items-center gap-2">
@@ -497,8 +497,8 @@ export default function AgentEditorPage() {
               {/* Step header */}
               <div className="flex items-start gap-3">
                 {/* Step number */}
-                <div className="w-8 h-8 rounded-full bg-violet-500/10 border border-violet-500/20 flex items-center justify-center shrink-0 mt-0.5">
-                  <span className="text-xs font-bold text-violet-400">{step.step_number}</span>
+                <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="text-xs font-bold text-primary">{step.step_number}</span>
                 </div>
 
                 <div className="flex-1 min-w-0">
@@ -519,7 +519,7 @@ export default function AgentEditorPage() {
                         onClick={() => toggleStep(step.step_number)}
                         className="flex items-center gap-2 group"
                       >
-                        <Badge className="bg-violet-500/15 text-violet-300 border-violet-500/20 text-[11px] gap-1">
+                        <Badge className="bg-primary/15 text-primary border-primary/20 text-[11px] gap-1">
                           <Wrench size={10} /> {step.tool_name}
                         </Badge>
                         {isExpanded
@@ -552,8 +552,8 @@ export default function AgentEditorPage() {
 
                   {/* Answer step */}
                   {step.type === 'answer' && step.answer && (
-                    <div className="bg-violet-500/5 border border-violet-500/15 rounded-lg p-3">
-                      <span className="text-[10px] uppercase tracking-wider text-violet-400 font-medium">Answer</span>
+                    <div className="bg-primary/5 border border-primary/15 rounded-lg p-3">
+                      <span className="text-[10px] uppercase tracking-wider text-primary font-medium">Answer</span>
                       <p className="text-sm text-foreground mt-1 leading-relaxed">{step.answer}</p>
                     </div>
                   )}
@@ -571,10 +571,10 @@ export default function AgentEditorPage() {
 
       {/* Final answer (if separate from steps) */}
       {run.final_answer && (
-        <div className="border-t border-violet-500/20 bg-violet-500/5 rounded-b-xl p-4">
+        <div className="border-t border-primary/20 bg-primary/5 rounded-b-xl p-4">
           <div className="flex items-center gap-2 mb-2">
-            <Bot size={14} className="text-violet-400" />
-            <span className="text-xs font-semibold text-violet-400 uppercase tracking-wider">Final Answer</span>
+            <Bot size={14} className="text-primary" />
+            <span className="text-xs font-semibold text-primary uppercase tracking-wider">Final Answer</span>
           </div>
           <p className="text-sm text-foreground leading-relaxed">{run.final_answer}</p>
         </div>
@@ -582,12 +582,12 @@ export default function AgentEditorPage() {
 
       {/* Error */}
       {run.error && (
-        <div className="border-t border-red-500/20 bg-red-500/5 rounded-b-xl p-4">
+        <div className="border-t border-red-500/20 bg-red-500/10 rounded-b-xl p-4">
           <div className="flex items-center gap-2 mb-1">
-            <XCircle size={14} className="text-red-400" />
-            <span className="text-xs font-semibold text-red-400 uppercase tracking-wider">Error</span>
+            <XCircle size={14} className="text-red-600 dark:text-red-400" />
+            <span className="text-xs font-semibold text-red-600 dark:text-red-400 uppercase tracking-wider">Error</span>
           </div>
-          <p className="text-sm text-red-300 font-mono">{run.error}</p>
+          <p className="text-sm text-red-600 dark:text-red-300 font-mono">{run.error}</p>
         </div>
       )}
 
@@ -617,7 +617,7 @@ export default function AgentEditorPage() {
         <Button
           onClick={handleRunAgent}
           disabled={running}
-          className="gap-1.5 bg-gradient-to-r from-violet-600 to-violet-500 hover:shadow-lg hover:shadow-violet-600/25 transition-all"
+          className="gap-1.5 bg-primary hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25 transition-all"
         >
           {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
           {running ? 'Starting...' : 'Run Agent'}
@@ -626,7 +626,7 @@ export default function AgentEditorPage() {
 
       {/* Selected run detail */}
       {selectedRun && (
-        <Card className="overflow-hidden border-violet-500/10">
+        <Card className="overflow-hidden border-primary/10">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-card">
             <div className="flex items-center gap-3">
               <Badge variant={STATUS_CONFIG[selectedRun.status]?.variant || 'secondary'}>
@@ -646,7 +646,7 @@ export default function AgentEditorPage() {
             renderStepTimeline(selectedRun)
           ) : (
             <div className="p-8 text-center">
-              <Loader2 size={18} className="animate-spin text-violet-400 mx-auto mb-2" />
+              <Loader2 size={18} className="animate-spin text-primary mx-auto mb-2" />
               <p className="text-xs text-muted-foreground">Agent is thinking...</p>
             </div>
           )}
@@ -677,8 +677,8 @@ export default function AgentEditorPage() {
                   onClick={() => setSelectedRun(run)}
                   className={`w-full p-4 rounded-xl border text-left transition-all duration-150 animate-fade-in ${
                     isSelected
-                      ? 'border-violet-500/30 bg-violet-500/5'
-                      : 'border-border bg-card hover:bg-accent/50'
+                      ? 'border-primary/30 bg-primary/5 shadow-sm'
+                      : 'border-border bg-card hover:bg-accent/50 hover:shadow-sm'
                   }`}
                   style={{ animationDelay: `${i * 30}ms` }}
                 >
@@ -723,8 +723,8 @@ export default function AgentEditorPage() {
             <ArrowLeft size={18} />
           </button>
 
-          <div className="w-10 h-10 rounded-xl bg-violet-500/10 flex items-center justify-center">
-            <Bot size={20} className="text-violet-400" />
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <Bot size={20} className="text-primary" />
           </div>
 
           <div className="flex-1 min-w-0">
@@ -741,8 +741,8 @@ export default function AgentEditorPage() {
           {toast && (
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-fade-in ${
               toast.type === 'error'
-                ? 'bg-red-500/10 border border-red-500/20 text-red-400'
-                : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+                ? 'bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400'
+                : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
             }`}>
               {toast.type === 'error' ? <AlertCircle size={12} /> : <Check size={12} />}
               {toast.message}
@@ -763,7 +763,7 @@ export default function AgentEditorPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
                   isActive
-                    ? 'border-violet-500 text-foreground'
+                    ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
                 }`}
               >

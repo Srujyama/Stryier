@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Shield, Search, ChevronDown, ChevronRight, Clock, Activity } from 'lucide-react';
+import { Shield, Search, ChevronDown, ChevronRight, Clock, Activity, Calendar, Layers, Hash } from 'lucide-react';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
+import { Card, CardContent } from '../components/ui/card';
 import { auth } from '../lib/firebase';
+import { cn } from '../lib/utils';
 
 interface AuditEntry {
   id: string;
@@ -28,14 +30,16 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const ACTION_COLORS: Record<string, string> = {
-  run: 'text-blue-500 bg-blue-500/10 border-blue-500/20',
-  created: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
-  updated: 'text-amber-500 bg-amber-500/10 border-amber-500/20',
-  deleted: 'text-red-500 bg-red-500/10 border-red-500/20',
-  approved: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
-  rejected: 'text-red-500 bg-red-500/10 border-red-500/20',
-  published: 'text-violet-500 bg-violet-500/10 border-violet-500/20',
+  run: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
+  created: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+  updated: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+  deleted: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20',
+  approved: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
+  rejected: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20',
+  published: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
 };
+
+const STAT_ICONS = [Hash, Calendar, Activity, Layers];
 
 export default function AuditPage() {
   const [logs, setLogs] = useState<AuditEntry[]>([]);
@@ -88,18 +92,26 @@ export default function AuditPage() {
 
       {/* Stats */}
       {stats && (
-        <div className="grid grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           {[
             { label: 'Total Events', value: stats.total },
             { label: 'Today', value: stats.today },
             { label: 'This Week', value: stats.this_week },
             { label: 'Resource Types', value: Object.keys(stats.by_resource_type).length },
-          ].map(s => (
-            <div key={s.label} className="bg-card border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">{s.label}</p>
-              <p className="text-2xl font-semibold">{s.value}</p>
-            </div>
-          ))}
+          ].map((s, i) => {
+            const Icon = STAT_ICONS[i];
+            return (
+              <Card key={s.label} className="shadow-sm hover:shadow-md transition-shadow">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Icon size={12} className="text-muted-foreground" />
+                    <p className="text-xs text-muted-foreground uppercase tracking-widest">{s.label}</p>
+                  </div>
+                  <p className="text-2xl font-semibold">{s.value}</p>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 
@@ -115,7 +127,7 @@ export default function AuditPage() {
       </div>
 
       {/* Log entries */}
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         {loading && (
           <div className="text-center py-12">
             <Activity size={24} className="text-muted-foreground mx-auto mb-3 animate-pulse" />
@@ -137,14 +149,17 @@ export default function AuditPage() {
             <button
               key={log.id}
               onClick={() => setExpandedId(expanded ? null : log.id)}
-              className="w-full text-left bg-card border border-border rounded-lg p-3 hover:bg-accent/30 transition-colors"
+              className={cn(
+                'w-full text-left bg-card border border-border rounded-lg p-3 transition-colors',
+                expanded ? 'bg-accent/20 border-border' : 'hover:bg-accent/30'
+              )}
             >
               <div className="flex items-center gap-3">
-                <button className="text-muted-foreground shrink-0">
+                <span className="text-muted-foreground shrink-0">
                   {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                </button>
+                </span>
 
-                <Badge className={`text-[10px] border ${ACTION_COLORS[log.action] || 'text-zinc-500 bg-zinc-500/10 border-zinc-500/20'}`}>
+                <Badge className={cn('text-[10px] border', ACTION_COLORS[log.action] || 'text-muted-foreground bg-muted border-border')}>
                   {ACTION_LABELS[log.action] || log.action}
                 </Badge>
 
@@ -159,8 +174,8 @@ export default function AuditPage() {
               </div>
 
               {expanded && log.details && Object.keys(log.details).length > 0 && (
-                <div className="mt-3 ml-7 p-3 bg-muted/50 rounded-lg">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2">Details</p>
+                <div className="mt-3 ml-7 p-3 bg-muted/50 rounded-lg border border-border/50">
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Details</p>
                   <div className="grid grid-cols-2 gap-2">
                     {Object.entries(log.details).map(([k, v]) => (
                       <div key={k}>

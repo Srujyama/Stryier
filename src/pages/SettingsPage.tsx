@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   User, Key, Users, AlertTriangle,
   Eye, EyeOff, Save, TestTube, ExternalLink, Trash2, Download,
-  Check, X, Plus, Loader2,
+  Check, X, Plus, Loader2, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useAuthStore } from '../stores/authStore';
@@ -81,7 +81,7 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
               onChange={e => setInviteEmail(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleInvite()}
             />
-            <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()}>
+            <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()} className="transition-colors">
               {inviting ? <><Loader2 size={14} className="animate-spin" /> Sending...</> : <><Plus size={14} /> Send invite</>}
             </Button>
           </div>
@@ -98,7 +98,7 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
               {invitedEmails.map(email => (
                 <div key={email} className="flex items-center justify-between py-2 border-b border-border last:border-0">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">
+                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground">
                       {email[0].toUpperCase()}
                     </div>
                     <div>
@@ -119,7 +119,7 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
         <CardContent>
           <div className="flex items-center justify-between py-2">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-bold">
+              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
                 {(user?.name || user?.email || 'U')[0].toUpperCase()}
               </div>
               <div>
@@ -184,11 +184,11 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
       <CardContent className="space-y-4">
         {/* New raw key display (only shown once after creation) */}
         {newRawKey && (
-          <div className="bg-success/5 border border-success/20 rounded-lg p-4 space-y-2">
-            <p className="text-xs font-medium text-success">New API key created — copy it now, it won't be shown again!</p>
+          <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-lg p-4 space-y-2">
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">New API key created -- copy it now, it won't be shown again!</p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 text-xs font-mono bg-card border border-border rounded px-2 py-1.5 break-all">{newRawKey}</code>
-              <Button size="sm" variant="outline" onClick={() => copyKey(newRawKey)}>
+              <code className="flex-1 text-xs font-mono bg-muted border border-border rounded px-2 py-1.5 break-all text-foreground">{newRawKey}</code>
+              <Button size="sm" variant="outline" onClick={() => copyKey(newRawKey)} className="transition-colors">
                 {copiedKey ? <><Check size={12} /> Copied</> : <>Copy</>}
               </Button>
             </div>
@@ -199,7 +199,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
         {/* Create new key */}
         <div className="flex items-center gap-3">
           <Input value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="Key name (e.g. Production)" className="flex-1" />
-          <Button onClick={handleCreate} disabled={creating}>
+          <Button onClick={handleCreate} disabled={creating} className="transition-colors">
             {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : <><Key size={14} /> Create Key</>}
           </Button>
         </div>
@@ -212,14 +212,14 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
         ) : (
           <div className="space-y-2">
             {keys.map(k => (
-              <div key={k.id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+              <div key={k.id} className="flex items-center justify-between py-2.5 px-3 border border-border rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
                 <div>
                   <p className="text-sm font-medium">{k.name}</p>
                   <p className="text-xs text-muted-foreground font-mono">{k.key_prefix}...</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {k.last_used_at && <span className="text-[10px] text-muted-foreground">Used {new Date(k.last_used_at).toLocaleDateString()}</span>}
-                  <Button variant="ghost" size="sm" onClick={() => handleRevoke(k.id)} className="text-muted-foreground hover:text-destructive">
+                  <Button variant="ghost" size="sm" onClick={() => handleRevoke(k.id)} className="text-muted-foreground hover:text-destructive transition-colors">
                     <Trash2 size={12} />
                   </Button>
                 </div>
@@ -376,8 +376,8 @@ export default function SettingsPage() {
       {/* Toast */}
       {toast && (
         <div className={cn(
-          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium shadow-lg animate-fade-in',
-          toast.type === 'success' ? 'bg-card border border-success/20 text-success' : 'bg-card border border-destructive/20 text-destructive',
+          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium shadow-lg animate-fade-in border',
+          toast.type === 'success' ? 'bg-card border-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-card border-destructive/20 text-destructive',
         )}>
           {toast.type === 'success' ? <Check size={14} /> : <X size={14} />}
           {toast.message}
@@ -394,21 +394,26 @@ export default function SettingsPage() {
       <div className="flex gap-1 border-b border-border mb-8">
         {TABS.map(tab => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-            className={cn('flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
-              activeTab === tab.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+            className={cn(
+              'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
+              activeTab === tab.key
+                ? 'border-primary text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border',
+              tab.key === 'danger' && activeTab === tab.key && 'border-destructive text-destructive'
+            )}>
             <tab.icon size={14} /> {tab.label}
           </button>
         ))}
       </div>
 
-      {/* ── Profile ── */}
+      {/* -- Profile -- */}
       {activeTab === 'profile' && (
         <div className="space-y-6">
           <Card>
             <CardHeader><CardTitle>Profile Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center text-xl font-bold">
+                <div className="w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center text-xl font-bold text-primary">
                   {(profileName || 'U')[0].toUpperCase()}
                 </div>
                 <div>
@@ -427,7 +432,7 @@ export default function SettingsPage() {
                   <Input type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} />
                 </div>
               </div>
-              <Button onClick={handleProfileSave} disabled={profileSaving}>
+              <Button onClick={handleProfileSave} disabled={profileSaving} className="transition-colors">
                 {profileSaving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Changes</>}
               </Button>
             </CardContent>
@@ -437,104 +442,69 @@ export default function SettingsPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Change Password</CardTitle>
-                <Button variant="ghost" size="sm" onClick={() => setChangingPassword(!changingPassword)}>
-                  {changingPassword ? 'Cancel' : 'Change'}
+                <Button variant="ghost" size="sm" onClick={() => setChangingPassword(!changingPassword)} className="transition-colors">
+                  {changingPassword ? <><ChevronUp size={14} /> Cancel</> : <><ChevronDown size={14} /> Change</>}
                 </Button>
               </div>
             </CardHeader>
-            {changingPassword && (
-              <CardContent className="space-y-3">
+            <div className={cn(
+              'overflow-hidden transition-all duration-200',
+              changingPassword ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
+            )}>
+              <CardContent className="space-y-3 pt-0">
                 <Input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" />
                 <div className="grid grid-cols-2 gap-3">
                   <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (min 8)" />
                   <Input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" />
                 </div>
-                <Button onClick={handlePasswordChange} disabled={passwordSaving}>
+                <Button onClick={handlePasswordChange} disabled={passwordSaving} className="transition-colors">
                   {passwordSaving ? <><Loader2 size={14} className="animate-spin" /> Updating...</> : <><Save size={14} /> Update Password</>}
                 </Button>
               </CardContent>
-            )}
+            </div>
           </Card>
         </div>
       )}
 
-      {/* ── API Keys ── */}
+      {/* -- API Keys -- */}
       {activeTab === 'apikeys' && (
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Anthropic API Key</CardTitle>
-              <CardDescription>Powers Claude models (Opus, Sonnet, Haiku)</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="relative">
-                <Input type={showAnthropic ? 'text' : 'password'} value={anthropicKey} onChange={e => { setAnthropicKey(e.target.value); setAnthropicSaved(false); }} placeholder="sk-ant-api03-..." className="pr-10 font-mono" />
-                {anthropicSaved && <p className="text-[10px] text-success mt-1">Key saved and encrypted on server</p>}
-                <button onClick={() => setShowAnthropic(!showAnthropic)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                  {showAnthropic ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <Button onClick={() => handleKeySave('anthropic')} disabled={!anthropicKey}><Save size={14} /> Save</Button>
-                <Button variant="outline" onClick={() => handleKeyTest('anthropic')} disabled={!anthropicKey || anthropicTesting}>
-                  {anthropicTesting ? <><Loader2 size={14} className="animate-spin" /> Testing...</> : <><TestTube size={14} /> Test</>}
-                </Button>
-              </div>
-              <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                Get your API key <ExternalLink size={10} />
-              </a>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>OpenAI API Key</CardTitle>
-              <CardDescription>Powers GPT-4.1, GPT-4o, o3, o4-mini</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="relative">
-                <Input type={showOpenai ? 'text' : 'password'} value={openaiKey} onChange={e => { setOpenaiKey(e.target.value); setOpenaiSaved(false); }} placeholder="sk-proj-..." className="pr-10 font-mono" />
-                {openaiSaved && <p className="text-[10px] text-success mt-1">Key saved and encrypted on server</p>}
-                <button onClick={() => setShowOpenai(!showOpenai)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                  {showOpenai ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <Button onClick={() => handleKeySave('openai')} disabled={!openaiKey}><Save size={14} /> Save</Button>
-                <Button variant="outline" onClick={() => handleKeyTest('openai')} disabled={!openaiKey || openaiTesting}>
-                  {openaiTesting ? <><Loader2 size={14} className="animate-spin" /> Testing...</> : <><TestTube size={14} /> Test</>}
-                </Button>
-              </div>
-              <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                Get your API key <ExternalLink size={10} />
-              </a>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Google Gemini API Key</CardTitle>
-              <CardDescription>Powers Gemini 2.5 Pro, Flash, and Flash Lite</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="relative">
-                <Input type={showGoogle ? 'text' : 'password'} value={googleKey} onChange={e => { setGoogleKey(e.target.value); setGoogleSaved(false); }} placeholder="AIza..." className="pr-10 font-mono" />
-                {googleSaved && <p className="text-[10px] text-success mt-1">Key saved and encrypted on server</p>}
-                <button onClick={() => setShowGoogle(!showGoogle)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                  {showGoogle ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <Button onClick={() => handleKeySave('google')} disabled={!googleKey}><Save size={14} /> Save</Button>
-                <Button variant="outline" onClick={() => handleKeyTest('google')} disabled={!googleKey || googleTesting}>
-                  {googleTesting ? <><Loader2 size={14} className="animate-spin" /> Testing...</> : <><TestTube size={14} /> Test</>}
-                </Button>
-              </div>
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                Get your API key <ExternalLink size={10} />
-              </a>
-            </CardContent>
-          </Card>
+          {[
+            { title: 'Anthropic API Key', desc: 'Powers Claude models (Opus, Sonnet, Haiku)', key: anthropicKey, setKey: setAnthropicKey, saved: anthropicSaved, setSaved: setAnthropicSaved, show: showAnthropic, setShow: setShowAnthropic, testing: anthropicTesting, provider: 'anthropic' as const, placeholder: 'sk-ant-api03-...', link: 'https://console.anthropic.com/settings/keys' },
+            { title: 'OpenAI API Key', desc: 'Powers GPT-4.1, GPT-4o, o3, o4-mini', key: openaiKey, setKey: setOpenaiKey, saved: openaiSaved, setSaved: setOpenaiSaved, show: showOpenai, setShow: setShowOpenai, testing: openaiTesting, provider: 'openai' as const, placeholder: 'sk-proj-...', link: 'https://platform.openai.com/api-keys' },
+            { title: 'Google Gemini API Key', desc: 'Powers Gemini 2.5 Pro, Flash, and Flash Lite', key: googleKey, setKey: setGoogleKey, saved: googleSaved, setSaved: setGoogleSaved, show: showGoogle, setShow: setShowGoogle, testing: googleTesting, provider: 'google' as const, placeholder: 'AIza...', link: 'https://aistudio.google.com/apikey' },
+          ].map(cfg => (
+            <Card key={cfg.provider}>
+              <CardHeader>
+                <CardTitle>{cfg.title}</CardTitle>
+                <CardDescription>{cfg.desc}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="relative">
+                  <Input
+                    type={cfg.show ? 'text' : 'password'}
+                    value={cfg.key}
+                    onChange={e => { cfg.setKey(e.target.value); cfg.setSaved(false); }}
+                    placeholder={cfg.placeholder}
+                    className="pr-10 font-mono bg-muted/30 border-border focus:ring-primary/20"
+                  />
+                  {cfg.saved && <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1"><Check size={10} /> Key saved and encrypted on server</p>}
+                  <button onClick={() => cfg.setShow(!cfg.show)} className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors">
+                    {cfg.show ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <Button onClick={() => handleKeySave(cfg.provider)} disabled={!cfg.key} className="transition-colors"><Save size={14} /> Save</Button>
+                  <Button variant="outline" onClick={() => handleKeyTest(cfg.provider)} disabled={!cfg.key || cfg.testing} className="transition-colors">
+                    {cfg.testing ? <><Loader2 size={14} className="animate-spin" /> Testing...</> : <><TestTube size={14} /> Test</>}
+                  </Button>
+                </div>
+                <a href={cfg.link} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
+                  Get your API key <ExternalLink size={10} />
+                </a>
+              </CardContent>
+            </Card>
+          ))}
 
           <Separator />
 
@@ -543,34 +513,42 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* ── Team ── */}
+      {/* -- Team -- */}
       {activeTab === 'team' && (
         <TeamTab showToast={showToast} user={user} />
       )}
 
-      {/* ── Danger ── */}
+      {/* -- Danger -- */}
       {activeTab === 'danger' && (
         <div className="space-y-6">
+          <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-2">
+            <div className="flex items-center gap-2 text-destructive mb-1">
+              <AlertTriangle size={16} />
+              <p className="text-sm font-medium">Danger Zone</p>
+            </div>
+            <p className="text-xs text-muted-foreground">Actions here are permanent and cannot be undone. Please proceed with caution.</p>
+          </div>
+
           <Card>
             <CardHeader><CardTitle>Export Data</CardTitle><CardDescription>Download all your workflows, runs, and settings as JSON</CardDescription></CardHeader>
             <CardContent>
-              <Button variant="outline" onClick={handleExportData} disabled={exportingData}>
+              <Button variant="outline" onClick={handleExportData} disabled={exportingData} className="transition-colors">
                 {exportingData ? <><Loader2 size={14} className="animate-spin" /> Preparing...</> : <><Download size={14} /> Export Data</>}
               </Button>
             </CardContent>
           </Card>
 
-          <Card className="border-destructive/20">
+          <Card className="border-destructive/30 shadow-sm shadow-destructive/5">
             <CardHeader>
-              <CardTitle className="text-destructive">Delete Account</CardTitle>
+              <CardTitle className="text-destructive flex items-center gap-2"><AlertTriangle size={16} /> Delete Account</CardTitle>
               <CardDescription>Permanently delete your account and all data. This cannot be undone.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <p className="text-xs text-muted-foreground mb-1">Type <code className="font-mono text-destructive">delete my account</code> to confirm:</p>
-                <Input value={confirmDelete} onChange={e => setConfirmDelete(e.target.value)} placeholder="delete my account" className="font-mono" />
+                <p className="text-xs text-muted-foreground mb-1">Type <code className="font-mono text-destructive bg-destructive/5 px-1 py-0.5 rounded">delete my account</code> to confirm:</p>
+                <Input value={confirmDelete} onChange={e => setConfirmDelete(e.target.value)} placeholder="delete my account" className="font-mono border-destructive/20 focus:ring-destructive/20" />
               </div>
-              <Button variant="destructive" onClick={handleDeleteAccount} disabled={confirmDelete !== 'delete my account' || deletingAccount}>
+              <Button variant="destructive" onClick={handleDeleteAccount} disabled={confirmDelete !== 'delete my account' || deletingAccount} className="transition-colors">
                 {deletingAccount ? <><Loader2 size={14} className="animate-spin" /> Deleting...</> : <><Trash2 size={14} /> Delete Account</>}
               </Button>
             </CardContent>
