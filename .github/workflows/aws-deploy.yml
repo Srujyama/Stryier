@@ -37,11 +37,14 @@ jobs:
             sudo docker load < /tmp/stryda-image.tar.gz
             rm /tmp/stryda-image.tar.gz
 
-            # Ensure .env file has required secrets
+            # Write required secrets to .env (overwrite any existing values)
             touch /home/ec2-user/.env
-            grep -q "^ANTHROPIC_API_KEY=" /home/ec2-user/.env || echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}" >> /home/ec2-user/.env
-            grep -q "^ADMIN_SECRET=" /home/ec2-user/.env || echo "ADMIN_SECRET=${ADMIN_SECRET}" >> /home/ec2-user/.env
-            grep -q "^ENCRYPTION_KEY=" /home/ec2-user/.env || echo "ENCRYPTION_KEY=${ENCRYPTION_KEY}" >> /home/ec2-user/.env
+            sed -i '/^ANTHROPIC_API_KEY=/d' /home/ec2-user/.env
+            sed -i '/^ADMIN_SECRET=/d' /home/ec2-user/.env
+            sed -i '/^ENCRYPTION_KEY=/d' /home/ec2-user/.env
+            echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}" >> /home/ec2-user/.env
+            echo "ADMIN_SECRET=${ADMIN_SECRET}" >> /home/ec2-user/.env
+            echo "ENCRYPTION_KEY=${ENCRYPTION_KEY}" >> /home/ec2-user/.env
 
             sudo docker stop stryda 2>/dev/null || true
             sudo docker rm stryda 2>/dev/null || true
