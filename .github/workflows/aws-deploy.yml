@@ -28,10 +28,21 @@ jobs:
         run: scp -o StrictHostKeyChecking=no stryda-image.tar.gz ec2-user@52.52.34.129:/tmp/stryda-image.tar.gz
 
       - name: Deploy on EC2
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
         run: |
-          ssh -o StrictHostKeyChecking=no ec2-user@52.52.34.129 << 'EOF'
+          ssh -o StrictHostKeyChecking=no ec2-user@52.52.34.129 << DEPLOY_EOF
             sudo docker load < /tmp/stryda-image.tar.gz
             rm /tmp/stryda-image.tar.gz
+
+            # Ensure .env file has required secrets
+            touch /home/ec2-user/.env
+            grep -q "^ANTHROPIC_API_KEY=" /home/ec2-user/.env || echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}" >> /home/ec2-user/.env
+            grep -q "^ADMIN_SECRET=" /home/ec2-user/.env || echo "ADMIN_SECRET=${ADMIN_SECRET}" >> /home/ec2-user/.env
+            grep -q "^ENCRYPTION_KEY=" /home/ec2-user/.env || echo "ENCRYPTION_KEY=${ENCRYPTION_KEY}" >> /home/ec2-user/.env
+
             sudo docker stop stryda 2>/dev/null || true
             sudo docker rm stryda 2>/dev/null || true
             sudo docker run -d \
@@ -46,4 +57,4 @@ jobs:
               -e PRODUCTION=1 \
               stryda-app
             sudo docker image prune -f
-          EOF
+          DEPLOY_EOF
