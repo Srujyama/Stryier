@@ -1,13 +1,18 @@
 """Memory routes — CRUD for agent memory entries with feature gating."""
 
+import csv
+import io
+import json
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, or_, func
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select, or_, func, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Memory
 from auth import get_current_user
 from schemas import MemoryCreate, MemoryOut
-from feature_gates import get_user_limits, check_semantic_search
+from feature_gates import get_user_limits, check_semantic_search, require_addon
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
@@ -181,3 +186,276 @@ async def semantic_search_memories(
         return {"results": results}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Semantic search failed: {str(e)}")
+
+
+# ── Advanced Memory endpoints (require add-on) ──────────────────
+
+
+@router.get("/insights")
+async def memory_insights(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _addon=Depends(require_addon("advanced_memory")),
+):
+    """Memory analytics: most accessed, trending topics, usage patterns."""
+    now = datetime.now(timezone.utc)
+
+    # Total memories by type
+    type_counts_result = await db.execute(
+        select(Memory.type, func.count())
+        .where(Memory.user_id == user.id)
+        .group_by(Memory.type)
+    )
+    type_counts = {r[0]: r[1] for r in type_counts_result.all()}
+    total = sum(type_counts.values())
+
+    # Storage estimate (approximate bytes based on content length)
+    storage_result = await db.execute(
+        select(func.sum(func.length(Memory.content)))
+        .where(Memory.user_id == user.id)
+    )
+    storage_used_bytes = (storage_result.scalar() or 0) * 4  # rough estimate including metadata overhead
+
+    # Most common tags — flatten all tag arrays and count
+    all_memories_result = await db.execute(
+        select(Memory.tags).where(Memory.user_id == user.id, Memory.tags.isnot(None))
+    )
+    tag_counter: dict[str, int] = {}
+    for (tags,) in all_memories_result.all():
+        if tags:
+            for tag in tags:
+                tag_counter[tag] = tag_counter.get(tag, 0) + 1
+    most_common_tags = sorted(
+        [{"tag": t, "count": c} for t, c in tag_counter.items()],
+        key=lambda x: x["count"],
+        reverse=True,
+    )[:10]
+
+    # Memories by workflow
+    workflow_result = await db.execute(
+        select(Memory.workflow_name, func.count())
+        .where(Memory.user_id == user.id, Memory.workflow_name.isnot(None), Memory.workflow_name != "")
+        .group_by(Memory.workflow_name)
+        .order_by(func.count().desc())
+        .limit(10)
+    )
+    memories_by_workflow = [
+        {"workflow_name": r[0], "count": r[1]} for r in workflow_result.all()
+    ]
+
+    # Recent activity — created in last 7 days
+    seven_days_ago = now - timedelta(days=7)
+    created_last_7d_result = await db.execute(
+        select(func.count())
+        .select_from(Memory)
+        .where(Memory.user_id == user.id, Memory.created_at >= seven_days_ago)
+    )
+    created_last_7d = created_last_7d_result.scalar() or 0
+
+    # Average relevance score
+    avg_rel_result = await db.execute(
+        select(func.avg(Memory.relevance)).where(Memory.user_id == user.id)
+    )
+    avg_relevance_score = round(float(avg_rel_result.scalar() or 0), 3)
+
+    # Memory age distribution
+    one_day_ago = now - timedelta(days=1)
+    thirty_days_ago = now - timedelta(days=30)
+
+    age_queries = {
+        "last_24h": select(func.count()).select_from(Memory).where(
+            Memory.user_id == user.id, Memory.created_at >= one_day_ago
+        ),
+        "last_7d": select(func.count()).select_from(Memory).where(
+            Memory.user_id == user.id, Memory.created_at >= seven_days_ago, Memory.created_at < one_day_ago
+        ),
+        "last_30d": select(func.count()).select_from(Memory).where(
+            Memory.user_id == user.id, Memory.created_at >= thirty_days_ago, Memory.created_at < seven_days_ago
+        ),
+        "older": select(func.count()).select_from(Memory).where(
+            Memory.user_id == user.id, Memory.created_at < thirty_days_ago
+        ),
+    }
+    memory_age_distribution = {}
+    for key, q in age_queries.items():
+        result = await db.execute(q)
+        memory_age_distribution[key] = result.scalar() or 0
+
+    return {
+        "total_memories": total,
+        "total_by_type": {
+            "user": type_counts.get("user", 0),
+            "agent": type_counts.get("agent", 0),
+            "system": type_counts.get("system", 0),
+        },
+        "storage_used_bytes": storage_used_bytes,
+        "most_common_tags": most_common_tags,
+        "memories_by_workflow": memories_by_workflow,
+        "recent_activity": {
+            "created_last_7d": created_last_7d,
+            "searched_last_7d": 0,  # Would need search tracking table for real data
+            "deleted_last_7d": 0,   # Would need deletion log for real data
+        },
+        "avg_relevance_score": avg_relevance_score,
+        "memory_age_distribution": memory_age_distribution,
+    }
+
+
+@router.post("/bulk-import")
+async def bulk_import_memories(
+    memories: list[MemoryCreate],
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _addon=Depends(require_addon("advanced_memory")),
+):
+    """Bulk import memories. Requires advanced_memory add-on."""
+    if len(memories) > 1000:
+        raise HTTPException(status_code=400, detail="Maximum 1000 memories per import batch.")
+
+    limits = await get_user_limits(user, db)
+    max_entries = limits.get("memory_entries", 50)
+    current_count = (await db.execute(
+        select(func.count()).select_from(Memory).where(Memory.user_id == user.id)
+    )).scalar() or 0
+
+    available = max_entries - current_count
+    if available <= 0:
+        raise HTTPException(status_code=403, detail="Memory limit reached. No room for imports.")
+
+    # Limit to available slots
+    to_import = memories[:available]
+    created = []
+
+    for req in to_import:
+        memory = Memory(
+            user_id=user.id,
+            type=req.type,
+            content=req.content,
+            tags=req.tags,
+            workflow_id=req.workflow_id,
+            workflow_name=req.workflow_name or "Import",
+            relevance=1.0,
+        )
+        db.add(memory)
+        created.append(memory)
+
+    await db.commit()
+
+    # Refresh all to get IDs
+    for m in created:
+        await db.refresh(m)
+
+    # Upsert to Pinecone in batches
+    if limits.get("semantic_search", False):
+        try:
+            from vector_service import bulk_upsert_memories
+            batch = [
+                {
+                    "id": m.id,
+                    "user_id": user.id,
+                    "content": m.content,
+                    "metadata": {
+                        "type": m.type,
+                        "tags": ",".join(m.tags or []),
+                        "workflow": m.workflow_name or "",
+                    },
+                }
+                for m in created
+            ]
+            await bulk_upsert_memories(batch)
+        except Exception:
+            pass  # Non-fatal
+
+    return {
+        "imported": len(created),
+        "skipped": len(memories) - len(to_import),
+        "total_after_import": current_count + len(created),
+    }
+
+
+@router.get("/export")
+async def export_memories(
+    format: str = Query(default="json", regex="^(json|csv)$"),
+    type: str | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _addon=Depends(require_addon("advanced_memory")),
+):
+    """Export all memories as JSON or CSV. Requires advanced_memory add-on."""
+    query = select(Memory).where(Memory.user_id == user.id)
+    if type and type != "all":
+        query = query.where(Memory.type == type)
+    query = query.order_by(Memory.created_at.desc())
+
+    result = await db.execute(query)
+    memories = result.scalars().all()
+
+    if format == "csv":
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["id", "type", "content", "tags", "workflow_name", "relevance", "created_at"])
+        for m in memories:
+            writer.writerow([
+                m.id, m.type, m.content,
+                ",".join(m.tags or []),
+                m.workflow_name or "",
+                m.relevance,
+                m.created_at.isoformat() if m.created_at else "",
+            ])
+        output.seek(0)
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": "attachment; filename=memories_export.csv"},
+        )
+
+    # JSON format
+    data = [
+        {
+            "id": m.id,
+            "type": m.type,
+            "content": m.content,
+            "tags": m.tags or [],
+            "workflow_id": m.workflow_id,
+            "workflow_name": m.workflow_name,
+            "relevance": m.relevance,
+            "created_at": m.created_at.isoformat() if m.created_at else None,
+        }
+        for m in memories
+    ]
+    json_str = json.dumps(data, indent=2)
+    return StreamingResponse(
+        iter([json_str]),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=memories_export.json"},
+    )
+
+
+@router.post("/similar/{memory_id}")
+async def find_similar(
+    memory_id: str,
+    top_k: int = Query(default=5, le=20),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _addon=Depends(require_addon("advanced_memory")),
+):
+    """Find memories similar to a given memory. Requires advanced_memory add-on."""
+    # Get the source memory
+    result = await db.execute(
+        select(Memory).where(Memory.id == memory_id, Memory.user_id == user.id)
+    )
+    memory = result.scalar_one_or_none()
+    if not memory:
+        raise HTTPException(status_code=404, detail="Memory not found")
+
+    try:
+        from vector_service import search_memories
+        # Search for similar, requesting one extra to exclude self
+        results = await search_memories(
+            user_id=user.id, query=memory.content, top_k=top_k + 1
+        )
+        # Filter out the source memory itself
+        similar = [r for r in results if r["id"] != memory_id][:top_k]
+        return {"source_id": memory_id, "similar": similar}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Similar search failed: {str(e)}")

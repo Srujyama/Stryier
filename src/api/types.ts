@@ -139,6 +139,47 @@ export interface SpendSummary {
   daily_spend: { date: string; spend: number }[];
 }
 
+// ── Advanced Analytics ──
+export interface AnalyticsData {
+  forecast: {
+    projected_month_end: number;
+    daily_avg: number;
+    days_remaining: number;
+    projected_over_budget: boolean;
+    confidence: number;
+  };
+  trends: {
+    week_over_week_change: number;
+    month_over_month_change: number;
+    direction: 'up' | 'down' | 'flat';
+    daily_trend: { date: string; spend: number; runs: number }[];
+  };
+  model_comparison: {
+    model: string;
+    total_spend: number;
+    total_runs: number;
+    avg_cost_per_run: number;
+    avg_tokens_per_run: number;
+    avg_latency_ms: number;
+    cost_efficiency: number;
+  }[];
+  workflow_roi: {
+    workflow_id: string;
+    workflow_name: string;
+    total_spend: number;
+    total_runs: number;
+    avg_cost_per_run: number;
+    success_rate: number;
+    cost_trend: 'up' | 'down' | 'flat';
+  }[];
+  top_cost_drivers: {
+    name: string;
+    type: 'workflow' | 'model';
+    spend: number;
+    pct_of_total: number;
+  }[];
+}
+
 // ── Dashboard ──
 export interface DashboardStats {
   total_workflows: number;
@@ -188,6 +229,39 @@ export interface MemoryStats {
   user: number;
   agent: number;
   system: number;
+  limit?: number;
+  semantic_search?: boolean;
+}
+
+export interface MemoryInsights {
+  total_memories: number;
+  total_by_type: { user: number; agent: number; system: number };
+  storage_used_bytes: number;
+  most_common_tags: { tag: string; count: number }[];
+  memories_by_workflow: { workflow_name: string; count: number }[];
+  recent_activity: {
+    created_last_7d: number;
+    searched_last_7d: number;
+    deleted_last_7d: number;
+  };
+  avg_relevance_score: number;
+  memory_age_distribution: {
+    last_24h: number;
+    last_7d: number;
+    last_30d: number;
+    older: number;
+  };
+}
+
+export interface MemoryImportResult {
+  imported: number;
+  skipped: number;
+  total_after_import: number;
+}
+
+export interface MemorySimilarResult {
+  source_id: string;
+  similar: { id: string; content: string; score: number; type: string }[];
 }
 
 // ── Settings / Provider Keys ──

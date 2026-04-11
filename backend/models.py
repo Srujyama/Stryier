@@ -553,9 +553,9 @@ PLAN_LIMITS = {
 
 # Add-on features — each unlocks on top of the base plan
 ADDON_FEATURES = {
-    "advanced_memory":    {"memory_entries": 99999, "semantic_search": True},   # $19/mo — Pinecone semantic search, unlimited memories
-    "audit_compliance":   {"audit_retention_days": 365},                        # $29/mo — full audit trail, compliance export, anomaly detection
-    "advanced_analytics": {},                                                    # $19/mo — cost breakdowns, ROI, forecasting
+    "advanced_memory":    {"memory_entries": 99999, "semantic_search": True, "insights": True, "bulk_import": True, "export": True, "similar_search": True},   # $19/mo — Pinecone semantic search, unlimited memories, insights, import/export, similar search
+    "audit_compliance":   {"audit_retention_days": 365, "export_access": True, "anomaly_detection": True, "compliance_reports": True},  # $29/mo — full audit trail, compliance export, anomaly detection
+    "advanced_analytics": {"analytics_access": True, "export_access": True, "forecast_access": True},  # $19/mo — cost breakdowns, ROI, forecasting
     "priority_support":   {},                                                    # $49/mo — 2hr SLA, Slack channel
     "white_label":        {},                                                    # $29/mo — remove branding, custom domain
     "team_collab":        {"team_members": 25},                                  # $19/mo — 25 members, RBAC

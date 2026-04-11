@@ -56,6 +56,7 @@ const CostControlDocs = lazyLoad(() => import('./pages/docs/CostControl'));
 const APIReference = lazyLoad(() => import('./pages/docs/APIReference'));
 const IntegrationsDocs = lazyLoad(() => import('./pages/docs/Integrations'));
 const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
+const MemoryDocs = lazyLoad(() => import('./pages/docs/MemoryDocs'));
 
 function Spinner() {
   return (
@@ -147,6 +148,7 @@ export default function App() {
               <Route path="workflow-builder" element={<WorkflowBuilder />} />
               <Route path="human-in-the-loop" element={<HumanInTheLoop />} />
               <Route path="cost-control" element={<CostControlDocs />} />
+              <Route path="memory" element={<MemoryDocs />} />
               <Route path="api" element={<APIReference />} />
               <Route path="integrations" element={<IntegrationsDocs />} />
               <Route path="templates" element={<TemplatesDocs />} />
