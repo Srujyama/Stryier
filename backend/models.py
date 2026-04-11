@@ -66,8 +66,48 @@ class Workflow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
+    # Execution policy / governance
+    rate_limit_per_minute: Mapped[int] = mapped_column(Integer, default=0)  # 0 = unlimited
+    max_execution_timeout_seconds: Mapped[int] = mapped_column(Integer, default=300)
+    retry_policy: Mapped[dict] = mapped_column(JSON, default=dict)  # {max_retries, backoff_type, initial_delay_ms}
+    compliance_tags: Mapped[dict] = mapped_column(JSON, default=list)  # ["gdpr", "hipaa", "sox"]
+
     owner: Mapped["User"] = relationship(back_populates="workflows")
     runs: Mapped[list["WorkflowRun"]] = relationship(back_populates="workflow", cascade="all, delete-orphan")
+    versions: Mapped[list["WorkflowVersion"]] = relationship(back_populates="workflow", cascade="all, delete-orphan")
+
+
+class WorkflowVersion(Base):
+    """Immutable snapshot of a workflow at a point in time."""
+    __tablename__ = "workflow_versions"
+    __table_args__ = (Index("ix_wf_versions_workflow", "workflow_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    workflow_id: Mapped[str] = mapped_column(String(36), ForeignKey("workflows.id"), nullable=False)
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    canvas_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    published_by: Mapped[str] = mapped_column(String(255), default="")
+    change_summary: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, published, archived
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    workflow: Mapped["Workflow"] = relationship(back_populates="versions")
+
+
+class WorkflowApprovalChain(Base):
+    """Multi-step approval chain for workflow changes and high-risk runs."""
+    __tablename__ = "workflow_approval_chains"
+    __table_args__ = (Index("ix_wf_approval_chains_workflow", "workflow_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    workflow_id: Mapped[str] = mapped_column(String(36), ForeignKey("workflows.id"), nullable=False)
+    step_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    approver_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    approver_role: Mapped[str] = mapped_column(String(50), default="specific_user")  # specific_user, team_role, any_team_member
+    is_required: Mapped[bool] = mapped_column(Boolean, default=True)
+    timeout_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    timeout_action: Mapped[str] = mapped_column(String(20), default="reject")  # approve, reject, escalate
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class WorkflowRun(Base):
@@ -336,6 +376,12 @@ class Chatbot(Base):
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     embed_id: Mapped[str] = mapped_column(String(20), unique=True, default=lambda: "cb_" + new_id()[:12])
+    # Governance
+    log_retention_days: Mapped[int] = mapped_column(Integer, default=30)
+    moderation_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    moderation_config: Mapped[dict] = mapped_column(JSON, default=dict)  # {block_profanity, block_topics[], escalation_threshold, quality_monitoring}
+    feedback_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    escalation_config: Mapped[dict] = mapped_column(JSON, default=dict)  # {enabled, email, slack_channel, workflow_id, auto_escalate_after_messages}
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -358,6 +404,36 @@ class ChatbotConversation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     chatbot: Mapped["Chatbot"] = relationship(back_populates="conversations")
+
+
+class ChatbotFeedback(Base):
+    """Visitor feedback on chatbot responses."""
+    __tablename__ = "chatbot_feedback"
+    __table_args__ = (Index("ix_chatbot_feedback_chatbot", "chatbot_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    conversation_id: Mapped[str] = mapped_column(String(36), ForeignKey("chatbot_conversations.id"), nullable=False)
+    chatbot_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)  # 1-5
+    comment: Mapped[str] = mapped_column(Text, default="")
+    message_index: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ChatbotModerationLog(Base):
+    """Log of moderation actions on chatbot messages."""
+    __tablename__ = "chatbot_moderation_logs"
+    __table_args__ = (Index("ix_chatbot_mod_chatbot", "chatbot_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    conversation_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    chatbot_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    message_text: Mapped[str] = mapped_column(Text, default="")
+    direction: Mapped[str] = mapped_column(String(10), default="inbound")  # inbound, outbound
+    violation_type: Mapped[str] = mapped_column(String(50), nullable=False)  # profanity, off_topic, pii, harmful, blocked_topic
+    action_taken: Mapped[str] = mapped_column(String(20), nullable=False)  # blocked, flagged, escalated, redacted
+    confidence: Mapped[float] = mapped_column(Float, default=1.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 # ── AI Agents ──
@@ -384,6 +460,12 @@ class Agent(Base):
     cron_expression: Mapped[str] = mapped_column(String(100), default="")
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Governance
+    guardrails_config: Mapped[dict] = mapped_column(JSON, default=dict)  # {pii_detection, pii_action, content_filter_keywords, ...}
+    sandbox_mode: Mapped[bool] = mapped_column(Boolean, default=False)
+    permission_scopes: Mapped[dict] = mapped_column(JSON, default=list)  # ["slack:read", "slack:write", "gmail:send"]
+    kill_switch: Mapped[bool] = mapped_column(Boolean, default=False)
+    dangerous_action_approval: Mapped[dict] = mapped_column(JSON, default=list)  # ["gmail:send", "http_request"]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -441,6 +523,27 @@ class AgentActionLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     run: Mapped["AgentRun"] = relationship(back_populates="action_logs")
+
+
+class AgentApproval(Base):
+    """Approval gate for dangerous agent actions."""
+    __tablename__ = "agent_approvals"
+    __table_args__ = (
+        Index("ix_agent_approvals_run", "run_id"),
+        Index("ix_agent_approvals_status", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("agent_runs.id"), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    action_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    tool_input: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, approved, rejected
+    decided_by: Mapped[str] = mapped_column(String(255), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 # ── Tables (Spreadsheet Database) ──
@@ -554,6 +657,46 @@ class Invoice(Base):
 
 
 # ── Audit Trail ──
+
+class Deployment(Base):
+    """Cloud deployment of a workflow, agent, or chatbot."""
+    __tablename__ = "deployments"
+    __table_args__ = (
+        Index("ix_deployments_user", "user_id"),
+        Index("ix_deployments_resource", "resource_type", "resource_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(20), nullable=False)  # workflow, agent, chatbot
+    resource_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    resource_name: Mapped[str] = mapped_column(String(255), default="")
+    deploy_target: Mapped[str] = mapped_column(String(30), default="serverless")  # serverless, container, edge
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, building, deploying, active, stopped, failed, terminated
+    deploy_url: Mapped[str] = mapped_column(String(500), default="")
+    region: Mapped[str] = mapped_column(String(30), default="us-east-1")
+    config: Mapped[dict] = mapped_column(JSON, default=dict)  # {memory_mb, timeout_seconds, min_instances, max_instances, env_vars}
+    cost_estimate_monthly: Mapped[float] = mapped_column(Float, default=0.0)
+    actual_cost_mtd: Mapped[float] = mapped_column(Float, default=0.0)  # month-to-date actual cost
+    invocations_mtd: Mapped[int] = mapped_column(Integer, default=0)
+    last_deployed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_invoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class DeploymentLog(Base):
+    """Deployment action log."""
+    __tablename__ = "deployment_logs"
+    __table_args__ = (Index("ix_deploy_logs_deployment", "deployment_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    deployment_id: Mapped[str] = mapped_column(String(36), ForeignKey("deployments.id"), nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)  # create, build, deploy, scale, stop, error, invoke
+    status: Mapped[str] = mapped_column(String(20), default="success")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
 
 class AuditLog(Base):
     """Immutable audit log entry for compliance and transparency."""

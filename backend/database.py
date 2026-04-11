@@ -80,6 +80,23 @@ async def init_db():
                 ("agent_action_logs", "input_tokens", "INTEGER DEFAULT 0"),
                 ("agent_action_logs", "output_tokens", "INTEGER DEFAULT 0"),
                 ("agent_action_logs", "model", "TEXT DEFAULT ''"),
+                # Chatbot governance columns
+                ("chatbots", "log_retention_days", "INTEGER DEFAULT 30"),
+                ("chatbots", "moderation_enabled", "BOOLEAN DEFAULT 0"),
+                ("chatbots", "moderation_config", "TEXT DEFAULT '{}'"),
+                ("chatbots", "feedback_enabled", "BOOLEAN DEFAULT 1"),
+                ("chatbots", "escalation_config", "TEXT DEFAULT '{}'"),
+                # Workflow governance columns
+                ("workflows", "rate_limit_per_minute", "INTEGER DEFAULT 0"),
+                ("workflows", "max_execution_timeout_seconds", "INTEGER DEFAULT 300"),
+                ("workflows", "retry_policy", "TEXT DEFAULT '{}'"),
+                ("workflows", "compliance_tags", "TEXT DEFAULT '[]'"),
+                # Agent governance columns
+                ("agents", "guardrails_config", "TEXT DEFAULT '{}'"),
+                ("agents", "sandbox_mode", "BOOLEAN DEFAULT 0"),
+                ("agents", "permission_scopes", "TEXT DEFAULT '[]'"),
+                ("agents", "kill_switch", "BOOLEAN DEFAULT 0"),
+                ("agents", "dangerous_action_approval", "TEXT DEFAULT '[]'"),
             ]
             for table, column, col_type in migrations:
                 try:

@@ -8,9 +8,10 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select, func, cast, Date
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Chatbot, ChatbotConversation, UserProviderKey, new_id
+from models import User, Chatbot, ChatbotConversation, ChatbotFeedback, ChatbotModerationLog, UserProviderKey, new_id
 from auth import get_current_user
 from ai_service import call_ai
+from moderation import moderate_message
 
 # ── Authenticated chatbot management routes ──
 
@@ -141,6 +142,25 @@ async def get_chatbot(
     return data
 
 
+@router.get("/{chatbot_id}/export")
+async def export_chatbot_endpoint(
+    chatbot_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export a chatbot in Stryda open format."""
+    from export_engine import export_chatbot
+
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
+    )
+    cb = result.scalar_one_or_none()
+    if not cb:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    return export_chatbot(cb)
+
+
 @router.put("/{chatbot_id}")
 async def update_chatbot(
     chatbot_id: str,
@@ -159,6 +179,8 @@ async def update_chatbot(
         "name", "instructions", "model", "welcome_message", "placeholder_text",
         "primary_color", "position", "avatar_url", "knowledge_text", "knowledge_urls",
         "max_tokens", "temperature", "connected_integrations", "is_active",
+        "log_retention_days", "moderation_enabled", "moderation_config",
+        "feedback_enabled", "escalation_config",
     ]
     for field in allowed_fields:
         if field in req:
@@ -212,6 +234,8 @@ async def list_conversations(
     db: AsyncSession = Depends(get_db),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    search: str = Query("", description="Search messages text"),
+    status: str = Query("", description="Filter by status: active, escalated, closed"),
 ):
     # Verify ownership
     result = await db.execute(
@@ -220,14 +244,24 @@ async def list_conversations(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Chatbot not found")
 
-    result = await db.execute(
-        select(ChatbotConversation)
-        .where(ChatbotConversation.chatbot_id == chatbot_id)
-        .order_by(ChatbotConversation.updated_at.desc())
-        .limit(limit)
-        .offset(offset)
-    )
+    query = select(ChatbotConversation).where(ChatbotConversation.chatbot_id == chatbot_id)
+    if status:
+        query = query.where(ChatbotConversation.status == status)
+    query = query.order_by(ChatbotConversation.updated_at.desc()).limit(limit).offset(offset)
+
+    result = await db.execute(query)
     convs = result.scalars().all()
+
+    # Client-side search on messages JSON (SQLite JSON support is limited)
+    if search:
+        search_lower = search.lower()
+        filtered = []
+        for c in convs:
+            msgs = c.messages or []
+            if any(search_lower in (m.get("content", "")).lower() for m in msgs):
+                filtered.append(c)
+        convs = filtered
+
     return [
         {
             "id": c.id,
@@ -392,6 +426,32 @@ async def get_chatbot_analytics(
     )
     conversations_today = today_result.scalar() or 0
 
+    # Average feedback rating
+    avg_rating_result = await db.execute(
+        select(func.avg(ChatbotFeedback.rating)).where(
+            ChatbotFeedback.chatbot_id == cb.id
+        )
+    )
+    avg_rating = avg_rating_result.scalar()
+    avg_rating = round(float(avg_rating), 2) if avg_rating else None
+
+    # Moderation flags count
+    mod_count_result = await db.execute(
+        select(func.count()).select_from(ChatbotModerationLog).where(
+            ChatbotModerationLog.chatbot_id == cb.id
+        )
+    )
+    moderation_flags = mod_count_result.scalar() or 0
+
+    # Escalation count
+    escalation_result = await db.execute(
+        select(func.count()).select_from(ChatbotConversation).where(
+            ChatbotConversation.chatbot_id == cb.id,
+            ChatbotConversation.status == "escalated",
+        )
+    )
+    escalation_count = escalation_result.scalar() or 0
+
     return {
         "total_conversations": total_conversations,
         "total_messages": total_messages,
@@ -399,6 +459,9 @@ async def get_chatbot_analytics(
         "total_cost": round(total_cost, 6),
         "avg_messages_per_conversation": avg_messages,
         "conversations_today": conversations_today,
+        "avg_rating": avg_rating,
+        "moderation_flags": moderation_flags,
+        "escalation_count": escalation_count,
     }
 
 
@@ -697,7 +760,33 @@ async def embed_chat(
     else:
         full_user_message = message
 
-    # 5. Get the chatbot owner's API key (BYOK) if available
+    # 5. Moderate inbound user message
+    if cb.moderation_enabled and cb.moderation_config:
+        mod_result = moderate_message(message, cb.moderation_config)
+        if not mod_result.passed:
+            # Log moderation violations
+            for v in mod_result.violations:
+                log_entry = ChatbotModerationLog(
+                    conversation_id=conversation.id,
+                    chatbot_id=cb.id,
+                    message_text=message[:500],
+                    direction="inbound",
+                    violation_type=v["type"],
+                    action_taken="blocked",
+                    confidence=v.get("confidence", 1.0),
+                )
+                db.add(log_entry)
+            await db.commit()
+            return {
+                "response": "I'm sorry, but I can't process that message. Please rephrase your question.",
+                "session_id": session_id,
+                "moderated": True,
+            }
+        if mod_result.should_escalate:
+            conversation.status = "escalated"
+            await db.flush()
+
+    # 6. Get the chatbot owner's API key (BYOK) if available
     user_api_key = None
     try:
         provider = "anthropic" if cb.model.startswith("claude") else "openai"
@@ -715,7 +804,7 @@ async def embed_chat(
     except Exception:
         pass  # Fall back to platform key
 
-    # 6. Call AI
+    # 7. Call AI
     try:
         ai_result = await call_ai(
             system_prompt=system_prompt,
@@ -730,13 +819,33 @@ async def embed_chat(
 
     assistant_text = ai_result["text"]
 
-    # 7. Append user message + assistant response to conversation messages
+    # 8. Moderate outbound AI response
+    if cb.moderation_enabled and cb.moderation_config:
+        out_mod = moderate_message(assistant_text, cb.moderation_config)
+        if not out_mod.passed:
+            # Log and redact the response
+            for v in out_mod.violations:
+                log_entry = ChatbotModerationLog(
+                    conversation_id=conversation.id,
+                    chatbot_id=cb.id,
+                    message_text=assistant_text[:500],
+                    direction="outbound",
+                    violation_type=v["type"],
+                    action_taken="redacted",
+                    confidence=v.get("confidence", 1.0),
+                )
+                db.add(log_entry)
+            assistant_text = out_mod.redacted_text
+        if out_mod.should_escalate and conversation.status != "escalated":
+            conversation.status = "escalated"
+
+    # 9. Append user message + assistant response to conversation messages
     updated_messages = list(history)
     updated_messages.append({"role": "user", "content": message})
     updated_messages.append({"role": "assistant", "content": assistant_text})
     conversation.messages = updated_messages
 
-    # 8. Update conversation tokens/cost
+    # 10. Update conversation tokens/cost
     conversation.total_tokens = (conversation.total_tokens or 0) + ai_result.get("input_tokens", 0) + ai_result.get("output_tokens", 0)
     conversation.total_cost = round((conversation.total_cost or 0) + ai_result.get("cost", 0), 6)
 
@@ -746,6 +855,183 @@ async def embed_chat(
         "response": assistant_text,
         "session_id": session_id,
     }
+
+
+# ── Governance endpoints ──
+
+
+@router.get("/{chatbot_id}/feedback")
+async def list_feedback(
+    chatbot_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List feedback entries for a chatbot."""
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    result = await db.execute(
+        select(ChatbotFeedback)
+        .where(ChatbotFeedback.chatbot_id == chatbot_id)
+        .order_by(ChatbotFeedback.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    entries = result.scalars().all()
+    return [
+        {
+            "id": f.id,
+            "conversation_id": f.conversation_id,
+            "rating": f.rating,
+            "comment": f.comment,
+            "message_index": f.message_index,
+            "created_at": f.created_at.isoformat() if f.created_at else None,
+        }
+        for f in entries
+    ]
+
+
+@router.get("/{chatbot_id}/moderation-logs")
+async def list_moderation_logs(
+    chatbot_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List moderation log entries for a chatbot."""
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    result = await db.execute(
+        select(ChatbotModerationLog)
+        .where(ChatbotModerationLog.chatbot_id == chatbot_id)
+        .order_by(ChatbotModerationLog.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    entries = result.scalars().all()
+    return [
+        {
+            "id": e.id,
+            "conversation_id": e.conversation_id,
+            "message_text": e.message_text,
+            "direction": e.direction,
+            "violation_type": e.violation_type,
+            "action_taken": e.action_taken,
+            "confidence": e.confidence,
+            "created_at": e.created_at.isoformat() if e.created_at else None,
+        }
+        for e in entries
+    ]
+
+
+@router.put("/{chatbot_id}/moderation")
+async def update_moderation(
+    chatbot_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update moderation settings for a chatbot."""
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
+    )
+    cb = result.scalar_one_or_none()
+    if not cb:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    if "moderation_enabled" in req:
+        cb.moderation_enabled = bool(req["moderation_enabled"])
+    if "moderation_config" in req:
+        cb.moderation_config = req["moderation_config"]
+
+    await db.commit()
+    await db.refresh(cb)
+    return {
+        "moderation_enabled": cb.moderation_enabled,
+        "moderation_config": cb.moderation_config,
+    }
+
+
+@router.put("/{chatbot_id}/escalation")
+async def update_escalation(
+    chatbot_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update escalation config for a chatbot."""
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
+    )
+    cb = result.scalar_one_or_none()
+    if not cb:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    if "escalation_config" in req:
+        cb.escalation_config = req["escalation_config"]
+
+    await db.commit()
+    await db.refresh(cb)
+    return {"escalation_config": cb.escalation_config}
+
+
+# ── Public feedback endpoint ──
+
+
+@embed_router.post("/{embed_id}/feedback")
+async def submit_feedback(
+    embed_id: str,
+    req: dict,
+    db: AsyncSession = Depends(get_db),
+):
+    """Public endpoint for visitors to submit feedback on chatbot responses."""
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.embed_id == embed_id)
+    )
+    cb = result.scalar_one_or_none()
+    if not cb:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+    if not cb.feedback_enabled:
+        raise HTTPException(status_code=403, detail="Feedback is disabled for this chatbot")
+
+    conversation_id = req.get("conversation_id", "").strip()
+    if not conversation_id:
+        raise HTTPException(status_code=400, detail="conversation_id is required")
+
+    rating = req.get("rating")
+    if not isinstance(rating, int) or rating < 1 or rating > 5:
+        raise HTTPException(status_code=400, detail="rating must be an integer between 1 and 5")
+
+    # Verify conversation belongs to this chatbot
+    conv_result = await db.execute(
+        select(ChatbotConversation).where(
+            ChatbotConversation.id == conversation_id,
+            ChatbotConversation.chatbot_id == cb.id,
+        )
+    )
+    if not conv_result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    feedback = ChatbotFeedback(
+        conversation_id=conversation_id,
+        chatbot_id=cb.id,
+        rating=rating,
+        comment=(req.get("comment") or "")[:1000],
+        message_index=req.get("message_index", 0),
+    )
+    db.add(feedback)
+    await db.commit()
+    return {"id": feedback.id, "message": "Feedback submitted"}
 
 
 # ── Helpers ──
@@ -769,6 +1055,11 @@ def _chatbot_to_dict(cb: Chatbot) -> dict:
         "connected_integrations": cb.connected_integrations,
         "is_active": cb.is_active,
         "embed_id": cb.embed_id,
+        "log_retention_days": cb.log_retention_days,
+        "moderation_enabled": cb.moderation_enabled,
+        "moderation_config": cb.moderation_config,
+        "feedback_enabled": cb.feedback_enabled,
+        "escalation_config": cb.escalation_config,
         "created_at": cb.created_at.isoformat() if cb.created_at else None,
         "updated_at": cb.updated_at.isoformat() if cb.updated_at else None,
     }

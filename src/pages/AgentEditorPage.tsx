@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Save, Play, Settings, Wrench, Activity, Loader2, Bot,
   ChevronDown, ChevronRight, Check, XCircle, Clock, DollarSign,
-  Shield, AlertCircle, Cpu, Zap, Code2,
+  Shield, AlertCircle, Cpu, Zap, Code2, Power, FileDown, Eye, Ban,
+  ShieldAlert, Lock, X, Plus,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
@@ -65,6 +66,22 @@ interface AgentRun {
   error: string | null;
 }
 
+interface GuardrailsConfig {
+  pii_detection_enabled: boolean;
+  pii_action: 'warn' | 'redact' | 'block';
+  content_filter_keywords: string;
+}
+
+interface PermissionsConfig {
+  permission_scopes: string[];
+  dangerous_action_approval: string[];
+}
+
+interface AgentSafetyStatus {
+  is_killed: boolean;
+  sandbox_mode: boolean;
+}
+
 // ── API helper ──
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -101,7 +118,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
   cancelled: { label: 'Cancelled', color: 'text-muted-foreground',              bg: 'bg-muted',          borderColor: 'border-border',         variant: 'secondary' },
 };
 
-type TabId = 'configure' | 'tools' | 'activity' | 'deploy';
+type TabId = 'configure' | 'tools' | 'activity' | 'deploy' | 'governance';
 
 // ── Component ──
 
@@ -135,6 +152,24 @@ export default function AgentEditorPage() {
   const [selectedRun, setSelectedRun] = useState<AgentRun | null>(null);
   const [running, setRunning] = useState(false);
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set());
+
+  // Governance state
+  const [guardrails, setGuardrails] = useState<GuardrailsConfig>({
+    pii_detection_enabled: false,
+    pii_action: 'warn',
+    content_filter_keywords: '',
+  });
+  const [guardrailsSaving, setGuardrailsSaving] = useState(false);
+  const [permissions, setPermissions] = useState<PermissionsConfig>({
+    permission_scopes: [],
+    dangerous_action_approval: [],
+  });
+  const [permissionsSaving, setPermissionsSaving] = useState(false);
+  const [safetyStatus, setSafetyStatus] = useState<AgentSafetyStatus>({ is_killed: false, sandbox_mode: false });
+  const [killLoading, setKillLoading] = useState(false);
+  const [sandboxLoading, setSandboxLoading] = useState(false);
+  const [newScope, setNewScope] = useState('');
+  const [newDangerousAction, setNewDangerousAction] = useState('');
 
   // UI
   const [activeTab, setActiveTab] = useState<TabId>('configure');
@@ -274,6 +309,113 @@ export default function AgentEditorPage() {
     });
   };
 
+  // ── Governance handlers ──
+
+  const handleSaveGuardrails = async () => {
+    if (!guardDemo('save guardrails')) return;
+    if (!id) return;
+    setGuardrailsSaving(true);
+    try {
+      await apiFetch(`/api/agents/${id}/guardrails`, {
+        method: 'PUT',
+        body: JSON.stringify({ guardrails_config: guardrails }),
+      });
+      showToast('success', 'Guardrails saved');
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    } finally { setGuardrailsSaving(false); }
+  };
+
+  const handleSavePermissions = async () => {
+    if (!guardDemo('save permissions')) return;
+    if (!id) return;
+    setPermissionsSaving(true);
+    try {
+      await apiFetch(`/api/agents/${id}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify(permissions),
+      });
+      showToast('success', 'Permissions saved');
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    } finally { setPermissionsSaving(false); }
+  };
+
+  const handleKillSwitch = async () => {
+    if (!guardDemo('activate kill switch')) return;
+    if (!id) return;
+    setKillLoading(true);
+    try {
+      const endpoint = safetyStatus.is_killed ? 'resume' : 'kill';
+      await apiFetch(`/api/agents/${id}/${endpoint}`, { method: 'POST' });
+      setSafetyStatus(prev => ({ ...prev, is_killed: !prev.is_killed }));
+      showToast('success', safetyStatus.is_killed ? 'Agent resumed' : 'Agent killed');
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    } finally { setKillLoading(false); }
+  };
+
+  const handleToggleSandbox = async () => {
+    if (!guardDemo('toggle sandbox mode')) return;
+    if (!id) return;
+    setSandboxLoading(true);
+    try {
+      await apiFetch(`/api/agents/${id}/sandbox`, {
+        method: 'PUT',
+        body: JSON.stringify({ sandbox_mode: !safetyStatus.sandbox_mode }),
+      });
+      setSafetyStatus(prev => ({ ...prev, sandbox_mode: !prev.sandbox_mode }));
+      showToast('success', safetyStatus.sandbox_mode ? 'Sandbox mode disabled' : 'Sandbox mode enabled');
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    } finally { setSandboxLoading(false); }
+  };
+
+  const handleExportAgent = async () => {
+    if (!id) return;
+    try {
+      const user = auth.currentUser;
+      const token = user ? await user.getIdToken() : null;
+      const res = await fetch(`${BASE_URL}/api/agents/${id}/export`, {
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+      if (!res.ok) throw new Error(`Export failed: ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `agent-${id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showToast('error', (e as Error).message);
+    }
+  };
+
+  const addScope = () => {
+    const trimmed = newScope.trim();
+    if (trimmed && !permissions.permission_scopes.includes(trimmed)) {
+      setPermissions(prev => ({ ...prev, permission_scopes: [...prev.permission_scopes, trimmed] }));
+      setNewScope('');
+    }
+  };
+
+  const removeScope = (scope: string) => {
+    setPermissions(prev => ({ ...prev, permission_scopes: prev.permission_scopes.filter(s => s !== scope) }));
+  };
+
+  const addDangerousAction = () => {
+    const trimmed = newDangerousAction.trim();
+    if (trimmed && !permissions.dangerous_action_approval.includes(trimmed)) {
+      setPermissions(prev => ({ ...prev, dangerous_action_approval: [...prev.dangerous_action_approval, trimmed] }));
+      setNewDangerousAction('');
+    }
+  };
+
+  const removeDangerousAction = (action: string) => {
+    setPermissions(prev => ({ ...prev, dangerous_action_approval: prev.dangerous_action_approval.filter(a => a !== action) }));
+  };
+
   const formatDuration = (ms: number) => {
     if (ms < 1000) return `${ms}ms`;
     if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
@@ -312,6 +454,7 @@ export default function AgentEditorPage() {
     { id: 'configure', label: 'Configure', icon: Settings },
     { id: 'tools', label: 'Tools', icon: Wrench },
     { id: 'activity', label: 'Activity', icon: Activity },
+    { id: 'governance', label: 'Governance', icon: Shield },
     { id: 'deploy', label: 'Deploy', icon: Code2 },
   ];
 
@@ -709,6 +852,200 @@ export default function AgentEditorPage() {
     </div>
   );
 
+  const renderGovernance = () => (
+    <div className="space-y-8 max-w-2xl">
+      {/* Guardrails */}
+      <Card className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Eye size={16} className="text-amber-400" />
+          <h3 className="text-sm font-semibold">Guardrails</h3>
+        </div>
+        <div className="space-y-4">
+          {/* PII Detection toggle */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">PII Detection</p>
+              <p className="text-xs text-muted-foreground">Detect personally identifiable information in agent I/O</p>
+            </div>
+            <button
+              onClick={() => setGuardrails(g => ({ ...g, pii_detection_enabled: !g.pii_detection_enabled }))}
+              className={`relative w-11 h-6 rounded-full transition-colors ${guardrails.pii_detection_enabled ? 'bg-amber-500' : 'bg-muted'}`}
+            >
+              <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${guardrails.pii_detection_enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+
+          {/* PII Action */}
+          {guardrails.pii_detection_enabled && (
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">PII Action</label>
+              <select
+                value={guardrails.pii_action}
+                onChange={e => setGuardrails(g => ({ ...g, pii_action: e.target.value as 'warn' | 'redact' | 'block' }))}
+                className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none"
+              >
+                <option value="warn">Warn</option>
+                <option value="redact">Redact</option>
+                <option value="block">Block</option>
+              </select>
+            </div>
+          )}
+
+          {/* Content filter keywords */}
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Content Filter Keywords</label>
+            <Textarea
+              value={guardrails.content_filter_keywords}
+              onChange={e => setGuardrails(g => ({ ...g, content_filter_keywords: e.target.value }))}
+              placeholder="Enter comma-separated keywords to filter (e.g., password, secret, credential)"
+              rows={3}
+              className="text-sm"
+            />
+            <p className="text-[10px] text-muted-foreground mt-1">Comma-separated list of keywords to detect and filter</p>
+          </div>
+
+          <Button onClick={handleSaveGuardrails} disabled={guardrailsSaving} className="gap-1.5">
+            {guardrailsSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            {guardrailsSaving ? 'Saving...' : 'Save Guardrails'}
+          </Button>
+        </div>
+      </Card>
+
+      {/* Permissions */}
+      <Card className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Lock size={16} className="text-blue-400" />
+          <h3 className="text-sm font-semibold">Permissions</h3>
+        </div>
+        <div className="space-y-4">
+          {/* Permission scopes */}
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Permission Scopes</label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {permissions.permission_scopes.map(scope => (
+                <span key={scope} className="flex items-center gap-1 px-2 py-1 bg-blue-500/15 border border-blue-500/20 text-blue-400 rounded-full text-[11px] font-medium">
+                  {scope}
+                  <button onClick={() => removeScope(scope)} className="hover:text-blue-200 transition-colors"><X size={10} /></button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={newScope}
+                onChange={e => setNewScope(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addScope(); } }}
+                placeholder="e.g., slack:read, gmail:send"
+                className="text-sm"
+              />
+              <Button variant="outline" size="sm" onClick={addScope} className="shrink-0 gap-1">
+                <Plus size={12} /> Add
+              </Button>
+            </div>
+          </div>
+
+          {/* Dangerous actions */}
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Dangerous Actions Requiring Approval</label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {permissions.dangerous_action_approval.map(action => (
+                <span key={action} className="flex items-center gap-1 px-2 py-1 bg-red-500/15 border border-red-500/20 text-red-400 rounded-full text-[11px] font-medium">
+                  {action}
+                  <button onClick={() => removeDangerousAction(action)} className="hover:text-red-200 transition-colors"><X size={10} /></button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={newDangerousAction}
+                onChange={e => setNewDangerousAction(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addDangerousAction(); } }}
+                placeholder="e.g., delete_data, send_email, modify_permissions"
+                className="text-sm"
+              />
+              <Button variant="outline" size="sm" onClick={addDangerousAction} className="shrink-0 gap-1">
+                <Plus size={12} /> Add
+              </Button>
+            </div>
+          </div>
+
+          <Button onClick={handleSavePermissions} disabled={permissionsSaving} className="gap-1.5">
+            {permissionsSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            {permissionsSaving ? 'Saving...' : 'Save Permissions'}
+          </Button>
+        </div>
+      </Card>
+
+      {/* Safety Controls */}
+      <Card className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <ShieldAlert size={16} className="text-red-400" />
+          <h3 className="text-sm font-semibold">Safety Controls</h3>
+        </div>
+        <div className="space-y-5">
+          {/* Kill Switch */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium flex items-center gap-2">
+                Kill Switch
+                {safetyStatus.is_killed && (
+                  <Badge variant="destructive" className="text-[10px] uppercase">Killed</Badge>
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">Immediately halt all agent operations</p>
+            </div>
+            <Button
+              onClick={handleKillSwitch}
+              disabled={killLoading}
+              variant={safetyStatus.is_killed ? 'outline' : 'destructive'}
+              className={`gap-1.5 ${!safetyStatus.is_killed ? 'bg-red-600 hover:bg-red-700 shadow-lg shadow-red-600/25' : ''}`}
+            >
+              {killLoading ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : safetyStatus.is_killed ? (
+                <Play size={14} />
+              ) : (
+                <Power size={14} />
+              )}
+              {safetyStatus.is_killed ? 'Resume Agent' : 'Kill Agent'}
+            </Button>
+          </div>
+
+          {/* Sandbox Mode */}
+          <div className="flex items-center justify-between border-t border-border pt-4">
+            <div>
+              <p className="text-sm font-medium flex items-center gap-2">
+                Sandbox Mode
+                {safetyStatus.sandbox_mode && (
+                  <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/20 text-[10px] uppercase">Active</Badge>
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">Run agent in isolated sandbox without side effects</p>
+            </div>
+            <button
+              onClick={handleToggleSandbox}
+              disabled={sandboxLoading}
+              className={`relative w-11 h-6 rounded-full transition-colors disabled:opacity-50 ${safetyStatus.sandbox_mode ? 'bg-amber-500' : 'bg-muted'}`}
+            >
+              <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${safetyStatus.sandbox_mode ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Export */}
+      <Card className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <FileDown size={16} className="text-zinc-400" />
+          <h3 className="text-sm font-semibold">Export</h3>
+        </div>
+        <p className="text-xs text-muted-foreground mb-4">Download this agent configuration as a JSON file for backup or migration.</p>
+        <Button onClick={handleExportAgent} variant="outline" className="gap-1.5">
+          <FileDown size={14} /> Export Agent JSON
+        </Button>
+      </Card>
+    </div>
+  );
+
   // ── Render ──
 
   return (
@@ -780,6 +1117,7 @@ export default function AgentEditorPage() {
         {activeTab === 'configure' && renderConfigure()}
         {activeTab === 'tools' && renderTools()}
         {activeTab === 'activity' && renderActivity()}
+        {activeTab === 'governance' && renderGovernance()}
         {activeTab === 'deploy' && (
           <Card className="p-6">
             <h3 className="text-lg font-semibold mb-1">Deploy & Integrate</h3>

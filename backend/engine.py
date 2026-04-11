@@ -16,6 +16,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from models import Workflow, WorkflowRun, Approval, CostLog, BudgetConfig
 from ai_service import call_ai, estimate_node_cost
+from execution_policy import enforce_rate_limit, apply_retry_policy, apply_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -144,121 +145,47 @@ async def execute_workflow(run_id: str, db: AsyncSession):
     )
     budget_config = result.scalar_one_or_none()
 
+    # ── Enforce rate limit ──
+    if getattr(workflow, "rate_limit_per_minute", 0) and workflow.rate_limit_per_minute > 0:
+        try:
+            enforce_rate_limit(workflow)
+        except Exception as e:
+            await _fail_run(run, db, str(e))
+            return
+
     # ── Restore serialized state ──
     # node_results is our full state snapshot: {node_id: {status, result}}
     # accumulated_context is rebuilt from node_results + input_data
     node_results: dict = dict(run.node_results) if run.node_results else {}
     accumulated_context: dict = _rebuild_context(run.input_data, node_results)
 
-    # ── Walk nodes ──
-    for node in execution_order:
-        node_id = node.get("id", "")
-        node_data = node.get("data", {})
-        node_type = node_data.get("type", "ai_action")
+    # ── Walk nodes (wrapped in execution timeout) ──
+    timeout_seconds = getattr(workflow, "max_execution_timeout_seconds", 0) or 0
 
-        # Update current position (for UI tracking)
-        run.current_node_id = node_id
-        run.status = "running"
-        await db.commit()
+    async def _run_all_nodes():
+        nonlocal node_results, accumulated_context
+        await _walk_nodes(
+            execution_order, adjacency, node_results, accumulated_context,
+            run, workflow, budget_config, db,
+        )
 
-        # Skip already completed nodes (critical for resume correctness)
-        if node_id in node_results and node_results[node_id].get("status") == "completed":
-            # Restore context from this node's result
-            if node_id not in accumulated_context:
-                accumulated_context[node_id] = node_results[node_id].get("result", {})
-            continue
-
-        # Skip nodes that were skipped by condition routing
-        if node_id in node_results and node_results[node_id].get("status") == "skipped":
-            continue
-
-        # ── HITL gate check ──
-        if node_data.get("requiresApproval", False):
-            gate_result = await _check_approval_gate(
-                run, node_id, node_data, node_type, accumulated_context, workflow.name, db
-            )
-            if gate_result == "wait":
-                return  # Paused, state is serialized in DB
-            elif gate_result == "rejected":
-                run.status = "cancelled"
-                run.output_data = {
-                    "message": f"Rejected at node '{node_data.get('label', node_id)}'",
-                    "rejected_at": node_id,
-                    **accumulated_context,
-                }
-                run.completed_at = datetime.now(timezone.utc)
-                await db.commit()
-                return
-
-        # ── Budget checks (per-run, daily, monthly) before AI nodes ──
-        if node_type in ("ai_action", "ai_decision", "ai_transform"):
-            budget_result = await _check_budgets(
-                run, workflow, budget_config, node_id, node_data, accumulated_context, db
-            )
-            if budget_result == "wait":
-                return  # Paused for budget approval
-            elif budget_result == "rejected":
-                run.status = "cancelled"
-                run.output_data = {"message": f"Budget exceeded and rejected at node '{node_data.get('label', node_id)}'"}
-                run.completed_at = datetime.now(timezone.utc)
-                await db.commit()
-                return
-
-        # ── Execute the node ──
+    if timeout_seconds > 0:
         try:
-            node_result = await _execute_node(node, accumulated_context, run, workflow, db)
-
-            # Condition routing: if condition_met is False, mark downstream as skipped
-            if node_type == "condition" and not node_result.get("condition_met", True):
-                # Mark this node as completed but flag the false branch
-                node_results[node_id] = {"status": "completed", "result": node_result}
-                accumulated_context[node_id] = node_result
-                run.node_results = node_results
-                await db.commit()
-                # Don't skip - the topological order handles it. The false result
-                # is in context for downstream nodes to check.
-                continue
-
-            # Normal completion
-            node_results[node_id] = {"status": "completed", "result": node_result}
-            accumulated_context[node_id] = node_result
-
-            # Persist state after every node (crash recovery)
-            # Safe-serialize to avoid circular references
-            import json as _json
-            try:
-                run.node_results = _json.loads(_json.dumps(node_results, default=str))
-            except (ValueError, TypeError):
-                run.node_results = {k: {"status": v.get("status", "unknown"), "result": str(v.get("result", ""))[:2000]} if isinstance(v, dict) else str(v) for k, v in node_results.items()}
-            await db.commit()
-
+            await apply_timeout(lambda: _run_all_nodes(), timeout_seconds)
         except Exception as e:
-            error_category, sanitized_msg = categorize_error(e)
-            logger.error(
-                f"Node {node_id} failed in run {run.id} "
-                f"[{error_category}]: {sanitized_msg}",
-                exc_info=True,
-            )
-            node_results[node_id] = {
-                "status": "failed",
-                "error": sanitized_msg,
-                "error_category": error_category,
-            }
-            run.node_results = node_results
-            run.status = "failed"
-            run.output_data = {
-                "error": sanitized_msg,
-                "error_category": error_category,
-                "failed_at": node_id,
-                "failed_node_label": node_data.get("label", "Unknown"),
-                "partial_results": {k: str(v)[:500] for k, v in accumulated_context.items()},
-            }
-            run.completed_at = datetime.now(timezone.utc)
-            await db.commit()
-
-            # Send failure notification
-            await _notify_run_event(workflow, run, "run_failed", db)
+            if run.status not in ("completed", "failed", "cancelled", "paused"):
+                await _fail_run(run, db, f"Execution timeout: {e}")
             return
+    else:
+        await _run_all_nodes()
+
+    # If the run was paused (HITL/budget gate), don't finalize
+    if run.status in ("paused", "waiting_for_approval"):
+        return
+
+    # If failed during node walk, don't overwrite
+    if run.status == "failed":
+        return
 
     # ── All nodes completed ──
     run.status = "completed"
@@ -375,6 +302,132 @@ async def execute_workflow(run_id: str, db: AsyncSession):
         pass
 
     logger.info(f"Run {run.id} completed. Cost: ${run.total_cost:.4f}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Node Walking (extracted for timeout wrapping)
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _walk_nodes(
+    execution_order, adjacency, node_results, accumulated_context,
+    run, workflow, budget_config, db,
+):
+    """Walk nodes in topological order, executing each one.
+
+    This is extracted from execute_workflow so it can be wrapped in apply_timeout.
+    Modifies node_results and accumulated_context in place.
+    """
+    retry_policy = getattr(workflow, "retry_policy", None) or {}
+
+    for node in execution_order:
+        node_id = node.get("id", "")
+        node_data = node.get("data", {})
+        node_type = node_data.get("type", "ai_action")
+
+        # Update current position (for UI tracking)
+        run.current_node_id = node_id
+        run.status = "running"
+        await db.commit()
+
+        # Skip already completed nodes (critical for resume correctness)
+        if node_id in node_results and node_results[node_id].get("status") == "completed":
+            if node_id not in accumulated_context:
+                accumulated_context[node_id] = node_results[node_id].get("result", {})
+            continue
+
+        # Skip nodes that were skipped by condition routing
+        if node_id in node_results and node_results[node_id].get("status") == "skipped":
+            continue
+
+        # ── HITL gate check ──
+        if node_data.get("requiresApproval", False):
+            gate_result = await _check_approval_gate(
+                run, node_id, node_data, node_type, accumulated_context, workflow.name, db
+            )
+            if gate_result == "wait":
+                return  # Paused, state is serialized in DB
+            elif gate_result == "rejected":
+                run.status = "cancelled"
+                run.output_data = {
+                    "message": f"Rejected at node '{node_data.get('label', node_id)}'",
+                    "rejected_at": node_id,
+                    **accumulated_context,
+                }
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                return
+
+        # ── Budget checks (per-run, daily, monthly) before AI nodes ──
+        if node_type in ("ai_action", "ai_decision", "ai_transform"):
+            budget_result = await _check_budgets(
+                run, workflow, budget_config, node_id, node_data, accumulated_context, db
+            )
+            if budget_result == "wait":
+                return  # Paused for budget approval
+            elif budget_result == "rejected":
+                run.status = "cancelled"
+                run.output_data = {"message": f"Budget exceeded and rejected at node '{node_data.get('label', node_id)}'"}
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                return
+
+        # ── Execute the node (with retry policy for failures) ──
+        try:
+            if retry_policy.get("max_retries", 0) > 0:
+                # Wrap node execution in retry logic
+                async def _exec_node():
+                    return await _execute_node(node, accumulated_context, run, workflow, db)
+                node_result = await apply_retry_policy(_exec_node, retry_policy)
+            else:
+                node_result = await _execute_node(node, accumulated_context, run, workflow, db)
+
+            # Condition routing: if condition_met is False, mark downstream as skipped
+            if node_type == "condition" and not node_result.get("condition_met", True):
+                node_results[node_id] = {"status": "completed", "result": node_result}
+                accumulated_context[node_id] = node_result
+                run.node_results = node_results
+                await db.commit()
+                continue
+
+            # Normal completion
+            node_results[node_id] = {"status": "completed", "result": node_result}
+            accumulated_context[node_id] = node_result
+
+            # Persist state after every node (crash recovery)
+            import json as _json
+            try:
+                run.node_results = _json.loads(_json.dumps(node_results, default=str))
+            except (ValueError, TypeError):
+                run.node_results = {k: {"status": v.get("status", "unknown"), "result": str(v.get("result", ""))[:2000]} if isinstance(v, dict) else str(v) for k, v in node_results.items()}
+            await db.commit()
+
+        except Exception as e:
+            error_category, sanitized_msg = categorize_error(e)
+            logger.error(
+                f"Node {node_id} failed in run {run.id} "
+                f"[{error_category}]: {sanitized_msg}",
+                exc_info=True,
+            )
+            node_results[node_id] = {
+                "status": "failed",
+                "error": sanitized_msg,
+                "error_category": error_category,
+            }
+            run.node_results = node_results
+            run.status = "failed"
+            run.output_data = {
+                "error": sanitized_msg,
+                "error_category": error_category,
+                "failed_at": node_id,
+                "failed_node_label": node_data.get("label", "Unknown"),
+                "partial_results": {k: str(v)[:500] for k, v in accumulated_context.items()},
+            }
+            run.completed_at = datetime.now(timezone.utc)
+            await db.commit()
+
+            # Send failure notification
+            await _notify_run_event(workflow, run, "run_failed", db)
+            return
 
 
 # ─────────────────────────────────────────────────────────────────────────────
