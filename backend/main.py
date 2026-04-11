@@ -50,6 +50,16 @@ from routes_admin import router as admin_router
 from routes_deploy import router as deploy_router
 from routes_import import router as import_router
 from routes_compat import router as compat_router
+from routes_crm import router as crm_router
+from routes_knowledge import router as knowledge_router
+from routes_dashboards import router as dashboards_router
+from routes_files import router as files_router
+from routes_domains import router as domains_router
+from routes_api_gateway import router as api_gateway_router
+from routes_email import router as email_router
+from routes_notification_channels import router as notification_channels_router
+from routes_scheduling import router as scheduling_router
+from routes_marketplace import router as marketplace_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -242,6 +252,16 @@ app.include_router(admin_router)
 app.include_router(deploy_router)
 app.include_router(import_router)
 app.include_router(compat_router)
+app.include_router(crm_router)
+app.include_router(knowledge_router)
+app.include_router(dashboards_router)
+app.include_router(files_router)
+app.include_router(domains_router)
+app.include_router(api_gateway_router)
+app.include_router(email_router)
+app.include_router(notification_channels_router)
+app.include_router(scheduling_router)
+app.include_router(marketplace_router)
 
 
 @app.get("/api/health")
