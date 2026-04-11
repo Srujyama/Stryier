@@ -1,8 +1,10 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Save, Loader2, Settings, BookOpen, Palette, Rocket,
   Copy, Check, Send, Bot, ToggleLeft, ToggleRight, MessageSquare,
+  Shield, PhoneForwarded, BarChart3, List, FileDown, Star, Search,
+  ChevronDown, ChevronRight, X, AlertTriangle, Clock, Eye,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
@@ -34,6 +36,56 @@ interface ChatMessage {
   content: string;
 }
 
+interface ModerationLog {
+  violation_type: string;
+  action_taken: string;
+  direction: string;
+  message_text: string;
+  confidence: number;
+  created_at: string;
+}
+
+interface FeedbackItem {
+  rating: number;
+  comment: string;
+  conversation_id: string;
+  message_index: number;
+  created_at: string;
+}
+
+interface AnalyticsData {
+  total_conversations: number;
+  total_messages: number;
+  avg_messages_per_session: number;
+  active_today: number;
+  avg_rating: number;
+  moderation_flags: number;
+  escalation_count: number;
+}
+
+interface ConversationItem {
+  session_id: string;
+  message_count: number;
+  status: string;
+  created_at: string;
+  messages?: { role: string; content: string; timestamp: string }[];
+}
+
+interface ModerationConfig {
+  block_profanity: boolean;
+  block_topics: string[];
+  escalation_threshold: number;
+  quality_monitoring: boolean;
+}
+
+interface EscalationConfig {
+  enabled: boolean;
+  email: string;
+  slack_channel: string;
+  workflow_id: string;
+  auto_escalate_after_messages: number;
+}
+
 const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -54,6 +106,19 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   return res.json();
 }
 
+async function apiBlobFetch(path: string): Promise<Blob> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Not authenticated');
+  const res = await fetch(`${backendUrl}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(body || `Request failed (${res.status})`);
+  }
+  return res.blob();
+}
+
 const MODELS = [
   { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
   { value: 'gpt-4o', label: 'GPT-4o' },
@@ -61,13 +126,14 @@ const MODELS = [
   { value: 'claude-haiku-3-20250722', label: 'Claude Haiku 3' },
 ];
 
-type Tab = 'setup' | 'knowledge' | 'appearance' | 'deploy';
+type Tab = 'setup' | 'knowledge' | 'appearance' | 'deploy' | 'governance';
 
 const TABS: { key: Tab; label: string; icon: typeof Settings }[] = [
   { key: 'setup', label: 'Setup', icon: Settings },
   { key: 'knowledge', label: 'Knowledge', icon: BookOpen },
   { key: 'appearance', label: 'Appearance', icon: Palette },
   { key: 'deploy', label: 'Deploy', icon: Rocket },
+  { key: 'governance', label: 'Governance', icon: Shield },
 ];
 
 /** Returns true if white text should be used on the given hex color. */
@@ -76,10 +142,96 @@ function shouldUseWhiteText(hexColor: string): boolean {
   const r = parseInt(hex.substring(0, 2), 16);
   const g = parseInt(hex.substring(2, 4), 16);
   const b = parseInt(hex.substring(4, 6), 16);
-  // Relative luminance (sRGB)
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return luminance < 0.55;
 }
+
+function formatDate(dateStr: string): string {
+  try {
+    return new Date(dateStr).toLocaleString(undefined, {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+  } catch {
+    return dateStr;
+  }
+}
+
+function StarRating({ rating }: { rating: number }) {
+  return (
+    <span className="inline-flex gap-0.5">
+      {[1, 2, 3, 4, 5].map(i => (
+        <Star
+          key={i}
+          size={12}
+          className={i <= rating ? 'text-yellow-400 fill-yellow-400' : 'text-muted-foreground/30'}
+        />
+      ))}
+    </span>
+  );
+}
+
+/* ──────────────────── Collapsible Section ──────────────────── */
+function CollapsibleSection({
+  title, icon: Icon, defaultOpen = false, children,
+}: {
+  title: string;
+  icon: typeof Shield;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Card className="shadow-sm">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-accent/30 transition-colors"
+      >
+        <Icon size={16} className="text-primary shrink-0" />
+        <span className="text-sm font-semibold text-foreground flex-1">{title}</span>
+        {open ? <ChevronDown size={16} className="text-muted-foreground" /> : <ChevronRight size={16} className="text-muted-foreground" />}
+      </button>
+      {open && <div className="px-5 pb-5 pt-1 border-t border-border">{children}</div>}
+    </Card>
+  );
+}
+
+/* ──────────────────── Tag/Chip Input ──────────────────── */
+function TagInput({ tags, onChange }: { tags: string[]; onChange: (t: string[]) => void }) {
+  const [inputVal, setInputVal] = useState('');
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if ((e.key === 'Enter' || e.key === ',') && inputVal.trim()) {
+      e.preventDefault();
+      const tag = inputVal.trim().toLowerCase();
+      if (!tags.includes(tag)) onChange([...tags, tag]);
+      setInputVal('');
+    } else if (e.key === 'Backspace' && !inputVal && tags.length) {
+      onChange(tags.slice(0, -1));
+    }
+  };
+  return (
+    <div className="flex flex-wrap gap-1.5 p-2 bg-muted border border-border rounded-lg min-h-[40px]">
+      {tags.map(tag => (
+        <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/15 text-primary text-xs rounded-md font-medium">
+          {tag}
+          <button onClick={() => onChange(tags.filter(t => t !== tag))} className="hover:text-destructive">
+            <X size={10} />
+          </button>
+        </span>
+      ))}
+      <input
+        value={inputVal}
+        onChange={e => setInputVal(e.target.value)}
+        onKeyDown={handleKeyDown}
+        placeholder={tags.length === 0 ? 'Type topic and press Enter...' : ''}
+        className="bg-transparent outline-none text-sm text-foreground flex-1 min-w-[120px]"
+      />
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════ */
+/*                      MAIN COMPONENT                        */
+/* ════════════════════════════════════════════════════════════ */
 
 export default function ChatbotEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -111,11 +263,42 @@ export default function ChatbotEditorPage() {
   // Clipboard state
   const [copied, setCopied] = useState(false);
 
+  // ── Governance state ──
+  const [moderationEnabled, setModerationEnabled] = useState(false);
+  const [moderationConfig, setModerationConfig] = useState<ModerationConfig>({
+    block_profanity: true, block_topics: [], escalation_threshold: 3, quality_monitoring: false,
+  });
+  const [moderationSaving, setModerationSaving] = useState(false);
+
+  const [escalationConfig, setEscalationConfig] = useState<EscalationConfig>({
+    enabled: false, email: '', slack_channel: '', workflow_id: '', auto_escalate_after_messages: 5,
+  });
+  const [escalationSaving, setEscalationSaving] = useState(false);
+
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+
+  const [moderationLogs, setModerationLogs] = useState<ModerationLog[]>([]);
+  const [modLogsLoading, setModLogsLoading] = useState(false);
+
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [convLoading, setConvLoading] = useState(false);
+  const [convSearch, setConvSearch] = useState('');
+  const [convStatus, setConvStatus] = useState('');
+  const [convOffset, setConvOffset] = useState(0);
+  const [expandedConv, setExpandedConv] = useState<string | null>(null);
+
+  const [exporting, setExporting] = useState(false);
+
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
     setTimeout(() => setToast(null), 3000);
   };
 
+  // ── Load chatbot ──
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!id) return;
@@ -144,6 +327,53 @@ export default function ChatbotEditorPage() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
 
+  // ── Load governance data when tab switches ──
+  const loadGovernanceData = useCallback(() => {
+    if (!id) return;
+
+    // Analytics
+    setAnalyticsLoading(true);
+    apiFetch<AnalyticsData>(`/api/chatbots/${id}/analytics`)
+      .then(setAnalytics)
+      .catch(() => {/* silent */})
+      .finally(() => setAnalyticsLoading(false));
+
+    // Feedback
+    setFeedbackLoading(true);
+    apiFetch<FeedbackItem[]>(`/api/chatbots/${id}/feedback`)
+      .then(setFeedback)
+      .catch(() => setFeedback([]))
+      .finally(() => setFeedbackLoading(false));
+
+    // Moderation logs
+    setModLogsLoading(true);
+    apiFetch<ModerationLog[]>(`/api/chatbots/${id}/moderation-logs`)
+      .then(setModerationLogs)
+      .catch(() => setModerationLogs([]))
+      .finally(() => setModLogsLoading(false));
+
+    // Conversations
+    loadConversations();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  useEffect(() => {
+    if (activeTab === 'governance') loadGovernanceData();
+  }, [activeTab, loadGovernanceData]);
+
+  const loadConversations = useCallback(() => {
+    if (!id) return;
+    setConvLoading(true);
+    const params = new URLSearchParams({ limit: '20', offset: String(convOffset) });
+    if (convSearch) params.set('search', convSearch);
+    if (convStatus) params.set('status', convStatus);
+    apiFetch<ConversationItem[]>(`/api/chatbots/${id}/conversations?${params}`)
+      .then(setConversations)
+      .catch(() => setConversations([]))
+      .finally(() => setConvLoading(false));
+  }, [id, convSearch, convStatus, convOffset]);
+
+  // ── Save handlers ──
   const handleSave = async () => {
     if (!guardDemo('save chatbots')) return;
     if (!id) return;
@@ -152,15 +382,10 @@ export default function ChatbotEditorPage() {
       const updated = await apiFetch<Chatbot>(`/api/chatbots/${id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          name,
-          instructions,
-          model,
-          welcome_message: welcomeMessage,
-          knowledge,
-          primary_color: primaryColor,
-          position,
-          avatar_url: avatarUrl,
-          is_active: isActive,
+          name, instructions, model,
+          welcome_message: welcomeMessage, knowledge,
+          primary_color: primaryColor, position,
+          avatar_url: avatarUrl, is_active: isActive,
         }),
       });
       setChatbot(updated);
@@ -169,6 +394,64 @@ export default function ChatbotEditorPage() {
       showToast('error', `Save failed: ${(e as Error).message}`);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveModeration = async () => {
+    if (!guardDemo('save moderation settings')) return;
+    if (!id) return;
+    setModerationSaving(true);
+    try {
+      await apiFetch(`/api/chatbots/${id}/moderation`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          moderation_enabled: moderationEnabled,
+          moderation_config: moderationConfig,
+        }),
+      });
+      showToast('success', 'Moderation settings saved');
+    } catch (e) {
+      showToast('error', `Failed: ${(e as Error).message}`);
+    } finally {
+      setModerationSaving(false);
+    }
+  };
+
+  const handleSaveEscalation = async () => {
+    if (!guardDemo('save escalation settings')) return;
+    if (!id) return;
+    setEscalationSaving(true);
+    try {
+      await apiFetch(`/api/chatbots/${id}/escalation`, {
+        method: 'PUT',
+        body: JSON.stringify({ escalation_config: escalationConfig }),
+      });
+      showToast('success', 'Escalation settings saved');
+    } catch (e) {
+      showToast('error', `Failed: ${(e as Error).message}`);
+    } finally {
+      setEscalationSaving(false);
+    }
+  };
+
+  const handleExport = async () => {
+    if (!id) return;
+    setExporting(true);
+    try {
+      const blob = await apiBlobFetch(`/api/chatbots/${id}/export`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chatbot-${id}-export.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('success', 'Export downloaded');
+    } catch (e) {
+      showToast('error', `Export failed: ${(e as Error).message}`);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -251,14 +534,14 @@ export default function ChatbotEditorPage() {
       </div>
 
       {/* Tab bar */}
-      <div className="bg-card border-b border-border px-6 flex gap-1 shrink-0">
+      <div className="bg-card border-b border-border px-6 flex gap-1 shrink-0 overflow-x-auto">
         {TABS.map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-1.5 px-4 py-3 text-xs font-medium border-b-2 transition-colors ${
+              className={`flex items-center gap-1.5 px-4 py-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === tab.key
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -641,6 +924,376 @@ export default function ChatbotEditorPage() {
                 </Card>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ═══════════════════ Governance Tab ═══════════════════ */}
+        {activeTab === 'governance' && (
+          <div className="max-w-3xl mx-auto px-4 sm:px-8 py-8 space-y-5 animate-fade-in">
+
+            {/* ── Analytics Dashboard ── */}
+            <CollapsibleSection title="Analytics Dashboard" icon={BarChart3} defaultOpen>
+              {analyticsLoading ? (
+                <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
+                  <Loader2 size={14} className="animate-spin" /> Loading analytics...
+                </div>
+              ) : analytics ? (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      { label: 'Conversations', value: analytics.total_conversations },
+                      { label: 'Messages', value: analytics.total_messages },
+                      { label: 'Avg Rating', value: analytics.avg_rating?.toFixed(1) ?? '--', extra: analytics.avg_rating ? <StarRating rating={Math.round(analytics.avg_rating)} /> : null },
+                      { label: 'Active Today', value: analytics.active_today },
+                    ].map(s => (
+                      <div key={s.label} className="bg-muted rounded-lg p-3 text-center">
+                        <p className="text-[11px] text-muted-foreground uppercase tracking-wider">{s.label}</p>
+                        <p className="text-xl font-bold text-foreground mt-1">{s.value}</p>
+                        {s.extra && <div className="mt-1 flex justify-center">{s.extra}</div>}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-muted rounded-lg p-3 flex items-center gap-3">
+                      <AlertTriangle size={16} className="text-yellow-500 shrink-0" />
+                      <div>
+                        <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Moderation Flags</p>
+                        <p className="text-lg font-bold text-foreground">{analytics.moderation_flags}</p>
+                      </div>
+                    </div>
+                    <div className="bg-muted rounded-lg p-3 flex items-center gap-3">
+                      <PhoneForwarded size={16} className="text-blue-500 shrink-0" />
+                      <div>
+                        <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Escalations</p>
+                        <p className="text-lg font-bold text-foreground">{analytics.escalation_count}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Feedback */}
+                  <div>
+                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Recent Feedback</h4>
+                    {feedbackLoading ? (
+                      <p className="text-xs text-muted-foreground py-3">Loading...</p>
+                    ) : feedback.length === 0 ? (
+                      <p className="text-xs text-muted-foreground py-3">No feedback yet.</p>
+                    ) : (
+                      <div className="space-y-2 max-h-[200px] overflow-y-auto">
+                        {feedback.slice(0, 10).map((fb, i) => (
+                          <div key={i} className="bg-muted/50 rounded-lg px-3 py-2 flex items-start gap-3">
+                            <StarRating rating={fb.rating} />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs text-foreground truncate">{fb.comment || 'No comment'}</p>
+                              <p className="text-[10px] text-muted-foreground mt-0.5">{formatDate(fb.created_at)}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground py-4">No analytics data available.</p>
+              )}
+            </CollapsibleSection>
+
+            {/* ── Moderation Settings ── */}
+            <CollapsibleSection title="Moderation Settings" icon={Shield}>
+              <div className="space-y-4 pt-2">
+                {/* Enable toggle */}
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Enable Content Moderation</p>
+                    <p className="text-xs text-muted-foreground">Automatically filter harmful or off-topic messages</p>
+                  </div>
+                  <button onClick={() => setModerationEnabled(v => !v)} className="transition-colors">
+                    {moderationEnabled
+                      ? <ToggleRight size={32} className="text-primary" />
+                      : <ToggleLeft size={32} className="text-muted-foreground" />}
+                  </button>
+                </div>
+
+                {moderationEnabled && (
+                  <div className="space-y-4 pl-1 border-l-2 border-primary/20 ml-1 pl-4">
+                    {/* Block profanity */}
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={moderationConfig.block_profanity}
+                        onChange={e => setModerationConfig(c => ({ ...c, block_profanity: e.target.checked }))}
+                        className="rounded border-border text-primary focus:ring-primary"
+                      />
+                      <span className="text-sm text-foreground">Block Profanity</span>
+                    </label>
+
+                    {/* Blocked topics */}
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Blocked Topics</label>
+                      <TagInput
+                        tags={moderationConfig.block_topics}
+                        onChange={topics => setModerationConfig(c => ({ ...c, block_topics: topics }))}
+                      />
+                    </div>
+
+                    {/* Escalation threshold */}
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
+                        Escalation Threshold (violations before auto-escalation)
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={moderationConfig.escalation_threshold}
+                        onChange={e => setModerationConfig(c => ({ ...c, escalation_threshold: parseInt(e.target.value) || 1 }))}
+                        className="w-32"
+                      />
+                    </div>
+
+                    {/* Quality monitoring */}
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-foreground">Quality Monitoring</p>
+                        <p className="text-xs text-muted-foreground">Track response quality metrics</p>
+                      </div>
+                      <button onClick={() => setModerationConfig(c => ({ ...c, quality_monitoring: !c.quality_monitoring }))} className="transition-colors">
+                        {moderationConfig.quality_monitoring
+                          ? <ToggleRight size={28} className="text-primary" />
+                          : <ToggleLeft size={28} className="text-muted-foreground" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <Button onClick={handleSaveModeration} disabled={moderationSaving} size="sm" className="gap-1.5">
+                  {moderationSaving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save Moderation</>}
+                </Button>
+              </div>
+            </CollapsibleSection>
+
+            {/* ── Escalation Settings ── */}
+            <CollapsibleSection title="Escalation Settings" icon={PhoneForwarded}>
+              <div className="space-y-4 pt-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Enable Escalation</p>
+                    <p className="text-xs text-muted-foreground">Route conversations to human agents when needed</p>
+                  </div>
+                  <button onClick={() => setEscalationConfig(c => ({ ...c, enabled: !c.enabled }))} className="transition-colors">
+                    {escalationConfig.enabled
+                      ? <ToggleRight size={32} className="text-primary" />
+                      : <ToggleLeft size={32} className="text-muted-foreground" />}
+                  </button>
+                </div>
+
+                {escalationConfig.enabled && (
+                  <div className="space-y-4 pl-1 border-l-2 border-primary/20 ml-1 pl-4">
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Escalation Email</label>
+                      <Input
+                        type="email"
+                        value={escalationConfig.email}
+                        onChange={e => setEscalationConfig(c => ({ ...c, email: e.target.value }))}
+                        placeholder="support@company.com"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Slack Channel (optional)</label>
+                      <Input
+                        value={escalationConfig.slack_channel}
+                        onChange={e => setEscalationConfig(c => ({ ...c, slack_channel: e.target.value }))}
+                        placeholder="#support-escalations"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Workflow ID</label>
+                      <Input
+                        value={escalationConfig.workflow_id}
+                        onChange={e => setEscalationConfig(c => ({ ...c, workflow_id: e.target.value }))}
+                        placeholder="workflow_abc123"
+                      />
+                      <p className="text-[11px] text-muted-foreground mt-1">ID of connected workflow to trigger on escalation</p>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
+                        Auto-escalate After N Messages
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={escalationConfig.auto_escalate_after_messages}
+                        onChange={e => setEscalationConfig(c => ({ ...c, auto_escalate_after_messages: parseInt(e.target.value) || 1 }))}
+                        className="w-32"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <Button onClick={handleSaveEscalation} disabled={escalationSaving} size="sm" className="gap-1.5">
+                  {escalationSaving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save Escalation</>}
+                </Button>
+              </div>
+            </CollapsibleSection>
+
+            {/* ── Conversation Browser ── */}
+            <CollapsibleSection title="Conversation Browser" icon={List}>
+              <div className="space-y-3 pt-2">
+                {/* Search & filters */}
+                <div className="flex gap-2 flex-wrap">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={convSearch}
+                      onChange={e => { setConvSearch(e.target.value); setConvOffset(0); }}
+                      placeholder="Search conversations..."
+                      className="pl-9"
+                    />
+                  </div>
+                  <select
+                    value={convStatus}
+                    onChange={e => { setConvStatus(e.target.value); setConvOffset(0); }}
+                    className="px-3 py-2 bg-muted border border-border rounded-lg text-xs text-foreground"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="escalated">Escalated</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                  <Button size="sm" variant="outline" onClick={loadConversations} className="gap-1">
+                    <Search size={12} /> Search
+                  </Button>
+                </div>
+
+                {/* List */}
+                {convLoading ? (
+                  <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
+                    <Loader2 size={14} className="animate-spin" /> Loading...
+                  </div>
+                ) : conversations.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">No conversations found.</p>
+                ) : (
+                  <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                    {conversations.map(conv => (
+                      <div key={conv.session_id} className="bg-muted/50 rounded-lg border border-border overflow-hidden">
+                        <button
+                          onClick={() => setExpandedConv(expandedConv === conv.session_id ? null : conv.session_id)}
+                          className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-accent/30 transition-colors"
+                        >
+                          {expandedConv === conv.session_id
+                            ? <ChevronDown size={14} className="text-muted-foreground shrink-0" />
+                            : <ChevronRight size={14} className="text-muted-foreground shrink-0" />}
+                          <span className="text-xs font-mono text-foreground truncate max-w-[140px]">{conv.session_id}</span>
+                          <Badge variant="secondary" className="text-[10px]">{conv.message_count} msgs</Badge>
+                          <Badge
+                            variant={conv.status === 'escalated' ? 'destructive' : conv.status === 'active' ? 'success' : 'secondary'}
+                            className="text-[10px]"
+                          >
+                            {conv.status}
+                          </Badge>
+                          <span className="ml-auto text-[10px] text-muted-foreground whitespace-nowrap">{formatDate(conv.created_at)}</span>
+                        </button>
+                        {expandedConv === conv.session_id && conv.messages && (
+                          <div className="border-t border-border px-4 py-3 space-y-2 max-h-[250px] overflow-y-auto bg-card/50">
+                            {conv.messages.map((msg, mi) => (
+                              <div key={mi} className={`flex ${msg.role === 'user' ? 'justify-end' : 'gap-2'}`}>
+                                {msg.role !== 'user' && (
+                                  <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                                    <Bot size={8} className="text-primary" />
+                                  </div>
+                                )}
+                                <div className={`rounded-lg px-2.5 py-1.5 text-xs max-w-[80%] ${
+                                  msg.role === 'user' ? 'bg-primary/15 text-foreground' : 'bg-muted text-foreground'
+                                }`}>
+                                  {msg.content}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Pagination */}
+                <div className="flex items-center justify-between pt-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={convOffset === 0}
+                    onClick={() => setConvOffset(o => Math.max(0, o - 20))}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Showing {convOffset + 1} - {convOffset + conversations.length}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={conversations.length < 20}
+                    onClick={() => setConvOffset(o => o + 20)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </CollapsibleSection>
+
+            {/* ── Moderation Logs ── */}
+            <CollapsibleSection title="Moderation Logs" icon={Eye}>
+              {modLogsLoading ? (
+                <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
+                  <Loader2 size={14} className="animate-spin" /> Loading...
+                </div>
+              ) : moderationLogs.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-4 text-center">No moderation events recorded.</p>
+              ) : (
+                <div className="overflow-x-auto pt-2">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-border text-muted-foreground">
+                        <th className="text-left py-2 pr-3 font-medium"><Clock size={11} className="inline mr-1" />Time</th>
+                        <th className="text-left py-2 pr-3 font-medium">Direction</th>
+                        <th className="text-left py-2 pr-3 font-medium">Violation</th>
+                        <th className="text-left py-2 pr-3 font-medium">Action</th>
+                        <th className="text-left py-2 font-medium">Message</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {moderationLogs.slice(0, 50).map((log, i) => (
+                        <tr key={i} className="border-b border-border/50 hover:bg-accent/20 transition-colors">
+                          <td className="py-2 pr-3 text-muted-foreground whitespace-nowrap">{formatDate(log.created_at)}</td>
+                          <td className="py-2 pr-3">
+                            <Badge variant={log.direction === 'in' ? 'info' : 'secondary'} className="text-[10px]">
+                              {log.direction}
+                            </Badge>
+                          </td>
+                          <td className="py-2 pr-3 text-foreground font-medium">{log.violation_type}</td>
+                          <td className="py-2 pr-3 text-foreground">{log.action_taken}</td>
+                          <td className="py-2 text-muted-foreground max-w-[200px] truncate">{log.message_text}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CollapsibleSection>
+
+            {/* ── Export ── */}
+            <Card className="shadow-sm">
+              <div className="p-5 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <FileDown size={16} className="text-primary" /> Export Chatbot
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Download complete chatbot configuration as JSON</p>
+                </div>
+                <Button onClick={handleExport} disabled={exporting} size="sm" variant="outline" className="gap-1.5">
+                  {exporting ? <><Loader2 size={12} className="animate-spin" /> Exporting...</> : <><FileDown size={12} /> Export JSON</>}
+                </Button>
+              </div>
+            </Card>
+
           </div>
         )}
       </div>

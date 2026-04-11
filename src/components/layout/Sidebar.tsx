@@ -2,7 +2,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard,
+  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -25,6 +25,7 @@ const mainNav = [
   { to: '/agents', icon: Cpu, label: 'Agents' },
   { to: '/tables', icon: Table2, label: 'Tables' },
   { to: '/forms', icon: FileText, label: 'Forms' },
+  { to: '/import', icon: ArrowLeftRight, label: 'Import' },
   { to: '/approvals', icon: Shield, label: 'Approvals' },
   { to: '/costs', icon: DollarSign, label: 'Cost Control' },
 ];

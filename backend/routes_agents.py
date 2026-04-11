@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Agent, AgentRun, AgentActionLog, new_id
+from models import User, Agent, AgentRun, AgentActionLog, AgentApproval, new_id
 from auth import get_current_user
 from agent_engine import execute_agent
 
@@ -78,6 +78,11 @@ async def list_agents(
             "trigger_type": agent.trigger_type,
             "cron_expression": agent.cron_expression,
             "is_active": agent.is_active,
+            "guardrails_config": agent.guardrails_config,
+            "sandbox_mode": agent.sandbox_mode,
+            "permission_scopes": agent.permission_scopes,
+            "kill_switch": agent.kill_switch,
+            "dangerous_action_approval": agent.dangerous_action_approval,
             "created_at": agent.created_at.isoformat(),
             "updated_at": agent.updated_at.isoformat(),
             "run_count": run_count,
@@ -136,6 +141,90 @@ async def create_agent(
     }
 
 
+# ── Approvals (must be before /{agent_id} routes) ──
+
+@router.get("/approvals")
+async def list_approvals(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    status_filter: str | None = Query(None, alias="status", description="Filter by status: pending, approved, rejected"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List all agent approval requests for the current user."""
+    q = select(AgentApproval).where(AgentApproval.user_id == user.id)
+    if status_filter:
+        q = q.where(AgentApproval.status == status_filter)
+    q = q.order_by(AgentApproval.created_at.desc()).limit(limit).offset(offset)
+
+    result = await db.execute(q)
+    approvals = result.scalars().all()
+
+    return [
+        {
+            "id": a.id,
+            "run_id": a.run_id,
+            "agent_id": a.agent_id,
+            "action_type": a.action_type,
+            "tool_name": a.tool_name,
+            "tool_input": a.tool_input,
+            "status": a.status,
+            "decided_by": a.decided_by,
+            "decided_at": a.decided_at.isoformat() if a.decided_at else None,
+            "created_at": a.created_at.isoformat(),
+        }
+        for a in approvals
+    ]
+
+
+@router.post("/approvals/{approval_id}")
+async def decide_approval(
+    approval_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Approve or reject a pending agent action approval."""
+    action = req.get("action")
+    if action not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'")
+
+    result = await db.execute(
+        select(AgentApproval).where(AgentApproval.id == approval_id, AgentApproval.user_id == user.id)
+    )
+    approval = result.scalar_one_or_none()
+    if not approval:
+        raise HTTPException(status_code=404, detail="Approval not found")
+    if approval.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Approval already {approval.status}")
+
+    from datetime import datetime, timezone
+    approval.status = "approved" if action == "approve" else "rejected"
+    approval.decided_by = user.email or user.id
+    approval.decided_at = datetime.now(timezone.utc)
+
+    # If rejected, mark the run as failed
+    if action == "reject":
+        run_result = await db.execute(
+            select(AgentRun).where(AgentRun.id == approval.run_id)
+        )
+        run = run_result.scalar_one_or_none()
+        if run and run.status == "awaiting_approval":
+            run.status = "failed"
+            run.completed_at = datetime.now(timezone.utc)
+
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action=f"approval_{action}d", resource_type="agent_approval", resource_id=approval_id, resource_name=approval.tool_name)
+        await db.commit()
+    except Exception:
+        pass
+
+    return {"id": approval.id, "status": approval.status, "decided_by": approval.decided_by}
+
+
 # ── Get agent with run count ──
 @router.get("/{agent_id}")
 async def get_agent(
@@ -169,10 +258,35 @@ async def get_agent(
         "trigger_type": agent.trigger_type,
         "cron_expression": agent.cron_expression,
         "is_active": agent.is_active,
+        "guardrails_config": agent.guardrails_config,
+        "sandbox_mode": agent.sandbox_mode,
+        "permission_scopes": agent.permission_scopes,
+        "kill_switch": agent.kill_switch,
+        "dangerous_action_approval": agent.dangerous_action_approval,
         "created_at": agent.created_at.isoformat(),
         "updated_at": agent.updated_at.isoformat(),
         "run_count": run_count,
     }
+
+
+# ── Export agent ──
+@router.get("/{agent_id}/export")
+async def export_agent_endpoint(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export an agent in Stryda open format."""
+    from export_engine import export_agent
+
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    return export_agent(agent)
 
 
 # ── Update agent ──
@@ -195,6 +309,8 @@ async def update_agent(
         "allowed_integrations", "allowed_actions",
         "require_approval", "max_actions_per_run", "max_cost_per_run",
         "trigger_type", "cron_expression", "is_active",
+        "guardrails_config", "sandbox_mode", "permission_scopes",
+        "kill_switch", "dangerous_action_approval",
     ]
     for field in updatable_fields:
         if field in req:
@@ -224,6 +340,11 @@ async def update_agent(
         "trigger_type": agent.trigger_type,
         "cron_expression": agent.cron_expression,
         "is_active": agent.is_active,
+        "guardrails_config": agent.guardrails_config,
+        "sandbox_mode": agent.sandbox_mode,
+        "permission_scopes": agent.permission_scopes,
+        "kill_switch": agent.kill_switch,
+        "dangerous_action_approval": agent.dangerous_action_approval,
         "created_at": agent.created_at.isoformat(),
         "updated_at": agent.updated_at.isoformat(),
     }
@@ -587,3 +708,160 @@ async def get_agent_action_stats(
         "cost_by_tool": cost_by_tool,
         "error_by_category": error_by_category,
     }
+
+
+# ─── Agent Governance Endpoints ───────────────────────────────────────────────
+
+
+@router.put("/{agent_id}/guardrails")
+async def update_guardrails(
+    agent_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update an agent's guardrails configuration."""
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    agent.guardrails_config = req.get("guardrails_config", agent.guardrails_config)
+    await db.commit()
+    await db.refresh(agent)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="updated_guardrails", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
+        await db.commit()
+    except Exception:
+        pass
+
+    return {"id": agent.id, "guardrails_config": agent.guardrails_config}
+
+
+@router.put("/{agent_id}/permissions")
+async def update_permissions(
+    agent_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update an agent's permission scopes."""
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    agent.permission_scopes = req.get("permission_scopes", agent.permission_scopes)
+    agent.dangerous_action_approval = req.get("dangerous_action_approval", agent.dangerous_action_approval)
+    await db.commit()
+    await db.refresh(agent)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="updated_permissions", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
+        await db.commit()
+    except Exception:
+        pass
+
+    return {"id": agent.id, "permission_scopes": agent.permission_scopes, "dangerous_action_approval": agent.dangerous_action_approval}
+
+
+@router.post("/{agent_id}/kill")
+async def kill_agent(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Activate the kill switch for an agent and stop any running runs."""
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    agent.kill_switch = True
+    # Mark any running runs as killed
+    from datetime import datetime, timezone
+    running_result = await db.execute(
+        select(AgentRun).where(AgentRun.agent_id == agent_id, AgentRun.status == "running")
+    )
+    running_runs = running_result.scalars().all()
+    killed_count = 0
+    for run in running_runs:
+        run.status = "killed"
+        run.completed_at = datetime.now(timezone.utc)
+        killed_count += 1
+
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="kill_switch_activated", resource_type="agent", resource_id=agent.id, resource_name=agent.name, details={"killed_runs": killed_count})
+        await db.commit()
+    except Exception:
+        pass
+
+    return {"id": agent.id, "kill_switch": True, "killed_runs": killed_count}
+
+
+@router.post("/{agent_id}/resume")
+async def resume_agent(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Deactivate the kill switch for an agent."""
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    agent.kill_switch = False
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="kill_switch_deactivated", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
+        await db.commit()
+    except Exception:
+        pass
+
+    return {"id": agent.id, "kill_switch": False}
+
+
+@router.put("/{agent_id}/sandbox")
+async def toggle_sandbox(
+    agent_id: str,
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Toggle sandbox mode for an agent."""
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    agent.sandbox_mode = req.get("sandbox_mode", not agent.sandbox_mode)
+    await db.commit()
+    await db.refresh(agent)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="toggled_sandbox", resource_type="agent", resource_id=agent.id, resource_name=agent.name, details={"sandbox_mode": agent.sandbox_mode})
+        await db.commit()
+    except Exception:
+        pass
+
+    return {"id": agent.id, "sandbox_mode": agent.sandbox_mode}

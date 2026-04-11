@@ -47,6 +47,9 @@ from routes_billing import router as billing_router
 from routes_audit import router as audit_router
 from routes_public_api import router as public_api_router
 from routes_admin import router as admin_router
+from routes_deploy import router as deploy_router
+from routes_import import router as import_router
+from routes_compat import router as compat_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -236,6 +239,9 @@ app.include_router(billing_router)
 app.include_router(audit_router)
 app.include_router(public_api_router)
 app.include_router(admin_router)
+app.include_router(deploy_router)
+app.include_router(import_router)
+app.include_router(compat_router)
 
 
 @app.get("/api/health")
