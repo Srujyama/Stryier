@@ -162,7 +162,7 @@ export default function MemoryPage() {
       setStats(memStats as typeof stats);
 
       // Determine if addon is active — semantic_search being true is the indicator
-      const addonActive = !!(memStats as Record<string, unknown>).semantic_search;
+      const addonActive = !!(memStats as unknown as Record<string, unknown>).semantic_search;
       setHasAddon(addonActive);
     } catch (e) {
       setError((e as Error).message || 'Failed to load memories');
