@@ -7,17 +7,60 @@ and decides next steps until the goal is achieved or limits are reached.
 
 import json
 import re
+import time
 import logging
 from datetime import datetime, timezone
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from models import Agent, AgentRun, Memory
+from models import Agent, AgentRun, AgentActionLog, Memory
 from ai_service import call_ai
 from integrations_catalog import get_app, get_all_apps
 from engine import _execute_generic_integration, _get_user_provider_key
 
 logger = logging.getLogger(__name__)
+
+
+def _categorize_error(error_msg: str) -> str:
+    """Categorize an error message into a standard bucket."""
+    msg = error_msg.lower()
+    if "auth" in msg or "unauthorized" in msg or "forbidden" in msg or "401" in msg or "403" in msg:
+        return "auth_error"
+    if "timeout" in msg or "timed out" in msg:
+        return "timeout"
+    if "rate limit" in msg or "429" in msg or "too many" in msg:
+        return "rate_limit"
+    if "validation" in msg or "invalid" in msg or "required" in msg:
+        return "validation"
+    if "api" in msg or "500" in msg or "502" in msg or "503" in msg:
+        return "api_error"
+    return "unknown"
+
+
+def _truncate(text: str, max_len: int = 2000) -> str:
+    """Truncate text to max_len chars."""
+    if len(text) <= max_len:
+        return text
+    return text[:max_len] + "...[truncated]"
+
+
+def _sanitize_input(data: dict) -> dict:
+    """Remove potential secrets from tool input for logging."""
+    sanitized = {}
+    sensitive_keys = {"password", "secret", "token", "api_key", "apikey", "auth", "credential", "key"}
+    for k, v in data.items():
+        if any(s in k.lower() for s in sensitive_keys):
+            sanitized[k] = "***REDACTED***"
+        else:
+            sanitized[k] = v
+    return sanitized
+
+
+async def _log_action(db: AsyncSession, **kwargs) -> AgentActionLog:
+    """Create and persist an AgentActionLog entry."""
+    log_entry = AgentActionLog(**kwargs)
+    db.add(log_entry)
+    return log_entry
 
 
 async def execute_agent(run_id: str, db: AsyncSession):
@@ -68,7 +111,8 @@ async def execute_agent(run_id: str, db: AsyncSession):
             # Build the user message with conversation context
             user_message = _build_user_message(conversation_history, step_num)
 
-            # Call AI
+            # Call AI and measure duration
+            ai_start = time.time()
             ai_result = await call_ai(
                 system_prompt=system_prompt,
                 user_message=user_message,
@@ -76,9 +120,12 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 max_tokens=2048,
                 user_api_key=user_api_key,
             )
+            ai_duration_ms = int((time.time() - ai_start) * 1000)
 
             step_cost = ai_result.get("cost", 0.0)
-            step_tokens = ai_result.get("input_tokens", 0) + ai_result.get("output_tokens", 0)
+            ai_input_tokens = ai_result.get("input_tokens", 0)
+            ai_output_tokens = ai_result.get("output_tokens", 0)
+            step_tokens = ai_input_tokens + ai_output_tokens
             total_cost += step_cost
             total_tokens += step_tokens
 
@@ -94,6 +141,16 @@ async def execute_agent(run_id: str, db: AsyncSession):
                     "raw_output": raw_text,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 })
+                # Log parse error
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="error", status="error",
+                    error_message="Failed to parse structured JSON response",
+                    error_category="validation", duration_ms=ai_duration_ms,
+                    cost=step_cost, input_tokens=ai_input_tokens,
+                    output_tokens=ai_output_tokens, model=agent.model,
+                    tool_output_summary=_truncate(raw_text),
+                )
                 conversation_history.append(
                     f"[System] Your response was not valid JSON. Wrapping up."
                 )
@@ -107,6 +164,15 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 return
 
             thought = parsed.get("thought", "")
+
+            # Log the thought step
+            await _log_action(
+                db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                step_number=step_num, action_type="thought", status="success",
+                tool_output_summary=_truncate(thought), duration_ms=ai_duration_ms,
+                cost=step_cost, input_tokens=ai_input_tokens,
+                output_tokens=ai_output_tokens, model=agent.model,
+            )
 
             # ── Final answer path ──
             if "final_answer" in parsed:
@@ -139,18 +205,47 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
 
-            # Execute the action
+            # Log tool_call
+            await _log_action(
+                db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                step_number=step_num, action_type="tool_call", tool_name=action,
+                tool_input=_sanitize_input(action_input if isinstance(action_input, dict) else {}),
+                status="success", model=agent.model,
+            )
+
+            # Execute the action and measure duration
+            tool_start = time.time()
             try:
                 tool_output = await _execute_agent_action(
                     action, action_input, agent, db
                 )
+                tool_duration_ms = int((time.time() - tool_start) * 1000)
                 step_entry["tool_output"] = tool_output
                 step_entry["tool_status"] = "success"
+
+                # Log tool_result (success)
+                output_str = json.dumps(tool_output) if isinstance(tool_output, dict) else str(tool_output)
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="tool_result", tool_name=action,
+                    tool_output_summary=_truncate(output_str), status="success",
+                    duration_ms=tool_duration_ms,
+                )
             except Exception as e:
+                tool_duration_ms = int((time.time() - tool_start) * 1000)
                 error_msg = f"Action failed: {str(e)}"
                 step_entry["tool_output"] = error_msg
                 step_entry["tool_status"] = "error"
                 tool_output = error_msg
+
+                # Log tool_result (error)
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="tool_result", tool_name=action,
+                    status="error", error_message=str(e),
+                    error_category=_categorize_error(str(e)),
+                    duration_ms=tool_duration_ms,
+                )
 
             steps.append(step_entry)
 
@@ -200,6 +295,16 @@ async def execute_agent(run_id: str, db: AsyncSession):
 
     except Exception as e:
         logger.exception(f"Agent run {run_id} failed: {e}")
+        # Log the fatal error
+        try:
+            await _log_action(
+                db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                step_number=(run.total_steps or 0) + 1, action_type="error",
+                status="error", error_message=str(e),
+                error_category=_categorize_error(str(e)),
+            )
+        except Exception:
+            pass  # Don't let logging failure mask the original error
         await _fail_run(run, db, str(e))
 
 

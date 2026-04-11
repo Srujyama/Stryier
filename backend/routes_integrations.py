@@ -10,7 +10,7 @@ import logging
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -19,6 +19,7 @@ from auth import get_current_user
 from encryption import encrypt_value, decrypt_value
 from integrations_catalog import get_all_apps, get_app, get_categories, search_apps
 from pydantic import BaseModel
+from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/integrations", tags=["integrations"])
@@ -112,6 +113,7 @@ class ConnectApiKeyRequest(BaseModel):
 @router.post("/connect/api-key")
 async def connect_with_api_key(
     req: ConnectApiKeyRequest,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -137,6 +139,8 @@ async def connect_with_api_key(
             provider_metadata=req.metadata,
         ))
 
+    await db.commit()
+    await audit_log(db, user.id, "integration_connect", "integration", req.app_id, {"app_id": req.app_id, "auth_type": "api_key"}, request)
     await db.commit()
     return {"status": "connected", "app_id": req.app_id}
 
@@ -182,6 +186,7 @@ class ConnectOAuthCallbackRequest(BaseModel):
 @router.post("/connect/oauth/callback")
 async def connect_oauth_callback(
     req: ConnectOAuthCallbackRequest,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -244,6 +249,8 @@ async def connect_oauth_callback(
             scopes=" ".join(app_def.oauth_scopes),
         ))
 
+    await db.commit()
+    await audit_log(db, user.id, "oauth_callback", "integration", req.app_id, {"app_id": req.app_id, "auth_type": "oauth2"}, request)
     await db.commit()
     return {"status": "connected", "app_id": req.app_id}
 
@@ -346,6 +353,7 @@ async def refresh_connection(
 @router.delete("/connections/{app_id}")
 async def disconnect_app(
     app_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -357,5 +365,7 @@ async def disconnect_app(
         raise HTTPException(status_code=404, detail="Connection not found")
 
     await db.delete(integration)
+    await db.commit()
+    await audit_log(db, user.id, "integration_disconnect", "integration", app_id, {"app_id": app_id}, request)
     await db.commit()
     return {"status": "disconnected", "app_id": app_id}

@@ -33,6 +33,8 @@ PRICING = {
     "gpt-4o":           {"input": 2.50,  "output": 10.00},
     "gpt-4o-mini":      {"input": 0.15,  "output": 0.60},
     "gpt-4-turbo":      {"input": 10.00, "output": 30.00},
+    "o1":               {"input": 15.00, "output": 60.00},
+    "o1-mini":          {"input": 1.10,  "output": 4.40},
     "o3":               {"input": 2.00,  "output": 8.00},
     "o3-mini":          {"input": 1.10,  "output": 4.40},
     "o4-mini":          {"input": 1.10,  "output": 4.40},
@@ -63,8 +65,10 @@ MODEL_INFO = [
     {"id": "gpt-4.1-nano", "name": "GPT-4.1 Nano",   "provider": "openai", "cost_per_call": 0.001},
     {"id": "gpt-4o",       "name": "GPT-4o",          "provider": "openai", "cost_per_call": 0.012},
     {"id": "gpt-4o-mini",  "name": "GPT-4o Mini",     "provider": "openai", "cost_per_call": 0.001},
-    {"id": "o3",           "name": "o3 (reasoning)",   "provider": "openai", "cost_per_call": 0.008},
-    {"id": "o3-mini",      "name": "o3 Mini",          "provider": "openai", "cost_per_call": 0.004},
+    {"id": "o1",           "name": "o1 (reasoning)",    "provider": "openai", "cost_per_call": 0.060},
+    {"id": "o1-mini",      "name": "o1 Mini",           "provider": "openai", "cost_per_call": 0.004},
+    {"id": "o3",           "name": "o3 (reasoning)",    "provider": "openai", "cost_per_call": 0.008},
+    {"id": "o3-mini",      "name": "o3 Mini",           "provider": "openai", "cost_per_call": 0.004},
     {"id": "o4-mini",      "name": "o4 Mini",          "provider": "openai", "cost_per_call": 0.004},
     # Google Gemini
     {"id": "gemini-2.5-pro",        "name": "Gemini 2.5 Pro",        "provider": "google", "cost_per_call": 0.010},
@@ -210,7 +214,7 @@ async def call_ai(
     """Unified AI call. Routes to the correct provider based on model name."""
     if model.startswith("claude") or model.startswith("anthropic"):
         return await call_claude(system_prompt, user_message, model, max_tokens, temperature, top_p, user_api_key)
-    elif model.startswith("gpt") or model.startswith("o3") or model.startswith("o4"):
+    elif model.startswith("gpt") or model.startswith("o1") or model.startswith("o3") or model.startswith("o4"):
         return await call_openai(system_prompt, user_message, model, max_tokens, temperature, top_p, user_api_key)
     elif model.startswith("gemini"):
         return await call_gemini(system_prompt, user_message, model, max_tokens, temperature, top_p, user_api_key)

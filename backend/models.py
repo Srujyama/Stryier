@@ -408,6 +408,39 @@ class AgentRun(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     agent: Mapped["Agent"] = relationship(back_populates="runs")
+    action_logs: Mapped[list["AgentActionLog"]] = relationship(back_populates="run", cascade="all, delete-orphan")
+
+
+class AgentActionLog(Base):
+    """Individual action taken by an agent during a run — queryable, indexed."""
+    __tablename__ = "agent_action_logs"
+    __table_args__ = (
+        Index("ix_agent_action_logs_run_id", "run_id"),
+        Index("ix_agent_action_logs_agent_id", "agent_id"),
+        Index("ix_agent_action_logs_user_id", "user_id"),
+        Index("ix_agent_action_logs_created_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("agent_runs.id"), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    step_number: Mapped[int] = mapped_column(Integer, default=0)
+    action_type: Mapped[str] = mapped_column(String(50), default="")  # thought, tool_call, tool_result, error, approval_request
+    tool_name: Mapped[str] = mapped_column(String(100), default="")  # slack_send, gmail_send, http_request, etc.
+    tool_input: Mapped[dict] = mapped_column(JSON, default=dict)  # sanitized input (no secrets)
+    tool_output_summary: Mapped[str] = mapped_column(Text, default="")  # truncated output (first 2000 chars)
+    status: Mapped[str] = mapped_column(String(20), default="success")  # success, error, timeout, blocked
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    error_category: Mapped[str] = mapped_column(String(50), default="")  # api_error, auth_error, timeout, rate_limit, validation, unknown
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    model: Mapped[str] = mapped_column(String(100), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    run: Mapped["AgentRun"] = relationship(back_populates="action_logs")
 
 
 # ── Tables (Spreadsheet Database) ──
