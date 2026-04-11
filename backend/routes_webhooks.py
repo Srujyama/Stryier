@@ -18,6 +18,7 @@ from database import get_db, async_session
 from models import User, Workflow, WorkflowRun, WebhookEndpoint, PlatformApiKey
 from auth import get_current_user
 from pydantic import BaseModel
+from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,7 @@ async def list_webhooks(
 @router.post("/api/webhooks")
 async def create_webhook(
     req: WebhookCreate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -192,6 +194,9 @@ async def create_webhook(
             wf.webhook_id = endpoint.id
             await db.commit()
 
+    await audit_log(db, user.id, "webhook_create", "webhook", endpoint.id, {"name": req.name, "slug": slug, "workflow_id": req.workflow_id or ""}, request)
+    await db.commit()
+
     return {
         "id": endpoint.id, "name": endpoint.name, "slug": endpoint.slug,
         "url": f"/hooks/{endpoint.slug}",
@@ -204,6 +209,7 @@ async def create_webhook(
 @router.delete("/api/webhooks/{webhook_id}")
 async def delete_webhook(
     webhook_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -214,7 +220,10 @@ async def delete_webhook(
     if not endpoint:
         raise HTTPException(status_code=404, detail="Webhook not found")
 
+    endpoint_name = endpoint.name
     db.delete(endpoint)
+    await db.commit()
+    await audit_log(db, user.id, "webhook_delete", "webhook", webhook_id, {"name": endpoint_name}, request)
     await db.commit()
     return {"status": "deleted"}
 
@@ -245,6 +254,7 @@ class ApiKeyCreate(BaseModel):
 @router.post("/api/platform-keys")
 async def create_api_key(
     req: ApiKeyCreate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -261,6 +271,8 @@ async def create_api_key(
     )
     db.add(api_key)
     await db.commit()
+    await audit_log(db, user.id, "api_key_create", "platform_api_key", api_key.id, {"name": req.name, "key_prefix": key_prefix}, request)
+    await db.commit()
 
     return {
         "id": api_key.id, "name": req.name, "key_prefix": key_prefix,
@@ -272,6 +284,7 @@ async def create_api_key(
 @router.delete("/api/platform-keys/{key_id}")
 async def revoke_api_key(
     key_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -282,7 +295,11 @@ async def revoke_api_key(
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
 
+    key_name = key.name
+    key_prefix = key.key_prefix
     db.delete(key)
+    await db.commit()
+    await audit_log(db, user.id, "api_key_delete", "platform_api_key", key_id, {"name": key_name, "key_prefix": key_prefix}, request)
     await db.commit()
     return {"status": "revoked"}
 

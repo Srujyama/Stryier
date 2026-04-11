@@ -8,7 +8,7 @@ import logging
 import uuid
 from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from database import get_db
 from models import User, UserAddon, BudgetConfig, UserProviderKey, new_id
 from auth import get_current_user
 from encryption import encrypt_value
+from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ def _verify_admin_secret(secret: str):
 @router.post("/bootstrap")
 async def bootstrap_admin(
     req: BootstrapRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -209,6 +211,8 @@ async def bootstrap_admin(
             ))
 
     await db.commit()
+    await audit_log(db, uid, "admin_bootstrap", "user", uid, {"email": email, "plan": "enterprise", "addons": activated_addons}, request)
+    await db.commit()
 
     return {
         "status": "success",
@@ -230,6 +234,7 @@ async def bootstrap_admin(
 @router.post("/promote")
 async def promote_user(
     req: PromoteRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """Promote any user to admin by email. Requires admin secret."""
@@ -268,6 +273,8 @@ async def promote_user(
                 current_period_end=datetime.now(timezone.utc) + timedelta(days=3650),
             ))
 
+    await db.commit()
+    await audit_log(db, user.id, "admin_promote", "user", user.id, {"email": req.email, "plan": "enterprise"}, request)
     await db.commit()
     return {"status": "promoted", "email": req.email, "is_admin": True, "plan": "enterprise"}
 

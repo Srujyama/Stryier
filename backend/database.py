@@ -66,6 +66,20 @@ async def init_db():
                 ("users", "trial_ends_at", "TEXT"),
                 ("agent_runs", "output", "TEXT DEFAULT '{}'"),
                 ("users", "is_admin", "BOOLEAN DEFAULT 0"),
+                # AgentActionLog columns (table created by create_all, migrations handle pre-existing tables)
+                ("agent_action_logs", "step_number", "INTEGER DEFAULT 0"),
+                ("agent_action_logs", "action_type", "TEXT DEFAULT ''"),
+                ("agent_action_logs", "tool_name", "TEXT DEFAULT ''"),
+                ("agent_action_logs", "tool_input", "TEXT DEFAULT '{}'"),
+                ("agent_action_logs", "tool_output_summary", "TEXT DEFAULT ''"),
+                ("agent_action_logs", "status", "TEXT DEFAULT 'success'"),
+                ("agent_action_logs", "error_message", "TEXT DEFAULT ''"),
+                ("agent_action_logs", "error_category", "TEXT DEFAULT ''"),
+                ("agent_action_logs", "duration_ms", "INTEGER DEFAULT 0"),
+                ("agent_action_logs", "cost", "REAL DEFAULT 0.0"),
+                ("agent_action_logs", "input_tokens", "INTEGER DEFAULT 0"),
+                ("agent_action_logs", "output_tokens", "INTEGER DEFAULT 0"),
+                ("agent_action_logs", "model", "TEXT DEFAULT ''"),
             ]
             for table, column, col_type in migrations:
                 try:

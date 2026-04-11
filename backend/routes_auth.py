@@ -16,6 +16,7 @@ from schemas import UserOut, ProfileUpdate, ProviderKeySet, ProviderKeyOut
 from encryption import encrypt_value, decrypt_value
 from seed import TEMPLATES
 from pydantic import BaseModel
+from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,8 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
         if req.email and req.email != user.email:
             user.email = req.email
         await db.commit()
+        await audit_log(db, uid, "user_sync", "user", uid, {"action": "login_update"}, request)
+        await db.commit()
         return {"status": "updated", "uid": uid}
 
     # Create new user
@@ -78,6 +81,8 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
         await _seed_guest_data(uid, db)
 
     await db.commit()
+    await audit_log(db, uid, "user_sync", "user", uid, {"action": "account_created", "is_guest": req.is_guest}, request)
+    await db.commit()
     return {"status": "created", "uid": uid}
 
 
@@ -89,10 +94,12 @@ async def get_me(user: User = Depends(get_current_user)):
 @router.put("/me", response_model=UserOut)
 async def update_profile(
     req: ProfileUpdate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Update user profile (name, email)."""
+    old_values = {"name": user.name, "email": user.email}
     if req.name is not None:
         user.name = req.name
     if req.email is not None:
@@ -101,15 +108,22 @@ async def update_profile(
         user.avatar_url = req.avatar_url
     await db.commit()
     await db.refresh(user)
+    await audit_log(db, user.id, "profile_update", "user", user.id, {"old": old_values, "new": {"name": user.name, "email": user.email}}, request)
+    await db.commit()
     return UserOut(id=user.id, email=user.email, name=user.name)
 
 
 @router.delete("/me")
 async def delete_account(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Permanently delete user account and all associated data."""
+    user_id = user.id
+    user_email = user.email
+    await audit_log(db, user_id, "account_delete", "user", user_id, {"email": user_email}, request)
+    await db.commit()
     db.delete(user)
     await db.commit()
     return {"message": "Account deleted"}
@@ -117,6 +131,7 @@ async def delete_account(
 
 @router.get("/export")
 async def export_data(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -142,6 +157,9 @@ async def export_data(
     # Budget
     budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
     budget = budget_result.scalar_one_or_none()
+
+    await audit_log(db, user.id, "data_export", "user", user.id, {"format": "json"}, request)
+    await db.commit()
 
     export = {
         "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -207,6 +225,7 @@ async def list_provider_keys(
 @router.post("/provider-keys", response_model=ProviderKeyOut)
 async def set_provider_key(
     req: ProviderKeySet,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -240,6 +259,8 @@ async def set_provider_key(
 
     await db.commit()
     await db.refresh(key)
+    await audit_log(db, user.id, "provider_key_set", "provider_key", key.id, {"provider": req.provider, "key_prefix": prefix}, request)
+    await db.commit()
     return ProviderKeyOut(
         id=key.id, provider=key.provider, key_prefix=key.key_prefix,
         is_valid=key.is_valid, last_tested_at=key.last_tested_at,
@@ -250,6 +271,7 @@ async def set_provider_key(
 @router.post("/provider-keys/{provider}/test")
 async def test_provider_key(
     provider: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -326,6 +348,8 @@ async def test_provider_key(
 
     key_record.is_valid = is_valid
     key_record.last_tested_at = datetime.now(timezone.utc)
+    await db.commit()
+    await audit_log(db, user.id, "provider_key_test", "provider_key", key_record.id, {"provider": provider, "valid": is_valid}, request)
     await db.commit()
 
     return {"valid": is_valid, "error": error_msg or None}

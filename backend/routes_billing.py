@@ -12,6 +12,7 @@ from database import get_db, async_session
 from models import User, Subscription, Invoice, UserAddon, new_id
 from auth import get_current_user
 import stripe_service
+from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -203,6 +204,7 @@ async def create_portal(
 
 @router.post("/cancel")
 async def cancel_subscription(
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -223,6 +225,9 @@ async def cancel_subscription(
         if sub:
             sub.cancel_at_period_end = True
             await db.commit()
+
+        await audit_log(db, user.id, "subscription_cancel", "subscription", user.stripe_subscription_id or "", {"plan": user.plan}, request)
+        await db.commit()
 
         return result
 
@@ -296,6 +301,7 @@ async def list_active_addons(
 @router.post("/addons/checkout")
 async def create_addon_checkout(
     req: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -330,6 +336,8 @@ async def create_addon_checkout(
             success_url=f"{base_url}/settings?tab=billing&addon_success={addon_key}",
             cancel_url=f"{base_url}/settings?tab=billing&addon_canceled=true",
         )
+        await audit_log(db, user.id, "addon_activate", "addon", addon_key, {"addon_key": addon_key}, request)
+        await db.commit()
         return {"url": checkout_url}
 
     except RuntimeError as e:
@@ -342,6 +350,7 @@ async def create_addon_checkout(
 @router.post("/addons/{addon_key}/cancel")
 async def cancel_addon(
     addon_key: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -364,6 +373,8 @@ async def cancel_addon(
             logger.error(f"Failed to cancel addon in Stripe: {e}")
 
     addon.cancel_at_period_end = True
+    await db.commit()
+    await audit_log(db, user.id, "addon_cancel", "addon", addon_key, {"addon_key": addon_key}, request)
     await db.commit()
     return {"status": "ok", "cancel_at_period_end": True}
 

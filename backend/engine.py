@@ -21,6 +21,77 @@ logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Error Categorization
+# ─────────────────────────────────────────────────────────────────────────────
+
+def categorize_error(error: Exception) -> tuple[str, str]:
+    """Categorize an exception and return (category, sanitized_message).
+
+    Categories:
+      - api_error: HTTP errors from AI providers (status codes 400-599)
+      - auth_error: Invalid API key, expired token
+      - rate_limit: 429 Too Many Requests
+      - timeout: Connection or read timeouts
+      - budget_exceeded: Budget check failures
+      - validation: Invalid input, missing fields
+      - integration_error: Third-party service failures
+      - unknown: Anything else
+    """
+    import re as _re
+
+    error_str = str(error)
+    error_type = type(error).__name__
+
+    # Sanitize: strip anything that looks like an API key (sk-..., key-..., long hex tokens)
+    sanitized = _re.sub(
+        r'(sk-[A-Za-z0-9_-]{10,}|key-[A-Za-z0-9_-]{10,}|[A-Za-z0-9]{40,})',
+        '[REDACTED]',
+        error_str,
+    )
+
+    # Rate limit (check before generic API errors)
+    if '429' in error_str or 'rate limit' in error_str.lower() or 'too many requests' in error_str.lower():
+        return ('rate_limit', sanitized)
+
+    # Auth errors
+    auth_patterns = ['401', 'unauthorized', 'invalid api key', 'invalid_api_key',
+                     'expired token', 'authentication', 'permission denied', '403', 'forbidden']
+    if any(p in error_str.lower() for p in auth_patterns):
+        return ('auth_error', sanitized)
+
+    # Timeout errors
+    timeout_types = ('TimeoutError', 'ConnectTimeoutError', 'ReadTimeout',
+                     'WriteTimeout', 'PoolTimeout', 'TimeoutException')
+    if error_type in timeout_types or 'timeout' in error_str.lower() or 'timed out' in error_str.lower():
+        return ('timeout', sanitized)
+
+    # Budget exceeded
+    if 'budget' in error_str.lower() and ('exceeded' in error_str.lower() or 'limit' in error_str.lower()):
+        return ('budget_exceeded', sanitized)
+
+    # Validation errors
+    validation_types = ('ValueError', 'ValidationError', 'TypeError', 'KeyError')
+    validation_patterns = ['missing', 'required', 'invalid', 'must be', 'expected']
+    if error_type in validation_types or any(p in error_str.lower() for p in validation_patterns):
+        return ('validation', sanitized)
+
+    # HTTP API errors (status codes 400-599)
+    status_match = _re.search(r'\b(4\d{2}|5\d{2})\b', error_str)
+    if status_match:
+        code = int(status_match.group(1))
+        if 400 <= code <= 599:
+            return ('api_error', sanitized)
+
+    # Integration / third-party errors (httpx, requests, connection errors)
+    integration_types = ('HTTPError', 'ConnectionError', 'HTTPStatusError',
+                         'RequestError', 'ConnectError')
+    if error_type in integration_types or 'connection' in error_str.lower():
+        return ('integration_error', sanitized)
+
+    return ('unknown', sanitized)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Public API
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -162,12 +233,22 @@ async def execute_workflow(run_id: str, db: AsyncSession):
             await db.commit()
 
         except Exception as e:
-            logger.error(f"Node {node_id} failed in run {run.id}: {e}", exc_info=True)
-            node_results[node_id] = {"status": "failed", "error": str(e)}
+            error_category, sanitized_msg = categorize_error(e)
+            logger.error(
+                f"Node {node_id} failed in run {run.id} "
+                f"[{error_category}]: {sanitized_msg}",
+                exc_info=True,
+            )
+            node_results[node_id] = {
+                "status": "failed",
+                "error": sanitized_msg,
+                "error_category": error_category,
+            }
             run.node_results = node_results
             run.status = "failed"
             run.output_data = {
-                "error": str(e),
+                "error": sanitized_msg,
+                "error_category": error_category,
                 "failed_at": node_id,
                 "failed_node_label": node_data.get("label", "Unknown"),
                 "partial_results": {k: str(v)[:500] for k, v in accumulated_context.items()},

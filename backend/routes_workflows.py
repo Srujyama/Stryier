@@ -455,3 +455,101 @@ async def cancel_run(
     run.completed_at = datetime.now(timezone.utc)
     await db.commit()
     return {"message": "Run cancelled", "status": "cancelled"}
+
+
+# ── Error summary for a workflow ──
+@router.get("/{workflow_id}/error-summary")
+async def get_error_summary(
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return error analytics for a workflow over the last 30 days.
+
+    Includes:
+      - Total errors by category
+      - Error rate (failed runs / total runs)
+      - Most recent errors with timestamps
+      - Error trend (increasing/decreasing)
+    """
+    from datetime import datetime, timezone, timedelta
+
+    # Verify ownership
+    result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    wf = result.scalar_one_or_none()
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+
+    # Fetch all runs in the last 30 days
+    result = await db.execute(
+        select(WorkflowRun)
+        .where(
+            WorkflowRun.workflow_id == workflow_id,
+            WorkflowRun.started_at >= cutoff,
+        )
+        .order_by(WorkflowRun.started_at.desc())
+    )
+    runs = result.scalars().all()
+
+    total_runs = len(runs)
+    failed_runs = [r for r in runs if r.status == "failed"]
+    total_failed = len(failed_runs)
+    error_rate = round(total_failed / total_runs, 4) if total_runs > 0 else 0.0
+
+    # Count errors by category and collect recent errors
+    errors_by_category: dict[str, int] = {}
+    recent_errors: list[dict] = []
+
+    for run in failed_runs:
+        output = run.output_data or {}
+        category = output.get("error_category", "unknown")
+        errors_by_category[category] = errors_by_category.get(category, 0) + 1
+
+        # Also scan node_results for per-node error categories
+        for node_id, node_res in (run.node_results or {}).items():
+            if isinstance(node_res, dict) and node_res.get("status") == "failed":
+                node_cat = node_res.get("error_category", "unknown")
+                if node_cat != category:
+                    errors_by_category[node_cat] = errors_by_category.get(node_cat, 0) + 1
+
+        if len(recent_errors) < 20:
+            recent_errors.append({
+                "run_id": run.id,
+                "error": output.get("error", "Unknown error"),
+                "error_category": output.get("error_category", "unknown"),
+                "failed_at_node": output.get("failed_at"),
+                "failed_node_label": output.get("failed_node_label"),
+                "timestamp": run.completed_at.isoformat() if run.completed_at else run.started_at.isoformat(),
+            })
+
+    # Error trend: compare first half vs second half of the 30-day window
+    midpoint = datetime.now(timezone.utc) - timedelta(days=15)
+    first_half_errors = sum(1 for r in failed_runs if r.started_at and r.started_at < midpoint)
+    second_half_errors = sum(1 for r in failed_runs if r.started_at and r.started_at >= midpoint)
+
+    if second_half_errors > first_half_errors:
+        trend = "increasing"
+    elif second_half_errors < first_half_errors:
+        trend = "decreasing"
+    else:
+        trend = "stable"
+
+    return {
+        "workflow_id": workflow_id,
+        "workflow_name": wf.name,
+        "period_days": 30,
+        "total_runs": total_runs,
+        "total_failed": total_failed,
+        "error_rate": error_rate,
+        "errors_by_category": errors_by_category,
+        "error_trend": trend,
+        "trend_detail": {
+            "first_half_errors": first_half_errors,
+            "second_half_errors": second_half_errors,
+        },
+        "recent_errors": recent_errors,
+    }

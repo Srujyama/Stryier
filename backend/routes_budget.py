@@ -4,7 +4,7 @@ import json
 from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, func, case, and_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +14,7 @@ from models import User, BudgetConfig, CostLog, WorkflowRun, Workflow
 from auth import get_current_user
 from feature_gates import get_user_addons
 from schemas import BudgetConfigUpdate, BudgetConfigOut, CostLogOut
+from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/budget", tags=["budget"])
 
@@ -36,6 +37,7 @@ async def get_budget_config(
 @router.put("", response_model=BudgetConfigOut)
 async def update_budget_config(
     req: BudgetConfigUpdate,
+    request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -45,11 +47,15 @@ async def update_budget_config(
         config = BudgetConfig(user_id=user.id)
         db.add(config)
 
-    for field, value in req.model_dump(exclude_unset=True).items():
+    old_values = {"global_monthly_budget": config.global_monthly_budget, "alert_threshold_pct": config.alert_threshold_pct}
+    changes = req.model_dump(exclude_unset=True)
+    for field, value in changes.items():
         setattr(config, field, value)
 
     await db.commit()
     await db.refresh(config)
+    await audit_log(db, user.id, "budget_update", "budget_config", user.id, {"old": old_values, "changes": changes}, request)
+    await db.commit()
     return BudgetConfigOut.model_validate(config, from_attributes=True)
 
 
