@@ -1,0 +1,235 @@
+import { useState } from 'react';
+import { BarChart3, Plus, GripVertical, Settings, Trash2, X, Save, TrendingUp, Hash, Table2, Activity } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Badge } from '../components/ui/badge';
+
+type WidgetType = 'kpi' | 'bar_chart' | 'line_chart' | 'table' | 'counter';
+
+interface Widget {
+  id: string; type: WidgetType; title: string; col: number; row: number;
+  width: number; height: number; dataSource: string; config: Record<string, unknown>;
+}
+
+const WIDGET_TYPES: { type: WidgetType; label: string; icon: typeof BarChart3 }[] = [
+  { type: 'kpi', label: 'KPI Card', icon: TrendingUp },
+  { type: 'bar_chart', label: 'Bar Chart', icon: BarChart3 },
+  { type: 'line_chart', label: 'Line Chart', icon: Activity },
+  { type: 'table', label: 'Table', icon: Table2 },
+  { type: 'counter', label: 'Counter', icon: Hash },
+];
+
+const SAMPLE_DATA: Record<string, number[]> = {
+  'Workflow Runs': [12, 19, 8, 15, 22, 30, 25],
+  'API Calls': [100, 200, 150, 300, 250, 400, 350],
+  'Contacts Added': [5, 8, 3, 12, 7, 9, 14],
+  'Revenue': [1200, 1800, 900, 2400, 2100, 3000, 2700],
+};
+
+let widgetIdCounter = 0;
+function newWidgetId() { return `w_${++widgetIdCounter}_${Date.now()}`; }
+
+function KPIWidget({ widget }: { widget: Widget }) {
+  const data = SAMPLE_DATA[widget.dataSource] || [0];
+  const current = data[data.length - 1];
+  const prev = data.length > 1 ? data[data.length - 2] : current;
+  const change = prev > 0 ? Math.round(((current - prev) / prev) * 100) : 0;
+  return (
+    <div className="p-4 h-full flex flex-col justify-center">
+      <p className="text-xs text-muted-foreground mb-1">{widget.title}</p>
+      <p className="text-3xl font-bold">{current.toLocaleString()}</p>
+      <p className={`text-xs mt-1 ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+        {change >= 0 ? '+' : ''}{change}% from previous
+      </p>
+    </div>
+  );
+}
+
+function BarChartWidget({ widget }: { widget: Widget }) {
+  const data = SAMPLE_DATA[widget.dataSource] || [10, 20, 15, 25, 18];
+  const max = Math.max(...data, 1);
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].slice(0, data.length);
+  return (
+    <div className="p-4 h-full flex flex-col">
+      <p className="text-xs text-muted-foreground mb-3">{widget.title}</p>
+      <div className="flex-1 flex items-end gap-1.5">
+        {data.map((v, i) => (
+          <div key={i} className="flex-1 flex flex-col items-center gap-1">
+            <div className="w-full bg-primary/80 rounded-t transition-all" style={{ height: `${(v / max) * 100}%`, minHeight: '4px' }} />
+            <span className="text-[10px] text-muted-foreground">{labels[i]}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LineChartWidget({ widget }: { widget: Widget }) {
+  const data = SAMPLE_DATA[widget.dataSource] || [10, 20, 15, 25, 18, 30, 22];
+  const max = Math.max(...data, 1);
+  const min = Math.min(...data, 0);
+  const range = max - min || 1;
+  const points = data.map((v, i) => `${(i / (data.length - 1)) * 100},${100 - ((v - min) / range) * 80 - 10}`).join(' ');
+  return (
+    <div className="p-4 h-full flex flex-col">
+      <p className="text-xs text-muted-foreground mb-3">{widget.title}</p>
+      <div className="flex-1">
+        <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none">
+          <polyline fill="none" stroke="hsl(var(--primary))" strokeWidth="2" points={points} />
+          {data.map((v, i) => (
+            <circle key={i} cx={(i / (data.length - 1)) * 100} cy={100 - ((v - min) / range) * 80 - 10} r="2" fill="hsl(var(--primary))" />
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function TableWidget({ widget }: { widget: Widget }) {
+  const data = SAMPLE_DATA[widget.dataSource] || [];
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].slice(0, data.length);
+  return (
+    <div className="p-4 h-full flex flex-col">
+      <p className="text-xs text-muted-foreground mb-3">{widget.title}</p>
+      <div className="flex-1 overflow-auto">
+        <table className="w-full text-sm">
+          <thead><tr><th className="text-left pb-2 text-xs">Day</th><th className="text-right pb-2 text-xs">Value</th></tr></thead>
+          <tbody>
+            {labels.map((l, i) => (
+              <tr key={i} className="border-t border-muted"><td className="py-1">{l}</td><td className="text-right py-1">{data[i]}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function CounterWidget({ widget }: { widget: Widget }) {
+  const data = SAMPLE_DATA[widget.dataSource] || [0];
+  const total = data.reduce((a, b) => a + b, 0);
+  return (
+    <div className="p-4 h-full flex flex-col items-center justify-center">
+      <p className="text-xs text-muted-foreground mb-2">{widget.title}</p>
+      <p className="text-5xl font-bold">{total.toLocaleString()}</p>
+    </div>
+  );
+}
+
+function renderWidget(widget: Widget) {
+  switch (widget.type) {
+    case 'kpi': return <KPIWidget widget={widget} />;
+    case 'bar_chart': return <BarChartWidget widget={widget} />;
+    case 'line_chart': return <LineChartWidget widget={widget} />;
+    case 'table': return <TableWidget widget={widget} />;
+    case 'counter': return <CounterWidget widget={widget} />;
+  }
+}
+
+export default function DashboardBuilderPage() {
+  const [widgets, setWidgets] = useState<Widget[]>([
+    { id: newWidgetId(), type: 'kpi', title: 'Total Workflow Runs', col: 0, row: 0, width: 1, height: 1, dataSource: 'Workflow Runs', config: {} },
+    { id: newWidgetId(), type: 'bar_chart', title: 'Weekly API Calls', col: 1, row: 0, width: 2, height: 1, dataSource: 'API Calls', config: {} },
+    { id: newWidgetId(), type: 'line_chart', title: 'Revenue Trend', col: 0, row: 1, width: 2, height: 1, dataSource: 'Revenue', config: {} },
+    { id: newWidgetId(), type: 'counter', title: 'Total Contacts', col: 2, row: 1, width: 1, height: 1, dataSource: 'Contacts Added', config: {} },
+  ]);
+  const [showAddWidget, setShowAddWidget] = useState(false);
+  const [editingWidget, setEditingWidget] = useState<string | null>(null);
+
+  const addWidget = (type: WidgetType) => {
+    const sources = Object.keys(SAMPLE_DATA);
+    setWidgets(prev => [...prev, {
+      id: newWidgetId(), type, title: `New ${type.replace('_', ' ')}`, col: 0,
+      row: Math.max(0, ...prev.map(w => w.row)) + 1, width: type === 'kpi' || type === 'counter' ? 1 : 2,
+      height: 1, dataSource: sources[0], config: {},
+    }]);
+    setShowAddWidget(false);
+  };
+
+  const removeWidget = (id: string) => setWidgets(prev => prev.filter(w => w.id !== id));
+
+  const updateWidget = (id: string, updates: Partial<Widget>) =>
+    setWidgets(prev => prev.map(w => w.id === id ? { ...w, ...updates } : w));
+
+  return (
+    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><BarChart3 size={24} /> Dashboard Builder</h1>
+          <p className="text-sm text-muted-foreground mt-1">Create custom dashboards with drag-and-drop widgets</p>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)}><Plus size={14} className="mr-1" /> Add Widget</Button>
+        </div>
+      </div>
+
+      {showAddWidget && (
+        <Card className="p-4 border-dashed">
+          <p className="text-sm font-medium mb-3">Choose Widget Type</p>
+          <div className="flex gap-3 flex-wrap">
+            {WIDGET_TYPES.map(wt => (
+              <button key={wt.type} onClick={() => addWidget(wt.type)}
+                className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-muted/50 transition-colors w-28">
+                <wt.icon size={20} className="text-muted-foreground" />
+                <span className="text-xs font-medium">{wt.label}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Widget grid */}
+      <div className="grid grid-cols-3 gap-4 auto-rows-[200px]">
+        {widgets.map(w => (
+          <Card key={w.id} className={`relative group overflow-hidden ${w.width === 2 ? 'col-span-2' : ''} ${w.width === 3 ? 'col-span-3' : ''}`}>
+            {/* Toolbar on hover */}
+            <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button onClick={() => setEditingWidget(editingWidget === w.id ? null : w.id)}
+                className="p-1 rounded bg-muted/80 hover:bg-muted"><Settings size={12} /></button>
+              <button onClick={() => removeWidget(w.id)}
+                className="p-1 rounded bg-muted/80 hover:bg-destructive/50"><Trash2 size={12} /></button>
+            </div>
+
+            {/* Edit panel */}
+            {editingWidget === w.id && (
+              <div className="absolute inset-0 bg-background/95 z-20 p-4 space-y-3 overflow-auto">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Configure Widget</span>
+                  <button onClick={() => setEditingWidget(null)}><X size={14} /></button>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">Title</label>
+                  <Input value={w.title} onChange={e => updateWidget(w.id, { title: e.target.value })} className="h-8 mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">Data Source</label>
+                  <select value={w.dataSource} onChange={e => updateWidget(w.id, { dataSource: e.target.value })}
+                    className="w-full h-8 mt-1 rounded border bg-background px-2 text-sm">
+                    {Object.keys(SAMPLE_DATA).map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">Width (columns)</label>
+                  <select value={w.width} onChange={e => updateWidget(w.id, { width: Number(e.target.value) })}
+                    className="w-full h-8 mt-1 rounded border bg-background px-2 text-sm">
+                    <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {renderWidget(w)}
+          </Card>
+        ))}
+      </div>
+
+      {widgets.length === 0 && (
+        <div className="text-center py-20 text-muted-foreground">
+          <BarChart3 size={48} className="mx-auto mb-4 opacity-30" />
+          <p>No widgets yet. Click "Add Widget" to get started.</p>
+        </div>
+      )}
+    </div>
+  );
+}

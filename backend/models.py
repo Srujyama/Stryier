@@ -698,6 +698,120 @@ class DeploymentLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+# ── Email System ──
+
+class EmailMessage(Base):
+    """Sent/received email message — transactional, marketing, or notification."""
+    __tablename__ = "email_messages"
+    __table_args__ = (
+        Index("ix_email_messages_user_id", "user_id"),
+        Index("ix_email_messages_status", "status"),
+        Index("ix_email_messages_contact_id", "contact_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    direction: Mapped[str] = mapped_column(String(10), default="outbound")  # inbound, outbound
+    from_email: Mapped[str] = mapped_column(String(255), default="")
+    from_name: Mapped[str] = mapped_column(String(255), default="")
+    to_emails: Mapped[list] = mapped_column(JSON, default=list)
+    cc_emails: Mapped[list] = mapped_column(JSON, default=list)
+    bcc_emails: Mapped[list] = mapped_column(JSON, default=list)
+    subject: Mapped[str] = mapped_column(String(500), default="")
+    body_html: Mapped[str] = mapped_column(Text, default="")
+    body_text: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, queued, sending, sent, delivered, bounced, failed
+    provider: Mapped[str] = mapped_column(String(20), default="")  # resend, sendgrid, smtp
+    provider_message_id: Mapped[str] = mapped_column(String(255), default="")
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    clicked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    contact_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # link to CRM contact
+    workflow_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # triggered by workflow
+    campaign_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("email_campaigns.id"), nullable=True)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class EmailTemplate(Base):
+    """Reusable email template with {{variable}} placeholders."""
+    __tablename__ = "email_templates"
+    __table_args__ = (Index("ix_email_templates_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject_template: Mapped[str] = mapped_column(String(500), default="")
+    body_template: Mapped[str] = mapped_column(Text, default="")  # supports {{variable}} placeholders
+    category: Mapped[str] = mapped_column(String(20), default="transactional")  # transactional, marketing, notification
+    variables: Mapped[list] = mapped_column(JSON, default=list)  # list of variable names
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class EmailCampaign(Base):
+    """Email campaign — bulk sends to a filtered audience."""
+    __tablename__ = "email_campaigns"
+    __table_args__ = (Index("ix_email_campaigns_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    template_id: Mapped[str] = mapped_column(String(36), ForeignKey("email_templates.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, sending, sent, paused
+    audience_filter: Mapped[dict] = mapped_column(JSON, default=dict)  # {tags: [], statuses: [], custom: {}}
+    total_recipients: Mapped[int] = mapped_column(Integer, default=0)
+    sent_count: Mapped[int] = mapped_column(Integer, default=0)
+    open_count: Mapped[int] = mapped_column(Integer, default=0)
+    click_count: Mapped[int] = mapped_column(Integer, default=0)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    messages: Mapped[list["EmailMessage"]] = relationship(
+        back_populates="campaign", cascade="all, delete-orphan",
+        foreign_keys="EmailMessage.campaign_id",
+    )
+
+
+# Add back-reference on EmailMessage
+EmailMessage.campaign = relationship("EmailCampaign", back_populates="messages", foreign_keys=[EmailMessage.campaign_id])
+
+
+# ── Notification Channels & Rules ──
+
+class NotificationChannel(Base):
+    """A configured notification delivery channel (email, SMS, Slack, webhook, push)."""
+    __tablename__ = "notification_channels"
+    __table_args__ = (Index("ix_notification_channels_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    channel_type: Mapped[str] = mapped_column(String(20), nullable=False)  # email, sms, slack, webhook, push
+    config: Mapped[dict] = mapped_column(JSON, default=dict)  # {email: str, phone: str, slack_webhook: str, webhook_url: str}
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class NotificationRule(Base):
+    """Rule that maps a trigger event to notification channels with conditions."""
+    __tablename__ = "notification_rules"
+    __table_args__ = (Index("ix_notification_rules_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    trigger_event: Mapped[str] = mapped_column(String(50), nullable=False)  # workflow_completed, workflow_failed, agent_error, budget_exceeded, approval_needed, deal_stage_changed, form_submitted
+    channel_ids: Mapped[list] = mapped_column(JSON, default=list)  # list of NotificationChannel IDs
+    conditions: Mapped[dict] = mapped_column(JSON, default=dict)  # {workflow_id: str, min_cost: float, stage: str}
+    message_template: Mapped[str] = mapped_column(Text, default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class AuditLog(Base):
     """Immutable audit log entry for compliance and transparency."""
     __tablename__ = "audit_logs"
@@ -739,6 +853,68 @@ ADDON_FEATURES = {
 }
 
 
+# ── Custom Dashboards ──
+
+class Dashboard(Base):
+    """User-created analytics dashboard with customizable widgets."""
+    __tablename__ = "dashboards"
+    __table_args__ = (Index("ix_dashboards_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), default="Untitled Dashboard")
+    description: Mapped[str] = mapped_column(Text, default="")
+    layout: Mapped[dict] = mapped_column(JSON, default=list)  # array of widget positions
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_shared: Mapped[bool] = mapped_column(Boolean, default=False)
+    share_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    widgets: Mapped[list["DashboardWidget"]] = relationship(back_populates="dashboard", cascade="all, delete-orphan")
+
+
+class DashboardWidget(Base):
+    """A single widget on a dashboard — chart, KPI, table, etc."""
+    __tablename__ = "dashboard_widgets"
+    __table_args__ = (Index("ix_dashboard_widgets_dashboard_id", "dashboard_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    dashboard_id: Mapped[str] = mapped_column(String(36), ForeignKey("dashboards.id", ondelete="CASCADE"), nullable=False)
+    widget_type: Mapped[str] = mapped_column(String(30), default="kpi")  # kpi, bar_chart, line_chart, pie_chart, table, metric, counter, list
+    title: Mapped[str] = mapped_column(String(255), default="")
+    data_source: Mapped[dict] = mapped_column(JSON, default=dict)  # {type, filters, aggregation, field, group_by, time_range}
+    config: Mapped[dict] = mapped_column(JSON, default=dict)  # {color, size, format, show_trend}
+    position: Mapped[dict] = mapped_column(JSON, default=dict)  # {x, y, w, h}
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    dashboard: Mapped["Dashboard"] = relationship(back_populates="widgets")
+
+
+# ── File Storage ──
+
+class StoredFile(Base):
+    """User-uploaded file stored on disk."""
+    __tablename__ = "stored_files"
+    __table_args__ = (Index("ix_stored_files_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    original_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(100), default="application/octet-stream")
+    file_size: Mapped[int] = mapped_column(Integer, default=0)
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False)
+    folder: Mapped[str] = mapped_column(String(255), default="/")
+    description: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    is_public: Mapped[bool] = mapped_column(Boolean, default=False)
+    public_url: Mapped[str] = mapped_column(String(500), default="")
+    referenced_by: Mapped[dict] = mapped_column(JSON, default=list)  # [{type: "workflow"|"agent"|"chatbot"|"knowledge", id: str}]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class UserAddon(Base):
     """Tracks active add-on subscriptions per user."""
     __tablename__ = "user_addons"
@@ -754,6 +930,389 @@ class UserAddon(Base):
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+# ── CRM ──
+
+class CrmCompany(Base):
+    """Company record in the CRM."""
+    __tablename__ = "crm_companies"
+    __table_args__ = (Index("ix_crm_companies_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    domain: Mapped[str] = mapped_column(String(255), default="")
+    industry: Mapped[str] = mapped_column(String(255), default="")
+    size: Mapped[str] = mapped_column(String(50), default="")
+    website: Mapped[str] = mapped_column(String(500), default="")
+    logo_url: Mapped[str] = mapped_column(String(500), default="")
+    address: Mapped[dict] = mapped_column(JSON, default=dict)
+    custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    contacts: Mapped[list["CrmContact"]] = relationship(back_populates="company", cascade="all, delete-orphan")
+    deals: Mapped[list["CrmDeal"]] = relationship(back_populates="company", cascade="all, delete-orphan")
+
+
+class CrmContact(Base):
+    """Contact record in the CRM."""
+    __tablename__ = "crm_contacts"
+    __table_args__ = (
+        Index("ix_crm_contacts_user", "user_id"),
+        Index("ix_crm_contacts_company", "company_id"),
+        Index("ix_crm_contacts_email", "email"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    company_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("crm_companies.id"), nullable=True)
+    first_name: Mapped[str] = mapped_column(String(255), default="")
+    last_name: Mapped[str] = mapped_column(String(255), default="")
+    email: Mapped[str] = mapped_column(String(255), default="")
+    phone: Mapped[str] = mapped_column(String(50), default="")
+    title: Mapped[str] = mapped_column(String(255), default="")
+    avatar_url: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(20), default="lead")  # active, inactive, lead, customer
+    source: Mapped[str] = mapped_column(String(20), default="manual")  # manual, form, chatbot, import, workflow
+    source_id: Mapped[str] = mapped_column(String(36), default="")
+    custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    company: Mapped["CrmCompany | None"] = relationship(back_populates="contacts")
+    activities: Mapped[list["CrmActivity"]] = relationship(back_populates="contact", cascade="all, delete-orphan")
+    deals: Mapped[list["CrmDeal"]] = relationship(back_populates="contact", cascade="all, delete-orphan")
+
+
+class CrmDeal(Base):
+    """Deal/opportunity in the CRM pipeline."""
+    __tablename__ = "crm_deals"
+    __table_args__ = (
+        Index("ix_crm_deals_user", "user_id"),
+        Index("ix_crm_deals_stage", "stage"),
+        Index("ix_crm_deals_contact", "contact_id"),
+        Index("ix_crm_deals_company", "company_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    contact_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("crm_contacts.id"), nullable=True)
+    company_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("crm_companies.id"), nullable=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    value: Mapped[float] = mapped_column(Float, default=0.0)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    stage: Mapped[str] = mapped_column(String(30), default="lead")  # lead, qualified, proposal, negotiation, won, lost
+    probability: Mapped[int] = mapped_column(Integer, default=0)  # 0-100
+    expected_close_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    actual_close_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    assigned_to: Mapped[str] = mapped_column(String(255), default="")
+    custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    contact: Mapped["CrmContact | None"] = relationship(back_populates="deals")
+    company: Mapped["CrmCompany | None"] = relationship(back_populates="deals")
+
+
+class CrmActivity(Base):
+    """Activity log entry for a CRM contact or deal."""
+    __tablename__ = "crm_activities"
+    __table_args__ = (
+        Index("ix_crm_activities_user", "user_id"),
+        Index("ix_crm_activities_contact", "contact_id"),
+        Index("ix_crm_activities_deal", "deal_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    contact_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("crm_contacts.id"), nullable=True)
+    deal_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("crm_deals.id"), nullable=True)
+    type: Mapped[str] = mapped_column(String(30), default="note")  # email_sent, email_received, call, meeting, note, form_submission, chatbot_conversation, workflow_triggered
+    subject: Mapped[str] = mapped_column(String(500), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    contact: Mapped["CrmContact | None"] = relationship(back_populates="activities")
+
+
+class CrmPipeline(Base):
+    """Custom deal pipeline with configurable stages."""
+    __tablename__ = "crm_pipelines"
+    __table_args__ = (Index("ix_crm_pipelines_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    stages: Mapped[dict] = mapped_column(JSON, default=list)  # [{id, name, color, probability}]
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Knowledge Base ──
+
+class KnowledgePage(Base):
+    """Wiki page in the knowledge base."""
+    __tablename__ = "knowledge_pages"
+    __table_args__ = (
+        Index("ix_knowledge_pages_user", "user_id"),
+        Index("ix_knowledge_pages_parent", "parent_id"),
+        Index("ix_knowledge_pages_slug", "slug"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    parent_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("knowledge_pages.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    slug: Mapped[str] = mapped_column(String(500), unique=True, nullable=False)
+    content: Mapped[str] = mapped_column(Text, default="")
+    icon: Mapped[str] = mapped_column(String(10), default="")
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    children: Mapped[list["KnowledgePage"]] = relationship(
+        back_populates="parent",
+        cascade="all, delete-orphan",
+    )
+    parent: Mapped["KnowledgePage | None"] = relationship(
+        back_populates="children",
+        remote_side="KnowledgePage.id",
+    )
+    files: Mapped[list["KnowledgeFile"]] = relationship(back_populates="page", cascade="all, delete-orphan")
+
+
+class KnowledgeFile(Base):
+    """File attachment on a knowledge page."""
+    __tablename__ = "knowledge_files"
+    __table_args__ = (Index("ix_knowledge_files_page", "page_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    page_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("knowledge_pages.id"), nullable=True)
+    filename: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(1000), default="")
+    file_size: Mapped[int] = mapped_column(Integer, default=0)
+    mime_type: Mapped[str] = mapped_column(String(100), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    page: Mapped["KnowledgePage | None"] = relationship(back_populates="files")
+
+
+# ── Custom Domains ──
+
+class CustomDomain(Base):
+    """Custom domain mapping for user resources."""
+    __tablename__ = "custom_domains"
+    __table_args__ = (
+        Index("ix_custom_domains_user", "user_id"),
+        Index("ix_custom_domains_domain", "domain", unique=True),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    domain: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(30), default="chatbot")  # chatbot, form, scheduling, api
+    resource_id: Mapped[str] = mapped_column(String(36), default="")
+    ssl_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, active, failed
+    verification_token: Mapped[str] = mapped_column(String(64), default="")
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── API Gateway ──
+
+class ApiEndpoint(Base):
+    """User-defined API endpoint in the gateway."""
+    __tablename__ = "api_endpoints"
+    __table_args__ = (
+        Index("ix_api_endpoints_user", "user_id"),
+        Index("ix_api_endpoints_path", "path"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    path: Mapped[str] = mapped_column(String(500), nullable=False)
+    method: Mapped[str] = mapped_column(String(10), default="GET")  # GET, POST, PUT, DELETE
+    description: Mapped[str] = mapped_column(Text, default="")
+    auth_type: Mapped[str] = mapped_column(String(20), default="none")  # none, api_key, bearer
+    rate_limit: Mapped[int] = mapped_column(Integer, default=100)  # per minute
+    connected_workflow_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("workflows.id"), nullable=True)
+    response_template: Mapped[dict] = mapped_column(JSON, default=dict)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    request_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_called_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class ApiGatewayLog(Base):
+    """Invocation log for API gateway endpoints."""
+    __tablename__ = "api_gateway_logs"
+    __table_args__ = (Index("ix_api_gateway_logs_endpoint", "endpoint_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    endpoint_id: Mapped[str] = mapped_column(String(36), ForeignKey("api_endpoints.id"), nullable=False)
+    method: Mapped[str] = mapped_column(String(10), default="GET")
+    path: Mapped[str] = mapped_column(String(500), default="")
+    status_code: Mapped[int] = mapped_column(Integer, default=200)
+    request_body: Mapped[dict] = mapped_column(JSON, default=dict)
+    response_body: Mapped[dict] = mapped_column(JSON, default=dict)
+    ip_address: Mapped[str] = mapped_column(String(50), default="")
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Scheduling / Calendar ──
+
+class SchedulingPage(Base):
+    """Calendly-like scheduling page for booking meetings."""
+    __tablename__ = "scheduling_pages"
+    __table_args__ = (
+        Index("ix_scheduling_pages_user", "user_id"),
+        Index("ix_scheduling_pages_slug", "slug"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    available_hours: Mapped[dict] = mapped_column(JSON, default=dict)  # {monday: [{start: "09:00", end: "17:00"}], ...}
+    timezone: Mapped[str] = mapped_column(String(100), default="America/Los_Angeles")
+    buffer_minutes: Mapped[int] = mapped_column(Integer, default=15)
+    max_days_ahead: Mapped[int] = mapped_column(Integer, default=30)
+    primary_color: Mapped[str] = mapped_column(String(10), default="#7C3AED")
+    welcome_message: Mapped[str] = mapped_column(Text, default="")
+    confirmation_message: Mapped[str] = mapped_column(Text, default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    embed_id: Mapped[str] = mapped_column(String(20), unique=True, default=lambda: "sp_" + new_id()[:12])
+    connected_workflow_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("workflows.id"), nullable=True)
+    connected_calendar_integration_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("integrations.id"), nullable=True)
+    custom_fields: Mapped[dict] = mapped_column(JSON, default=list)  # extra fields to collect [{id, label, type, required}]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    bookings: Mapped[list["Booking"]] = relationship(back_populates="scheduling_page", cascade="all, delete-orphan")
+
+
+class Booking(Base):
+    """A booking/appointment on a scheduling page."""
+    __tablename__ = "bookings"
+    __table_args__ = (
+        Index("ix_bookings_scheduling_page", "scheduling_page_id"),
+        Index("ix_bookings_start_time", "start_time"),
+        Index("ix_bookings_status", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    scheduling_page_id: Mapped[str] = mapped_column(String(36), ForeignKey("scheduling_pages.id"), nullable=False)
+    booker_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    booker_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    booker_phone: Mapped[str] = mapped_column(String(50), default="")
+    start_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    end_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="confirmed")  # confirmed, cancelled, rescheduled, completed, no_show
+    notes: Mapped[str] = mapped_column(Text, default="")
+    custom_field_values: Mapped[dict] = mapped_column(JSON, default=dict)
+    contact_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("crm_contacts.id"), nullable=True)
+    meeting_url: Mapped[str] = mapped_column(String(500), default="")
+    cancellation_reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    scheduling_page: Mapped["SchedulingPage"] = relationship(back_populates="bookings")
+
+
+# ── Marketplace ──
+
+class MarketplaceListing(Base):
+    """A listing in the marketplace for sharing/selling workflows, agents, chatbots."""
+    __tablename__ = "marketplace_listings"
+    __table_args__ = (
+        Index("ix_marketplace_listings_user", "user_id"),
+        Index("ix_marketplace_listings_category", "category"),
+        Index("ix_marketplace_listings_status", "status"),
+        Index("ix_marketplace_listings_resource", "resource_type", "resource_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(20), nullable=False)  # workflow, agent, chatbot
+    resource_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    long_description: Mapped[str] = mapped_column(Text, default="")
+    icon: Mapped[str] = mapped_column(String(50), default="")
+    category: Mapped[str] = mapped_column(String(50), default="operations")  # marketing, sales, support, operations, hr, finance, dev
+    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    pricing_type: Mapped[str] = mapped_column(String(20), default="free")  # free, one_time, subscription
+    price_cents: Mapped[int] = mapped_column(Integer, default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    screenshots: Mapped[dict] = mapped_column(JSON, default=list)  # list of URLs
+    demo_url: Mapped[str] = mapped_column(String(500), default="")
+    documentation: Mapped[str] = mapped_column(Text, default="")
+    version: Mapped[str] = mapped_column(String(20), default="1.0.0")
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, pending_review, published, rejected, archived
+    download_count: Mapped[int] = mapped_column(Integer, default=0)
+    rating_avg: Mapped[float] = mapped_column(Float, default=0.0)
+    rating_count: Mapped[int] = mapped_column(Integer, default=0)
+    is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    reviews: Mapped[list["MarketplaceReview"]] = relationship(back_populates="listing", cascade="all, delete-orphan")
+    installs: Mapped[list["MarketplaceInstall"]] = relationship(back_populates="listing", cascade="all, delete-orphan")
+
+
+class MarketplaceReview(Base):
+    """Review for a marketplace listing."""
+    __tablename__ = "marketplace_reviews"
+    __table_args__ = (
+        Index("ix_marketplace_reviews_listing", "listing_id"),
+        Index("ix_marketplace_reviews_user", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    listing_id: Mapped[str] = mapped_column(String(36), ForeignKey("marketplace_listings.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    rating: Mapped[int] = mapped_column(Integer, nullable=False)  # 1-5
+    title: Mapped[str] = mapped_column(String(255), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    listing: Mapped["MarketplaceListing"] = relationship(back_populates="reviews")
+
+
+class MarketplaceInstall(Base):
+    """Record of a user installing a marketplace listing."""
+    __tablename__ = "marketplace_installs"
+    __table_args__ = (
+        Index("ix_marketplace_installs_listing", "listing_id"),
+        Index("ix_marketplace_installs_user", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    listing_id: Mapped[str] = mapped_column(String(36), ForeignKey("marketplace_listings.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    installed_resource_id: Mapped[str] = mapped_column(String(36), default="")  # the cloned resource
+    price_paid_cents: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active, uninstalled
+    installed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    uninstalled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    listing: Mapped["MarketplaceListing"] = relationship(back_populates="installs")
 
 
 def get_effective_limits(plan: str, active_addons: list[str]) -> dict:

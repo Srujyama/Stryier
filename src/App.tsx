@@ -58,6 +58,13 @@ const APIReference = lazyLoad(() => import('./pages/docs/APIReference'));
 const IntegrationsDocs = lazyLoad(() => import('./pages/docs/Integrations'));
 const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
 const MemoryDocs = lazyLoad(() => import('./pages/docs/MemoryDocs'));
+const CrmPage = lazyLoad(() => import('./pages/CrmPage'));
+const KnowledgePage = lazyLoad(() => import('./pages/KnowledgePage'));
+const DashboardBuilderPage = lazyLoad(() => import('./pages/DashboardBuilderPage'));
+const EmailPage = lazyLoad(() => import('./pages/EmailPage'));
+const SchedulingPage = lazyLoad(() => import('./pages/SchedulingPage'));
+const MarketplacePage = lazyLoad(() => import('./pages/MarketplacePage'));
+const ApiGatewayPage = lazyLoad(() => import('./pages/ApiGatewayPage'));
 
 function Spinner() {
   return (
@@ -136,6 +143,13 @@ export default function App() {
               <Route path="deploy" element={<DeployPage />} />
               <Route path="import" element={<ImportPage />} />
               <Route path="billing" element={<BillingPage />} />
+              <Route path="crm" element={<CrmPage />} />
+              <Route path="knowledge" element={<KnowledgePage />} />
+              <Route path="dashboard-builder" element={<DashboardBuilderPage />} />
+              <Route path="email" element={<EmailPage />} />
+              <Route path="scheduling" element={<SchedulingPage />} />
+              <Route path="marketplace" element={<MarketplacePage />} />
+              <Route path="api-gateway" element={<ApiGatewayPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
