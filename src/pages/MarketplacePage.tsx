@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Store, Search, Star, Download, ChevronRight, ArrowLeft, Filter, Package } from 'lucide-react';
+import { Store, Search, Star, Download, ChevronRight, ArrowLeft, Filter, Package, Plus } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
