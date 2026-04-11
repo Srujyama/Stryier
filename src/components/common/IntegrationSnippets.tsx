@@ -17,15 +17,16 @@ function CopyBlock({ code, lang = 'bash' }: { code: string; lang?: string }) {
       </pre>
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-accent hover:bg-accent/80 text-muted-foreground hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
+        className="absolute top-2 right-2 p-1.5 rounded-md bg-accent hover:bg-accent/80 text-muted-foreground hover:text-foreground transition-all opacity-0 group-hover:opacity-100"
+        title="Copy to clipboard"
       >
-        {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+        {copied ? <Check size={12} className="text-primary" /> : <Copy size={12} />}
       </button>
     </div>
   );
 }
 
-// ── Workflow Deploy Panel ──
+// -- Workflow Deploy Panel --
 export function WorkflowDeployPanel({ workflowId, workflowName }: { workflowId: string; workflowName: string }) {
   const [tab, setTab] = useState<'api' | 'webhook' | 'curl' | 'js' | 'python'>('api');
 
@@ -42,7 +43,7 @@ export function WorkflowDeployPanel({ workflowId, workflowName }: { workflowId: 
       <div className="flex items-center gap-2 text-xs">
         <Key size={12} className="text-muted-foreground" />
         <span className="text-muted-foreground">API key required. Get one in</span>
-        <a href="/settings?tab=apikeys" className="text-violet-400 hover:underline">Settings &gt; API Keys</a>
+        <a href="/settings?tab=apikeys" className="text-primary hover:underline transition-colors">Settings &gt; API Keys</a>
       </div>
 
       <div className="flex gap-1 border-b border-border pb-0">
@@ -51,7 +52,7 @@ export function WorkflowDeployPanel({ workflowId, workflowName }: { workflowId: 
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${
-              tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'
+              tab === t.key ? 'bg-accent text-foreground border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
             }`}
           >
             <t.icon size={12} /> {t.label}
@@ -122,20 +123,20 @@ print(f"Status: {run['status']}")`} />
       {tab === 'webhook' && (
         <div className="space-y-3">
           <p className="text-xs text-muted-foreground">
-            Create a webhook endpoint in <a href="/connections" className="text-violet-400 hover:underline">Connections</a>, then link it to this workflow. External services can POST JSON to your webhook URL to trigger this workflow automatically.
+            Create a webhook endpoint in <a href="/connections" className="text-primary hover:underline transition-colors">Connections</a>, then link it to this workflow. External services can POST JSON to your webhook URL to trigger this workflow automatically.
           </p>
           <div>
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Webhook URL format</p>
             <CopyBlock code={`POST ${BASE}/hooks/YOUR_WEBHOOK_SLUG`} />
           </div>
-          <p className="text-xs text-muted-foreground">The JSON payload is passed as <code className="text-foreground">input_data</code> to the workflow.</p>
+          <p className="text-xs text-muted-foreground">The JSON payload is passed as <code className="text-foreground bg-muted px-1 py-0.5 rounded">input_data</code> to the workflow.</p>
         </div>
       )}
     </div>
   );
 }
 
-// ── Chatbot Deploy Panel ──
+// -- Chatbot Deploy Panel --
 export function ChatbotDeployPanel({ chatbotId, embedId }: { chatbotId: string; embedId: string }) {
   const [tab, setTab] = useState<'html' | 'react' | 'nextjs' | 'vue' | 'api' | 'link' | 'wordpress'>('html');
 
@@ -157,7 +158,7 @@ export function ChatbotDeployPanel({ chatbotId, embedId }: { chatbotId: string; 
       <div className="flex gap-1 overflow-x-auto border-b border-border pb-0">
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors shrink-0 ${tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'}`}>
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors shrink-0 ${tab === t.key ? 'bg-accent text-foreground border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'}`}>
             <t.icon size={12} /> {t.label}
           </button>
         ))}
@@ -166,7 +167,7 @@ export function ChatbotDeployPanel({ chatbotId, embedId }: { chatbotId: string; 
       {tab === 'html' && (
         <div className="space-y-4">
           <div>
-            <p className="text-xs text-muted-foreground mb-2">Drop-in widget — add before <code className="text-foreground">&lt;/body&gt;</code> on any HTML page.</p>
+            <p className="text-xs text-muted-foreground mb-2">Drop-in widget — add before <code className="text-foreground bg-muted px-1 py-0.5 rounded">&lt;/body&gt;</code> on any HTML page.</p>
             <CopyBlock lang="html" code={`<!-- Stryda Chat Widget -->\n<script\n  src="${embedSrc}"\n  data-chatbot-id="${embedId}"\n  async\n></script>`} />
           </div>
           <div>
@@ -375,7 +376,7 @@ add_shortcode('stryda_chat', function() {
   );
 }
 
-// ── Agent Deploy Panel ──
+// -- Agent Deploy Panel --
 export function AgentDeployPanel({ agentId }: { agentId: string }) {
   const [tab, setTab] = useState<'api' | 'curl' | 'js' | 'python' | 'schedule'>('api');
 
@@ -392,7 +393,7 @@ export function AgentDeployPanel({ agentId }: { agentId: string }) {
       <div className="flex items-center gap-2 text-xs">
         <Key size={12} className="text-muted-foreground" />
         <span className="text-muted-foreground">API key required. Get one in</span>
-        <a href="/settings?tab=apikeys" className="text-violet-400 hover:underline">Settings &gt; API Keys</a>
+        <a href="/settings?tab=apikeys" className="text-primary hover:underline transition-colors">Settings &gt; API Keys</a>
       </div>
 
       <div className="flex gap-1 border-b border-border pb-0">
@@ -401,7 +402,7 @@ export function AgentDeployPanel({ agentId }: { agentId: string }) {
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${
-              tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'
+              tab === t.key ? 'bg-accent text-foreground border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
             }`}
           >
             <t.icon size={12} /> {t.label}
@@ -548,7 +549,7 @@ export default async function handler() {
   );
 }
 
-// ── Form Deploy Panel ──
+// -- Form Deploy Panel --
 export function FormDeployPanel({ formSlug }: { formSlug: string }) {
   const [tab, setTab] = useState<'link' | 'embed' | 'api'>('link');
   const publicUrl = `${BASE}/api/f/${formSlug}`;
@@ -567,7 +568,7 @@ export function FormDeployPanel({ formSlug }: { formSlug: string }) {
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg transition-colors ${
-              tab === t.key ? 'bg-accent text-foreground border-b-2 border-violet-500' : 'text-muted-foreground hover:text-foreground'
+              tab === t.key ? 'bg-accent text-foreground border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
             }`}
           >
             <t.icon size={12} /> {t.label}

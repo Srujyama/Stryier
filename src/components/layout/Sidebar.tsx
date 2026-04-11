@@ -151,12 +151,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
         {!isGuest && !collapsed && (
           <div className="px-3 pb-1">
-            <button
-              onClick={() => navigate('/settings?tab=billing')}
-              className="w-full text-[11px] text-muted-foreground hover:text-foreground py-1 transition-colors"
-            >
+            <Button size="sm" className="w-full h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground transition-colors" onClick={() => navigate('/billing')}>
               Upgrade plan
-            </button>
+            </Button>
           </div>
         )}
 

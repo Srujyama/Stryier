@@ -158,10 +158,10 @@ export default function AgentsPage() {
           <p className="text-muted-foreground mt-1">Autonomous AI teammates that act across your apps</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-violet-400" /> AI Copilot
+          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5 transition-colors">
+            <Sparkles size={14} className="text-primary" /> AI Copilot
           </Button>
-          <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+          <Button onClick={() => setShowCreate(true)} className="gap-1.5 shadow-sm">
             <Plus size={14} /> New Agent
           </Button>
         </div>
@@ -184,8 +184,8 @@ export default function AgentsPage() {
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-xl bg-violet-500/10 flex items-center justify-center">
-                  <Bot size={20} className="text-violet-400" />
+                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+                  <Bot size={20} className="text-primary" />
                 </div>
                 <h2 className="text-lg font-semibold">New Agent</h2>
               </div>
@@ -267,7 +267,7 @@ export default function AgentsPage() {
           {filteredAgents.map((agent, i) => (
             <Card
               key={agent.id}
-              className="group cursor-pointer hover:border-violet-500/30 transition-all duration-200 animate-fade-in"
+              className="group cursor-pointer hover:border-primary/30 hover:shadow-md transition-all duration-200 animate-fade-in shadow-sm"
               style={{ animationDelay: `${i * 40}ms` }}
               onClick={() => navigate(`/agents/${agent.id}`)}
             >
@@ -275,8 +275,8 @@ export default function AgentsPage() {
                 {/* Top row: icon + status + delete */}
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
-                      <Bot size={18} className="text-violet-400" />
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <Bot size={18} className="text-primary" />
                     </div>
                     <div className="min-w-0">
                       <h3 className="text-sm font-semibold truncate">{agent.name}</h3>
@@ -328,7 +328,7 @@ export default function AgentsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles size={16} className="text-violet-400" />
+              <Sparkles size={16} className="text-primary" />
               <h2 className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
@@ -336,7 +336,7 @@ export default function AgentsPage() {
               onChange={e => setCopilotPrompt(e.target.value)}
               placeholder="Describe the agent you want to build..."
               rows={3}
-              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-violet-500/30 outline-none resize-none mb-4"
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
             />
             <div className="flex gap-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">

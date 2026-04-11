@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { CreditCard, Check, X, Plus, Loader2, Crown, Mail } from 'lucide-react';
+import { CreditCard, Check, X, Plus, Loader2, Crown, Mail, Zap, BarChart3, Users, Cpu } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import { Button } from '../components/ui/button';
@@ -20,6 +20,8 @@ const AVAILABLE_ADDONS = [
   { key: 'white_label', name: 'White-label', price: 29, desc: 'Remove branding, custom domain for embeds' },
   { key: 'team_collab', name: 'Team & Collaboration', price: 19, desc: 'Up to 25 members, role-based access, shared workflows' },
 ];
+
+const STAT_ICONS = [Zap, BarChart3, Users, Cpu];
 
 export default function BillingPage() {
   const api = useApi();
@@ -174,8 +176,10 @@ export default function BillingPage() {
       {/* Toast */}
       {toast && (
         <div className={cn(
-          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-fade-in',
-          toast.type === 'error' ? 'bg-destructive text-destructive-foreground' : 'bg-emerald-600 text-white',
+          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-fade-in border',
+          toast.type === 'error'
+            ? 'bg-card border-destructive/20 text-destructive'
+            : 'bg-card border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
         )}>
           {toast.type === 'error' ? <X size={14} /> : <Check size={14} />}
           {toast.message}
@@ -210,23 +214,29 @@ export default function BillingPage() {
                 )}
               </div>
               {currentPlan !== 'free' && (
-                <Button variant="outline" size="sm" onClick={handleManageBilling}>
+                <Button variant="outline" size="sm" onClick={handleManageBilling} className="transition-colors">
                   Manage billing
                 </Button>
               )}
             </div>
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[
                 { label: 'Tasks used', value: `${usageStats?.runsThisMonth ?? '—'}`, limit: currentPlan === 'free' ? '100' : 'Unlimited' },
                 { label: 'Workflows', value: `${usageStats?.workflows ?? '—'}`, limit: currentPlan === 'free' ? '5' : 'Unlimited' },
                 { label: 'Team members', value: '1', limit: currentPlan === 'free' ? '1' : activeAddonKeys.includes('team_collab') ? '25' : '1' },
                 { label: 'AI models', value: currentPlan === 'free' ? '3' : '22', limit: currentPlan === 'free' ? '3' : '22' },
-              ].map(s => (
-                <div key={s.label}>
-                  <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">{s.label}</p>
-                  <p className="text-lg font-semibold">{s.value} <span className="text-xs text-muted-foreground font-normal">/ {s.limit}</span></p>
-                </div>
-              ))}
+              ].map((s, i) => {
+                const Icon = STAT_ICONS[i];
+                return (
+                  <div key={s.label} className="bg-muted/50 rounded-lg p-3 border border-border/50">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <Icon size={12} className="text-muted-foreground" />
+                      <p className="text-xs text-muted-foreground uppercase tracking-widest">{s.label}</p>
+                    </div>
+                    <p className="text-lg font-semibold">{s.value} <span className="text-xs text-muted-foreground font-normal">/ {s.limit}</span></p>
+                  </div>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
@@ -240,37 +250,48 @@ export default function BillingPage() {
               <p className="text-sm text-muted-foreground">Unlock unlimited workflows, AI models, and more</p>
             </div>
             <div className="flex items-center gap-2 bg-muted rounded-full p-1">
-              <button onClick={() => setAnnual(false)} className={cn('px-3 py-1.5 text-xs rounded-full transition-all', !annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground')}>Monthly</button>
-              <button onClick={() => setAnnual(true)} className={cn('px-3 py-1.5 text-xs rounded-full transition-all flex items-center gap-1', annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground')}>Annual <span className="text-[10px] text-emerald-400">-20%</span></button>
+              <button onClick={() => setAnnual(false)} className={cn('px-3 py-1.5 text-xs rounded-full transition-all', !annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground hover:text-foreground')}>Monthly</button>
+              <button onClick={() => setAnnual(true)} className={cn('px-3 py-1.5 text-xs rounded-full transition-all flex items-center gap-1', annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground hover:text-foreground')}>Annual <span className="text-[10px] text-emerald-600 dark:text-emerald-400">-20%</span></button>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {UPGRADE_PLANS.map(plan => {
               const price = annual ? Math.round(plan.price * 0.8) : plan.price;
               return (
-              <Card key={plan.name} className={cn('relative transition-all', plan.highlight && 'border-violet-500/40 shadow-lg shadow-violet-500/5')}>
+              <Card key={plan.name} className={cn(
+                'relative transition-all hover:shadow-md',
+                plan.highlight
+                  ? 'border-primary/40 shadow-lg shadow-primary/5 ring-1 ring-primary/20'
+                  : 'hover:border-border'
+              )}>
                 {plan.highlight && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <Badge className="bg-violet-600 text-white">Recommended</Badge>
+                    <Badge className="bg-primary text-primary-foreground shadow-sm">Recommended</Badge>
                   </div>
                 )}
-                <CardContent className="p-5">
+                <CardContent className="p-6">
                   <h4 className="font-semibold text-lg">{plan.name}</h4>
-                  <p className="text-xs text-muted-foreground mb-3">{plan.desc}</p>
-                  <div className="mb-4">
-                    <span className="text-3xl font-bold">${price}</span>
+                  <p className="text-xs text-muted-foreground mb-4">{plan.desc}</p>
+                  <div className="mb-5">
+                    <span className="text-4xl font-bold tracking-tight">${price}</span>
                     <span className="text-sm text-muted-foreground">/mo</span>
                     {annual && <span className="text-[10px] text-muted-foreground ml-1">billed annually</span>}
                   </div>
-                  <ul className="space-y-2 mb-5">
+                  <ul className="space-y-2.5 mb-6">
                     {plan.features.map(f => (
                       <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Check size={12} className="text-emerald-400 shrink-0" /> {f}
+                        <div className="w-4 h-4 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
+                          <Check size={10} className="text-emerald-600 dark:text-emerald-400" />
+                        </div>
+                        {f}
                       </li>
                     ))}
                   </ul>
                   <Button
-                    className={cn("w-full", plan.highlight && "bg-violet-600 hover:bg-violet-700 text-white")}
+                    className={cn(
+                      "w-full transition-colors",
+                      plan.highlight && "bg-primary hover:bg-primary/90 text-primary-foreground"
+                    )}
                     variant={plan.highlight ? 'default' : 'outline'}
                     onClick={() => handleUpgrade(plan.planKey)}
                     disabled={!!loadingPlan}
@@ -299,7 +320,10 @@ export default function BillingPage() {
               const addonData = activeAddons.find(a => a.addon_key === addon.key);
               const isCanceling = addonData?.cancel_at_period_end;
               return (
-                <Card key={addon.key} className={cn('transition-all', isActive && 'border-emerald-500/40')}>
+                <Card key={addon.key} className={cn(
+                  'transition-all hover:shadow-md hover:border-border',
+                  isActive && 'border-primary/40 bg-primary/[0.02]'
+                )}>
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between mb-2">
                       <h4 className="font-medium text-sm">{addon.name}</h4>
@@ -310,12 +334,12 @@ export default function BillingPage() {
                       <p className="text-sm font-semibold">${addon.price}<span className="text-xs font-normal text-muted-foreground">/mo</span></p>
                       {isActive ? (
                         !isCanceling && (
-                          <Button variant="outline" size="sm" className="text-xs h-7" onClick={() => handleCancelAddon(addon.key)}>
+                          <Button variant="outline" size="sm" className="text-xs h-7 transition-colors" onClick={() => handleCancelAddon(addon.key)}>
                             Cancel
                           </Button>
                         )
                       ) : (
-                        <Button size="sm" className="text-xs h-7" onClick={() => handleAddonCheckout(addon.key)} disabled={loadingAddon === addon.key}>
+                        <Button size="sm" className="text-xs h-7 bg-primary hover:bg-primary/90 text-primary-foreground transition-colors" onClick={() => handleAddonCheckout(addon.key)} disabled={loadingAddon === addon.key}>
                           {loadingAddon === addon.key ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add
                         </Button>
                       )}
@@ -334,8 +358,8 @@ export default function BillingPage() {
             <CardDescription>What's included in each plan</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-hidden">
-              <div className="grid grid-cols-5 gap-2 text-[11px] text-muted-foreground uppercase tracking-widest font-medium pb-2 border-b border-border">
+            <div className="overflow-hidden rounded-lg border border-border">
+              <div className="grid grid-cols-5 gap-2 text-[11px] text-muted-foreground uppercase tracking-widest font-medium px-4 py-3 bg-muted/50">
                 <div className="col-span-2">Feature</div>
                 <div className="text-center">Free</div>
                 <div className="text-center font-bold text-foreground">Cloud</div>
@@ -352,13 +376,16 @@ export default function BillingPage() {
                 { feature: 'Cost tracking', free: 'Basic', cloud: 'Basic', self: 'Basic' },
                 { feature: 'Memory entries', free: '50', cloud: '200', self: 'Unlimited' },
                 { feature: 'Semantic search', free: false, cloud: false, self: false },
-              ].map(r => (
-                <div key={r.feature} className="grid grid-cols-5 gap-2 py-2.5 border-b border-border text-sm">
-                  <div className="col-span-2">{r.feature}</div>
+              ].map((r, idx) => (
+                <div key={r.feature} className={cn(
+                  'grid grid-cols-5 gap-2 py-2.5 px-4 border-b border-border text-sm',
+                  idx % 2 === 0 && 'bg-muted/30'
+                )}>
+                  <div className="col-span-2 font-medium text-foreground">{r.feature}</div>
                   {[r.free, r.cloud, r.self].map((v, i) => (
-                    <div key={i} className="text-center text-xs">
+                    <div key={i} className="text-center text-xs flex items-center justify-center">
                       {typeof v === 'boolean' ? (
-                        v ? <Check size={14} className={cn('mx-auto', i === 1 ? 'text-success' : 'text-muted-foreground')} /> : <X size={14} className="mx-auto text-border" />
+                        v ? <Check size={14} className={cn('mx-auto', i === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')} /> : <X size={14} className="mx-auto text-muted-foreground/40" />
                       ) : (
                         <span className={cn(i === 1 && 'font-semibold text-foreground')}>{v}</span>
                       )}
@@ -366,20 +393,23 @@ export default function BillingPage() {
                   ))}
                 </div>
               ))}
-              <p className="text-xs text-muted-foreground mt-3">Semantic search, extended audit trail, advanced analytics, and team collaboration are available as add-ons on any paid plan.</p>
             </div>
+            <p className="text-xs text-muted-foreground mt-3">Semantic search, extended audit trail, advanced analytics, and team collaboration are available as add-ons on any paid plan.</p>
           </CardContent>
         </Card>
 
         {/* Enterprise */}
-        <Card>
-          <CardContent className="p-5 flex items-center justify-between">
+        <Card className="bg-gradient-to-r from-muted/50 to-muted/30 border-border">
+          <CardContent className="p-6 flex items-center justify-between">
             <div>
-              <p className="font-medium">Need Enterprise?</p>
+              <div className="flex items-center gap-2 mb-1">
+                <Crown size={16} className="text-primary" />
+                <p className="font-semibold text-lg">Need Enterprise?</p>
+              </div>
               <p className="text-sm text-muted-foreground">Managed hosting, SSO, SLA, white-label, dedicated support</p>
             </div>
             <a href="mailto:info@stryda.ai?subject=Enterprise%20Plan">
-              <Button variant="outline"><Mail size={14} /> Contact Sales</Button>
+              <Button variant="outline" className="transition-colors"><Mail size={14} /> Contact Sales</Button>
             </a>
           </CardContent>
         </Card>

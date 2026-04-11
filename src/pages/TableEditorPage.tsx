@@ -112,7 +112,7 @@ function EditableCell({
           type="checkbox"
           checked={!!value}
           onChange={() => onSave(!value)}
-          className="w-4 h-4 rounded border-border accent-emerald-500 cursor-pointer"
+          className="w-4 h-4 rounded border-border accent-primary cursor-pointer"
         />
       </div>
     );
@@ -159,7 +159,7 @@ function EditableCell({
           href={String(value)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-emerald-400 hover:underline truncate"
+          className="text-primary hover:underline truncate"
           onClick={e => e.stopPropagation()}
         >
           {String(value)}
@@ -170,7 +170,7 @@ function EditableCell({
       return (
         <a
           href={`mailto:${value}`}
-          className="text-emerald-400 hover:underline truncate"
+          className="text-primary hover:underline truncate"
           onClick={e => e.stopPropagation()}
         >
           {String(value)}
@@ -370,8 +370,8 @@ export default function TableEditorPage() {
           <ArrowLeft size={18} />
         </button>
 
-        <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-          <Table2 size={16} className="text-emerald-500" />
+        <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+          <Table2 size={16} className="text-primary" />
         </div>
 
         <div className="flex-1 min-w-0">
@@ -382,7 +382,7 @@ export default function TableEditorPage() {
                 onChange={e => setDraftName(e.target.value)}
                 onBlur={handleSaveName}
                 onKeyDown={e => { if (e.key === 'Enter') handleSaveName(); if (e.key === 'Escape') setEditingName(false); }}
-                className="text-base font-semibold text-foreground bg-transparent border-b border-emerald-500 outline-none w-64"
+                className="text-base font-semibold text-foreground bg-transparent border-b border-primary outline-none w-64"
                 autoFocus
               />
             </div>
@@ -398,7 +398,7 @@ export default function TableEditorPage() {
           <span>{fields.length} fields</span>
           <span className="text-border">|</span>
           <span>{records.length} records</span>
-          {saving && <Loader2 size={12} className="animate-spin text-emerald-500" />}
+          {saving && <Loader2 size={12} className="animate-spin text-primary" />}
         </div>
 
         {/* Toolbar */}
@@ -414,7 +414,7 @@ export default function TableEditorPage() {
           <Button
             size="sm"
             onClick={handleAddRecord}
-            className="text-xs gap-1 bg-emerald-600 hover:bg-emerald-700"
+            className="text-xs gap-1 bg-primary hover:bg-primary/90"
           >
             <Plus size={12} /> Record
           </Button>
@@ -433,7 +433,7 @@ export default function TableEditorPage() {
                   value={newFieldName}
                   onChange={e => setNewFieldName(e.target.value)}
                   placeholder="Field name"
-                  className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
                   autoFocus
                   onKeyDown={e => e.key === 'Enter' && handleAddField()}
                 />
@@ -443,7 +443,7 @@ export default function TableEditorPage() {
                 <select
                   value={newFieldType}
                   onChange={e => setNewFieldType(e.target.value as Field['type'])}
-                  className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
                 >
                   {FIELD_TYPES.map(ft => (
                     <option key={ft.value} value={ft.value}>{ft.label}</option>
@@ -457,13 +457,13 @@ export default function TableEditorPage() {
                     value={newFieldOptions}
                     onChange={e => setNewFieldOptions(e.target.value)}
                     placeholder="Option 1, Option 2, Option 3"
-                    className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-emerald-500/40"
+                    className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
               )}
             </div>
             <div className="flex gap-2 mt-5">
-              <Button onClick={handleAddField} disabled={!newFieldName.trim()} className="flex-1 bg-emerald-600 hover:bg-emerald-700">
+              <Button onClick={handleAddField} disabled={!newFieldName.trim()} className="flex-1 bg-primary hover:bg-primary/90">
                 Add
               </Button>
               <Button variant="outline" onClick={() => { setShowAddField(false); setNewFieldName(''); setNewFieldType('text'); setNewFieldOptions(''); }} className="flex-1">
@@ -494,7 +494,7 @@ export default function TableEditorPage() {
                       <input
                         value={editFieldName}
                         onChange={e => setEditFieldName(e.target.value)}
-                        className="flex-1 text-xs font-medium bg-transparent outline-none border-b border-emerald-500 text-foreground"
+                        className="flex-1 text-xs font-medium bg-transparent outline-none border-b border-primary text-foreground"
                         autoFocus
                         onKeyDown={e => { if (e.key === 'Enter') handleUpdateField(field.id); if (e.key === 'Escape') setEditingFieldId(null); }}
                       />
@@ -507,7 +507,7 @@ export default function TableEditorPage() {
                           <option key={ft.value} value={ft.value}>{ft.label}</option>
                         ))}
                       </select>
-                      <button onClick={() => handleUpdateField(field.id)} className="p-0.5 hover:bg-emerald-500/20 rounded text-emerald-500">
+                      <button onClick={() => handleUpdateField(field.id)} className="p-0.5 hover:bg-primary/20 rounded text-primary">
                         <Check size={12} />
                       </button>
                       <button onClick={() => handleDeleteField(field.id)} className="p-0.5 hover:bg-destructive/20 rounded text-destructive">

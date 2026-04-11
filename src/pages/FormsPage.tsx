@@ -139,7 +139,7 @@ export default function FormsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-violet-400" /> AI Copilot
+            <Sparkles size={14} className="text-primary" /> AI Copilot
           </Button>
           <Button onClick={() => setShowCreate(true)}>
             <Plus size={14} /> New Form
@@ -251,8 +251,8 @@ export default function FormsPage() {
               style={{ animationDelay: `${i * 30}ms` }}
             >
               <div className="col-span-4 min-w-0 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                  <FileText size={14} className="text-blue-400" />
+                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                  <FileText size={14} className="text-primary" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">{form.name}</p>
@@ -281,7 +281,7 @@ export default function FormsPage() {
                     e.stopPropagation();
                     window.open(`${backendUrl}/api/f/${form.slug}`, '_blank');
                   }}
-                  className="text-muted-foreground hover:text-blue-400"
+                  className="text-muted-foreground hover:text-primary transition-colors"
                   title="Open public form"
                 >
                   <ExternalLink size={12} />
@@ -307,7 +307,7 @@ export default function FormsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles size={16} className="text-violet-400" />
+              <Sparkles size={16} className="text-primary" />
               <h2 className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
@@ -315,7 +315,7 @@ export default function FormsPage() {
               onChange={e => setCopilotPrompt(e.target.value)}
               placeholder="Describe the form you want to build..."
               rows={3}
-              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-violet-500/30 outline-none resize-none mb-4"
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
             />
             <div className="flex gap-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
