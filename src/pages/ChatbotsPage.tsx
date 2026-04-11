@@ -134,16 +134,16 @@ export default function ChatbotsPage() {
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Chatbots</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">Chatbots</h1>
           <p className="text-muted-foreground mt-1">Build, deploy, and manage AI chatbots for your users</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-violet-400" /> AI Copilot
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5 transition-colors">
+            <Sparkles size={14} className="text-primary" /> AI Copilot
           </Button>
-          <Button onClick={() => setShowCreate(true)}>
+          <Button onClick={() => setShowCreate(true)} className="gap-1.5 shadow-sm">
             <Plus size={14} /> New Chatbot
           </Button>
         </div>
@@ -165,7 +165,7 @@ export default function ChatbotsPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
             <div className="p-6">
-              <h2 className="text-lg font-semibold mb-4">New Chatbot</h2>
+              <h2 className="text-lg font-semibold text-foreground mb-4">New Chatbot</h2>
               <div className="space-y-3">
                 <Input
                   value={newName}
@@ -203,7 +203,7 @@ export default function ChatbotsPage() {
                   <Trash2 size={18} className="text-destructive" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Delete chatbot</h2>
+                  <h2 className="text-lg font-semibold text-foreground">Delete chatbot</h2>
                   <p className="text-xs text-muted-foreground">
                     {items.find(c => c.id === confirmDeleteId)?.name || 'This chatbot'}
                   </p>
@@ -232,18 +232,18 @@ export default function ChatbotsPage() {
       ) : items.length === 0 ? (
         <div className="text-center py-20">
           <Bot size={28} className="text-muted-foreground/30 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold mb-2">No chatbots yet</h3>
+          <h3 className="text-lg font-semibold text-foreground mb-2">No chatbots yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first AI chatbot to embed on your website or app
           </p>
-          <Button onClick={() => setShowCreate(true)}>
+          <Button onClick={() => setShowCreate(true)} className="gap-1.5 shadow-sm">
             <Plus size={14} /> Create chatbot
           </Button>
         </div>
       ) : (
-        <div className="space-y-0">
+        <div className="space-y-0 bg-card border border-border rounded-xl overflow-hidden">
           {/* Table header */}
-          <div className="grid grid-cols-12 gap-4 px-4 py-2 text-xs text-muted-foreground uppercase tracking-widest font-medium border-b border-border">
+          <div className="grid grid-cols-12 gap-4 px-5 py-3 text-xs text-muted-foreground uppercase tracking-widest font-medium border-b border-border bg-muted/50">
             <div className="col-span-4">Name</div>
             <div className="col-span-2">Status</div>
             <div className="col-span-2">Conversations</div>
@@ -254,15 +254,15 @@ export default function ChatbotsPage() {
             <div
               key={chatbot.id}
               onClick={() => navigate(`/chatbots/${chatbot.id}`)}
-              className="grid grid-cols-12 gap-4 px-4 py-4 border-b border-border hover:bg-accent/50 cursor-pointer transition-colors animate-fade-in"
+              className="grid grid-cols-12 gap-4 px-5 py-4 border-b border-border last:border-b-0 hover:bg-accent/50 cursor-pointer transition-colors animate-fade-in"
               style={{ animationDelay: `${i * 30}ms` }}
             >
               <div className="col-span-4 min-w-0 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
-                  <Bot size={14} className="text-violet-400" />
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                  <Bot size={15} className="text-primary" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{chatbot.name}</p>
+                  <p className="text-sm font-medium text-foreground truncate">{chatbot.name}</p>
                   <p className="text-xs text-muted-foreground truncate mt-0.5">
                     {chatbot.instructions ? chatbot.instructions.slice(0, 60) + (chatbot.instructions.length > 60 ? '...' : '') : 'No instructions'}
                   </p>
@@ -286,7 +286,7 @@ export default function ChatbotsPage() {
                   size="sm"
                   onClick={(e) => handleDeleteClick(chatbot.id, e)}
                   disabled={deletingId === chatbot.id}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="text-muted-foreground hover:text-destructive transition-colors"
                   title="Delete"
                 >
                   {deletingId === chatbot.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
@@ -302,21 +302,21 @@ export default function ChatbotsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles size={16} className="text-violet-400" />
-              <h2 className="text-sm font-semibold">AI Copilot</h2>
+              <Sparkles size={16} className="text-primary" />
+              <h2 className="text-sm font-semibold text-foreground">AI Copilot</h2>
             </div>
             <textarea
               value={copilotPrompt}
               onChange={e => setCopilotPrompt(e.target.value)}
               placeholder="Describe the chatbot you want to build..."
               rows={3}
-              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-violet-500/30 outline-none resize-none mb-4"
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4 transition-colors"
             />
             <div className="flex gap-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
-                {copilotLoading ? 'generating...' : 'generate'}
+                {copilotLoading ? 'Generating...' : 'Generate'}
               </Button>
-              <Button variant="outline" onClick={() => setShowCopilot(false)}>cancel</Button>
+              <Button variant="outline" onClick={() => setShowCopilot(false)}>Cancel</Button>
             </div>
           </div>
         </div>

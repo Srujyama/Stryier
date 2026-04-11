@@ -100,6 +100,14 @@ function newFieldId() {
   return 'fld_' + Math.random().toString(36).slice(2, 10);
 }
 
+function getContrastText(hex: string): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.5 ? '#000000' : '#ffffff';
+}
+
 // ── Component ──
 
 export default function FormBuilderPage() {
@@ -302,7 +310,7 @@ export default function FormBuilderPage() {
         {/* Toast */}
         {toast && (
           <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-fade-in ${
-            toast.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+            toast.type === 'error' ? 'bg-destructive/10 border border-destructive/20 text-destructive' : 'bg-primary/10 border border-primary/20 text-primary'
           }`}>
             {toast.type === 'error' ? <X size={12} /> : <Check size={12} />}
             {toast.message}
@@ -323,7 +331,7 @@ export default function FormBuilderPage() {
                 onClick={() => setActiveTab(tab.key)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.key
-                    ? 'text-blue-400 border-blue-400'
+                    ? 'text-primary border-primary'
                     : 'text-muted-foreground border-transparent hover:text-foreground hover:border-border'
                 }`}
               >
@@ -371,7 +379,7 @@ export default function FormBuilderPage() {
                       onDragOver={(e) => handleDragOver(e, idx)}
                       onDragEnd={handleDragEnd}
                       className={`border border-border rounded-lg p-4 bg-card transition-all ${
-                        dragIndex === idx ? 'opacity-50 border-blue-500' : ''
+                        dragIndex === idx ? 'opacity-50 border-primary' : ''
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -394,7 +402,7 @@ export default function FormBuilderPage() {
                               <select
                                 value={field.type}
                                 onChange={e => updateField(idx, { type: e.target.value })}
-                                className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-blue-500/30 outline-none"
+                                className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-ring outline-none"
                               >
                                 {FIELD_TYPES.map(ft => (
                                   <option key={ft.value} value={ft.value}>{ft.label}</option>
@@ -418,7 +426,7 @@ export default function FormBuilderPage() {
                                 onClick={() => updateField(idx, { required: !field.required })}
                                 className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                                   field.required
-                                    ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                    ? 'bg-primary/10 text-primary border border-primary/20'
                                     : 'bg-muted text-muted-foreground border border-border'
                                 }`}
                               >
@@ -458,7 +466,7 @@ export default function FormBuilderPage() {
                 </Button>
               </div>
 
-              <Button onClick={handleSaveBuild} disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700">
+              <Button onClick={handleSaveBuild} disabled={saving} className="w-full bg-primary hover:bg-primary/90">
                 {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Form</>}
               </Button>
             </div>
@@ -516,8 +524,8 @@ export default function FormBuilderPage() {
                   {fields.length > 0 && (
                     <button
                       disabled
-                      className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-colors"
-                      style={{ backgroundColor: primaryColor }}
+                      className="w-full py-2.5 rounded-lg text-sm font-semibold transition-colors"
+                      style={{ backgroundColor: primaryColor, color: getContrastText(primaryColor) }}
                     >
                       {submitText || 'Submit'}
                     </button>
@@ -569,7 +577,7 @@ export default function FormBuilderPage() {
                   <select
                     value={connectedTableId}
                     onChange={e => setConnectedTableId(e.target.value)}
-                    className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-blue-500/30 outline-none"
+                    className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-ring outline-none"
                   >
                     <option value="">None</option>
                     {tables.map(t => (
@@ -583,7 +591,7 @@ export default function FormBuilderPage() {
                   <select
                     value={connectedWorkflowId}
                     onChange={e => setConnectedWorkflowId(e.target.value)}
-                    className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-blue-500/30 outline-none"
+                    className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-ring outline-none"
                   >
                     <option value="">None</option>
                     {workflows.map(w => (
@@ -602,7 +610,7 @@ export default function FormBuilderPage() {
                 onClick={() => setIsActive(!isActive)}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors w-full ${
                   isActive
-                    ? 'bg-emerald-500/5 border-emerald-500/20 text-emerald-400'
+                    ? 'bg-primary/5 border-primary/20 text-primary'
                     : 'bg-muted/50 border-border text-muted-foreground'
                 }`}
               >
@@ -614,7 +622,7 @@ export default function FormBuilderPage() {
               </button>
             </div>
 
-            <Button onClick={handleSaveSettings} disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700">
+            <Button onClick={handleSaveSettings} disabled={saving} className="w-full bg-primary hover:bg-primary/90">
               {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Settings</>}
             </Button>
           </div>
@@ -633,7 +641,7 @@ export default function FormBuilderPage() {
                   {formPageUrl}
                 </code>
                 <Button variant="outline" size="sm" onClick={() => copyToClipboard(formPageUrl, 'url')}>
-                  {copiedUrl ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  {copiedUrl ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
                   {copiedUrl ? 'Copied' : 'Copy'}
                 </Button>
               </div>
@@ -652,7 +660,7 @@ export default function FormBuilderPage() {
                   onClick={() => copyToClipboard(embedCode, 'embed')}
                   className="absolute top-2 right-2"
                 >
-                  {copiedEmbed ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  {copiedEmbed ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
                 </Button>
               </div>
             </div>
@@ -675,8 +683,8 @@ export default function FormBuilderPage() {
             <div>
               <h3 className="text-sm font-semibold mb-3">Submissions</h3>
               <div className="flex items-center gap-6 mb-6">
-                <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-5 py-4">
-                  <p className="text-2xl font-bold text-blue-400">{submissionCount}</p>
+                <div className="bg-primary/10 border border-primary/20 rounded-xl px-5 py-4">
+                  <p className="text-2xl font-bold text-primary">{submissionCount}</p>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Total Submissions</p>
                 </div>
               </div>
