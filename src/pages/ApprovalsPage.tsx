@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   Shield,
   Clock,
@@ -10,11 +10,16 @@ import {
   ArrowRight,
   Filter,
   ChevronDown,
+  ChevronRight,
   Workflow,
   Zap,
   Timer,
   BarChart3,
   Eye,
+  MessageSquare,
+  User,
+  TrendingUp,
+  CircleCheck,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -24,20 +29,57 @@ import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
 import { cn } from '../lib/utils';
 
-type PriorityLevel = 'high' | 'medium' | 'low';
+// ── Priority System ──
+
+type PriorityLevel = 'critical' | 'high' | 'normal';
 
 function getPriority(a: ApprovalOut): PriorityLevel {
-  if (a.reason === 'budget_exceeded') return 'high';
-  if (a.context_data?.projected_total && Number(a.context_data.projected_total) > 50) return 'high';
-  if (a.context_data?.projected_total && Number(a.context_data.projected_total) > 10) return 'medium';
-  return 'low';
+  if (a.reason === 'budget_exceeded') return 'critical';
+  if (a.context_data?.projected_total && Number(a.context_data.projected_total) > 50) return 'critical';
+  if (a.context_data?.projected_total && Number(a.context_data.projected_total) > 10) return 'high';
+  if (a.reason === 'hitl_gate' && a.context_data?.projected_total && Number(a.context_data.projected_total) > 5) return 'high';
+  return 'normal';
 }
 
-const priorityConfig: Record<PriorityLevel, { label: string; color: string; dotColor: string }> = {
-  high: { label: 'High', color: 'text-red-500', dotColor: 'bg-red-500' },
-  medium: { label: 'Medium', color: 'text-amber-500', dotColor: 'bg-amber-500' },
-  low: { label: 'Low', color: 'text-emerald-500', dotColor: 'bg-emerald-500' },
+const priorityConfig: Record<PriorityLevel, { label: string; color: string; dotColor: string; badgeVariant: 'destructive' | 'warning' | 'info' }> = {
+  critical: { label: 'Critical', color: 'text-red-500', dotColor: 'bg-red-500', badgeVariant: 'destructive' },
+  high: { label: 'High', color: 'text-amber-500', dotColor: 'bg-amber-500', badgeVariant: 'warning' },
+  normal: { label: 'Normal', color: 'text-blue-500', dotColor: 'bg-blue-500', badgeVariant: 'info' },
 };
+
+// ── SLA Timer ──
+
+function getWaitTime(createdAt: string): { text: string; level: 'ok' | 'warning' | 'critical' } {
+  const ms = Date.now() - new Date(createdAt).getTime();
+  const minutes = Math.floor(ms / 60000);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+
+  let text: string;
+  if (days > 0) text = `${days}d ${hours % 24}h`;
+  else if (hours > 0) text = `${hours}h ${minutes % 60}m`;
+  else text = `${minutes}m`;
+
+  let level: 'ok' | 'warning' | 'critical' = 'ok';
+  if (hours >= 4) level = 'critical';
+  else if (hours >= 1) level = 'warning';
+
+  return { text, level };
+}
+
+const slaColors = {
+  ok: 'text-muted-foreground',
+  warning: 'text-amber-500',
+  critical: 'text-red-500',
+};
+
+const slaBgColors = {
+  ok: '',
+  warning: 'bg-amber-500/10',
+  critical: 'bg-red-500/10',
+};
+
+// ── Main Component ──
 
 export default function ApprovalsPage() {
   const [pending, setPending] = useState<ApprovalOut[]>([]);
@@ -48,12 +90,21 @@ export default function ApprovalsPage() {
   const [batchDeciding, setBatchDeciding] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [filterType, setFilterType] = useState<'all' | 'budget' | 'review'>('all');
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'approved' | 'rejected'>('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [, setTick] = useState(0);
   const api = useApi();
 
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Tick every 30s to update SLA timers
+  useEffect(() => {
+    const interval = setInterval(() => setTick(t => t + 1), 30000);
+    return () => clearInterval(interval);
+  }, []);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
@@ -63,17 +114,19 @@ export default function ApprovalsPage() {
     } catch (e) {
       setLoadError((e as Error).message || 'Failed to load approvals');
     } finally { setLoading(false); }
-  };
+  }, [api.approvals]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [load]);
 
   const handleDecision = async (id: string, action: 'approve' | 'reject') => {
     if (!guardDemo('approve requests')) return;
     setDecidingId(id);
     try {
-      await api.approvals.decide(id, action);
+      const notes = decisionNotes[id]?.trim() || undefined;
+      await api.approvals.decide(id, action, notes);
       setSelectedIds(prev => { const next = new Set(prev); next.delete(id); return next; });
+      setDecisionNotes(prev => { const next = { ...prev }; delete next[id]; return next; });
+      setExpandedId(null);
       load();
     } catch (e) {
       if (import.meta.env.DEV) console.error('Approval decision failed:', e);
@@ -85,8 +138,12 @@ export default function ApprovalsPage() {
     if (selectedIds.size === 0) return;
     setBatchDeciding(true);
     try {
-      await Promise.all([...selectedIds].map(id => api.approvals.decide(id, action)));
+      await Promise.all([...selectedIds].map(id => {
+        const notes = decisionNotes[id]?.trim() || undefined;
+        return api.approvals.decide(id, action, notes);
+      }));
       setSelectedIds(new Set());
+      setDecisionNotes({});
       load();
     } catch (e) {
       if (import.meta.env.DEV) console.error('Batch decision failed:', e);
@@ -101,6 +158,22 @@ export default function ApprovalsPage() {
     });
   };
 
+  const items = tab === 'pending' ? pending : history;
+
+  const filteredItems = useMemo(() => {
+    let result = items;
+    if (tab === 'pending') {
+      if (filterType === 'budget') result = result.filter(a => a.reason === 'budget_exceeded');
+      else if (filterType === 'review') result = result.filter(a => a.reason !== 'budget_exceeded');
+    } else {
+      if (historyFilter === 'approved') result = result.filter(a => a.status === 'approved');
+      else if (historyFilter === 'rejected') result = result.filter(a => a.status === 'rejected');
+      if (filterType === 'budget') result = result.filter(a => a.reason === 'budget_exceeded');
+      else if (filterType === 'review') result = result.filter(a => a.reason !== 'budget_exceeded');
+    }
+    return result;
+  }, [items, filterType, historyFilter, tab]);
+
   const selectAll = () => {
     if (selectedIds.size === filteredItems.length) {
       setSelectedIds(new Set());
@@ -109,16 +182,12 @@ export default function ApprovalsPage() {
     }
   };
 
-  const items = tab === 'pending' ? pending : history;
-
-  const filteredItems = useMemo(() => {
-    if (filterType === 'all') return items;
-    return items.filter(a => filterType === 'budget' ? a.reason === 'budget_exceeded' : a.reason !== 'budget_exceeded');
-  }, [items, filterType]);
-
-  // Stats
+  // ── Stats ──
   const approvedCount = history.filter(a => a.status === 'approved').length;
   const rejectedCount = history.filter(a => a.status === 'rejected').length;
+  const totalDecided = approvedCount + rejectedCount;
+  const approvalRate = totalDecided > 0 ? Math.round((approvedCount / totalDecided) * 100) : 0;
+
   const avgResponseMs = history.length > 0
     ? history.reduce((sum, a) => {
         if (a.decided_at && a.created_at) {
@@ -129,6 +198,11 @@ export default function ApprovalsPage() {
     : 0;
   const avgResponseMin = Math.round(avgResponseMs / 60000);
 
+  const needsAttention = pending.filter(a => {
+    const ms = Date.now() - new Date(a.created_at).getTime();
+    return ms > 3600000; // > 1 hour
+  }).length;
+
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
       <div className="mb-10">
@@ -136,13 +210,14 @@ export default function ApprovalsPage() {
         <p className="text-muted-foreground mt-1">Review and approve agent actions before they execute</p>
       </div>
 
-      {/* Stats Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+      {/* Summary Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
         {[
-          { icon: CheckCircle2, label: 'Approved', value: approvedCount, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-          { icon: XCircle, label: 'Rejected', value: rejectedCount, color: 'text-red-500', bg: 'bg-red-500/10' },
-          { icon: Timer, label: 'Avg Response', value: avgResponseMin > 0 ? `${avgResponseMin}m` : '--', color: 'text-blue-500', bg: 'bg-blue-500/10' },
           { icon: Clock, label: 'Pending', value: pending.length, color: 'text-amber-500', bg: 'bg-amber-500/10' },
+          { icon: AlertTriangle, label: 'Needs Attention', value: needsAttention, color: needsAttention > 0 ? 'text-red-500' : 'text-muted-foreground', bg: needsAttention > 0 ? 'bg-red-500/10' : 'bg-muted' },
+          { icon: Timer, label: 'Avg Response', value: avgResponseMin > 0 ? `${avgResponseMin}m` : '--', color: 'text-blue-500', bg: 'bg-blue-500/10' },
+          { icon: TrendingUp, label: 'Approval Rate', value: totalDecided > 0 ? `${approvalRate}%` : '--', color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+          { icon: BarChart3, label: 'Total Decisions', value: totalDecided, color: 'text-stone-500', bg: 'bg-stone-500/10' },
         ].map(s => (
           <Card key={s.label}>
             <CardContent className="p-4">
@@ -198,7 +273,7 @@ export default function ApprovalsPage() {
           ].map(t => (
             <button
               key={t.key}
-              onClick={() => { setTab(t.key); setSelectedIds(new Set()); }}
+              onClick={() => { setTab(t.key); setSelectedIds(new Set()); setExpandedId(null); }}
               className={cn(
                 'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
                 tab === t.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -218,7 +293,7 @@ export default function ApprovalsPage() {
 
       {/* Filter bar */}
       {showFilters && (
-        <div className="flex items-center gap-2 mb-6 animate-fade-in">
+        <div className="flex items-center gap-2 mb-6 animate-fade-in flex-wrap">
           {(['all', 'budget', 'review'] as const).map(f => (
             <button
               key={f}
@@ -233,19 +308,38 @@ export default function ApprovalsPage() {
               {f === 'all' ? 'All types' : f}
             </button>
           ))}
+          {tab === 'history' && (
+            <>
+              <div className="w-px h-5 bg-border mx-1" />
+              {(['all', 'approved', 'rejected'] as const).map(f => (
+                <button
+                  key={f}
+                  onClick={() => setHistoryFilter(f)}
+                  className={cn(
+                    'px-3 py-1.5 text-xs font-medium rounded-full border transition-colors capitalize',
+                    historyFilter === f
+                      ? 'bg-foreground text-background border-foreground'
+                      : 'bg-transparent text-muted-foreground border-border hover:text-foreground hover:border-foreground',
+                  )}
+                >
+                  {f === 'all' ? 'All outcomes' : f}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       )}
 
-      {/* Batch Actions */}
+      {/* Sticky Bulk Actions Toolbar */}
       {tab === 'pending' && selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 mb-6 p-3 bg-muted rounded-lg animate-fade-in">
-          <span className="text-sm font-medium">{selectedIds.size} selected</span>
+        <div className="sticky top-4 z-20 flex items-center gap-3 mb-6 p-4 bg-background border border-border rounded-lg shadow-lg animate-fade-in">
+          <span className="text-sm font-semibold">{selectedIds.size} selected</span>
           <div className="flex gap-2 ml-auto">
             <Button size="sm" onClick={() => handleBatchDecision('approve')} disabled={batchDeciding}>
-              {batchDeciding ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve all</>}
+              {batchDeciding ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve Selected ({selectedIds.size})</>}
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBatchDecision('reject')} disabled={batchDeciding}>
-              <XCircle size={12} /> Reject all
+              <XCircle size={12} /> Reject Selected ({selectedIds.size})
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
               Clear
@@ -273,17 +367,16 @@ export default function ApprovalsPage() {
           <Button onClick={load}>Try again</Button>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="text-center py-20 max-w-md mx-auto">
-          <div className="w-16 h-16 bg-muted rounded-2xl flex items-center justify-center mx-auto mb-5">
-            <Shield size={28} className="text-muted-foreground" />
-          </div>
-          <h3 className="text-lg font-semibold mb-2">{tab === 'pending' ? 'No pending approvals' : 'No history yet'}</h3>
-          <p className="text-sm text-muted-foreground mb-6">
-            {tab === 'pending'
-              ? 'Your agents are running smoothly. When an AI action requires review, it will appear here for your approval.'
-              : 'Decisions you make on pending approvals will appear in this history.'}
-          </p>
-          {tab === 'pending' && (
+        /* Empty State */
+        tab === 'pending' ? (
+          <div className="text-center py-20 max-w-md mx-auto">
+            <div className="w-20 h-20 bg-emerald-500/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
+              <CircleCheck size={36} className="text-emerald-500" />
+            </div>
+            <h3 className="text-xl font-semibold mb-2">All clear</h3>
+            <p className="text-sm text-muted-foreground mb-8">
+              No pending approvals right now. Your agents are running smoothly. When an AI action requires review, it will appear here.
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
               {[
                 { icon: Shield, title: 'Review Gates', desc: 'Add approval gates to sensitive workflow nodes' },
@@ -299,8 +392,22 @@ export default function ApprovalsPage() {
                 </Card>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="text-center py-20 max-w-md mx-auto">
+            <div className="w-16 h-16 bg-muted rounded-2xl flex items-center justify-center mx-auto mb-5">
+              <Shield size={28} className="text-muted-foreground" />
+            </div>
+            <h3 className="text-lg font-semibold mb-2">
+              {historyFilter !== 'all' ? `No ${historyFilter} approvals` : 'No history yet'}
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              {historyFilter !== 'all'
+                ? `No approvals with "${historyFilter}" outcome found. Try changing the filter.`
+                : 'Decisions you make on pending approvals will appear in this history.'}
+            </p>
+          </div>
+        )
       ) : (
         <div className="space-y-3">
           {filteredItems.map((a, i) => {
@@ -309,119 +416,271 @@ export default function ApprovalsPage() {
             const priority = getPriority(a);
             const pCfg = priorityConfig[priority];
             const isSelected = selectedIds.has(a.id);
+            const isExpanded = expandedId === a.id;
+            const waitTime = isPending ? getWaitTime(a.created_at) : null;
+            const responseTime = !isPending && a.decided_at && a.created_at
+              ? Math.round((new Date(a.decided_at).getTime() - new Date(a.created_at).getTime()) / 60000)
+              : null;
 
             return (
               <Card
                 key={a.id}
-                className={cn('animate-fade-in transition-colors', isSelected && 'ring-1 ring-primary')}
+                className={cn(
+                  'animate-fade-in transition-all',
+                  isSelected && 'ring-1 ring-primary',
+                  isExpanded && 'ring-1 ring-border shadow-md',
+                )}
                 style={{ animationDelay: `${i * 40}ms` }}
               >
-                <CardContent className="p-5">
-                  <div className="flex items-start gap-4">
-                    {/* Selection checkbox for pending */}
-                    {tab === 'pending' && (
-                      <button
-                        onClick={() => toggleSelect(a.id)}
-                        className={cn(
-                          'w-5 h-5 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-colors',
-                          isSelected ? 'bg-primary border-primary text-primary-foreground' : 'border-border hover:border-foreground',
-                        )}
-                      >
-                        {isSelected && <CheckCircle2 size={12} />}
-                      </button>
-                    )}
-
-                    <div className="flex-1 min-w-0">
-                      {/* Header row */}
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1 flex-wrap">
-                            {isBudget ? <DollarSign size={14} className="text-amber-500" /> : <Shield size={14} className="text-muted-foreground" />}
-                            <p className="text-sm font-medium truncate">{String(a.context_data?.node_label || 'Approval required')}</p>
-                            {/* Priority indicator */}
-                            {isPending && (
-                              <span className={cn('flex items-center gap-1 text-[10px] font-medium', pCfg.color)}>
-                                <span className={cn('w-1.5 h-1.5 rounded-full', pCfg.dotColor)} />
-                                {pCfg.label}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <Workflow size={10} />
-                            <span>{String(a.context_data?.workflow_name || a.run_id.slice(0, 12))}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0 ml-2">
-                          {!isPending && (
-                            <Badge variant={a.status === 'approved' ? 'success' : a.status === 'rejected' ? 'destructive' : 'secondary'}>
-                              {a.status === 'approved' ? <><CheckCircle2 size={10} /> Approved</> : a.status === 'rejected' ? <><XCircle size={10} /> Rejected</> : a.status}
-                            </Badge>
+                <CardContent className="p-0">
+                  {/* Main Row — clickable to expand */}
+                  <div
+                    className="p-5 cursor-pointer hover:bg-muted/30 transition-colors"
+                    onClick={(e) => {
+                      // Don't expand when clicking buttons/inputs
+                      if ((e.target as HTMLElement).closest('button, input, textarea, a')) return;
+                      setExpandedId(isExpanded ? null : a.id);
+                    }}
+                  >
+                    <div className="flex items-start gap-4">
+                      {/* Selection checkbox for pending */}
+                      {tab === 'pending' && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); toggleSelect(a.id); }}
+                          className={cn(
+                            'w-5 h-5 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-colors',
+                            isSelected ? 'bg-primary border-primary text-primary-foreground' : 'border-border hover:border-foreground',
                           )}
-                          <Badge variant={isBudget ? 'warning' : 'secondary'}>{isBudget ? 'Budget' : 'Review'}</Badge>
-                        </div>
+                        >
+                          {isSelected && <CheckCircle2 size={12} />}
+                        </button>
+                      )}
+
+                      {/* Expand indicator */}
+                      <div className="shrink-0 mt-0.5">
+                        <ChevronRight size={14} className={cn('text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
                       </div>
 
-                      {/* Context preview */}
-                      {isBudget && a.context_data?.projected_total != null && (
-                        <div className="bg-muted rounded-lg px-3 py-2 mb-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-muted-foreground">Projected cost</span>
-                            <span className="text-xs font-mono font-medium">
-                              ${Number(a.context_data.projected_total).toFixed(2)} / ${Number(a.context_data.budget_limit).toFixed(2)} limit
-                            </span>
-                          </div>
-                          <div className="mt-1.5 h-1.5 bg-background rounded-full overflow-hidden">
-                            <div
-                              className={cn(
-                                'h-full rounded-full transition-all',
-                                Number(a.context_data.projected_total) / Number(a.context_data.budget_limit) > 0.8 ? 'bg-red-500' : 'bg-amber-500',
+                      <div className="flex-1 min-w-0">
+                        {/* Header row */}
+                        <div className="flex items-start justify-between mb-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                              {isBudget ? <DollarSign size={14} className="text-amber-500" /> : <Shield size={14} className="text-muted-foreground" />}
+                              <p className="text-sm font-medium truncate">{String(a.context_data?.node_label || 'Approval required')}</p>
+                              {/* Priority badge */}
+                              {isPending && (
+                                <Badge variant={pCfg.badgeVariant} className="text-[10px] px-1.5 py-0">
+                                  <span className={cn('w-1.5 h-1.5 rounded-full mr-1', pCfg.dotColor)} />
+                                  {pCfg.label}
+                                </Badge>
                               )}
-                              style={{ width: `${Math.min((Number(a.context_data.projected_total) / Number(a.context_data.budget_limit)) * 100, 100)}%` }}
-                            />
+                            </div>
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                              <span className="flex items-center gap-1">
+                                <Workflow size={10} />
+                                {String(a.context_data?.workflow_name || a.run_id.slice(0, 12))}
+                              </span>
+                              {/* SLA Timer for pending items */}
+                              {waitTime && (
+                                <span className={cn(
+                                  'flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium',
+                                  slaColors[waitTime.level],
+                                  slaBgColors[waitTime.level],
+                                )}>
+                                  <Timer size={10} />
+                                  Waiting {waitTime.text}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 ml-2">
+                            {!isPending && (
+                              <Badge variant={a.status === 'approved' ? 'success' : a.status === 'rejected' ? 'destructive' : 'secondary'}>
+                                {a.status === 'approved' ? <><CheckCircle2 size={10} /> Approved</> : a.status === 'rejected' ? <><XCircle size={10} /> Rejected</> : a.status}
+                              </Badge>
+                            )}
+                            <Badge variant={isBudget ? 'warning' : 'secondary'}>{isBudget ? 'Budget' : 'Review'}</Badge>
                           </div>
                         </div>
-                      )}
-                      {!isBudget && a.context_data && 'approval_message' in a.context_data && (
-                        <div className="bg-muted rounded-lg px-3 py-2 mb-3">
-                          <p className="text-xs text-muted-foreground">{String(a.context_data.approval_message)}</p>
-                        </div>
-                      )}
 
-                      {/* AI preview if available */}
-                      {a.context_data && 'ai_output_preview' in a.context_data && (
-                        <div className="bg-muted rounded-lg px-3 py-2 mb-3 border-l-2 border-primary">
-                          <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider mb-1">AI Output Preview</p>
-                          <p className="text-xs text-foreground line-clamp-2">{String(a.context_data.ai_output_preview)}</p>
-                        </div>
-                      )}
-
-                      {/* Footer */}
-                      <div className="flex items-center justify-between mt-2">
-                        <span className="text-xs text-muted-foreground flex items-center gap-1">
-                          <Clock size={10} /> {new Date(a.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                        {isPending && (
-                          <div className="flex gap-2">
-                            <Button size="sm" onClick={() => handleDecision(a.id, 'approve')} disabled={decidingId === a.id} className="transition-colors">
-                              {decidingId === a.id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve</>}
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => handleDecision(a.id, 'reject')} disabled={decidingId === a.id} className="transition-colors">
-                              <XCircle size={12} /> Reject
-                            </Button>
+                        {/* Budget cost bar (always visible for budget items) */}
+                        {isBudget && a.context_data?.projected_total != null && (
+                          <div className="bg-muted rounded-lg px-3 py-2 mb-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-muted-foreground">Projected cost</span>
+                              <span className="text-xs font-mono font-medium">
+                                ${Number(a.context_data.projected_total).toFixed(2)} / ${Number(a.context_data.budget_limit).toFixed(2)} limit
+                              </span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 bg-background rounded-full overflow-hidden">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full transition-all',
+                                  Number(a.context_data.projected_total) / Number(a.context_data.budget_limit) > 0.8 ? 'bg-red-500' : 'bg-amber-500',
+                                )}
+                                style={{ width: `${Math.min((Number(a.context_data.projected_total) / Number(a.context_data.budget_limit)) * 100, 100)}%` }}
+                              />
+                            </div>
                           </div>
                         )}
-                        {!isPending && a.decided_by && (
-                          <span className="text-xs text-muted-foreground">by {a.decided_by}</span>
-                        )}
+
+                        {/* Footer — timestamp + quick actions */}
+                        <div className="flex items-center justify-between mt-2">
+                          <span className="text-xs text-muted-foreground flex items-center gap-1">
+                            <Clock size={10} /> {new Date(a.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {/* History: show decision info */}
+                            {!isPending && a.decided_by && (
+                              <>
+                                <span className="mx-1">·</span>
+                                <User size={10} />
+                                <span>{a.decided_by}</span>
+                                {responseTime !== null && (
+                                  <>
+                                    <span className="mx-1">·</span>
+                                    <Timer size={10} />
+                                    <span>{responseTime}m response</span>
+                                  </>
+                                )}
+                              </>
+                            )}
+                          </span>
+                          {isPending && !isExpanded && (
+                            <div className="flex gap-2">
+                              <Button size="sm" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'approve'); }} disabled={decidingId === a.id} className="transition-colors">
+                                {decidingId === a.id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve</>}
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'reject'); }} disabled={decidingId === a.id} className="transition-colors">
+                                <XCircle size={12} /> Reject
+                              </Button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
+
+                  {/* Expanded Detail Section */}
+                  {isExpanded && (
+                    <div className="border-t border-border px-5 py-4 bg-muted/20 animate-fade-in">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        {/* Left: Context details */}
+                        <div className="space-y-3">
+                          <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Details</h4>
+                          <div className="space-y-2">
+                            <DetailRow label="Workflow" value={String(a.context_data?.workflow_name || 'Unknown')} />
+                            <DetailRow label="Node" value={String(a.context_data?.node_label || a.node_id)} />
+                            <DetailRow label="Trigger Reason" value={a.reason === 'budget_exceeded' ? 'Budget limit exceeded' : a.reason === 'hitl_gate' ? 'Human-in-the-loop gate' : a.reason} />
+                            <DetailRow label="Run ID" value={a.run_id.slice(0, 20)} mono />
+                            <DetailRow label="Created" value={new Date(a.created_at).toLocaleString()} />
+                            {a.decided_by && <DetailRow label="Decided by" value={a.decided_by} />}
+                            {a.decided_at && <DetailRow label="Decided at" value={new Date(a.decided_at).toLocaleString()} />}
+                          </div>
+
+                          {/* Cost info if available */}
+                          {a.context_data?.projected_total != null && (
+                            <div className="space-y-2 pt-2 border-t border-border">
+                              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cost Info</h4>
+                              {a.context_data.current_cost != null && <DetailRow label="Current cost" value={`$${Number(a.context_data.current_cost).toFixed(2)}`} />}
+                              {a.context_data.estimated_additional != null && <DetailRow label="Est. additional" value={`$${Number(a.context_data.estimated_additional).toFixed(2)}`} />}
+                              <DetailRow label="Projected total" value={`$${Number(a.context_data.projected_total).toFixed(2)}`} />
+                              {a.context_data.budget_limit != null && <DetailRow label="Budget limit" value={`$${Number(a.context_data.budget_limit).toFixed(2)}`} />}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Right: AI output + context */}
+                        <div className="space-y-3">
+                          {/* AI output preview */}
+                          {a.context_data && 'ai_output_preview' in a.context_data && (
+                            <div>
+                              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">AI Output Preview</h4>
+                              <div className="bg-muted rounded-lg px-3 py-2 border-l-2 border-primary">
+                                <p className="text-xs text-foreground whitespace-pre-wrap">{String(a.context_data.ai_output_preview)}</p>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Approval message */}
+                          {a.context_data && 'approval_message' in a.context_data && (
+                            <div>
+                              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Approval Message</h4>
+                              <div className="bg-muted rounded-lg px-3 py-2">
+                                <p className="text-xs text-muted-foreground">{String(a.context_data.approval_message)}</p>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Accumulated context */}
+                          {a.context_data?.accumulated_context && typeof a.context_data.accumulated_context === 'object' && (
+                            <div>
+                              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Context Data</h4>
+                              <div className="bg-muted rounded-lg px-3 py-2 space-y-1">
+                                {Object.entries(a.context_data.accumulated_context as Record<string, unknown>).map(([key, val]) => (
+                                  <DetailRow key={key} label={key.replace(/_/g, ' ')} value={String(val)} />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Decision notes from history */}
+                          {!isPending && a.context_data?.decision_notes && (
+                            <div>
+                              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Decision Notes</h4>
+                              <div className="bg-muted rounded-lg px-3 py-2 flex items-start gap-2">
+                                <MessageSquare size={12} className="text-muted-foreground mt-0.5 shrink-0" />
+                                <p className="text-xs text-foreground">{String(a.context_data.decision_notes)}</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Decision notes input + actions for pending */}
+                      {isPending && (
+                        <div className="border-t border-border pt-4 space-y-3">
+                          <div>
+                            <label className="text-xs font-medium text-muted-foreground mb-1.5 block flex items-center gap-1">
+                              <MessageSquare size={10} /> Decision note (optional)
+                            </label>
+                            <textarea
+                              value={decisionNotes[a.id] || ''}
+                              onChange={(e) => setDecisionNotes(prev => ({ ...prev, [a.id]: e.target.value }))}
+                              placeholder="Add a reason or context for your decision..."
+                              className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg resize-none focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
+                              rows={2}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </div>
+                          <div className="flex gap-2 justify-end">
+                            <Button size="sm" onClick={() => handleDecision(a.id, 'approve')} disabled={decidingId === a.id}>
+                              {decidingId === a.id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve</>}
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => handleDecision(a.id, 'reject')} disabled={decidingId === a.id}>
+                              <XCircle size={12} /> Reject
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Helper Components ──
+
+function DetailRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-xs text-muted-foreground capitalize shrink-0">{label}</span>
+      <span className={cn('text-xs text-foreground text-right truncate', mono && 'font-mono')}>{value}</span>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   DollarSign,
   Settings,
@@ -21,6 +21,13 @@ import {
   ChevronUp,
   ChevronDown,
   Zap,
+  Shield,
+  ShieldAlert,
+  Mail,
+  MessageSquare,
+  Gauge,
+  FileText,
+  Award,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -29,7 +36,22 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent } from '../components/ui/card';
 import { Separator } from '../components/ui/separator';
+import { Badge } from '../components/ui/badge';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/ui/tooltip';
 import { cn } from '../lib/utils';
+
+// ── Types ──
+
+type PeriodKey = '7d' | '30d' | '90d' | 'mtd';
+
+interface AlertConfig {
+  id: string;
+  type: 'email' | 'slack';
+  threshold_pct: number;
+  enabled: boolean;
+  last_triggered: string | null;
+}
 
 // ── Helpers ──
 
@@ -46,6 +68,28 @@ function gaugeTextColor(utilization: number): string {
   if (utilization > 80) return 'text-red-500';
   if (utilization > 60) return 'text-amber-500';
   return 'text-emerald-500';
+}
+
+function periodLabel(key: PeriodKey): string {
+  switch (key) {
+    case '7d': return 'Last 7 days';
+    case '30d': return 'Last 30 days';
+    case '90d': return 'Last 90 days';
+    case 'mtd': return 'Month to date';
+  }
+}
+
+function sliceDailyByPeriod(
+  dailySpend: SpendSummary['daily_spend'],
+  period: PeriodKey,
+): SpendSummary['daily_spend'] {
+  if (period === 'mtd') {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+    return dailySpend.filter(d => d.date >= monthStart);
+  }
+  const days = period === '7d' ? 7 : period === '30d' ? 30 : 90;
+  return dailySpend.slice(-days);
 }
 
 // ── Sortable Table Hook ──
@@ -72,6 +116,594 @@ function useSortable<T>(data: T[], defaultKey: keyof T, defaultDir: SortDir = 'd
   };
 
   return { sorted, sortKey, sortDir, toggle };
+}
+
+// ── Mini Sparkline SVG ──
+
+function Sparkline({ data, color = 'text-primary', className }: { data: number[]; color?: string; className?: string }) {
+  if (data.length < 2) return null;
+  const max = Math.max(...data, 0.01);
+  const min = Math.min(...data, 0);
+  const range = max - min || 1;
+  const w = 60;
+  const h = 20;
+  const points = data.map((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - min) / range) * h;
+    return `${x},${y}`;
+  }).join(' ');
+
+  return (
+    <svg width={w} height={h} className={cn('shrink-0', className)} viewBox={`0 0 ${w} ${h}`}>
+      <polyline
+        points={points}
+        fill="none"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={cn('stroke-current', color)}
+      />
+    </svg>
+  );
+}
+
+// ── Budget Enforcement Status ──
+
+function BudgetEnforcementBadge({ config }: { config: BudgetConfigOut }) {
+  const isEnforced = config.global_monthly_budget > 0;
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-default transition-colors',
+            isEnforced
+              ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+              : 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+          )}>
+            {isEnforced ? <Shield size={13} /> : <ShieldAlert size={13} />}
+            {isEnforced ? 'Budget enforced' : 'Soft limit only'}
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-xs">
+          {isEnforced ? (
+            <p>When spend reaches {f(config.global_monthly_budget)}, workflow runs will pause and require manual approval to resume.</p>
+          ) : (
+            <p>No hard budget is set. Workflows will continue running even if spending exceeds expectations. Set a budget to enable enforcement.</p>
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+// ── Forecasting Gauge Card ──
+
+function ForecastingCard({
+  projectedMonthly,
+  budgetLimit,
+  daysRemaining,
+  confidence,
+}: {
+  projectedMonthly: number;
+  budgetLimit: number;
+  daysRemaining: number;
+  confidence: number;
+}) {
+  const overBudget = projectedMonthly > budgetLimit;
+  const ratio = budgetLimit > 0 ? Math.min(projectedMonthly / budgetLimit, 2) : 0;
+  const confidenceLow = projectedMonthly * (1 - (1 - confidence) * 0.5);
+  const confidenceHigh = projectedMonthly * (1 + (1 - confidence) * 0.5);
+
+  return (
+    <Card className={cn(overBudget && 'border-red-500/30')}>
+      <CardContent className="p-5">
+        <div className="flex items-center gap-2 mb-4">
+          <Gauge size={14} className="text-muted-foreground" />
+          <h3 className="text-sm font-semibold">Month-End Forecast</h3>
+          {overBudget && (
+            <Badge variant="destructive" className="text-[10px] h-5">Over budget</Badge>
+          )}
+        </div>
+
+        <div className="flex items-start gap-6">
+          {/* Circular gauge */}
+          <div className="relative w-28 h-28 shrink-0">
+            <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="50" fill="none" strokeWidth="10" className="stroke-muted" />
+              <circle
+                cx="60" cy="60" r="50"
+                fill="none"
+                strokeWidth="10"
+                strokeLinecap="round"
+                className={cn(
+                  'transition-all duration-1000',
+                  overBudget ? 'stroke-red-500' : ratio > 0.7 ? 'stroke-amber-500' : 'stroke-emerald-500',
+                )}
+                strokeDasharray={`${Math.min(ratio, 1) * 314} 314`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="text-center">
+                <span className={cn('text-lg font-bold', overBudget ? 'text-red-500' : 'text-foreground')}>
+                  {(ratio * 100).toFixed(0)}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Details */}
+          <div className="flex-1 space-y-3">
+            <div>
+              <p className="text-xs text-muted-foreground">Projected month-end spend</p>
+              <p className={cn('text-2xl font-bold tracking-tight', overBudget && 'text-red-500')}>
+                {f(projectedMonthly)}
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <span>Low: {f(confidenceLow)}</span>
+              <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden relative">
+                <div
+                  className={cn('absolute h-full rounded-full opacity-30', overBudget ? 'bg-red-500' : 'bg-emerald-500')}
+                  style={{ left: `${Math.min((confidenceLow / (budgetLimit * 1.5)) * 100, 100)}%`, width: `${Math.min(((confidenceHigh - confidenceLow) / (budgetLimit * 1.5)) * 100, 100)}%` }}
+                />
+                <div
+                  className={cn('absolute h-full w-0.5', overBudget ? 'bg-red-500' : 'bg-emerald-500')}
+                  style={{ left: `${Math.min((projectedMonthly / (budgetLimit * 1.5)) * 100, 100)}%` }}
+                />
+              </div>
+              <span>High: {f(confidenceHigh)}</span>
+            </div>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="text-muted-foreground">{daysRemaining} days remaining</span>
+              <span className="text-muted-foreground">Confidence: {(confidence * 100).toFixed(0)}%</span>
+            </div>
+            {overBudget && (
+              <p className="text-xs text-red-400 flex items-center gap-1">
+                <AlertTriangle size={11} />
+                At current rate, you will exceed your {f(budgetLimit)} budget by {f(projectedMonthly - budgetLimit)}
+              </p>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Budget Alerts Section ──
+
+function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend: SpendSummary }) {
+  // Simulated alert configs based on the real threshold
+  const alerts: AlertConfig[] = useMemo(() => [
+    {
+      id: '1',
+      type: 'email' as const,
+      threshold_pct: config.alert_threshold_pct,
+      enabled: true,
+      last_triggered: spend.alert_triggered ? new Date().toISOString() : null,
+    },
+    {
+      id: '2',
+      type: 'slack' as const,
+      threshold_pct: 95,
+      enabled: false,
+      last_triggered: null,
+    },
+  ], [config.alert_threshold_pct, spend.alert_triggered]);
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-2">
+            <Bell size={14} className="text-muted-foreground" />
+            <h3 className="text-sm font-semibold">Budget Alerts</h3>
+          </div>
+          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { if (!guardDemo('configure alerts')) return; }}>
+            <Bell size={11} /> Add Alert
+          </Button>
+        </div>
+
+        <div className="space-y-3">
+          {alerts.map((alert) => (
+            <div
+              key={alert.id}
+              className={cn(
+                'flex items-center gap-3 p-3 rounded-lg border transition-colors',
+                alert.enabled ? 'bg-card border-border' : 'bg-muted/50 border-transparent opacity-60',
+              )}
+            >
+              <div className={cn(
+                'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
+                alert.type === 'email' ? 'bg-blue-500/10' : 'bg-purple-500/10',
+              )}>
+                {alert.type === 'email' ? <Mail size={14} className="text-blue-500" /> : <MessageSquare size={14} className="text-purple-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium capitalize">{alert.type} notification</p>
+                  {alert.enabled ? (
+                    <Badge variant="success" className="text-[10px] h-4">Active</Badge>
+                  ) : (
+                    <Badge variant="secondary" className="text-[10px] h-4">Disabled</Badge>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">Triggers at {alert.threshold_pct}% of budget</p>
+              </div>
+              <div className="text-right shrink-0">
+                {alert.last_triggered ? (
+                  <div className="flex items-center gap-1 text-amber-500">
+                    <AlertTriangle size={11} />
+                    <span className="text-xs">Triggered</span>
+                  </div>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Not triggered</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Recent alert triggers */}
+        {spend.alert_triggered && (
+          <div className="mt-4 pt-4 border-t border-border">
+            <p className="text-xs font-medium text-muted-foreground mb-2">Recent triggers</p>
+            <div className="flex items-center gap-3 p-2.5 bg-amber-500/5 rounded-lg">
+              <AlertTriangle size={13} className="text-amber-500 shrink-0" />
+              <div className="flex-1">
+                <p className="text-xs font-medium">Budget threshold reached ({spend.utilization_pct.toFixed(0)}%)</p>
+                <p className="text-[10px] text-muted-foreground">Spending hit {f(spend.total_month_spend)} of {f(spend.budget_limit)}</p>
+              </div>
+              <span className="text-[10px] text-muted-foreground">Today</span>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Top Cost Drivers (ranked with sparklines) ──
+
+function TopCostDriversCard({
+  workflows,
+  budgetLimit,
+}: {
+  workflows: SpendSummary['per_workflow'];
+  budgetLimit: number;
+}) {
+  const ranked = useMemo(() =>
+    [...workflows]
+      .sort((a, b) => b.spend - a.spend)
+      .slice(0, 5)
+      .map(w => ({
+        ...w,
+        costPerRun: w.run_count > 0 ? w.spend / w.run_count : 0,
+        pctOfBudget: budgetLimit > 0 ? (w.spend / budgetLimit) * 100 : 0,
+        // Generate simulated sparkline data from the workflow spend
+        sparkData: Array.from({ length: 7 }, (_, i) => {
+          const base = w.spend / 7;
+          const jitter = base * 0.3;
+          // deterministic pseudo-random from index and workflow id hash
+          const seed = (w.workflow_id.charCodeAt(0) || 65) + i;
+          return base + (Math.sin(seed * 2.7) * jitter);
+        }),
+      })),
+    [workflows, budgetLimit],
+  );
+
+  const totalSpend = workflows.reduce((s, w) => s + w.spend, 0);
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-center gap-2 mb-5">
+          <TrendingUp size={14} className="text-muted-foreground" />
+          <h3 className="text-sm font-semibold">Top Cost Drivers</h3>
+          <span className="text-xs text-muted-foreground ml-auto">{ranked.length} of {workflows.length} workflows</span>
+        </div>
+
+        {ranked.length > 0 ? (
+          <div className="space-y-3">
+            {ranked.map((w, i) => {
+              const pctOfTotal = totalSpend > 0 ? (w.spend / totalSpend) * 100 : 0;
+              return (
+                <div key={w.workflow_id} className="flex items-center gap-3 p-3 rounded-lg bg-muted/40 hover:bg-muted/70 transition-colors">
+                  <span className="text-sm font-bold text-muted-foreground w-5 text-center shrink-0">
+                    {i + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <p className="text-sm font-medium truncate">{w.workflow_name}</p>
+                      <Badge variant="outline" className="text-[10px] h-4 shrink-0">{pctOfTotal.toFixed(1)}%</Badge>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                      <span>{f(w.costPerRun)}/run</span>
+                      <span>{w.run_count} runs</span>
+                      <span>{w.pctOfBudget.toFixed(1)}% of budget</span>
+                    </div>
+                  </div>
+                  <Sparkline data={w.sparkData} color={i === 0 ? 'text-red-500' : 'text-primary'} />
+                  <span className="text-sm font-mono font-semibold shrink-0">{f(w.spend)}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground text-center py-6">No workflow data yet</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Model Efficiency Comparison ──
+
+function ModelEfficiencyCard({ models, analyticsModels }: {
+  models: SpendSummary['per_model'];
+  analyticsModels: AnalyticsData['model_comparison'] | null;
+}) {
+  const enrichedModels = useMemo(() => {
+    return models.map(m => {
+      const analyticsMatch = analyticsModels?.find(am => am.model === m.model);
+      const totalTokens = m.input_tokens + m.output_tokens;
+      const costPer1kTokens = totalTokens > 0 ? (m.spend / totalTokens) * 1000 : 0;
+      return {
+        ...m,
+        totalTokens,
+        costPer1kTokens,
+        avgLatencyMs: analyticsMatch?.avg_latency_ms ?? 0,
+        totalRuns: analyticsMatch?.total_runs ?? 0,
+        costEfficiency: analyticsMatch?.cost_efficiency ?? (totalTokens > 0 ? totalTokens / m.spend : 0),
+      };
+    });
+  }, [models, analyticsModels]);
+
+  // The most efficient model is the one with the highest tokens per dollar
+  const mostEfficient = useMemo(() => {
+    if (enrichedModels.length === 0) return null;
+    return enrichedModels.reduce((best, cur) =>
+      cur.costEfficiency > best.costEfficiency ? cur : best,
+    );
+  }, [enrichedModels]);
+
+  const maxSpend = Math.max(...enrichedModels.map(m => m.spend), 1);
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-center gap-2 mb-5">
+          <Activity size={14} className="text-muted-foreground" />
+          <h3 className="text-sm font-semibold">Model Efficiency Comparison</h3>
+        </div>
+
+        {enrichedModels.length > 0 ? (
+          <div className="space-y-4">
+            {enrichedModels.map(m => {
+              const isRecommended = mostEfficient && m.model === mostEfficient.model;
+              const barPct = (m.spend / maxSpend) * 100;
+              return (
+                <div
+                  key={m.model}
+                  className={cn(
+                    'p-3 rounded-lg border transition-colors',
+                    isRecommended ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-border bg-card',
+                  )}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium">{m.model}</p>
+                      {isRecommended && (
+                        <Badge variant="success" className="text-[10px] h-5 gap-1">
+                          <Award size={10} /> Recommended
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="text-sm font-mono font-semibold">{f(m.spend)}</span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 mb-2.5 text-xs">
+                    <div>
+                      <p className="text-muted-foreground">Cost/1K tokens</p>
+                      <p className="font-mono font-medium">${m.costPer1kTokens.toFixed(4)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Avg latency</p>
+                      <p className="font-mono font-medium">{m.avgLatencyMs > 0 ? `${m.avgLatencyMs.toFixed(0)}ms` : '--'}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Total tokens</p>
+                      <p className="font-mono font-medium">{m.totalTokens.toLocaleString()}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Efficiency</p>
+                      <p className="font-mono font-medium">{m.costEfficiency.toLocaleString()} tok/$</p>
+                    </div>
+                  </div>
+
+                  <div className="h-2 bg-muted rounded-full overflow-hidden">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all duration-700',
+                        isRecommended
+                          ? 'bg-gradient-to-r from-emerald-500 to-emerald-400'
+                          : 'bg-gradient-to-r from-violet-500 to-purple-500',
+                      )}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground text-center py-6">No model data yet</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Daily Spend Chart with period support ──
+
+function DailySpendChart({
+  dailySpend,
+  period,
+}: {
+  dailySpend: SpendSummary['daily_spend'];
+  period: PeriodKey;
+}) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const sliced = sliceDailyByPeriod(dailySpend, period);
+
+  if (sliced.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-5">
+          <div className="flex items-center gap-2 mb-5">
+            <BarChart3 size={14} className="text-muted-foreground" />
+            <h3 className="text-sm font-semibold">Daily Spend</h3>
+          </div>
+          <p className="text-sm text-muted-foreground text-center py-10">No daily spend data for this period</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const max = Math.max(...sliced.map(x => x.spend), 0.01);
+  const avg = sliced.reduce((s, d) => s + d.spend, 0) / sliced.length;
+  const avgPct = (avg / max) * 100;
+
+  // Y-axis labels
+  const yLabels = [0, max * 0.25, max * 0.5, max * 0.75, max];
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-2">
+            <BarChart3 size={14} className="text-muted-foreground" />
+            <h3 className="text-sm font-semibold">Daily Spend</h3>
+            <span className="text-xs text-muted-foreground">{periodLabel(period)}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-primary/30 inline-block" /> Daily
+            </span>
+            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <span className="w-6 h-[2px] bg-amber-500 inline-block" /> Avg: {f(avg)}/day
+            </span>
+          </div>
+        </div>
+
+        <div className="flex">
+          {/* Y-axis */}
+          <div className="flex flex-col justify-between h-40 pr-2 py-0 text-right shrink-0" style={{ width: '48px' }}>
+            {yLabels.reverse().map((v, i) => (
+              <span key={i} className="text-[9px] font-mono text-muted-foreground leading-none">
+                {f(v)}
+              </span>
+            ))}
+          </div>
+
+          {/* Chart area */}
+          <div className="flex-1 relative">
+            {/* Grid lines */}
+            <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+              {[0, 1, 2, 3, 4].map(i => (
+                <div key={i} className="border-t border-border/30 w-full" />
+              ))}
+            </div>
+
+            {/* Average line */}
+            <div
+              className="absolute left-0 right-0 border-t-2 border-dashed border-amber-500/50 pointer-events-none z-10"
+              style={{ top: `${100 - avgPct}%` }}
+            />
+
+            {/* Bars */}
+            <div className="flex items-end gap-[2px] h-40 relative z-20">
+              {sliced.map((d, idx) => {
+                const pctH = (d.spend / max) * 100;
+                const isHovered = hoveredIdx === idx;
+                const isToday = idx === sliced.length - 1;
+                const dayOfWeek = new Date(d.date).getDay();
+                const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+                return (
+                  <div
+                    key={d.date}
+                    className="flex-1 flex flex-col items-center group relative cursor-crosshair"
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                  >
+                    {/* Hover tooltip */}
+                    {isHovered && (
+                      <div className="absolute bottom-full mb-2 z-30 pointer-events-none">
+                        <div className="bg-popover text-popover-foreground text-[10px] font-mono px-2.5 py-1.5 rounded-md shadow-lg border border-border whitespace-nowrap">
+                          <div className="font-semibold text-xs">{f(d.spend)}</div>
+                          <div className="text-muted-foreground">
+                            {new Date(d.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                          </div>
+                          {avg > 0 && (
+                            <div className={cn(
+                              'text-[9px] mt-0.5',
+                              d.spend > avg ? 'text-red-400' : 'text-emerald-400',
+                            )}>
+                              {d.spend > avg ? '+' : ''}{((d.spend - avg) / avg * 100).toFixed(0)}% vs avg
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    <div className="w-full rounded-t-sm overflow-hidden" style={{ height: '100%' }}>
+                      <div
+                        className={cn(
+                          'w-full rounded-t-sm transition-all duration-300',
+                          isHovered
+                            ? 'bg-primary'
+                            : isToday
+                              ? 'bg-primary'
+                              : isWeekend
+                                ? 'bg-primary/20 group-hover:bg-primary/50'
+                                : 'bg-primary/40 group-hover:bg-primary/70',
+                        )}
+                        style={{ height: `${Math.max(pctH, 2)}%`, marginTop: `${100 - Math.max(pctH, 2)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* X-axis labels */}
+            <div className="flex gap-[2px] mt-1.5">
+              {sliced.map((d, idx) => {
+                const isToday = idx === sliced.length - 1;
+                // Only show every Nth label to avoid overcrowding
+                const showLabel = sliced.length <= 14 || idx % Math.ceil(sliced.length / 10) === 0 || isToday;
+                return (
+                  <div key={d.date} className="flex-1 text-center">
+                    {showLabel ? (
+                      <span className={cn(
+                        'text-[9px]',
+                        isToday ? 'text-foreground font-medium' : 'text-muted-foreground',
+                      )}>
+                        {sliced.length <= 14
+                          ? new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })
+                          : new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 // ── Upsell Overlay ──
@@ -135,9 +767,10 @@ export default function CostControlPage() {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pauseConfirm, setPauseConfirm] = useState(false);
+  const [period, setPeriod] = useState<PeriodKey>('30d');
   const api = useApi();
 
-  const loadData = () => {
+  const loadData = useCallback(() => {
     setLoading(true);
     setError(null);
     Promise.all([
@@ -154,10 +787,9 @@ export default function CostControlPage() {
       })
       .catch((e) => setError((e as Error).message || 'Failed to load cost data'))
       .finally(() => setLoading(false));
-  };
+  }, [api]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => { loadData(); }, [loadData]);
 
   const saveBudget = async () => {
     if (!guardDemo('update budget settings')) return;
@@ -180,7 +812,8 @@ export default function CostControlPage() {
     if (!guardDemo('export cost data')) return;
     setExporting(true);
     try {
-      const csvData = await api.budget.exportCsv(30);
+      const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '90d' ? 90 : 30;
+      const csvData = await api.budget.exportCsv(days);
       const blob = new Blob([csvData], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -227,10 +860,6 @@ export default function CostControlPage() {
   const dailyRate = currentDay > 0 ? spend.total_month_spend / currentDay : 0;
   const projectedMonthly = dailyRate * daysInMonth;
   const daysRemaining = daysInMonth - currentDay;
-
-  // Max spend for workflow bars
-  const maxWorkflowSpend = Math.max(...spend.per_workflow.map(w => w.spend), 1);
-  const maxModelSpend = Math.max(...spend.per_model.map(m => m.spend), 1);
 
   // ── Welcome state for users with no spend data ──
   if (isNewUser) {
@@ -293,15 +922,31 @@ export default function CostControlPage() {
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-10">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Cost Control</h1>
-          <p className="text-muted-foreground mt-1">Monitor spend, set budgets, control agent costs</p>
+      {/* ── Header with enforcement badge & period selector ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex items-start gap-4">
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="text-3xl font-semibold tracking-tight">Cost Control</h1>
+              <BudgetEnforcementBadge config={config} />
+            </div>
+            <p className="text-muted-foreground">Monitor spend, set budgets, control agent costs</p>
+          </div>
         </div>
-        <Button variant="outline" onClick={() => setEditBudget(!editBudget)} className="transition-colors">
-          <Settings size={14} /> Budget settings
-        </Button>
+        <div className="flex items-center gap-3">
+          {/* Period selector */}
+          <Tabs value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
+            <TabsList className="h-8">
+              <TabsTrigger value="7d" className="text-xs h-6 px-2.5">7d</TabsTrigger>
+              <TabsTrigger value="30d" className="text-xs h-6 px-2.5">30d</TabsTrigger>
+              <TabsTrigger value="90d" className="text-xs h-6 px-2.5">90d</TabsTrigger>
+              <TabsTrigger value="mtd" className="text-xs h-6 px-2.5">MTD</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Button variant="outline" size="sm" onClick={() => setEditBudget(!editBudget)} className="transition-colors">
+            <Settings size={13} /> Settings
+          </Button>
+        </div>
       </div>
 
       {/* Budget alert */}
@@ -309,6 +954,7 @@ export default function CostControlPage() {
         <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive flex items-center gap-3">
           <AlertTriangle size={16} />
           <span>Budget alert: you have used {spend.utilization_pct.toFixed(0)}% of your monthly budget.</span>
+          <span className="ml-auto text-xs opacity-70">Runs will pause for approval when budget is exceeded.</span>
         </div>
       )}
 
@@ -348,6 +994,61 @@ export default function CostControlPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* ── Quick Actions Bar ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+        <Button
+          variant="outline"
+          className="justify-start gap-2 h-auto py-3 transition-colors"
+          onClick={() => { setEditBudget(true); }}
+        >
+          <Settings size={14} className="text-primary" />
+          <div className="text-left">
+            <p className="text-sm font-medium">Adjust Budget</p>
+            <p className="text-[10px] text-muted-foreground">Change limits & thresholds</p>
+          </div>
+        </Button>
+        <Button
+          variant="outline"
+          className="justify-start gap-2 h-auto py-3 transition-colors"
+          onClick={handleExport}
+          disabled={exporting || !hasAddon}
+        >
+          <FileText size={14} className="text-blue-500" />
+          <div className="text-left">
+            <p className="text-sm font-medium">Export Report</p>
+            <p className="text-[10px] text-muted-foreground">
+              {exporting ? 'Downloading...' : hasAddon ? `CSV (${period})` : 'Requires add-on'}
+            </p>
+          </div>
+        </Button>
+        <Button
+          variant="outline"
+          className="justify-start gap-2 h-auto py-3 transition-colors"
+          onClick={() => { if (!guardDemo('configure alerts')) return; }}
+        >
+          <Bell size={14} className="text-amber-500" />
+          <div className="text-left">
+            <p className="text-sm font-medium">Set Alert</p>
+            <p className="text-[10px] text-muted-foreground">Email & Slack notifications</p>
+          </div>
+        </Button>
+        <Button
+          variant="outline"
+          className={cn('justify-start gap-2 h-auto py-3 transition-colors', pauseConfirm && 'border-red-500/50')}
+          onClick={() => {
+            if (!pauseConfirm) { setPauseConfirm(true); return; }
+            if (!guardDemo('pause workflows')) return;
+            setPauseConfirm(false);
+          }}
+        >
+          <Pause size={14} className="text-red-500" />
+          <div className="text-left">
+            <p className="text-sm font-medium">{pauseConfirm ? 'Confirm Pause?' : 'Pause All'}</p>
+            <p className="text-[10px] text-muted-foreground">{pauseConfirm ? 'Click again to confirm' : 'Temporarily stop all spending'}</p>
+          </div>
+        </Button>
+      </div>
 
       {/* ── Top stats row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -425,7 +1126,15 @@ export default function CostControlPage() {
       <Card className="mb-8">
         <CardContent className="p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold">Budget Utilization</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold">Budget Utilization</h3>
+              <Badge
+                variant={spend.utilization_pct > 80 ? 'destructive' : spend.utilization_pct > 60 ? 'warning' : 'success'}
+                className="text-[10px] h-5"
+              >
+                {spend.utilization_pct > 90 ? 'Critical' : spend.utilization_pct > 60 ? 'Caution' : 'Healthy'}
+              </Badge>
+            </div>
             <span className="text-sm font-mono text-muted-foreground">{f(spend.total_month_spend)} / {f(spend.budget_limit)}</span>
           </div>
           <div className="flex items-center gap-8">
@@ -478,12 +1187,9 @@ export default function CostControlPage() {
                 <span className="font-medium">{config.alert_threshold_pct}%</span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Projected end-of-month</span>
-                <span className={cn('font-medium', projectedMonthly > spend.budget_limit ? 'text-red-500' : 'text-foreground')}>
-                  {f(projectedMonthly)}
-                  {projectedMonthly > spend.budget_limit && (
-                    <AlertTriangle size={12} className="inline ml-1 mb-0.5" />
-                  )}
+                <span className="text-muted-foreground">On exceed</span>
+                <span className="font-medium flex items-center gap-1 text-xs">
+                  <Pause size={10} /> Runs pause for approval
                 </span>
               </div>
               {analytics && (
@@ -497,56 +1203,44 @@ export default function CostControlPage() {
         </CardContent>
       </Card>
 
-      {/* ── Quick Actions Bar ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-8">
-        <Button variant="outline" className="justify-start gap-2 h-auto py-3 transition-colors" onClick={() => { setEditBudget(true); setNewBudget(Math.round(config.global_monthly_budget * 1.5)); }}>
-          <ArrowUpRight size={14} className="text-emerald-500" />
-          <div className="text-left">
-            <p className="text-sm font-medium">Increase Budget</p>
-            <p className="text-[10px] text-muted-foreground">Raise your monthly limit</p>
-          </div>
-        </Button>
-        <Button variant="outline" className="justify-start gap-2 h-auto py-3 transition-colors" onClick={() => { setEditBudget(true); }}>
-          <Bell size={14} className="text-amber-500" />
-          <div className="text-left">
-            <p className="text-sm font-medium">Set Alert</p>
-            <p className="text-[10px] text-muted-foreground">Configure spending alerts</p>
-          </div>
-        </Button>
-        <Button
-          variant="outline"
-          className="justify-start gap-2 h-auto py-3 transition-colors"
-          onClick={handleExport}
-          disabled={exporting || !hasAddon}
-        >
-          <Download size={14} className="text-blue-500" />
-          <div className="text-left">
-            <p className="text-sm font-medium">Export CSV</p>
-            <p className="text-[10px] text-muted-foreground">
-              {exporting ? 'Downloading...' : hasAddon ? 'Download cost data' : 'Requires add-on'}
-            </p>
-          </div>
-        </Button>
-        <Button
-          variant="outline"
-          className={cn('justify-start gap-2 h-auto py-3 transition-colors', pauseConfirm && 'border-red-500/50')}
-          onClick={() => {
-            if (!pauseConfirm) { setPauseConfirm(true); return; }
-            if (!guardDemo('pause workflows')) return;
-            setPauseConfirm(false);
-          }}
-        >
-          <Pause size={14} className="text-red-500" />
-          <div className="text-left">
-            <p className="text-sm font-medium">{pauseConfirm ? 'Confirm Pause?' : 'Pause All'}</p>
-            <p className="text-[10px] text-muted-foreground">{pauseConfirm ? 'Click again to confirm' : 'Temporarily stop all spending'}</p>
-          </div>
-        </Button>
+      {/* ── Forecasting Card ── */}
+      <div className="mb-8">
+        <ForecastingCard
+          projectedMonthly={analytics ? analytics.forecast.projected_month_end : projectedMonthly}
+          budgetLimit={spend.budget_limit}
+          daysRemaining={daysRemaining}
+          confidence={analytics ? analytics.forecast.confidence : 0.7}
+        />
       </div>
 
       <Separator className="mb-8" />
 
-      {/* ── Spend by workflow + model side by side ── */}
+      {/* ── Daily Spend Chart ── */}
+      <div className="mb-8">
+        <DailySpendChart dailySpend={dailySpend} period={period} />
+      </div>
+
+      <Separator className="mb-8" />
+
+      {/* ── Top Cost Drivers + Budget Alerts side by side ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+        <TopCostDriversCard workflows={spend.per_workflow} budgetLimit={spend.budget_limit} />
+        <BudgetAlertsSection config={config} spend={spend} />
+      </div>
+
+      <Separator className="mb-8" />
+
+      {/* ── Model Efficiency Comparison ── */}
+      <div className="mb-8">
+        <ModelEfficiencyCard
+          models={spend.per_model}
+          analyticsModels={analytics?.model_comparison ?? null}
+        />
+      </div>
+
+      <Separator className="mb-8" />
+
+      {/* ── Spend by workflow + model side by side (original sections) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
         <Card>
           <CardContent className="p-5">
@@ -554,23 +1248,26 @@ export default function CostControlPage() {
               <BarChart3 size={14} className="text-muted-foreground" />
               <h3 className="text-sm font-semibold">By Workflow</h3>
             </div>
-            {spend.per_workflow.map(w => (
-              <div key={w.workflow_id} className="mb-3 last:mb-0">
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm font-medium truncate flex-1 mr-2">{w.workflow_name}</p>
-                  <span className="text-sm font-mono shrink-0">{f(w.spend)}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-primary rounded-full transition-all duration-500"
-                      style={{ width: `${(w.spend / maxWorkflowSpend) * 100}%` }}
-                    />
+            {spend.per_workflow.map(w => {
+              const maxWorkflowSpend = Math.max(...spend.per_workflow.map(wf => wf.spend), 1);
+              return (
+                <div key={w.workflow_id} className="mb-3 last:mb-0">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-sm font-medium truncate flex-1 mr-2">{w.workflow_name}</p>
+                    <span className="text-sm font-mono shrink-0">{f(w.spend)}</span>
                   </div>
-                  <span className="text-[10px] text-muted-foreground w-14 text-right">{w.run_count} runs</span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-primary rounded-full transition-all duration-500"
+                        style={{ width: `${(w.spend / maxWorkflowSpend) * 100}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] text-muted-foreground w-14 text-right">{w.run_count} runs</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {spend.per_workflow.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-4">No workflow data yet</p>
             )}
@@ -583,6 +1280,7 @@ export default function CostControlPage() {
               <h3 className="text-sm font-semibold">By Model</h3>
             </div>
             {spend.per_model.map(m => {
+              const maxModelSpend = Math.max(...spend.per_model.map(md => md.spend), 1);
               const totalTokens = m.input_tokens + m.output_tokens;
               return (
                 <div key={m.model} className="mb-3 last:mb-0">
@@ -611,115 +1309,12 @@ export default function CostControlPage() {
 
       <Separator className="mb-8" />
 
-      {/* ── Daily Spend Chart (improved) ── */}
-      <Card className="mb-8">
-        <CardContent className="p-5">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-2">
-              <BarChart3 size={14} className="text-muted-foreground" />
-              <h3 className="text-sm font-semibold">Daily Spend</h3>
-            </div>
-            {dailySpend.length > 0 && (
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-primary/30 inline-block" /> Daily
-                </span>
-                <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  <span className="w-6 h-[2px] bg-amber-500 inline-block" /> Avg: {f(dailySpend.reduce((s, d) => s + d.spend, 0) / dailySpend.length)}/day
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="relative">
-            <div className="flex items-end gap-1.5 h-40">
-              {dailySpend.map((d, idx) => {
-                const max = Math.max(...dailySpend.map(x => x.spend), 0.01);
-                const pctH = (d.spend / max) * 100;
-                const isToday = idx === dailySpend.length - 1;
-                const dayOfWeek = new Date(d.date).getDay();
-                const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-                return (
-                  <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group relative">
-                    {/* Tooltip */}
-                    <div className="absolute bottom-full mb-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-                      <div className="bg-foreground text-background text-[10px] font-mono px-2 py-1 rounded shadow-lg whitespace-nowrap">
-                        <div>{f(d.spend)}</div>
-                        <div className="text-muted-foreground/70">{new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>
-                      </div>
-                    </div>
-                    <div className="w-full rounded-t-sm overflow-hidden" style={{ height: '120px' }}>
-                      <div
-                        className={cn(
-                          'w-full rounded-t-sm transition-all duration-500',
-                          isToday
-                            ? 'bg-primary'
-                            : isWeekend
-                              ? 'bg-primary/20 group-hover:bg-primary/50'
-                              : 'bg-primary/40 group-hover:bg-primary/70',
-                        )}
-                        style={{ height: `${Math.max(pctH, 2)}%`, marginTop: `${100 - Math.max(pctH, 2)}%` }}
-                      />
-                    </div>
-                    <span className={cn('text-[10px]', isToday ? 'text-foreground font-medium' : isWeekend ? 'text-muted-foreground/50' : 'text-muted-foreground')}>
-                      {new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            {/* Average line */}
-            {dailySpend.length > 0 && (() => {
-              const avg = dailySpend.reduce((s, d) => s + d.spend, 0) / dailySpend.length;
-              const max = Math.max(...dailySpend.map(x => x.spend), 0.01);
-              const avgPct = (avg / max) * 100;
-              return (
-                <div
-                  className="absolute left-0 right-0 border-t-2 border-dashed border-amber-500/50 pointer-events-none"
-                  style={{ bottom: `${20 + (avgPct / 100) * 120}px` }}
-                />
-              );
-            })()}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Separator className="mb-8" />
-
       {/* ── ADVANCED ANALYTICS SECTION ── */}
       {!hasAddon ? (
         <AnalyticsUpsell />
       ) : analytics ? (
         <AdvancedAnalyticsSection analytics={analytics} totalSpend={spend.total_month_spend} />
       ) : null}
-
-      {/* Cost Alerts History */}
-      {spend.alert_triggered && (
-        <>
-          <Separator className="my-8" />
-          <Card>
-            <CardContent className="p-5">
-              <div className="flex items-center gap-2 mb-4">
-                <AlertTriangle size={14} className="text-amber-500" />
-                <h3 className="text-sm font-semibold">Recent Alerts</h3>
-              </div>
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-                    <AlertTriangle size={14} className="text-amber-500" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">Budget threshold reached</p>
-                    <p className="text-xs text-muted-foreground">
-                      Spending hit {spend.utilization_pct.toFixed(0)}% of {f(spend.budget_limit)} monthly budget
-                    </p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">Today</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </>
-      )}
     </div>
   );
 }
@@ -728,7 +1323,7 @@ export default function CostControlPage() {
 // ── Advanced Analytics Sub-section ──
 // ══════════════════════════════════════════════════════════════
 
-function AdvancedAnalyticsSection({ analytics, totalSpend }: { analytics: AnalyticsData; totalSpend: number }) {
+function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; totalSpend: number }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-6">
@@ -816,14 +1411,16 @@ function AdvancedAnalyticsSection({ analytics, totalSpend }: { analytics: Analyt
 
 // ── Workflow ROI Table (sortable) ──
 
-function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
-  const { sorted, sortKey, sortDir, toggle } = useSortable(data, 'total_spend');
-
-  const SortIcon = ({ field }: { field: keyof typeof data[0] }) => (
+function SortIconIndicator({ active, dir }: { active: boolean; dir: SortDir }) {
+  return (
     <span className="inline-flex ml-1 opacity-50">
-      {sortKey === field ? (sortDir === 'desc' ? <ChevronDown size={12} /> : <ChevronUp size={12} />) : <ChevronDown size={10} />}
+      {active ? (dir === 'desc' ? <ChevronDown size={12} /> : <ChevronUp size={12} />) : <ChevronDown size={10} />}
     </span>
   );
+}
+
+function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
+  const { sorted, sortKey, sortDir, toggle } = useSortable(data, 'total_spend');
 
   return (
     <Card className="mb-8">
@@ -838,19 +1435,19 @@ function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
               <thead>
                 <tr className="border-b border-border text-left">
                   <th className="pb-2 pr-4 font-medium text-muted-foreground cursor-pointer select-none" onClick={() => toggle('workflow_name')}>
-                    Workflow<SortIcon field="workflow_name" />
+                    Workflow<SortIconIndicator active={sortKey === 'workflow_name'} dir={sortDir} />
                   </th>
                   <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('total_runs')}>
-                    Runs<SortIcon field="total_runs" />
+                    Runs<SortIconIndicator active={sortKey === 'total_runs'} dir={sortDir} />
                   </th>
                   <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('total_spend')}>
-                    Total Cost<SortIcon field="total_spend" />
+                    Total Cost<SortIconIndicator active={sortKey === 'total_spend'} dir={sortDir} />
                   </th>
                   <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('avg_cost_per_run')}>
-                    Avg/Run<SortIcon field="avg_cost_per_run" />
+                    Avg/Run<SortIconIndicator active={sortKey === 'avg_cost_per_run'} dir={sortDir} />
                   </th>
                   <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('success_rate')}>
-                    Success<SortIcon field="success_rate" />
+                    Success<SortIconIndicator active={sortKey === 'success_rate'} dir={sortDir} />
                   </th>
                   <th className="pb-2 font-medium text-muted-foreground text-center">Trend</th>
                 </tr>

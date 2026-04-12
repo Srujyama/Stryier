@@ -57,6 +57,7 @@ function formatRelativeTime(iso: string | null) {
 export default function AgentsPage() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -93,9 +94,14 @@ export default function AgentsPage() {
 
   const fetchAgents = () => {
     setLoading(true);
+    setError(null);
     apiFetch<Agent[]>('/api/agents')
       .then(setAgents)
-      .catch(() => setAgents([]))
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load agents');
+        setAgents([]);
+        if (import.meta.env.DEV) console.error('[AgentsPage] Fetch error:', e);
+      })
       .finally(() => setLoading(false));
   };
 
@@ -249,6 +255,18 @@ export default function AgentsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !loading && (
+        <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+          <div className="w-14 h-14 rounded-2xl bg-destructive/10 flex items-center justify-center mb-3">
+            <Bot size={24} className="text-destructive" />
+          </div>
+          <p className="text-sm font-medium text-foreground">Failed to load agents</p>
+          <p className="text-xs mt-1">{error}</p>
+          <Button size="sm" variant="outline" onClick={fetchAgents} className="mt-4 rounded-lg">Try again</Button>
         </div>
       )}
 

@@ -40,11 +40,6 @@ const DEFAULT_AVAILABILITY: Record<string, { start: string; end: string }> = {
   friday: { start: '09:00', end: '17:00' },
 };
 
-const DEMO_BOOKINGS: Booking[] = [
-  { id: 'b1', page_id: '', guest_name: 'Alice Johnson', guest_email: 'alice@example.com', start_time: '2025-01-16T10:00:00Z', end_time: '2025-01-16T10:30:00Z', status: 'confirmed' },
-  { id: 'b2', page_id: '', guest_name: 'Bob Smith', guest_email: 'bob@startup.io', start_time: '2025-01-17T14:00:00Z', end_time: '2025-01-17T14:30:00Z', status: 'confirmed' },
-  { id: 'b3', page_id: '', guest_name: 'Carol Davis', guest_email: 'carol@corp.com', start_time: '2025-01-20T11:00:00Z', end_time: '2025-01-20T11:30:00Z', status: 'pending' },
-];
 
 const BOOKING_STATUS_STYLE: Record<string, string> = {
   confirmed: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
@@ -89,8 +84,9 @@ function SkeletonLoader() {
 
 export default function SchedulingPage() {
   const [pages, setPages] = useState<SchedulingPageItem[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>(DEMO_BOOKINGS);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editingPage, setEditingPage] = useState<SchedulingPageItem | null>(null);
   const [newPage, setNewPage] = useState({ name: '', slug: '', duration: 30, description: '' });
@@ -99,7 +95,13 @@ export default function SchedulingPage() {
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
 
   useEffect(() => {
-    apiFetch<SchedulingPageItem[]>('/api/scheduling/pages').then(setPages).catch(() => {}).finally(() => setLoading(false));
+    apiFetch<SchedulingPageItem[]>('/api/scheduling/pages')
+      .then(setPages)
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load scheduling pages');
+        if (import.meta.env.DEV) console.error('[SchedulingPage] Fetch error:', e);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const handleCreate = async () => {
@@ -128,6 +130,21 @@ export default function SchedulingPage() {
   };
 
   if (loading) return <SkeletonLoader />;
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center max-w-sm">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <Calendar size={20} className="text-destructive" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load scheduling</h3>
+          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <Button onClick={() => window.location.reload()} variant="outline" size="sm">Try again</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">

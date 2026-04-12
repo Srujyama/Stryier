@@ -1,8 +1,11 @@
 """Audit trail routes — immutable activity logs for compliance, with feature gating."""
 
 import csv
+import hashlib
+import hmac
 import io
 import json as json_module
+import os
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,6 +18,32 @@ from auth import get_current_user
 from feature_gates import get_user_limits, get_user_addons
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
+
+_AUDIT_SIGNING_KEY = os.environ.get("AUDIT_SIGNING_KEY", "zapier-audit-default-key-change-me")
+
+
+def _compute_integrity_hash(
+    user_id: str,
+    resource_type: str,
+    action: str,
+    timestamp: str,
+    details: dict | None,
+) -> str:
+    """Compute HMAC-SHA256 over the key audit fields."""
+    payload = json_module.dumps(
+        {
+            "user_id": user_id,
+            "resource_type": resource_type,
+            "action": action,
+            "timestamp": timestamp,
+            "details": details or {},
+        },
+        sort_keys=True,
+        default=str,
+    )
+    return hmac.new(
+        _AUDIT_SIGNING_KEY.encode(), payload.encode(), hashlib.sha256
+    ).hexdigest()
 
 
 @router.get("")
@@ -68,6 +97,7 @@ async def list_audit_logs(
             "resource_id": log.resource_id,
             "resource_name": log.resource_name,
             "details": log.details,
+            "integrity_hash": log.integrity_hash or None,
             "created_at": log.created_at.isoformat() if log.created_at else None,
         } for log in logs],
         "total": total,
@@ -126,6 +156,44 @@ async def audit_stats(
         "by_resource_type": by_type,
         "by_action": by_action,
         "retention_days": retention_days,
+    }
+
+
+@router.get("/{audit_id}/verify")
+async def verify_audit_entry(
+    audit_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify the integrity of an audit log entry by recomputing its HMAC hash."""
+    result = await db.execute(
+        select(AuditLog).where(AuditLog.id == audit_id, AuditLog.user_id == user.id)
+    )
+    entry = result.scalar_one_or_none()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Audit entry not found")
+
+    if not entry.integrity_hash:
+        return {
+            "id": entry.id,
+            "valid": False,
+            "reason": "Entry has no integrity hash (created before hashing was enabled)",
+        }
+
+    timestamp_str = entry.created_at.isoformat() if entry.created_at else ""
+    expected = _compute_integrity_hash(
+        user_id=entry.user_id,
+        resource_type=entry.resource_type,
+        action=entry.action,
+        timestamp=timestamp_str,
+        details=entry.details,
+    )
+    is_valid = hmac.compare_digest(expected, entry.integrity_hash)
+
+    return {
+        "id": entry.id,
+        "valid": is_valid,
+        "reason": "Integrity hash matches" if is_valid else "Integrity hash mismatch — entry may have been tampered with",
     }
 
 
@@ -450,7 +518,7 @@ async def log_audit(
     ip_address: str = "",
     user_agent: str = "",
 ):
-    """Create an immutable audit log entry."""
+    """Create an immutable audit log entry with HMAC integrity hash."""
     entry = AuditLog(
         user_id=user_id,
         action=action,
@@ -462,5 +530,15 @@ async def log_audit(
         user_agent=user_agent,
     )
     db.add(entry)
+    await db.flush()
+    # Compute integrity hash after flush so created_at is populated
+    timestamp_str = entry.created_at.isoformat() if entry.created_at else ""
+    entry.integrity_hash = _compute_integrity_hash(
+        user_id=entry.user_id,
+        resource_type=entry.resource_type,
+        action=entry.action,
+        timestamp=timestamp_str,
+        details=entry.details,
+    )
     await db.flush()
     return entry

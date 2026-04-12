@@ -1,9 +1,10 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Shield, Search, ChevronDown, ChevronRight, Clock, Activity, Calendar,
   Layers, Hash, AlertTriangle, Download, FileText, Eye, TrendingUp,
-  Users, Trash2, Lock, RefreshCw, Filter, X,
+  Users, Trash2, Lock, RefreshCw, Filter, X, User, Globe,
+  Monitor, ArrowRight, Database, Zap,
 } from 'lucide-react';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
@@ -22,6 +23,13 @@ interface AuditEntry {
   resource_name: string;
   details: Record<string, unknown>;
   created_at: string;
+  user_email?: string;
+  user_id?: string;
+  ip_address?: string;
+  user_agent?: string;
+  before_values?: Record<string, unknown>;
+  after_values?: Record<string, unknown>;
+  severity?: 'info' | 'warning' | 'critical';
 }
 
 interface AuditStats {
@@ -30,6 +38,7 @@ interface AuditStats {
   this_week: number;
   by_resource_type: Record<string, number>;
   by_action: Record<string, number>;
+  by_user?: Record<string, number>;
   retention_days: number;
 }
 
@@ -66,21 +75,21 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const ACTION_COLORS: Record<string, string> = {
-  run: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
+  run: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
   created: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-  updated: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+  updated: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
   deleted: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20',
-  approved: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
+  approved: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
   rejected: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20',
   published: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
 };
 
 const TIMELINE_DOT_COLORS: Record<string, string> = {
-  run: 'bg-blue-500',
+  run: 'bg-violet-500',
   created: 'bg-emerald-500',
-  updated: 'bg-amber-500',
+  updated: 'bg-blue-500',
   deleted: 'bg-red-500',
-  approved: 'bg-violet-500',
+  approved: 'bg-emerald-500',
   rejected: 'bg-red-500',
   published: 'bg-violet-500',
 };
@@ -89,6 +98,12 @@ const SEVERITY_STYLES: Record<string, string> = {
   low: 'text-yellow-700 dark:text-yellow-400 bg-yellow-500/10 border-yellow-500/30',
   medium: 'text-orange-700 dark:text-orange-400 bg-orange-500/10 border-orange-500/30',
   high: 'text-red-700 dark:text-red-400 bg-red-500/10 border-red-500/30',
+};
+
+const EVENT_SEVERITY_STYLES: Record<string, string> = {
+  info: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
+  warning: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+  critical: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20',
 };
 
 const ANOMALY_ICONS: Record<string, typeof AlertTriangle> = {
@@ -104,6 +119,103 @@ const DATE_RANGES = [
   { label: '90 days', value: 90 },
   { label: '365 days', value: 365 },
 ];
+
+/* ── Helpers ── */
+
+/** Parse user-agent into a short summary like "Chrome on macOS" */
+function summarizeUserAgent(ua: string): string {
+  let browser = 'Unknown Browser';
+  let os = 'Unknown OS';
+
+  if (ua.includes('Firefox/')) browser = 'Firefox';
+  else if (ua.includes('Edg/')) browser = 'Edge';
+  else if (ua.includes('Chrome/')) browser = 'Chrome';
+  else if (ua.includes('Safari/')) browser = 'Safari';
+  else if (ua.includes('curl')) browser = 'curl';
+  else if (ua.includes('python')) browser = 'Python';
+
+  if (ua.includes('Windows')) os = 'Windows';
+  else if (ua.includes('Mac OS') || ua.includes('Macintosh')) os = 'macOS';
+  else if (ua.includes('Linux')) os = 'Linux';
+  else if (ua.includes('Android')) os = 'Android';
+  else if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
+
+  return `${browser} on ${os}`;
+}
+
+/** Format a date to a short relative or absolute string */
+function formatRelativeTime(dateStr: string): string {
+  const now = Date.now();
+  const then = new Date(dateStr).getTime();
+  const diffMs = now - then;
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffHr = Math.floor(diffMs / 3600000);
+  const diffDay = Math.floor(diffMs / 86400000);
+
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return new Date(dateStr).toLocaleDateString();
+}
+
+/** Format a date as YYYY-MM-DD for input[type=date] */
+function toDateInputValue(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** Build PDF content from logs and export via print dialog */
+function exportToPdf(logs: AuditEntry[], stats: AuditStats | null) {
+  const rows = logs.map(l => {
+    const time = new Date(l.created_at).toLocaleString();
+    const action = ACTION_LABELS[l.action] || l.action;
+    return `<tr>
+      <td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:12px">${time}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:12px">${action}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:12px">${l.resource_type}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:12px">${l.resource_name || l.resource_id}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:12px">${l.user_email || '-'}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:12px">${l.ip_address || '-'}</td>
+    </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html>
+<html><head><title>Audit Trail Report</title>
+<style>
+  body { font-family: 'DM Sans', -apple-system, sans-serif; color: #141413; padding: 40px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .meta { font-size: 12px; color: #666; margin-bottom: 24px; }
+  .stats { display: flex; gap: 32px; margin-bottom: 24px; }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #888; }
+  .stat-value { font-size: 20px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; padding: 8px 10px; background: #f5f5f4; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #666; border-bottom: 2px solid #e5e5e5; }
+</style></head><body>
+  <h1>Audit Trail Report</h1>
+  <div class="meta">Generated ${new Date().toLocaleString()} | ${logs.length} events</div>
+  ${stats ? `<div class="stats">
+    <div><div class="stat-label">Total Events</div><div class="stat-value">${stats.total}</div></div>
+    <div><div class="stat-label">Today</div><div class="stat-value">${stats.today}</div></div>
+    <div><div class="stat-label">This Week</div><div class="stat-value">${stats.this_week}</div></div>
+    <div><div class="stat-label">Retention</div><div class="stat-value">${stats.retention_days}d</div></div>
+  </div>` : ''}
+  <table>
+    <thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Name</th><th>User</th><th>IP</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+</body></html>`;
+
+  const printWindow = window.open('', '_blank', 'width=900,height=700');
+  if (printWindow) {
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => printWindow.print(), 300);
+  }
+}
 
 /* ── Component ── */
 
@@ -128,6 +240,19 @@ export default function AuditPage() {
   const [anomalyLoading, setAnomalyLoading] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
 
+  // Enhanced filter state
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [userFilter, setUserFilter] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+
+  // Real-time state
+  const [isLive, setIsLive] = useState(true);
+  const [newEventCount, setNewEventCount] = useState(0);
+  const lastLogCountRef = useRef(0);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
   const getHeaders = useCallback(async (): Promise<Record<string, string>> => {
@@ -136,24 +261,29 @@ export default function AuditPage() {
   }, []);
 
   // Fetch core data
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const headers = await getHeaders();
-        const [logsRes, statsRes] = await Promise.all([
-          fetch(`${backendUrl}/api/audit?limit=100`, { headers }),
-          fetch(`${backendUrl}/api/audit/stats`, { headers }),
-        ]);
-        if (logsRes.ok) {
-          const data = await logsRes.json();
-          setLogs(data.logs || []);
+  const fetchData = useCallback(async (isPolling = false) => {
+    try {
+      const headers = await getHeaders();
+      const [logsRes, statsRes] = await Promise.all([
+        fetch(`${backendUrl}/api/audit?limit=100`, { headers }),
+        fetch(`${backendUrl}/api/audit/stats`, { headers }),
+      ]);
+      if (logsRes.ok) {
+        const data = await logsRes.json();
+        const newLogs: AuditEntry[] = data.logs || [];
+        if (isPolling && lastLogCountRef.current > 0 && newLogs.length > lastLogCountRef.current) {
+          setNewEventCount(prev => prev + (newLogs.length - lastLogCountRef.current));
         }
-        if (statsRes.ok) {
-          const statsData = await statsRes.json();
-          setStats(statsData);
-        }
+        lastLogCountRef.current = newLogs.length;
+        setLogs(newLogs);
+      }
+      if (statsRes.ok) {
+        const statsData = await statsRes.json();
+        setStats(statsData);
+      }
 
-        // Try fetching premium endpoints — 403 means no addon
+      if (!isPolling) {
+        // Try fetching premium endpoints -- 403 means no addon
         const anomalyRes = await fetch(`${backendUrl}/api/audit/anomalies`, { headers });
         if (anomalyRes.ok) {
           setHasAddon(true);
@@ -164,11 +294,24 @@ export default function AuditPage() {
         } else {
           setHasAddon(false);
         }
-      } catch { /* network error — silently degrade */ }
-      setLoading(false);
-    };
-    fetchData();
+      }
+    } catch { /* network error -- silently degrade */ }
+    if (!isPolling) setLoading(false);
   }, [backendUrl, getHeaders]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  // Real-time polling
+  useEffect(() => {
+    if (isLive) {
+      pollingRef.current = setInterval(() => fetchData(true), 15000);
+    }
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, [isLive, fetchData]);
 
   const refreshAnomalies = async () => {
     setAnomalyLoading(true);
@@ -213,13 +356,45 @@ export default function AuditPage() {
     setExportLoading(null);
   };
 
-  const filteredLogs = filter
-    ? logs.filter(l =>
-        l.resource_name.toLowerCase().includes(filter.toLowerCase()) ||
-        l.action.toLowerCase().includes(filter.toLowerCase()) ||
-        l.resource_type.toLowerCase().includes(filter.toLowerCase())
-      )
-    : logs;
+  const handlePdfExport = () => {
+    setExportLoading('pdf');
+    exportToPdf(filteredLogs, stats);
+    setTimeout(() => setExportLoading(null), 500);
+  };
+
+  // Build filtered logs with enhanced filters
+  const filteredLogs = logs.filter(l => {
+    // Text search
+    if (filter) {
+      const q = filter.toLowerCase();
+      const matchesText =
+        l.resource_name.toLowerCase().includes(q) ||
+        l.action.toLowerCase().includes(q) ||
+        l.resource_type.toLowerCase().includes(q) ||
+        (l.user_email?.toLowerCase().includes(q) ?? false);
+      if (!matchesText) return false;
+    }
+
+    // Date range filter
+    if (dateFrom) {
+      const fromDate = new Date(dateFrom);
+      fromDate.setHours(0, 0, 0, 0);
+      if (new Date(l.created_at) < fromDate) return false;
+    }
+    if (dateTo) {
+      const toDate = new Date(dateTo);
+      toDate.setHours(23, 59, 59, 999);
+      if (new Date(l.created_at) > toDate) return false;
+    }
+
+    // User filter
+    if (userFilter && l.user_email !== userFilter) return false;
+
+    // Severity filter
+    if (severityFilter && l.severity !== severityFilter) return false;
+
+    return true;
+  });
 
   const visibleAnomalies = (anomalyData?.anomalies || []).filter(
     a => !dismissedAnomalies.has(`${a.type}-${a.timestamp}`)
@@ -231,6 +406,22 @@ export default function AuditPage() {
 
   const uniqueResourceTypes = stats ? Object.keys(stats.by_resource_type) : [];
   const uniqueActions = stats ? Object.keys(stats.by_action) : [];
+
+  // Derive unique users from logs for the user filter dropdown
+  const uniqueUsers = Array.from(new Set(logs.map(l => l.user_email).filter(Boolean))) as string[];
+
+  // Summary stats computations
+  const mostActiveUser = stats?.by_user
+    ? Object.entries(stats.by_user).sort((a, b) => b[1] - a[1])[0]
+    : uniqueUsers.length > 0
+      ? [uniqueUsers[0], logs.filter(l => l.user_email === uniqueUsers[0]).length] as [string, number]
+      : null;
+
+  const topResourceType = stats
+    ? Object.entries(stats.by_resource_type).sort((a, b) => b[1] - a[1])[0]
+    : null;
+
+  const activeFilterCount = [dateFrom, dateTo, userFilter, severityFilter].filter(Boolean).length;
 
   /* ── Risk score color ── */
   const riskColor = (score: number) => {
@@ -286,6 +477,36 @@ export default function AuditPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {/* Real-time live indicator */}
+          <button
+            onClick={() => {
+              setIsLive(prev => !prev);
+              if (!isLive) setNewEventCount(0);
+            }}
+            className={cn(
+              'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border',
+              isLive
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                : 'bg-muted text-muted-foreground border-border'
+            )}
+          >
+            <span className="relative flex h-2 w-2">
+              {isLive && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+              )}
+              <span className={cn(
+                'relative inline-flex rounded-full h-2 w-2',
+                isLive ? 'bg-emerald-500' : 'bg-muted-foreground'
+              )} />
+            </span>
+            {isLive ? 'Live' : 'Paused'}
+            {newEventCount > 0 && (
+              <Badge className="ml-1 h-4 px-1.5 text-[9px] bg-emerald-500 text-white border-0">
+                +{newEventCount}
+              </Badge>
+            )}
+          </button>
+
           {hasAddon && (
             <Badge variant="secondary" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20 rounded-full">
               <Shield size={10} className="mr-1" /> Compliance Active
@@ -294,6 +515,90 @@ export default function AuditPage() {
           <Badge variant="secondary" className="rounded-full">{stats?.total || 0} total events</Badge>
         </div>
       </div>
+
+      {/* ── Summary Stats Bar ── */}
+      {stats && (
+        <Card className="mb-6 shadow-sm border-border/50">
+          <CardContent className="p-0">
+            <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border">
+              <div className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                  <Database size={16} className="text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Total Events</p>
+                  <p className="text-lg font-bold tracking-tight">{stats.total.toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                  <Zap size={16} className="text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Today</p>
+                  <p className="text-lg font-bold tracking-tight">{stats.today.toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
+                  <User size={16} className="text-violet-600 dark:text-violet-400" />
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Most Active</p>
+                  <p className="text-sm font-bold tracking-tight truncate max-w-[140px]" title={mostActiveUser?.[0] ? String(mostActiveUser[0]) : undefined}>
+                    {mostActiveUser ? String(mostActiveUser[0]).split('@')[0] : '-'}
+                  </p>
+                </div>
+              </div>
+              <div className="p-4 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
+                  <Layers size={16} className="text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Top Resource</p>
+                  <p className="text-sm font-bold tracking-tight capitalize">
+                    {topResourceType ? topResourceType[0] : '-'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── Retention Policy Display ── */}
+      <Card className="mb-6 shadow-sm border-border/50 overflow-hidden">
+        <CardContent className="p-0">
+          <div className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <Clock size={14} className="text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">Log Retention:</span>
+              <Badge variant="secondary" className="rounded-full text-[10px]">
+                {hasAddon ? '365 days' : '30 days'} {hasAddon ? '(Premium)' : '(Free)'}
+              </Badge>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1">
+                <div className="h-1.5 rounded-full bg-emerald-500 w-16" />
+                <span className="text-[10px] text-muted-foreground">30d free</span>
+              </div>
+              {hasAddon ? (
+                <div className="flex items-center gap-1">
+                  <div className="h-1.5 rounded-full bg-violet-500 w-24" />
+                  <span className="text-[10px] text-muted-foreground">365d premium</span>
+                </div>
+              ) : (
+                <button
+                  onClick={() => navigate('/billing')}
+                  className="text-[10px] text-primary hover:underline font-medium"
+                >
+                  Upgrade for 365 days
+                </button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* ── Security Score Card (premium) ── */}
       {hasAddon && anomalyData && (
@@ -318,7 +623,7 @@ export default function AuditPage() {
                   </h2>
                   <p className="text-sm text-muted-foreground mt-0.5">
                     {visibleAnomalies.length === 0
-                      ? 'No anomalies detected — all activity looks normal'
+                      ? 'No anomalies detected -- all activity looks normal'
                       : `${visibleAnomalies.length} anomal${visibleAnomalies.length === 1 ? 'y' : 'ies'} found`}
                   </p>
                   <p className="text-[11px] text-muted-foreground mt-1">
@@ -423,7 +728,7 @@ export default function AuditPage() {
                 Export logs, detect anomalies, and generate compliance reports with 365-day retention.
               </p>
               <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground mb-5">
-                <div className="flex items-center gap-1.5"><Download size={12} /> CSV / JSON Export</div>
+                <div className="flex items-center gap-1.5"><Download size={12} /> CSV / JSON / PDF Export</div>
                 <div className="flex items-center gap-1.5"><AlertTriangle size={12} /> Anomaly Detection</div>
                 <div className="flex items-center gap-1.5"><FileText size={12} /> Compliance Reports</div>
                 <div className="flex items-center gap-1.5"><Clock size={12} /> 365-Day Retention</div>
@@ -495,7 +800,7 @@ export default function AuditPage() {
                 className="transition-colors"
               >
                 <Download size={14} className="mr-1.5" />
-                {exportLoading === 'csv' ? 'Exporting...' : 'Export CSV'}
+                {exportLoading === 'csv' ? 'Exporting...' : 'CSV'}
               </Button>
               <Button
                 variant="outline"
@@ -505,7 +810,17 @@ export default function AuditPage() {
                 className="transition-colors"
               >
                 <FileText size={14} className="mr-1.5" />
-                {exportLoading === 'json' ? 'Exporting...' : 'Export JSON'}
+                {exportLoading === 'json' ? 'Exporting...' : 'JSON'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePdfExport}
+                disabled={exportLoading === 'pdf'}
+                className="transition-colors"
+              >
+                <FileText size={14} className="mr-1.5" />
+                {exportLoading === 'pdf' ? 'Exporting...' : 'PDF'}
               </Button>
             </div>
           </CardContent>
@@ -618,15 +933,136 @@ export default function AuditPage() {
         </Card>
       </div>
 
-      {/* ── Search ── */}
-      <div className="relative mb-6">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={filter}
-          onChange={e => setFilter(e.target.value)}
-          placeholder="Filter by action, resource type, or name..."
-          className="pl-9 rounded-lg"
-        />
+      {/* ── Search + Enhanced Filters ── */}
+      <div className="mb-6 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={filter}
+              onChange={e => setFilter(e.target.value)}
+              placeholder="Filter by action, resource type, name, or user..."
+              className="pl-9 rounded-lg"
+            />
+          </div>
+          <Button
+            variant={showFilters ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setShowFilters(prev => !prev)}
+            className="transition-colors shrink-0"
+          >
+            <Filter size={14} className="mr-1.5" />
+            Filters
+            {activeFilterCount > 0 && (
+              <Badge className="ml-1.5 h-4 px-1.5 text-[9px] bg-primary text-primary-foreground border-0">
+                {activeFilterCount}
+              </Badge>
+            )}
+          </Button>
+        </div>
+
+        {/* Enhanced filter row */}
+        {showFilters && (
+          <Card className="shadow-sm border-border/50">
+            <CardContent className="p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Date from */}
+                <div>
+                  <label className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1.5 block">
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    max={dateTo || toDateInputValue(new Date())}
+                    onChange={e => setDateFrom(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+
+                {/* Date to */}
+                <div>
+                  <label className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1.5 block">
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    min={dateFrom}
+                    max={toDateInputValue(new Date())}
+                    onChange={e => setDateTo(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+
+                {/* User filter */}
+                <div>
+                  <label className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1.5 block">
+                    User
+                  </label>
+                  <div className="relative">
+                    <User size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <select
+                      value={userFilter}
+                      onChange={e => setUserFilter(e.target.value)}
+                      className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      <option value="">All users</option>
+                      {uniqueUsers.map(u => (
+                        <option key={u} value={u}>{u}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Severity filter */}
+                <div>
+                  <label className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1.5 block">
+                    Severity
+                  </label>
+                  <div className="relative">
+                    <AlertTriangle size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <select
+                      value={severityFilter}
+                      onChange={e => setSeverityFilter(e.target.value)}
+                      className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      <option value="">All severities</option>
+                      <option value="info">Info</option>
+                      <option value="warning">Warning</option>
+                      <option value="critical">Critical</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Clear filters */}
+              {activeFilterCount > 0 && (
+                <div className="mt-3 pt-3 border-t border-border/50 flex items-center justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    {activeFilterCount} filter{activeFilterCount > 1 ? 's' : ''} active
+                    {' '}&middot;{' '}
+                    {filteredLogs.length} of {logs.length} events shown
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setDateFrom('');
+                      setDateTo('');
+                      setUserFilter('');
+                      setSeverityFilter('');
+                    }}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    <X size={12} className="mr-1" />
+                    Clear all
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* ── Activity Timeline + Log entries ── */}
@@ -645,8 +1081,10 @@ export default function AuditPage() {
             <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
               <Shield size={28} className="opacity-40 text-muted-foreground" />
             </div>
-            <p className="text-sm font-medium text-muted-foreground">No audit events yet</p>
-            <p className="text-xs text-muted-foreground mt-1">Activity will appear here as you use the platform</p>
+            <p className="text-sm font-medium text-muted-foreground">No audit events found</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {activeFilterCount > 0 ? 'Try adjusting your filters' : 'Activity will appear here as you use the platform'}
+            </p>
           </div>
         )}
 
@@ -659,6 +1097,9 @@ export default function AuditPage() {
               {filteredLogs.map((log) => {
                 const expanded = expandedId === log.id;
                 const dotColor = TIMELINE_DOT_COLORS[log.action] || 'bg-muted-foreground';
+                const hasBeforeAfter = log.before_values && log.after_values &&
+                  (Object.keys(log.before_values).length > 0 || Object.keys(log.after_values).length > 0);
+                const hasContextInfo = log.ip_address || log.user_agent || log.user_email;
 
                 return (
                   <button
@@ -669,46 +1110,153 @@ export default function AuditPage() {
                       expanded ? 'bg-accent/20' : 'hover:bg-accent/10'
                     )}
                   >
-                    {/* Timeline dot */}
-                    <div className={cn(
-                      'absolute left-3.5 top-[18px] w-2.5 h-2.5 rounded-full ring-2 ring-background z-10',
-                      dotColor
-                    )} />
+                    {/* Timeline dot with pulse on recent events */}
+                    <div className="absolute left-3.5 top-[18px] z-10">
+                      <div className={cn('w-2.5 h-2.5 rounded-full ring-2 ring-background', dotColor)} />
+                      {/* Subtle glow for events less than 5 minutes old */}
+                      {(Date.now() - new Date(log.created_at).getTime()) < 300000 && (
+                        <div className={cn('absolute inset-0 w-2.5 h-2.5 rounded-full animate-ping opacity-50', dotColor)} />
+                      )}
+                    </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
                       <span className="text-muted-foreground shrink-0">
                         {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                       </span>
 
-                      <Badge className={cn('text-[10px] border', ACTION_COLORS[log.action] || 'text-muted-foreground bg-muted border-border')}>
+                      <Badge className={cn(
+                        'text-[10px] border font-semibold',
+                        ACTION_COLORS[log.action] || 'text-muted-foreground bg-muted border-border'
+                      )}>
                         {ACTION_LABELS[log.action] || log.action}
                       </Badge>
 
+                      {log.severity && log.severity !== 'info' && (
+                        <Badge className={cn('text-[9px] border', EVENT_SEVERITY_STYLES[log.severity])}>
+                          {log.severity.toUpperCase()}
+                        </Badge>
+                      )}
+
                       <span className="text-xs text-muted-foreground capitalize">{log.resource_type}</span>
 
-                      <span className="text-sm text-foreground font-medium truncate flex-1">
+                      <span className="text-sm text-foreground font-medium truncate flex-1 min-w-0">
                         {log.resource_name || log.resource_id}
                       </span>
 
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1 shrink-0">
+                      {log.user_email && (
+                        <span className="text-[10px] text-muted-foreground hidden lg:flex items-center gap-1 shrink-0">
+                          <User size={9} />
+                          {log.user_email.split('@')[0]}
+                        </span>
+                      )}
+
+                      <span className="text-[11px] text-muted-foreground flex items-center gap-1 shrink-0" title={new Date(log.created_at).toLocaleString()}>
                         <Clock size={10} />
-                        {new Date(log.created_at).toLocaleString()}
+                        {formatRelativeTime(log.created_at)}
                       </span>
                     </div>
 
-                    {expanded && log.details && Object.keys(log.details).length > 0 && (
-                      <div className="mt-3 ml-7 p-4 bg-muted/30 rounded-xl border border-border/50">
-                        <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Details</p>
-                        <div className="grid grid-cols-2 gap-2">
-                          {Object.entries(log.details).map(([k, v]) => (
-                            <div key={k}>
-                              <span className="text-[10px] text-muted-foreground">{k.replace(/_/g, ' ')}</span>
-                              <span className="text-xs text-foreground ml-2 font-mono">
-                                {typeof v === 'number' && k.includes('cost') ? `$${(v as number).toFixed(4)}` : String(v)}
-                              </span>
+                    {/* Expanded details panel */}
+                    {expanded && (
+                      <div className="mt-3 ml-7 space-y-3">
+                        {/* Context info: user, IP, user-agent */}
+                        {hasContextInfo && (
+                          <div className="p-3 bg-muted/30 rounded-xl border border-border/50">
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Context</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              {log.user_email && (
+                                <div className="flex items-center gap-2">
+                                  <User size={11} className="text-muted-foreground shrink-0" />
+                                  <div>
+                                    <span className="text-[10px] text-muted-foreground block">User</span>
+                                    <span className="text-xs text-foreground font-mono">{log.user_email}</span>
+                                  </div>
+                                </div>
+                              )}
+                              {log.ip_address && (
+                                <div className="flex items-center gap-2">
+                                  <Globe size={11} className="text-muted-foreground shrink-0" />
+                                  <div>
+                                    <span className="text-[10px] text-muted-foreground block">IP Address</span>
+                                    <span className="text-xs text-foreground font-mono">{log.ip_address}</span>
+                                  </div>
+                                </div>
+                              )}
+                              {log.user_agent && (
+                                <div className="flex items-center gap-2">
+                                  <Monitor size={11} className="text-muted-foreground shrink-0" />
+                                  <div>
+                                    <span className="text-[10px] text-muted-foreground block">Client</span>
+                                    <span className="text-xs text-foreground font-mono">{summarizeUserAgent(log.user_agent)}</span>
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                          ))}
-                        </div>
+                          </div>
+                        )}
+
+                        {/* Before / After diff for changes */}
+                        {hasBeforeAfter && (
+                          <div className="p-3 bg-muted/30 rounded-xl border border-border/50">
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Changes</p>
+                            <div className="space-y-2">
+                              {Object.keys({ ...log.before_values, ...log.after_values }).map(field => {
+                                const before = log.before_values?.[field];
+                                const after = log.after_values?.[field];
+                                const changed = JSON.stringify(before) !== JSON.stringify(after);
+                                return (
+                                  <div key={field} className={cn(
+                                    'flex items-center gap-2 text-xs rounded-md px-2 py-1.5',
+                                    changed ? 'bg-amber-500/5' : 'bg-transparent'
+                                  )}>
+                                    <span className="text-muted-foreground w-24 shrink-0 truncate">{field.replace(/_/g, ' ')}</span>
+                                    {changed ? (
+                                      <>
+                                        <span className="font-mono text-red-500 dark:text-red-400 line-through truncate max-w-[200px]">
+                                          {before !== undefined ? String(before) : '(empty)'}
+                                        </span>
+                                        <ArrowRight size={12} className="text-muted-foreground shrink-0" />
+                                        <span className="font-mono text-emerald-600 dark:text-emerald-400 truncate max-w-[200px]">
+                                          {after !== undefined ? String(after) : '(empty)'}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="font-mono text-foreground truncate">
+                                        {String(after ?? before ?? '-')}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Raw details (original functionality) */}
+                        {log.details && Object.keys(log.details).length > 0 && (
+                          <div className="p-4 bg-muted/30 rounded-xl border border-border/50">
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Details</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              {Object.entries(log.details).map(([k, v]) => (
+                                <div key={k}>
+                                  <span className="text-[10px] text-muted-foreground">{k.replace(/_/g, ' ')}</span>
+                                  <span className="text-xs text-foreground ml-2 font-mono">
+                                    {typeof v === 'number' && k.includes('cost') ? `$${(v as number).toFixed(4)}` : String(v)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Full timestamp */}
+                        <p className="text-[10px] text-muted-foreground flex items-center gap-1 pl-1">
+                          <Clock size={9} />
+                          {new Date(log.created_at).toLocaleString(undefined, {
+                            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+                            hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+                          })}
+                        </p>
                       </div>
                     )}
                   </button>
