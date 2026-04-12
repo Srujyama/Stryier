@@ -7,23 +7,25 @@ const footerLinks = [
     links: [
       { label: 'Features', to: '/features' },
       { label: 'Pricing', to: '/pricing' },
-      { label: 'Templates', to: '/docs/templates' },
       { label: 'Integrations', to: '/docs/integrations' },
+      { label: 'Templates', to: '/docs/templates' },
     ],
   },
   {
     title: 'Resources',
     links: [
-      { label: 'Documentation', to: '/docs' },
+      { label: 'Docs', to: '/docs' },
       { label: 'API Reference', to: '/docs/api' },
+      { label: 'Blog', to: '/blog' },
       { label: 'How It Works', to: '/how-it-works' },
-      { label: 'Workflow Builder', to: '/docs/workflow-builder' },
     ],
   },
   {
     title: 'Company',
     links: [
-      { label: 'Contact', to: 'mailto:info@stryda.ai' },
+      { label: 'Twitter', to: 'https://twitter.com', external: true },
+      { label: 'GitHub', to: 'https://github.com', external: true },
+      { label: 'Contact', to: 'mailto:info@stryda.ai', external: true },
     ],
   },
 ];
@@ -33,7 +35,7 @@ export default function Footer() {
 
   return (
     <footer style={{ background: 'var(--lp-bg)', borderTop: '1px solid var(--lp-border)' }}>
-      <div className="max-w-6xl mx-auto px-6 py-16">
+      <div className="max-w-[1080px] mx-auto px-6 py-16">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-12 mb-16">
           <div className="md:col-span-2">
             <Link to="/" className="flex items-center gap-2.5 mb-4">
@@ -41,7 +43,7 @@ export default function Footer() {
               <span className="text-[15px] font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
             </Link>
             <p className="text-sm leading-relaxed max-w-xs" style={{ color: 'var(--lp-text)' }}>
-              The AI agent platform you actually control. Visual workflows, human approval gates, real-time cost tracking.
+              AI workflow automation with human-in-the-loop control, real-time cost tracking, and built-in memory.
             </p>
           </div>
 
@@ -51,7 +53,17 @@ export default function Footer() {
               <ul className="space-y-2.5">
                 {section.links.map(link => (
                   <li key={link.label}>
-                    {link.to.startsWith('mailto:') ? (
+                    {'external' in link && link.external ? (
+                      <a
+                        href={link.to}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm transition-colors duration-200 hover:opacity-80"
+                        style={{ color: 'var(--lp-text)' }}
+                      >
+                        {link.label}
+                      </a>
+                    ) : link.to.startsWith('mailto:') ? (
                       <a href={link.to} className="text-sm transition-colors duration-200" style={{ color: 'var(--lp-text)' }}>{link.label}</a>
                     ) : (
                       <Link to={link.to} className="text-sm transition-colors duration-200" style={{ color: 'var(--lp-text)' }}>{link.label}</Link>
@@ -66,9 +78,9 @@ export default function Footer() {
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4" style={{ borderTop: '1px solid var(--lp-border)' }}>
           <p className="text-xs" style={{ color: 'var(--lp-subtle)' }}>&copy; {year} Stryda Inc. All rights reserved.</p>
           <div className="flex items-center gap-6 text-xs" style={{ color: 'var(--lp-subtle)' }}>
-            <Link to="/" className="transition-colors">Privacy</Link>
-            <Link to="/" className="transition-colors">Terms</Link>
-            <Link to="/" className="transition-colors">Security</Link>
+            <Link to="/" className="transition-colors hover:opacity-80">Privacy</Link>
+            <Link to="/" className="transition-colors hover:opacity-80">Terms</Link>
+            <Link to="/" className="transition-colors hover:opacity-80">Security</Link>
           </div>
         </div>
       </div>

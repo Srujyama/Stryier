@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Mail, Plus, Search, Send, Clock, FileText, Users, ChevronRight, Star, Paperclip, Trash2 } from 'lucide-react';
+import { Mail, Plus, Search, Send, Clock, FileText, Users, ChevronRight, Star, Paperclip, Trash2, Inbox, X } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -42,6 +42,29 @@ const DEMO_CAMPAIGNS: Campaign[] = [
   { id: 'c2', name: 'Product Launch', template_id: 't2', status: 'scheduled', audience_count: 1200, sent_count: 0, open_rate: 0, scheduled_at: '2025-02-01T09:00:00Z', created_at: '2025-01-14T00:00:00Z' },
 ];
 
+function getInitials(email: string) {
+  const name = email.split('@')[0];
+  return name.slice(0, 2).toUpperCase();
+}
+
+function getAvatarColor(str: string) {
+  const colors = [
+    'bg-blue-500/15 text-blue-600 dark:text-blue-400',
+    'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+    'bg-violet-500/15 text-violet-600 dark:text-violet-400',
+    'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+    'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+  ];
+  const idx = str.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length;
+  return colors[idx];
+}
+
+const CAMPAIGN_STATUS_STYLE: Record<string, string> = {
+  sent: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+  scheduled: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+  draft: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/20',
+};
+
 export default function EmailPage() {
   const [inbox, setInbox] = useState<EmailMsg[]>(DEMO_INBOX);
   const [templates, setTemplates] = useState<EmailTemplate[]>(DEMO_TEMPLATES);
@@ -63,7 +86,6 @@ export default function EmailPage() {
 
   const handleSendEmail = () => {
     if (!composeData.to || !composeData.subject) return;
-    // Simulate sending
     setShowCompose(false);
     setComposeData({ to: '', subject: '', body: '' });
   };
@@ -78,80 +100,133 @@ export default function EmailPage() {
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+      {/* Page Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><Mail size={24} /> Email Center</h1>
-        <Button size="sm" onClick={() => setShowCompose(true)}><Plus size={14} className="mr-1" /> Compose</Button>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <Mail size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Email Center</h1>
+            <p className="text-sm text-muted-foreground">Inbox, templates, and campaign management</p>
+          </div>
+        </div>
+        <Button size="sm" onClick={() => setShowCompose(true)} className="rounded-lg">
+          <Plus size={14} className="mr-1.5" /> Compose
+        </Button>
       </div>
 
       {/* Compose Modal */}
       {showCompose && (
-        <Card className="p-4 space-y-3 border-primary/50">
+        <Card className="p-5 space-y-4 rounded-xl border-primary/30 shadow-lg">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">New Email</span>
-            <button onClick={() => setShowCompose(false)} className="text-muted-foreground hover:text-foreground">&times;</button>
+            <h3 className="text-sm font-semibold text-foreground">New Email</h3>
+            <button onClick={() => setShowCompose(false)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
+              <X size={14} />
+            </button>
           </div>
-          <Input placeholder="To" value={composeData.to} onChange={e => setComposeData(p => ({ ...p, to: e.target.value }))} className="h-9" />
-          <Input placeholder="Subject" value={composeData.subject} onChange={e => setComposeData(p => ({ ...p, subject: e.target.value }))} className="h-9" />
+          <Input placeholder="To" value={composeData.to} onChange={e => setComposeData(p => ({ ...p, to: e.target.value }))} className="h-9 rounded-lg" />
+          <Input placeholder="Subject" value={composeData.subject} onChange={e => setComposeData(p => ({ ...p, subject: e.target.value }))} className="h-9 rounded-lg" />
           <textarea value={composeData.body} onChange={e => setComposeData(p => ({ ...p, body: e.target.value }))}
-            className="w-full h-40 bg-transparent border rounded-lg p-3 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full h-40 bg-muted/20 border rounded-xl p-4 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
             placeholder="Write your message..." />
           <div className="flex gap-2">
-            <Button size="sm" onClick={handleSendEmail}><Send size={14} className="mr-1" /> Send</Button>
-            <Button size="sm" variant="ghost" onClick={() => setShowCompose(false)}>Discard</Button>
+            <Button size="sm" onClick={handleSendEmail} className="rounded-lg"><Send size={14} className="mr-1.5" /> Send</Button>
+            <Button size="sm" variant="ghost" onClick={() => setShowCompose(false)} className="rounded-lg">Discard</Button>
           </div>
         </Card>
       )}
 
-      <Tabs defaultValue="inbox">
-        <TabsList>
-          <TabsTrigger value="inbox">Inbox</TabsTrigger>
-          <TabsTrigger value="sent">Sent</TabsTrigger>
-          <TabsTrigger value="templates">Templates</TabsTrigger>
-          <TabsTrigger value="campaigns">Campaigns</TabsTrigger>
+      <Tabs defaultValue="inbox" className="space-y-6">
+        <TabsList className="bg-muted/50 p-1 rounded-lg">
+          <TabsTrigger value="inbox" className="rounded-md text-sm data-[state=active]:shadow-sm">Inbox</TabsTrigger>
+          <TabsTrigger value="sent" className="rounded-md text-sm data-[state=active]:shadow-sm">Sent</TabsTrigger>
+          <TabsTrigger value="templates" className="rounded-md text-sm data-[state=active]:shadow-sm">Templates</TabsTrigger>
+          <TabsTrigger value="campaigns" className="rounded-md text-sm data-[state=active]:shadow-sm">Campaigns</TabsTrigger>
         </TabsList>
 
         {/* Inbox */}
         <TabsContent value="inbox" className="space-y-4">
           <div className="relative max-w-sm">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search emails..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9" />
+            <Input placeholder="Search emails..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9 rounded-lg" />
           </div>
 
           <div className="flex gap-4">
-            <div className="flex-1 border rounded-lg divide-y">
-              {filteredInbox.length === 0 && (
-                <div className="p-8 text-center text-muted-foreground text-sm">No emails found</div>
-              )}
-              {filteredInbox.map(email => (
-                <button key={email.id} onClick={() => setSelectedEmail(email)}
-                  className={`w-full text-left p-3 hover:bg-muted/30 transition-colors flex items-center gap-3 ${selectedEmail?.id === email.id ? 'bg-muted/50' : ''} ${!email.is_read ? 'font-medium' : ''}`}>
-                  <button onClick={e => { e.stopPropagation(); setInbox(prev => prev.map(m => m.id === email.id ? { ...m, is_starred: !m.is_starred } : m)); }}
-                    className={email.is_starred ? 'text-amber-400' : 'text-muted-foreground/30 hover:text-muted-foreground'}>
-                    <Star size={14} fill={email.is_starred ? 'currentColor' : 'none'} />
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm truncate">{email.from}</span>
-                      <span className="text-xs text-muted-foreground shrink-0">{new Date(email.sent_at).toLocaleDateString()}</span>
-                    </div>
-                    <p className="text-sm truncate">{email.subject}</p>
-                    <p className="text-xs text-muted-foreground truncate">{email.body.slice(0, 80)}</p>
+            {/* Email List */}
+            <div className="flex-1 border rounded-xl overflow-hidden bg-card">
+              {filteredInbox.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+                  <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
+                    <Inbox size={24} className="opacity-40" />
                   </div>
-                </button>
-              ))}
+                  <p className="text-sm font-medium">No emails found</p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {filteredInbox.map(email => (
+                    <button key={email.id} onClick={() => {
+                      setSelectedEmail(email);
+                      if (!email.is_read) setInbox(prev => prev.map(m => m.id === email.id ? { ...m, is_read: true } : m));
+                    }}
+                      className={`w-full text-left p-4 hover:bg-muted/20 transition-colors flex items-center gap-3
+                        ${selectedEmail?.id === email.id ? 'bg-primary/5' : ''}
+                        ${!email.is_read ? 'border-l-2 border-l-primary' : 'border-l-2 border-l-transparent'}`}>
+                      {/* Star */}
+                      <button onClick={e => { e.stopPropagation(); setInbox(prev => prev.map(m => m.id === email.id ? { ...m, is_starred: !m.is_starred } : m)); }}
+                        className={`shrink-0 ${email.is_starred ? 'text-amber-400' : 'text-muted-foreground/20 hover:text-muted-foreground/50'} transition-colors`}>
+                        <Star size={14} fill={email.is_starred ? 'currentColor' : 'none'} />
+                      </button>
+
+                      {/* Avatar */}
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${getAvatarColor(email.from)}`}>
+                        {getInitials(email.from)}
+                      </div>
+
+                      {/* Content */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-sm truncate ${!email.is_read ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
+                            {email.from}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground shrink-0">
+                            {new Date(email.sent_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                          </span>
+                        </div>
+                        <p className={`text-sm truncate ${!email.is_read ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+                          {email.subject}
+                        </p>
+                        <p className="text-xs text-muted-foreground/70 truncate mt-0.5">{email.body.slice(0, 80)}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
+            {/* Email Detail */}
             {selectedEmail && (
-              <Card className="w-[400px] p-4 space-y-3 shrink-0">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-sm">{selectedEmail.subject}</h3>
-                  <button onClick={() => setSelectedEmail(null)} className="text-muted-foreground hover:text-foreground">&times;</button>
+              <Card className="w-[420px] shrink-0 rounded-xl overflow-hidden">
+                <div className="p-4 border-b bg-muted/20">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-semibold text-sm text-foreground">{selectedEmail.subject}</h3>
+                    <button onClick={() => setSelectedEmail(null)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-semibold ${getAvatarColor(selectedEmail.from)}`}>
+                      {getInitials(selectedEmail.from)}
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-foreground">{selectedEmail.from}</p>
+                      <p className="text-[10px] text-muted-foreground">{new Date(selectedEmail.sent_at).toLocaleString()}</p>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  From: {selectedEmail.from}<br />
-                  Date: {new Date(selectedEmail.sent_at).toLocaleString()}
+                <div className="p-4">
+                  <div className="text-sm whitespace-pre-wrap text-muted-foreground leading-relaxed">{selectedEmail.body}</div>
                 </div>
-                <div className="text-sm whitespace-pre-wrap border-t pt-3">{selectedEmail.body}</div>
               </Card>
             )}
           </div>
@@ -159,39 +234,67 @@ export default function EmailPage() {
 
         {/* Sent */}
         <TabsContent value="sent">
-          <div className="text-center p-12 text-muted-foreground text-sm">No sent emails yet. Compose and send your first email.</div>
+          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
+              <Send size={28} className="opacity-30" />
+            </div>
+            <p className="text-sm font-medium">No sent emails yet</p>
+            <p className="text-xs mt-1">Compose and send your first email</p>
+          </div>
         </TabsContent>
 
         {/* Templates */}
         <TabsContent value="templates" className="space-y-4">
-          <Button size="sm" onClick={() => setShowNewTemplate(!showNewTemplate)}><Plus size={14} className="mr-1" /> New Template</Button>
+          <Button size="sm" onClick={() => setShowNewTemplate(!showNewTemplate)} className="rounded-lg">
+            <Plus size={14} className="mr-1.5" /> New Template
+          </Button>
 
           {showNewTemplate && (
-            <Card className="p-4 space-y-3 border-dashed">
-              <Input placeholder="Template name" value={newTemplate.name} onChange={e => setNewTemplate(p => ({ ...p, name: e.target.value }))} className="h-9" />
-              <Input placeholder="Subject (use {{variable}} for placeholders)" value={newTemplate.subject} onChange={e => setNewTemplate(p => ({ ...p, subject: e.target.value }))} className="h-9" />
-              <textarea value={newTemplate.body} onChange={e => setNewTemplate(p => ({ ...p, body: e.target.value }))}
-                className="w-full h-32 bg-transparent border rounded-lg p-3 text-sm font-mono resize-none focus:outline-none focus:ring-1 focus:ring-primary"
-                placeholder="Email body (use {{variable}} for placeholders)..." />
+            <Card className="p-5 space-y-4 border-dashed border-2 rounded-xl">
+              <h3 className="text-sm font-semibold text-foreground">Create Template</h3>
+              <Input placeholder="Template name" value={newTemplate.name} onChange={e => setNewTemplate(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
+              <Input placeholder="Subject (use {{variable}} for placeholders)" value={newTemplate.subject} onChange={e => setNewTemplate(p => ({ ...p, subject: e.target.value }))} className="h-9 rounded-lg" />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1.5 block font-medium">Body</label>
+                  <textarea value={newTemplate.body} onChange={e => setNewTemplate(p => ({ ...p, body: e.target.value }))}
+                    className="w-full h-40 bg-muted/20 border rounded-xl p-4 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
+                    placeholder="Email body (use {{variable}} for placeholders)..." />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground mb-1.5 block font-medium">Preview</label>
+                  <div className="h-40 border rounded-xl p-4 text-sm bg-muted/10 overflow-auto whitespace-pre-wrap text-muted-foreground">
+                    {newTemplate.body || 'Your preview will appear here...'}
+                  </div>
+                </div>
+              </div>
               <div className="flex gap-2">
-                <Button size="sm" onClick={handleSaveTemplate}>Save Template</Button>
-                <Button size="sm" variant="ghost" onClick={() => setShowNewTemplate(false)}>Cancel</Button>
+                <Button size="sm" onClick={handleSaveTemplate} className="rounded-lg">Save Template</Button>
+                <Button size="sm" variant="ghost" onClick={() => setShowNewTemplate(false)} className="rounded-lg">Cancel</Button>
               </div>
             </Card>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {templates.map(t => (
-              <Card key={t.id} className="p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-sm">{t.name}</h3>
-                  <FileText size={14} className="text-muted-foreground" />
+              <Card key={t.id} className="rounded-xl hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 overflow-hidden">
+                <div className="p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                        <FileText size={14} className="text-primary" />
+                      </div>
+                      <h3 className="font-semibold text-sm text-foreground">{t.name}</h3>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Subject: {t.subject}</p>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {t.variables.map(v => (
+                      <Badge key={v} variant="outline" className="text-[10px] rounded-full font-mono">{`{{${v}}}`}</Badge>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{t.body}</p>
                 </div>
-                <p className="text-xs text-muted-foreground">Subject: {t.subject}</p>
-                <div className="flex gap-1 flex-wrap">
-                  {t.variables.map(v => <Badge key={v} variant="outline" className="text-xs">{`{{${v}}}`}</Badge>)}
-                </div>
-                <p className="text-xs text-muted-foreground line-clamp-2">{t.body}</p>
               </Card>
             ))}
           </div>
@@ -199,43 +302,50 @@ export default function EmailPage() {
 
         {/* Campaigns */}
         <TabsContent value="campaigns" className="space-y-4">
-          <Button size="sm" onClick={() => { setShowCampaignWizard(true); setCampaignStep(0); }}>
-            <Plus size={14} className="mr-1" /> New Campaign
+          <Button size="sm" onClick={() => { setShowCampaignWizard(true); setCampaignStep(0); }} className="rounded-lg">
+            <Plus size={14} className="mr-1.5" /> New Campaign
           </Button>
 
           {showCampaignWizard && (
-            <Card className="p-4 space-y-4 border-dashed">
+            <Card className="p-5 space-y-4 border-dashed border-2 rounded-xl">
+              <h3 className="text-sm font-semibold text-foreground">Create Campaign</h3>
+              {/* Step indicators */}
               <div className="flex items-center gap-2 mb-2">
                 {['Name', 'Template', 'Audience', 'Schedule'].map((step, i) => (
-                  <div key={step} className="flex items-center gap-1">
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${campaignStep >= i ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>{i + 1}</div>
-                    <span className="text-xs">{step}</span>
-                    {i < 3 && <ChevronRight size={12} className="text-muted-foreground" />}
+                  <div key={step} className="flex items-center gap-1.5">
+                    <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium transition-all
+                      ${campaignStep >= i
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'bg-muted text-muted-foreground'}`}>
+                      {i + 1}
+                    </div>
+                    <span className={`text-xs ${campaignStep >= i ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>{step}</span>
+                    {i < 3 && <ChevronRight size={12} className="text-muted-foreground/30 mx-1" />}
                   </div>
                 ))}
               </div>
 
               {campaignStep === 0 && (
-                <Input placeholder="Campaign name" value={newCampaign.name} onChange={e => setNewCampaign(p => ({ ...p, name: e.target.value }))} className="h-9" />
+                <Input placeholder="Campaign name" value={newCampaign.name} onChange={e => setNewCampaign(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
               )}
               {campaignStep === 1 && (
                 <select value={newCampaign.template_id} onChange={e => setNewCampaign(p => ({ ...p, template_id: e.target.value }))}
-                  className="w-full h-9 rounded border bg-background px-3 text-sm">
+                  className="w-full h-9 rounded-lg border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30">
                   <option value="">Select template...</option>
                   {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               )}
               {campaignStep === 2 && (
-                <Input placeholder="Audience filter (e.g. tag:customer)" value={newCampaign.audience_filter} onChange={e => setNewCampaign(p => ({ ...p, audience_filter: e.target.value }))} className="h-9" />
+                <Input placeholder="Audience filter (e.g. tag:customer)" value={newCampaign.audience_filter} onChange={e => setNewCampaign(p => ({ ...p, audience_filter: e.target.value }))} className="h-9 rounded-lg" />
               )}
               {campaignStep === 3 && (
-                <Input type="datetime-local" value={newCampaign.schedule} onChange={e => setNewCampaign(p => ({ ...p, schedule: e.target.value }))} className="h-9" />
+                <Input type="datetime-local" value={newCampaign.schedule} onChange={e => setNewCampaign(p => ({ ...p, schedule: e.target.value }))} className="h-9 rounded-lg" />
               )}
 
               <div className="flex gap-2">
-                {campaignStep > 0 && <Button size="sm" variant="outline" onClick={() => setCampaignStep(s => s - 1)}>Back</Button>}
+                {campaignStep > 0 && <Button size="sm" variant="outline" onClick={() => setCampaignStep(s => s - 1)} className="rounded-lg">Back</Button>}
                 {campaignStep < 3 ? (
-                  <Button size="sm" onClick={() => setCampaignStep(s => s + 1)}>Next</Button>
+                  <Button size="sm" onClick={() => setCampaignStep(s => s + 1)} className="rounded-lg">Next</Button>
                 ) : (
                   <Button size="sm" onClick={() => {
                     setCampaigns(prev => [...prev, {
@@ -245,34 +355,45 @@ export default function EmailPage() {
                     }]);
                     setShowCampaignWizard(false);
                     setNewCampaign({ name: '', template_id: '', audience_filter: '', schedule: '' });
-                  }}>Create Campaign</Button>
+                  }} className="rounded-lg">Create Campaign</Button>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => setShowCampaignWizard(false)}>Cancel</Button>
+                <Button size="sm" variant="ghost" onClick={() => setShowCampaignWizard(false)} className="rounded-lg">Cancel</Button>
               </div>
             </Card>
           )}
 
-          <div className="border rounded-lg overflow-hidden">
+          <div className="border rounded-xl overflow-hidden bg-card">
             <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="text-left p-3 font-medium">Name</th>
-                  <th className="text-left p-3 font-medium">Status</th>
-                  <th className="text-left p-3 font-medium">Audience</th>
-                  <th className="text-left p-3 font-medium">Sent</th>
-                  <th className="text-left p-3 font-medium">Open Rate</th>
-                  <th className="text-left p-3 font-medium">Scheduled</th>
+              <thead>
+                <tr className="border-b bg-muted/30">
+                  <th className="text-left p-3 pl-4 font-medium text-muted-foreground text-xs uppercase tracking-wider">Campaign</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Status</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Audience</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Sent</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Open Rate</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Scheduled</th>
                 </tr>
               </thead>
               <tbody>
                 {campaigns.map(c => (
-                  <tr key={c.id} className="border-t">
-                    <td className="p-3 font-medium">{c.name}</td>
-                    <td className="p-3"><Badge variant={c.status === 'sent' ? 'default' : 'outline'} className="text-xs">{c.status}</Badge></td>
-                    <td className="p-3 text-muted-foreground">{c.audience_count}</td>
-                    <td className="p-3 text-muted-foreground">{c.sent_count}</td>
-                    <td className="p-3 text-muted-foreground">{c.open_rate}%</td>
-                    <td className="p-3 text-muted-foreground">{c.scheduled_at ? new Date(c.scheduled_at).toLocaleString() : '-'}</td>
+                  <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20 transition-colors">
+                    <td className="p-3 pl-4 font-medium text-foreground">{c.name}</td>
+                    <td className="p-3">
+                      <Badge className={`text-[10px] border rounded-full capitalize ${CAMPAIGN_STATUS_STYLE[c.status] || ''}`}>
+                        {c.status}
+                      </Badge>
+                    </td>
+                    <td className="p-3 text-muted-foreground">{c.audience_count.toLocaleString()}</td>
+                    <td className="p-3 text-muted-foreground">{c.sent_count.toLocaleString()}</td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-12 h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(c.open_rate, 100)}%` }} />
+                        </div>
+                        <span className="text-xs text-muted-foreground">{c.open_rate}%</span>
+                      </div>
+                    </td>
+                    <td className="p-3 text-muted-foreground text-xs">{c.scheduled_at ? new Date(c.scheduled_at).toLocaleString() : '-'}</td>
                   </tr>
                 ))}
               </tbody>

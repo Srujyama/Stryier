@@ -273,20 +273,25 @@ export default function AuditPage() {
   };
 
   return (
-    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+    <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Audit Trail</h1>
-          <p className="text-muted-foreground mt-1">Complete activity log for compliance and transparency</p>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <Shield size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Audit Trail</h1>
+            <p className="text-sm text-muted-foreground">Complete activity log for compliance and transparency</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {hasAddon && (
-            <Badge variant="secondary" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
+            <Badge variant="secondary" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20 rounded-full">
               <Shield size={10} className="mr-1" /> Compliance Active
             </Badge>
           )}
-          <Badge variant="secondary">{stats?.total || 0} total events</Badge>
+          <Badge variant="secondary" className="rounded-full">{stats?.total || 0} total events</Badge>
         </div>
       </div>
 
@@ -394,13 +399,13 @@ export default function AuditPage() {
             { label: 'Data Modifications', value: dataModifications, icon: FileText },
             { label: 'Unique Actions', value: Object.keys(stats.by_action).length, icon: Users },
           ].map((s) => (
-            <Card key={s.label} className="shadow-sm hover:shadow-md transition-shadow">
+            <Card key={s.label} className="shadow-sm hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 rounded-xl">
               <CardContent className="p-4">
-                <div className="flex items-center gap-1.5 mb-1">
+                <div className="flex items-center gap-1.5 mb-1.5">
                   <s.icon size={12} className="text-muted-foreground" />
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest">{s.label}</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">{s.label}</p>
                 </div>
-                <p className="text-2xl font-semibold">{s.value}</p>
+                <p className="text-2xl font-bold tracking-tight">{s.value}</p>
               </CardContent>
             </Card>
           ))}
@@ -620,23 +625,27 @@ export default function AuditPage() {
           value={filter}
           onChange={e => setFilter(e.target.value)}
           placeholder="Filter by action, resource type, or name..."
-          className="pl-9"
+          className="pl-9 rounded-lg"
         />
       </div>
 
       {/* ── Activity Timeline + Log entries ── */}
       <div className="space-y-0">
         {loading && (
-          <div className="text-center py-12">
-            <Activity size={24} className="text-muted-foreground mx-auto mb-3 animate-pulse" />
+          <div className="flex flex-col items-center justify-center py-16">
+            <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
+              <Activity size={24} className="text-muted-foreground animate-pulse" />
+            </div>
             <p className="text-sm text-muted-foreground">Loading audit trail...</p>
           </div>
         )}
 
         {!loading && filteredLogs.length === 0 && (
-          <div className="text-center py-12">
-            <Shield size={24} className="text-muted-foreground mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">No audit events yet</p>
+          <div className="flex flex-col items-center justify-center py-16">
+            <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
+              <Shield size={28} className="opacity-40 text-muted-foreground" />
+            </div>
+            <p className="text-sm font-medium text-muted-foreground">No audit events yet</p>
             <p className="text-xs text-muted-foreground mt-1">Activity will appear here as you use the platform</p>
           </div>
         )}
@@ -688,7 +697,7 @@ export default function AuditPage() {
                     </div>
 
                     {expanded && log.details && Object.keys(log.details).length > 0 && (
-                      <div className="mt-3 ml-7 p-3 bg-muted/50 rounded-lg border border-border/50">
+                      <div className="mt-3 ml-7 p-4 bg-muted/30 rounded-xl border border-border/50">
                         <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Details</p>
                         <div className="grid grid-cols-2 gap-2">
                           {Object.entries(log.details).map(([k, v]) => (

@@ -155,23 +155,30 @@ export default function DashboardBuilderPage() {
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><BarChart3 size={24} /> Dashboard Builder</h1>
-          <p className="text-sm text-muted-foreground mt-1">Create custom dashboards with drag-and-drop widgets</p>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <BarChart3 size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard Builder</h1>
+            <p className="text-sm text-muted-foreground">Create custom dashboards with drag-and-drop widgets</p>
+          </div>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)}><Plus size={14} className="mr-1" /> Add Widget</Button>
+          <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)} className="rounded-lg"><Plus size={14} className="mr-1.5" /> Add Widget</Button>
         </div>
       </div>
 
       {showAddWidget && (
-        <Card className="p-4 border-dashed">
-          <p className="text-sm font-medium mb-3">Choose Widget Type</p>
+        <Card className="p-5 border-dashed border-2 rounded-xl">
+          <p className="text-sm font-semibold text-foreground mb-3">Choose Widget Type</p>
           <div className="flex gap-3 flex-wrap">
             {WIDGET_TYPES.map(wt => (
               <button key={wt.type} onClick={() => addWidget(wt.type)}
-                className="flex flex-col items-center gap-2 p-4 border rounded-lg hover:bg-muted/50 transition-colors w-28">
-                <wt.icon size={20} className="text-muted-foreground" />
+                className="flex flex-col items-center gap-2 p-4 border rounded-xl hover:bg-muted/50 hover:shadow-sm hover:-translate-y-0.5 transition-all duration-200 w-28">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <wt.icon size={18} className="text-primary" />
+                </div>
                 <span className="text-xs font-medium">{wt.label}</span>
               </button>
             ))}
@@ -182,21 +189,21 @@ export default function DashboardBuilderPage() {
       {/* Widget grid */}
       <div className="grid grid-cols-3 gap-4 auto-rows-[200px]">
         {widgets.map(w => (
-          <Card key={w.id} className={`relative group overflow-hidden ${w.width === 2 ? 'col-span-2' : ''} ${w.width === 3 ? 'col-span-3' : ''}`}>
+          <Card key={w.id} className={`relative group overflow-hidden rounded-xl hover:shadow-md transition-all duration-200 ${w.width === 2 ? 'col-span-2' : ''} ${w.width === 3 ? 'col-span-3' : ''}`}>
             {/* Toolbar on hover */}
             <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <button onClick={() => setEditingWidget(editingWidget === w.id ? null : w.id)}
-                className="p-1 rounded bg-muted/80 hover:bg-muted"><Settings size={12} /></button>
+                className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Settings size={12} /></button>
               <button onClick={() => removeWidget(w.id)}
-                className="p-1 rounded bg-muted/80 hover:bg-destructive/50"><Trash2 size={12} /></button>
+                className="p-1.5 rounded-lg bg-muted/80 hover:bg-destructive/20 hover:text-destructive transition-colors"><Trash2 size={12} /></button>
             </div>
 
             {/* Edit panel */}
             {editingWidget === w.id && (
-              <div className="absolute inset-0 bg-background/95 z-20 p-4 space-y-3 overflow-auto">
+              <div className="absolute inset-0 bg-background/95 backdrop-blur-sm z-20 p-4 space-y-3 overflow-auto rounded-xl">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Configure Widget</span>
-                  <button onClick={() => setEditingWidget(null)}><X size={14} /></button>
+                  <span className="text-sm font-semibold">Configure Widget</span>
+                  <button onClick={() => setEditingWidget(null)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors"><X size={14} /></button>
                 </div>
                 <div>
                   <label className="text-xs text-muted-foreground">Title</label>
@@ -225,9 +232,12 @@ export default function DashboardBuilderPage() {
       </div>
 
       {widgets.length === 0 && (
-        <div className="text-center py-20 text-muted-foreground">
-          <BarChart3 size={48} className="mx-auto mb-4 opacity-30" />
-          <p>No widgets yet. Click "Add Widget" to get started.</p>
+        <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
+          <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
+            <BarChart3 size={32} className="opacity-40" />
+          </div>
+          <p className="text-sm font-medium">No widgets yet</p>
+          <p className="text-xs mt-1">Click "Add Widget" to get started</p>
         </div>
       )}
     </div>

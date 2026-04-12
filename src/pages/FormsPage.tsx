@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Plus, Loader2, Search, Trash2, ClipboardList, ExternalLink, Sparkles } from 'lucide-react';
+import { FileText, Plus, Loader2, Search, Trash2, ClipboardList, ExternalLink, Sparkles, Clock } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 
@@ -36,6 +37,16 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     throw new Error(body || `Request failed (${res.status})`);
   }
   return res.json();
+}
+
+function formatRelativeTime(iso: string | null | undefined) {
+  if (!iso) return 'Just now';
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < 60000) return 'Just now';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  if (diff < 172800000) return 'Yesterday';
+  return `${Math.floor(diff / 86400000)}d ago`;
 }
 
 export default function FormsPage() {
@@ -132,10 +143,16 @@ export default function FormsPage() {
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      {/* Page header */}
       <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Forms</h1>
-          <p className="text-muted-foreground mt-1">Build forms that collect data and trigger workflows</p>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <FileText size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Forms</h1>
+            <p className="text-sm text-muted-foreground">Build forms that collect data and trigger workflows</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
@@ -218,86 +235,105 @@ export default function FormsPage() {
         </div>
       )}
 
+      {/* Loading state */}
       {loading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={20} className="animate-spin text-muted-foreground" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i} className="rounded-xl border p-5 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-muted animate-pulse" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/3 bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-1/3 bg-muted animate-pulse rounded" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="h-3 w-full bg-muted animate-pulse rounded" />
+                <div className="h-3 w-4/5 bg-muted animate-pulse rounded" />
+              </div>
+              <div className="border-t border-border pt-3">
+                <div className="h-3 w-1/2 bg-muted animate-pulse rounded" />
+              </div>
+            </Card>
+          ))}
         </div>
       ) : items.length === 0 ? (
+        /* Empty state */
         <div className="text-center py-20">
-          <FileText size={28} className="text-muted-foreground/30 mx-auto mb-4" />
+          <FileText size={48} className="text-muted-foreground/20 mx-auto mb-4" />
           <h3 className="text-lg font-semibold mb-2">No forms yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first form to start collecting data and triggering workflows
           </p>
           <Button onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> Create form
+            <Plus size={14} /> Create Form
           </Button>
         </div>
       ) : (
-        <div className="space-y-0">
-          {/* Table header */}
-          <div className="grid grid-cols-12 gap-4 px-4 py-2 text-xs text-muted-foreground uppercase tracking-widest font-medium border-b border-border">
-            <div className="col-span-4">Name</div>
-            <div className="col-span-2">Status</div>
-            <div className="col-span-2">Submissions</div>
-            <div className="col-span-2">Slug</div>
-            <div className="col-span-2 text-right">Actions</div>
-          </div>
+        /* Card grid */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((form, i) => (
-            <div
+            <Card
               key={form.id}
               onClick={() => navigate(`/forms/${form.id}`)}
-              className="grid grid-cols-12 gap-4 px-4 py-4 border-b border-border hover:bg-accent/50 cursor-pointer transition-colors animate-fade-in"
-              style={{ animationDelay: `${i * 30}ms` }}
+              className={`group cursor-pointer rounded-xl border p-5 space-y-3 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 animate-fade-in ${form.is_active ? 'border-l-2 border-l-emerald-500' : ''}`}
+              style={{ animationDelay: `${i * 40}ms` }}
             >
-              <div className="col-span-4 min-w-0 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                  <FileText size={14} className="text-primary" />
+              {/* Card header */}
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <FileText size={16} className="text-primary" />
+                  </div>
+                  <h3 className="text-sm font-semibold truncate">{form.name}</h3>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{form.name}</p>
-                  <p className="text-xs text-muted-foreground truncate mt-0.5">
-                    {form.description || 'No description'}
-                  </p>
-                </div>
-              </div>
-              <div className="col-span-2 flex items-center">
-                <Badge variant={form.is_active ? 'success' : 'secondary'}>
+                <Badge variant={form.is_active ? 'success' : 'secondary'} className="text-[10px] shrink-0 flex items-center gap-1">
+                  <span className={`w-1.5 h-1.5 rounded-full ${form.is_active ? 'bg-emerald-400' : 'bg-muted-foreground/50'}`} />
                   {form.is_active ? 'Active' : 'Inactive'}
                 </Badge>
               </div>
-              <div className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ClipboardList size={12} />
-                {form.submission_count ?? 0}
+
+              {/* Card body */}
+              <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                {form.description || 'No description'}
+              </p>
+
+              {/* Card footer */}
+              <div className="border-t border-border pt-3 flex items-center justify-between">
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    <ClipboardList size={10} /> {form.submission_count ?? 0} submissions
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock size={10} /> {formatRelativeTime(form.created_at)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.open(`${backendUrl}/api/f/${form.slug}`, '_blank');
+                    }}
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-primary"
+                    title="Open public form"
+                  >
+                    <ExternalLink size={12} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => handleDeleteClick(form.id, e)}
+                    disabled={deletingId === form.id}
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                    title="Delete"
+                  >
+                    {deletingId === form.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                  </Button>
+                </div>
               </div>
-              <div className="col-span-2 flex items-center text-xs text-muted-foreground font-mono truncate">
-                {form.slug}
-              </div>
-              <div className="col-span-2 flex items-center justify-end gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    window.open(`${backendUrl}/api/f/${form.slug}`, '_blank');
-                  }}
-                  className="text-muted-foreground hover:text-primary transition-colors"
-                  title="Open public form"
-                >
-                  <ExternalLink size={12} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={(e) => handleDeleteClick(form.id, e)}
-                  disabled={deletingId === form.id}
-                  className="text-muted-foreground hover:text-destructive"
-                  title="Delete"
-                >
-                  {deletingId === form.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                </Button>
-              </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -319,9 +355,9 @@ export default function FormsPage() {
             />
             <div className="flex gap-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
-                {copilotLoading ? 'generating...' : 'generate'}
+                {copilotLoading ? 'Generating...' : 'Generate'}
               </Button>
-              <Button variant="outline" onClick={() => setShowCopilot(false)}>cancel</Button>
+              <Button variant="outline" onClick={() => setShowCopilot(false)}>Cancel</Button>
             </div>
           </div>
         </div>
