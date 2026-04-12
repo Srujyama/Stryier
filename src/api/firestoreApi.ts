@@ -415,26 +415,30 @@ export const firestoreApprovals = {
     return getAllDocs<ApprovalOut>('approvals');
   },
 
-  decide: async (id: string, action: 'approve' | 'reject'): Promise<ApprovalOut> => {
+  decide: async (id: string, action: 'approve' | 'reject', notes?: string): Promise<ApprovalOut> => {
     // Call the backend API which handles the approval AND resumes the workflow
     try {
       const { backendWorkflows } = await import('./backendApi');
       const token = await auth.currentUser?.getIdToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+      const body: Record<string, unknown> = { action };
+      if (notes) body.edited_output = { decision_notes: notes };
       const res = await fetch(`${backendUrl}/api/approvals/${id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(body),
       });
       if (res.ok) {
         const data = await res.json();
         // Also update Firestore for UI consistency
         try {
           const ref = userDoc('approvals', id);
-          await updateDoc(ref, { status: data.status, decided_by: data.decided_by, decided_at: data.decided_at });
+          const update: Record<string, unknown> = { status: data.status, decided_by: data.decided_by, decided_at: data.decided_at };
+          if (notes) update.decision_notes = notes;
+          await updateDoc(ref, update);
         } catch { /* non-fatal */ }
         return data as ApprovalOut;
       }
@@ -448,7 +452,9 @@ export const firestoreApprovals = {
     if (!snap.exists()) throw new Error('Approval not found');
     const now = new Date().toISOString();
     const newStatus = action === 'approve' ? 'approved' : 'rejected';
-    await updateDoc(ref, { status: newStatus, decided_by: auth.currentUser?.email || 'you', decided_at: now });
+    const updateData: Record<string, unknown> = { status: newStatus, decided_by: auth.currentUser?.email || 'you', decided_at: now };
+    if (notes) updateData.decision_notes = notes;
+    await updateDoc(ref, updateData);
 
     return {
       ...normalizeDates({ id: snap.id, ...snap.data() }) as ApprovalOut,

@@ -70,7 +70,7 @@ class Workflow(Base):
     rate_limit_per_minute: Mapped[int] = mapped_column(Integer, default=0)  # 0 = unlimited
     max_execution_timeout_seconds: Mapped[int] = mapped_column(Integer, default=300)
     retry_policy: Mapped[dict] = mapped_column(JSON, default=dict)  # {max_retries, backoff_type, initial_delay_ms}
-    compliance_tags: Mapped[dict] = mapped_column(JSON, default=list)  # ["gdpr", "hipaa", "sox"]
+    compliance_tags: Mapped[list] = mapped_column(JSON, default=list)  # ["gdpr", "hipaa", "sox"]
 
     owner: Mapped["User"] = relationship(back_populates="workflows")
     runs: Mapped[list["WorkflowRun"]] = relationship(back_populates="workflow", cascade="all, delete-orphan")
@@ -154,6 +154,9 @@ class Approval(Base):
     assigned_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Output editing
     edited_output: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Decision notes and reject reason
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     run: Mapped["WorkflowRun"] = relationship(back_populates="approvals")
@@ -367,12 +370,12 @@ class Chatbot(Base):
     avatar_url: Mapped[str] = mapped_column(String(500), default="")
     # Knowledge base
     knowledge_text: Mapped[str] = mapped_column(Text, default="")
-    knowledge_urls: Mapped[dict] = mapped_column(JSON, default=list)
+    knowledge_urls: Mapped[list] = mapped_column(JSON, default=list)
     # Behavior
     max_tokens: Mapped[int] = mapped_column(Integer, default=1024)
     temperature: Mapped[float] = mapped_column(Float, default=0.7)
     # Connected integrations for escalation
-    connected_integrations: Mapped[dict] = mapped_column(JSON, default=list)
+    connected_integrations: Mapped[list] = mapped_column(JSON, default=list)
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     embed_id: Mapped[str] = mapped_column(String(20), unique=True, default=lambda: "cb_" + new_id()[:12])
@@ -829,6 +832,7 @@ class AuditLog(Base):
     details: Mapped[dict] = mapped_column(JSON, default=dict)  # {node_id, cost, tokens, duration, inputs, outputs, errors}
     ip_address: Mapped[str] = mapped_column(String(45), default="")
     user_agent: Mapped[str] = mapped_column(String(500), default="")
+    integrity_hash: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

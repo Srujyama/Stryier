@@ -136,9 +136,16 @@ export default function KnowledgePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showNewPage, setShowNewPage] = useState(false);
   const [newTitle, setNewTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<KPage[]>('/api/knowledge/pages').then(setPages).catch(() => {}).finally(() => setLoading(false));
+    apiFetch<KPage[]>('/api/knowledge/pages')
+      .then(setPages)
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load knowledge base');
+        if (import.meta.env.DEV) console.error('[KnowledgePage] Fetch error:', e);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const tree = buildTree(pages);
@@ -175,6 +182,21 @@ export default function KnowledgePage() {
   };
 
   if (loading) return <SkeletonLoader />;
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center max-w-sm">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <BookOpen size={20} className="text-destructive" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load knowledge base</h3>
+          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <Button onClick={() => window.location.reload()} variant="outline" size="sm">Try again</Button>
+        </div>
+      </div>
+    );
+  }
 
   const breadcrumbs = selectedPage ? getAncestors(pages, selectedPage.id) : [];
 

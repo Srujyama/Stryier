@@ -9,7 +9,7 @@ import asyncio
 import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -27,6 +27,7 @@ if SENTRY_DSN:
     logging.getLogger(__name__).info("Sentry initialized")
 from fastapi.responses import FileResponse
 from database import init_db
+from auth import get_current_user
 from routes_auth import router as auth_router
 from routes_workflows import router as workflows_router
 from routes_approvals import router as approvals_router
@@ -219,8 +220,7 @@ _cors_origins = [
 ] + ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    # Embed endpoints (chatbot widget) must work from any origin — customer websites
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -288,8 +288,8 @@ logging.getLogger().addHandler(_buf_handler)
 logger.addHandler(_buf_handler)
 
 @app.get("/api/logs")
-async def get_logs(n: int = 100):
-    """View recent server logs. Use ?n=200 for more lines."""
+async def get_logs(n: int = 100, _user=Depends(get_current_user)):
+    """View recent server logs (authenticated). Use ?n=200 for more lines."""
     return {"logs": list(_log_buffer)[-n:]}
 
 
@@ -356,13 +356,14 @@ if STATIC_DIR.exists():
 
         # SPA fallback — index.html for client-side routing
         # Inject PostHog key into the HTML so it's configurable via env vars
+        import json as _json
         from config import POSTHOG_API_KEY
         if POSTHOG_API_KEY:
             html_path = STATIC_DIR / "index.html"
             html_content = html_path.read_text()
             html_content = html_content.replace(
                 "if (window.POSTHOG_KEY)",
-                f"window.POSTHOG_KEY='{POSTHOG_API_KEY}'; if (window.POSTHOG_KEY)"
+                f"window.POSTHOG_KEY={_json.dumps(POSTHOG_API_KEY)}; if (window.POSTHOG_KEY)"
             )
             from fastapi.responses import HTMLResponse
             return HTMLResponse(html_content, headers={"Cache-Control": "no-cache"})

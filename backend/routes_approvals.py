@@ -1,10 +1,10 @@
-"""Approval routes — list, decide (approve/reject), with idempotent concurrency handling."""
+"""Approval routes — list, decide (approve/reject), overdue tracking, and statistics."""
 
 import asyncio
 import logging
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, update
+from datetime import datetime, timezone, timedelta
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, update, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Workflow, WorkflowRun, Approval
@@ -15,6 +15,8 @@ from engine import execute_workflow
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
+
+DEFAULT_SLA_HOURS = 4
 
 
 @router.get("", response_model=list[ApprovalOut])
@@ -49,6 +51,105 @@ async def list_all_approvals(
     return [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
 
 
+@router.get("/overdue")
+async def list_overdue_approvals(
+    timeout_hours: float = Query(default=DEFAULT_SLA_HOURS, description="SLA timeout in hours"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get pending approvals that have exceeded the SLA timeout."""
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=timeout_hours)
+
+    result = await db.execute(
+        select(Approval)
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(
+            Workflow.user_id == user.id,
+            Approval.status == "pending",
+            Approval.created_at <= cutoff,
+        )
+        .order_by(Approval.created_at.asc())
+    )
+    approvals = result.scalars().all()
+
+    overdue_list = []
+    for a in approvals:
+        created = a.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        wait_minutes = (now - created).total_seconds() / 60
+        entry = ApprovalOut.model_validate(a, from_attributes=True).model_dump()
+        entry["wait_time_minutes"] = round(wait_minutes, 1)
+        overdue_list.append(entry)
+
+    return {
+        "timeout_hours": timeout_hours,
+        "count": len(overdue_list),
+        "overdue": overdue_list,
+    }
+
+
+@router.get("/stats")
+async def approval_stats(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get approval statistics for the current user's workflows."""
+    now = datetime.now(timezone.utc)
+    sla_cutoff = now - timedelta(hours=DEFAULT_SLA_HOURS)
+
+    # Base query scoped to user's workflows
+    base = (
+        select(
+            func.count().filter(Approval.status == "pending").label("total_pending"),
+            func.count().filter(Approval.status != "pending").label("total_decided"),
+            func.count().filter(Approval.status == "approved").label("total_approved"),
+            func.count().filter(
+                Approval.status == "pending",
+                Approval.created_at <= sla_cutoff,
+            ).label("overdue_count"),
+        )
+        .select_from(Approval)
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id)
+    )
+    row = (await db.execute(base)).one()
+    total_pending = row.total_pending
+    total_decided = row.total_decided
+    total_approved = row.total_approved
+    overdue_count = row.overdue_count
+
+    # Average response time for decided approvals
+    avg_query = (
+        select(func.avg(
+            func.julianday(Approval.decided_at) - func.julianday(Approval.created_at)
+        ))
+        .select_from(Approval)
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(
+            Workflow.user_id == user.id,
+            Approval.status != "pending",
+            Approval.decided_at.isnot(None),
+        )
+    )
+    avg_days = (await db.execute(avg_query)).scalar()
+    avg_response_minutes = round(avg_days * 24 * 60, 1) if avg_days else 0.0
+
+    approval_rate = round((total_approved / total_decided) * 100, 1) if total_decided > 0 else 0.0
+
+    return {
+        "total_pending": total_pending,
+        "total_decided": total_decided,
+        "avg_response_time_minutes": avg_response_minutes,
+        "approval_rate_percent": approval_rate,
+        "overdue_count": overdue_count,
+    }
+
+
 @router.post("/{approval_id}", response_model=ApprovalOut)
 async def decide_approval(
     approval_id: str,
@@ -61,6 +162,9 @@ async def decide_approval(
     Idempotent: if two users click approve simultaneously, only the first one
     takes effect. The second gets a 400 "already decided" error rather than
     triggering a duplicate resume.
+
+    When rejecting, a `reason` field is required in the request body.
+    An optional `notes` field can be provided for either action.
     """
     # Verify the approval belongs to user's workflow
     result = await db.execute(
@@ -82,8 +186,23 @@ async def decide_approval(
     if decision.action not in ("approve", "reject"):
         raise HTTPException(status_code=400, detail="Action must be 'approve' or 'reject'")
 
+    # Require reason when rejecting
+    if decision.action == "reject" and not decision.reason:
+        raise HTTPException(status_code=400, detail="A 'reason' is required when rejecting an approval")
+
     now = datetime.now(timezone.utc)
     new_status = "approved" if decision.action == "approve" else "rejected"
+
+    # Build update values
+    update_values = {
+        "status": new_status,
+        "decided_by": user.email,
+        "decided_at": now,
+        "edited_output": decision.edited_output,
+        "notes": decision.notes,
+    }
+    if decision.action == "reject":
+        update_values["reject_reason"] = decision.reason
 
     # Atomic status update: only update if still pending (prevents race condition)
     # This is the idempotency guard: concurrent requests race to set status,
@@ -91,12 +210,7 @@ async def decide_approval(
     update_result = await db.execute(
         update(Approval)
         .where(Approval.id == approval_id, Approval.status == "pending")
-        .values(
-            status=new_status,
-            decided_by=user.email,
-            decided_at=now,
-            edited_output=decision.edited_output,
-        )
+        .values(**update_values)
     )
     await db.commit()
 
@@ -120,7 +234,13 @@ async def decide_approval(
             resource_type="approval",
             resource_id=approval.id,
             resource_name=f"Approval for run {approval.run_id}",
-            details={"run_id": approval.run_id, "node_id": approval.node_id, "status": approval.status},
+            details={
+                "run_id": approval.run_id,
+                "node_id": approval.node_id,
+                "status": approval.status,
+                "notes": decision.notes,
+                "reject_reason": decision.reason if decision.action == "reject" else None,
+            },
         )
         await db.commit()
     except Exception:
@@ -140,6 +260,7 @@ async def decide_approval(
             run.status = "cancelled"
             run.output_data = {
                 "message": f"Rejected by {user.email} at node {approval.node_id}",
+                "reject_reason": decision.reason,
                 "rejected_at": approval.node_id,
             }
             run.completed_at = now

@@ -1,8 +1,10 @@
 """API Gateway — manage endpoints and catch-all execution."""
 
 import time
+import threading
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -10,6 +12,57 @@ from models import User, ApiEndpoint, ApiGatewayLog, Workflow, WorkflowRun, new_
 from auth import get_current_user
 
 router = APIRouter(prefix="/api/gateway", tags=["api-gateway"])
+
+
+# ── In-memory rate limiter ──
+
+_rate_lock = threading.Lock()
+_rate_store: dict[str, list[float]] = {}  # key -> list of request timestamps
+_RATE_LIMIT_DEFAULT = 60  # requests per minute
+_RATE_WINDOW = 60  # seconds
+_last_cleanup = time.time()
+_CLEANUP_INTERVAL = 120  # clean stale entries every 2 minutes
+
+
+def _cleanup_stale_entries(now: float) -> None:
+    """Remove entries older than the rate window."""
+    global _last_cleanup
+    cutoff = now - _RATE_WINDOW
+    stale_keys = [k for k, v in _rate_store.items() if not v or v[-1] < cutoff]
+    for k in stale_keys:
+        del _rate_store[k]
+    _last_cleanup = now
+
+
+def _check_rate_limit(api_key: str, limit: int = _RATE_LIMIT_DEFAULT) -> tuple[bool, int, int, int]:
+    """Check rate limit for an API key.
+
+    Returns (allowed, limit, remaining, reset_timestamp).
+    """
+    now = time.time()
+    window_start = now - _RATE_WINDOW
+
+    with _rate_lock:
+        # Periodic cleanup
+        if now - _last_cleanup > _CLEANUP_INTERVAL:
+            _cleanup_stale_entries(now)
+
+        timestamps = _rate_store.get(api_key, [])
+        # Prune timestamps outside the window
+        timestamps = [t for t in timestamps if t > window_start]
+
+        remaining = max(0, limit - len(timestamps))
+        # Reset time = oldest timestamp in window + window duration, or now + window
+        reset_at = int(timestamps[0] + _RATE_WINDOW) if timestamps else int(now + _RATE_WINDOW)
+
+        if len(timestamps) >= limit:
+            _rate_store[api_key] = timestamps
+            return False, limit, 0, reset_at
+
+        timestamps.append(now)
+        _rate_store[api_key] = timestamps
+        remaining = max(0, limit - len(timestamps))
+        return True, limit, remaining, reset_at
 
 
 def _serialize(ep: ApiEndpoint) -> dict:
@@ -221,8 +274,31 @@ async def gateway_execute(
         if not auth_header.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="Bearer token required")
 
-    # Simple rate limit check (in-memory, resets per restart — production would use Redis)
-    # For now, just allow all requests through
+    # Rate limit check (in-memory, resets per restart — production would use Redis)
+    rate_key = ""
+    if ep.auth_type == "api_key":
+        rate_key = request.headers.get("X-API-Key") or request.query_params.get("api_key") or ""
+    elif ep.auth_type == "bearer":
+        rate_key = request.headers.get("Authorization", "")
+    if not rate_key:
+        rate_key = request.client.host if request.client else "anonymous"
+
+    per_endpoint_limit = ep.rate_limit or _RATE_LIMIT_DEFAULT
+    allowed, rl_limit, rl_remaining, rl_reset = _check_rate_limit(
+        f"{ep.id}:{rate_key}", limit=per_endpoint_limit
+    )
+    rate_headers = {
+        "X-RateLimit-Limit": str(rl_limit),
+        "X-RateLimit-Remaining": str(rl_remaining),
+        "X-RateLimit-Reset": str(rl_reset),
+    }
+
+    if not allowed:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Rate limit exceeded. Try again later."},
+            headers=rate_headers,
+        )
 
     # Try to read request body
     try:
@@ -271,4 +347,4 @@ async def gateway_execute(
     db.add(log)
     await db.commit()
 
-    return response_data
+    return JSONResponse(content=response_data, headers=rate_headers)

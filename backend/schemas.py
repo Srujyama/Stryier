@@ -98,12 +98,16 @@ class ApprovalOut(BaseModel):
     timeout_action: str = "reject"
     assigned_to: str | None = None
     edited_output: dict[str, Any] | None = None
+    notes: str | None = None
+    reject_reason: str | None = None
     created_at: datetime
 
 
 class ApprovalDecision(BaseModel):
     action: str  # approve, reject
     edited_output: dict[str, Any] | None = None  # Optional: edited AI output
+    notes: str | None = None  # Optional: decision notes
+    reason: str | None = None  # Required when rejecting
 
 
 # ── Budget ──
