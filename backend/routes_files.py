@@ -17,7 +17,15 @@ router = APIRouter(prefix="/api/files", tags=["files"])
 # Base storage directory — /data/files in Docker, ./data/files locally
 DATA_DIR = Path(os.environ.get("FILE_STORAGE_PATH", "/data/files"))
 
+# ── Validation constants ──
 MAX_FILE_SIZE = 100 * 1024 * 1024  # 100 MB
+MAX_FILENAME_LENGTH = 255
+MAX_DESCRIPTION_LENGTH = 2000
+MAX_FOLDER_PATH_LENGTH = 500
+MAX_TAGS = 50
+MAX_TAG_LENGTH = 100
+MAX_SEARCH_LENGTH = 200
+BLOCKED_EXTENSIONS = {".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".pif", ".sh", ".bash"}
 
 
 def _ensure_user_dir(user_id: str) -> Path:
@@ -41,6 +49,17 @@ async def upload_file(
     """Upload a file. Save to disk and create a StoredFile record."""
     if not file.filename:
         raise HTTPException(400, "No filename provided")
+    if len(file.filename) > MAX_FILENAME_LENGTH:
+        raise HTTPException(400, f"Filename must be under {MAX_FILENAME_LENGTH} characters")
+
+    ext = Path(file.filename).suffix.lower()
+    if ext in BLOCKED_EXTENSIONS:
+        raise HTTPException(400, f"File type '{ext}' is not allowed for security reasons")
+
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(400, f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+    if len(folder) > MAX_FOLDER_PATH_LENGTH:
+        raise HTTPException(400, f"Folder path must be under {MAX_FOLDER_PATH_LENGTH} characters")
 
     # Read file content
     content = await file.read()
@@ -51,7 +70,6 @@ async def upload_file(
         raise HTTPException(400, "Empty file")
 
     # Generate storage path
-    ext = Path(file.filename).suffix.lower()
     stored_name = f"{uuid.uuid4()}{ext}"
     user_dir = _ensure_user_dir(user.id)
     storage_path = user_dir / stored_name
@@ -62,6 +80,11 @@ async def upload_file(
 
     # Parse tags
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
+    if len(tag_list) > MAX_TAGS:
+        raise HTTPException(400, f"Max {MAX_TAGS} tags per file")
+    for tag in tag_list:
+        if len(tag) > MAX_TAG_LENGTH:
+            raise HTTPException(400, f"Each tag must be under {MAX_TAG_LENGTH} characters")
 
     # Create DB record
     stored_file = StoredFile(
@@ -96,6 +119,9 @@ async def list_files(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if search and len(search) > MAX_SEARCH_LENGTH:
+        raise HTTPException(400, f"Search query must be under {MAX_SEARCH_LENGTH} characters")
+
     q = select(StoredFile).where(StoredFile.user_id == user.id)
     if folder:
         q = q.where(StoredFile.folder == folder)
@@ -222,13 +248,30 @@ async def update_file(
 ):
     stored_file = await _get_file(file_id, user.id, db)
     if "filename" in req:
-        stored_file.original_name = req["filename"]
+        name = (req["filename"] or "").strip()
+        if not name:
+            raise HTTPException(400, "Filename is required")
+        if len(name) > MAX_FILENAME_LENGTH:
+            raise HTTPException(400, f"Filename must be under {MAX_FILENAME_LENGTH} characters")
+        stored_file.original_name = name
     if "folder" in req:
-        stored_file.folder = req["folder"]
+        folder_val = (req["folder"] or "").strip() or "/"
+        if len(folder_val) > MAX_FOLDER_PATH_LENGTH:
+            raise HTTPException(400, f"Folder path must be under {MAX_FOLDER_PATH_LENGTH} characters")
+        stored_file.folder = folder_val
     if "tags" in req:
-        stored_file.tags = req["tags"] if isinstance(req["tags"], list) else []
+        tag_list = req["tags"] if isinstance(req["tags"], list) else []
+        if len(tag_list) > MAX_TAGS:
+            raise HTTPException(400, f"Max {MAX_TAGS} tags per file")
+        for tag in tag_list:
+            if not isinstance(tag, str) or len(tag) > MAX_TAG_LENGTH:
+                raise HTTPException(400, f"Each tag must be a string under {MAX_TAG_LENGTH} characters")
+        stored_file.tags = tag_list
     if "description" in req:
-        stored_file.description = req["description"]
+        desc = (req["description"] or "").strip()
+        if len(desc) > MAX_DESCRIPTION_LENGTH:
+            raise HTTPException(400, f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+        stored_file.description = desc
     await db.commit()
     await db.refresh(stored_file)
     return _file_out(stored_file)

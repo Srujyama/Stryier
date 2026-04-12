@@ -20,6 +20,13 @@ VALID_WIDGET_TYPES = {"kpi", "bar_chart", "line_chart", "pie_chart", "table", "m
 VALID_DATA_SOURCE_TYPES = {"workflow_runs", "cost_logs", "crm_deals", "table_records", "agent_runs", "chatbot_conversations"}
 VALID_AGGREGATIONS = {"count", "sum", "avg", "min", "max"}
 
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 2000
+MAX_WIDGET_TITLE_LENGTH = 200
+MAX_WIDGETS_PER_DASHBOARD = 50
+MAX_LAYOUT_ITEMS = 50
+
 
 def _time_range_filter(time_range: str) -> datetime | None:
     """Return a datetime cutoff for the given time_range string."""
@@ -41,12 +48,22 @@ async def create_dashboard(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    name = (req.get("name") or "Untitled Dashboard").strip()
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(400, f"Dashboard name must be {MAX_NAME_LENGTH} characters or fewer")
+    description = (req.get("description") or "").strip()
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(400, f"Description must be {MAX_DESCRIPTION_LENGTH} characters or fewer")
+    layout = req.get("layout", [])
+    if isinstance(layout, list) and len(layout) > MAX_LAYOUT_ITEMS:
+        raise HTTPException(400, f"Layout cannot exceed {MAX_LAYOUT_ITEMS} items")
+
     dashboard = Dashboard(
         id=new_id(),
         user_id=user.id,
-        name=req.get("name", "Untitled Dashboard"),
-        description=req.get("description", ""),
-        layout=req.get("layout", []),
+        name=name,
+        description=description,
+        layout=layout,
         is_default=req.get("is_default", False),
     )
     db.add(dashboard)
@@ -94,11 +111,20 @@ async def update_dashboard(
 ):
     dashboard = await _get_dashboard(dashboard_id, user.id, db)
     if "name" in req:
-        dashboard.name = req["name"]
+        name = (req["name"] or "").strip()
+        if len(name) > MAX_NAME_LENGTH:
+            raise HTTPException(400, f"Dashboard name must be {MAX_NAME_LENGTH} characters or fewer")
+        dashboard.name = name
     if "description" in req:
-        dashboard.description = req["description"]
+        desc = (req["description"] or "").strip()
+        if len(desc) > MAX_DESCRIPTION_LENGTH:
+            raise HTTPException(400, f"Description must be {MAX_DESCRIPTION_LENGTH} characters or fewer")
+        dashboard.description = desc
     if "layout" in req:
-        dashboard.layout = req["layout"]
+        layout = req["layout"]
+        if isinstance(layout, list) and len(layout) > MAX_LAYOUT_ITEMS:
+            raise HTTPException(400, f"Layout cannot exceed {MAX_LAYOUT_ITEMS} items")
+        dashboard.layout = layout
     if "is_default" in req:
         dashboard.is_default = req["is_default"]
     dashboard.updated_at = datetime.now(timezone.utc)
@@ -129,15 +155,27 @@ async def add_widget(
     db: AsyncSession = Depends(get_db),
 ):
     await _get_dashboard(dashboard_id, user.id, db)
+
+    # Check widget count limit
+    count_result = await db.execute(
+        select(func.count()).select_from(DashboardWidget).where(DashboardWidget.dashboard_id == dashboard_id)
+    )
+    if (count_result.scalar() or 0) >= MAX_WIDGETS_PER_DASHBOARD:
+        raise HTTPException(400, f"Dashboard cannot have more than {MAX_WIDGETS_PER_DASHBOARD} widgets")
+
     widget_type = req.get("widget_type", "kpi")
     if widget_type not in VALID_WIDGET_TYPES:
-        raise HTTPException(400, f"Invalid widget_type. Must be one of: {', '.join(VALID_WIDGET_TYPES)}")
+        raise HTTPException(400, f"Invalid widget_type. Must be one of: {', '.join(sorted(VALID_WIDGET_TYPES))}")
+
+    title = (req.get("title") or "").strip()
+    if len(title) > MAX_WIDGET_TITLE_LENGTH:
+        raise HTTPException(400, f"Widget title must be {MAX_WIDGET_TITLE_LENGTH} characters or fewer")
 
     widget = DashboardWidget(
         id=new_id(),
         dashboard_id=dashboard_id,
         widget_type=widget_type,
-        title=req.get("title", ""),
+        title=title,
         data_source=req.get("data_source", {}),
         config=req.get("config", {}),
         position=req.get("position", {"x": 0, "y": 0, "w": 4, "h": 3}),
@@ -159,6 +197,12 @@ async def update_widget(
 ):
     await _get_dashboard(dashboard_id, user.id, db)
     widget = await _get_widget(widget_id, dashboard_id, db)
+
+    if "widget_type" in req and req["widget_type"] not in VALID_WIDGET_TYPES:
+        raise HTTPException(400, f"Invalid widget_type. Must be one of: {', '.join(sorted(VALID_WIDGET_TYPES))}")
+    if "title" in req and len((req["title"] or "")) > MAX_WIDGET_TITLE_LENGTH:
+        raise HTTPException(400, f"Widget title must be {MAX_WIDGET_TITLE_LENGTH} characters or fewer")
+
     for field in ("title", "widget_type", "data_source", "config", "position", "sort_order"):
         if field in req:
             setattr(widget, field, req[field])

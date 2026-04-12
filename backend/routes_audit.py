@@ -6,6 +6,7 @@ import hmac
 import io
 import json as json_module
 import os
+import re
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,6 +19,24 @@ from auth import get_current_user
 from feature_gates import get_user_limits, get_user_addons
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
+
+# ── Validation constants ──────────────────────────────────────────────
+MAX_FILTER_LENGTH = 100
+_ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,64}$")
+VALID_RESOURCE_TYPES = {"workflow", "agent", "chatbot", "table", "form", "connection", "memory", "api_gateway", "schedule", "team", "billing", "settings", "deploy"}
+VALID_ACTIONS = {"created", "updated", "deleted", "executed", "approved", "rejected", "exported", "imported", "connected", "disconnected", "login", "deployed"}
+
+
+def _validate_optional_filter(value: str | None, field: str, valid_set: set[str] | None = None) -> str | None:
+    """Validate an optional string filter parameter."""
+    if not value:
+        return None
+    value = value.strip()
+    if len(value) > MAX_FILTER_LENGTH:
+        raise HTTPException(status_code=400, detail=f"{field} must be at most {MAX_FILTER_LENGTH} characters")
+    if valid_set and value not in valid_set:
+        raise HTTPException(status_code=400, detail=f"Invalid {field} '{value}'. Valid: {sorted(valid_set)}")
+    return value
 
 _AUDIT_SIGNING_KEY = os.environ.get("AUDIT_SIGNING_KEY", "zapier-audit-default-key-change-me")
 
@@ -64,6 +83,9 @@ async def list_audit_logs(
             status_code=403,
             detail="Audit trail requires a paid plan. Cloud plan includes 7-day retention. Add the Audit Trail & Compliance add-on for 365-day retention.",
         )
+
+    resource_type = _validate_optional_filter(resource_type, "resource_type", VALID_RESOURCE_TYPES)
+    action = _validate_optional_filter(action, "action", VALID_ACTIONS)
 
     q = select(AuditLog).where(AuditLog.user_id == user.id)
 
@@ -166,6 +188,10 @@ async def verify_audit_entry(
     db: AsyncSession = Depends(get_db),
 ):
     """Verify the integrity of an audit log entry by recomputing its HMAC hash."""
+    audit_id = (audit_id or "").strip()
+    if not audit_id or not _ID_RE.match(audit_id):
+        raise HTTPException(status_code=400, detail="Invalid audit_id: must be 1-64 alphanumeric/dash/underscore characters")
+
     result = await db.execute(
         select(AuditLog).where(AuditLog.id == audit_id, AuditLog.user_id == user.id)
     )
@@ -222,6 +248,9 @@ async def export_audit_logs(
 ):
     """Export audit logs for compliance reporting. Requires audit_compliance add-on."""
     await _require_audit_addon(user, db)
+
+    resource_type = _validate_optional_filter(resource_type, "resource_type", VALID_RESOURCE_TYPES)
+    action = _validate_optional_filter(action, "action", VALID_ACTIONS)
 
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=days)

@@ -14,6 +14,46 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/import", tags=["import"])
 
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 5000
+MAX_INSTRUCTIONS_LENGTH = 50_000
+MAX_KNOWLEDGE_TEXT_LENGTH = 500_000
+MAX_IMPORT_NODES = 500
+MAX_IMPORT_PAYLOAD_KEYS = 5000
+VALID_IMPORT_SOURCES = {"zapier", "n8n", "stryda"}
+VALID_TRIGGER_TYPES = {"manual", "schedule", "webhook", "form"}
+VALID_POSITIONS = {"bottom-right", "bottom-left", "top-right", "top-left"}
+MIN_TEMPERATURE = 0.0
+MAX_TEMPERATURE = 2.0
+MIN_MAX_TOKENS = 1
+MAX_MAX_TOKENS = 32_768
+
+
+def _clamp_str(val, max_len: int, default: str = "") -> str:
+    """Truncate a string value to max_len, returning default if not a string."""
+    if not isinstance(val, str):
+        return default
+    return val[:max_len]
+
+
+def _clamp_float(val, lo: float, hi: float, default: float) -> float:
+    """Clamp a numeric value between lo and hi."""
+    try:
+        v = float(val)
+        return max(lo, min(hi, v))
+    except (TypeError, ValueError):
+        return default
+
+
+def _clamp_int(val, lo: int, hi: int, default: int) -> int:
+    """Clamp an integer value between lo and hi."""
+    try:
+        v = int(val)
+        return max(lo, min(hi, v))
+    except (TypeError, ValueError):
+        return default
+
 
 # ── Import from Zapier ──
 @router.post("/zapier")
@@ -35,11 +75,15 @@ async def import_from_zapier(
         logger.warning(f"Zapier import parse error: {e}")
         raise HTTPException(status_code=400, detail=f"Failed to parse Zapier export: {str(e)}")
 
+    # Validate imported data
+    if result.total_nodes > MAX_IMPORT_NODES:
+        raise HTTPException(status_code=400, detail=f"Import exceeds max {MAX_IMPORT_NODES} nodes ({result.total_nodes} found)")
+
     # Create the workflow
     workflow = Workflow(
         id=new_id(),
         user_id=user.id,
-        name=result.workflow_name,
+        name=_clamp_str(result.workflow_name, MAX_NAME_LENGTH, "Imported Zapier Workflow"),
         description=f"Imported from Zapier ({result.total_nodes} steps, {result.mapped_nodes} mapped)",
         canvas_data=result.canvas_data,
         trigger_type="manual",
@@ -57,7 +101,7 @@ async def import_from_zapier(
         )
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for Zapier import of workflow %s", workflow.id, exc_info=True)
 
     return {
         "workflow_id": workflow.id,
@@ -89,11 +133,15 @@ async def import_from_n8n(
         logger.warning(f"n8n import parse error: {e}")
         raise HTTPException(status_code=400, detail=f"Failed to parse n8n export: {str(e)}")
 
+    # Validate imported data
+    if result.total_nodes > MAX_IMPORT_NODES:
+        raise HTTPException(status_code=400, detail=f"Import exceeds max {MAX_IMPORT_NODES} nodes ({result.total_nodes} found)")
+
     # Create the workflow
     workflow = Workflow(
         id=new_id(),
         user_id=user.id,
-        name=result.workflow_name,
+        name=_clamp_str(result.workflow_name, MAX_NAME_LENGTH, "Imported n8n Workflow"),
         description=f"Imported from n8n ({result.total_nodes} nodes, {result.mapped_nodes} mapped)",
         canvas_data=result.canvas_data,
         trigger_type="manual",
@@ -111,7 +159,7 @@ async def import_from_n8n(
         )
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for n8n import of workflow %s", workflow.id, exc_info=True)
 
     return {
         "workflow_id": workflow.id,
@@ -142,17 +190,25 @@ async def import_from_stryda(
 
     if fmt == STRYDA_WORKFLOW_FORMAT:
         wf_data = data.get("workflow", {})
+        if not isinstance(wf_data, dict):
+            raise HTTPException(status_code=400, detail="'workflow' must be an object")
+        canvas = wf_data.get("canvas_data", {})
+        if isinstance(canvas, dict) and len(canvas.get("nodes", [])) > MAX_IMPORT_NODES:
+            raise HTTPException(status_code=400, detail=f"Import exceeds max {MAX_IMPORT_NODES} nodes")
+        trigger = wf_data.get("trigger_type", "manual")
+        if trigger not in VALID_TRIGGER_TYPES:
+            trigger = "manual"
         workflow = Workflow(
             id=new_id(),
             user_id=user.id,
-            name=wf_data.get("name", "Imported Workflow"),
-            description=wf_data.get("description", ""),
-            trigger_type=wf_data.get("trigger_type", "manual"),
-            cron_expression=wf_data.get("cron_expression", ""),
-            canvas_data=wf_data.get("canvas_data", {}),
-            budget_limit_per_run=wf_data.get("budget_limit_per_run", 1.0),
-            daily_budget=wf_data.get("daily_budget", 10.0),
-            monthly_budget=wf_data.get("monthly_budget", 50.0),
+            name=_clamp_str(wf_data.get("name"), MAX_NAME_LENGTH, "Imported Workflow"),
+            description=_clamp_str(wf_data.get("description"), MAX_DESCRIPTION_LENGTH, ""),
+            trigger_type=trigger,
+            cron_expression=_clamp_str(wf_data.get("cron_expression"), 100, ""),
+            canvas_data=canvas if isinstance(canvas, dict) else {},
+            budget_limit_per_run=_clamp_float(wf_data.get("budget_limit_per_run"), 0.0, 1000.0, 1.0),
+            daily_budget=_clamp_float(wf_data.get("daily_budget"), 0.0, 10000.0, 10.0),
+            monthly_budget=_clamp_float(wf_data.get("monthly_budget"), 0.0, 100000.0, 50.0),
         )
         db.add(workflow)
         await db.commit()
@@ -161,18 +217,20 @@ async def import_from_stryda(
 
     elif fmt == STRYDA_AGENT_FORMAT:
         ag_data = data.get("agent", {})
+        if not isinstance(ag_data, dict):
+            raise HTTPException(status_code=400, detail="'agent' must be an object")
         agent = Agent(
             user_id=user.id,
-            name=ag_data.get("name", "Imported Agent"),
-            goal=ag_data.get("goal", ""),
-            instructions=ag_data.get("instructions", ""),
-            model=ag_data.get("model", "claude-sonnet-4-20250514"),
-            allowed_integrations=ag_data.get("allowed_integrations", []),
-            allowed_actions=ag_data.get("allowed_actions", []),
-            max_actions_per_run=ag_data.get("max_actions_per_run", 10),
-            max_cost_per_run=ag_data.get("max_cost_per_run", 1.0),
-            require_approval=ag_data.get("require_approval", False),
-            trigger_type=ag_data.get("trigger_type", "manual"),
+            name=_clamp_str(ag_data.get("name"), MAX_NAME_LENGTH, "Imported Agent"),
+            goal=_clamp_str(ag_data.get("goal"), MAX_DESCRIPTION_LENGTH, ""),
+            instructions=_clamp_str(ag_data.get("instructions"), MAX_INSTRUCTIONS_LENGTH, ""),
+            model=_clamp_str(ag_data.get("model"), 100, "claude-sonnet-4-20250514"),
+            allowed_integrations=ag_data.get("allowed_integrations", []) if isinstance(ag_data.get("allowed_integrations"), list) else [],
+            allowed_actions=ag_data.get("allowed_actions", []) if isinstance(ag_data.get("allowed_actions"), list) else [],
+            max_actions_per_run=_clamp_int(ag_data.get("max_actions_per_run"), 1, 100, 10),
+            max_cost_per_run=_clamp_float(ag_data.get("max_cost_per_run"), 0.0, 1000.0, 1.0),
+            require_approval=bool(ag_data.get("require_approval", False)),
+            trigger_type=ag_data.get("trigger_type", "manual") if ag_data.get("trigger_type") in VALID_TRIGGER_TYPES else "manual",
         )
         db.add(agent)
         await db.commit()
@@ -181,18 +239,23 @@ async def import_from_stryda(
 
     elif fmt == STRYDA_CHATBOT_FORMAT:
         cb_data = data.get("chatbot", {})
+        if not isinstance(cb_data, dict):
+            raise HTTPException(status_code=400, detail="'chatbot' must be an object")
+        position = cb_data.get("position", "bottom-right")
+        if position not in VALID_POSITIONS:
+            position = "bottom-right"
         chatbot = Chatbot(
             user_id=user.id,
-            name=cb_data.get("name", "Imported Chatbot"),
-            instructions=cb_data.get("instructions", "You are a helpful assistant."),
-            model=cb_data.get("model", "claude-sonnet-4-20250514"),
-            welcome_message=cb_data.get("welcome_message", "Hi! How can I help you today?"),
-            placeholder_text=cb_data.get("placeholder_text", "Type a message..."),
-            primary_color=cb_data.get("primary_color", "#7C3AED"),
-            position=cb_data.get("position", "bottom-right"),
-            knowledge_text=cb_data.get("knowledge_text", ""),
-            max_tokens=cb_data.get("max_tokens", 1024),
-            temperature=cb_data.get("temperature", 0.7),
+            name=_clamp_str(cb_data.get("name"), MAX_NAME_LENGTH, "Imported Chatbot"),
+            instructions=_clamp_str(cb_data.get("instructions"), MAX_INSTRUCTIONS_LENGTH, "You are a helpful assistant."),
+            model=_clamp_str(cb_data.get("model"), 100, "claude-sonnet-4-20250514"),
+            welcome_message=_clamp_str(cb_data.get("welcome_message"), 1000, "Hi! How can I help you today?"),
+            placeholder_text=_clamp_str(cb_data.get("placeholder_text"), 200, "Type a message..."),
+            primary_color=_clamp_str(cb_data.get("primary_color"), 20, "#7C3AED"),
+            position=position,
+            knowledge_text=_clamp_str(cb_data.get("knowledge_text"), MAX_KNOWLEDGE_TEXT_LENGTH, ""),
+            max_tokens=_clamp_int(cb_data.get("max_tokens"), MIN_MAX_TOKENS, MAX_MAX_TOKENS, 1024),
+            temperature=_clamp_float(cb_data.get("temperature"), MIN_TEMPERATURE, MAX_TEMPERATURE, 0.7),
         )
         db.add(chatbot)
         await db.commit()
@@ -216,8 +279,10 @@ async def preview_import(
 
     Body: { "source": "zapier" | "n8n" | "stryda", "data": { ... } }
     """
-    source = req.get("source", "").lower()
+    source = req.get("source", "").lower().strip()
     data = req.get("data", {})
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="'data' must be an object")
 
     if source == "zapier":
         try:

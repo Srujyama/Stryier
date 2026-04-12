@@ -1,9 +1,12 @@
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+logger = logging.getLogger(__name__)
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select, func, cast, Date
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +15,17 @@ from models import User, Chatbot, ChatbotConversation, ChatbotFeedback, ChatbotM
 from auth import get_current_user
 from ai_service import call_ai
 from moderation import moderate_message
+
+# ── Validation constants ──
+VALID_MODELS = {"claude-sonnet-4-20250514", "gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo", "claude-haiku"}
+VALID_POSITIONS = {"bottom-right", "bottom-left", "top-right", "top-left"}
+MAX_NAME_LENGTH = 200
+MAX_INSTRUCTIONS_LENGTH = 10000
+MAX_KNOWLEDGE_TEXT_LENGTH = 50000
+MAX_KNOWLEDGE_URLS = 50
+MAX_TOKENS_RANGE = (1, 8192)
+TEMPERATURE_RANGE = (0.0, 2.0)
+_HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 # ── Authenticated chatbot management routes ──
 
@@ -87,20 +101,50 @@ async def create_chatbot(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    name = (req.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Chatbot name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Name must be {MAX_NAME_LENGTH} characters or fewer")
+    instructions = req.get("instructions", "You are a helpful assistant.")
+    if len(instructions) > MAX_INSTRUCTIONS_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Instructions must be {MAX_INSTRUCTIONS_LENGTH} characters or fewer")
+    model = req.get("model", "claude-sonnet-4-20250514")
+    if model not in VALID_MODELS:
+        raise HTTPException(status_code=400, detail=f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
+    position = req.get("position", "bottom-right")
+    if position not in VALID_POSITIONS:
+        raise HTTPException(status_code=400, detail=f"Invalid position. Must be one of: {', '.join(sorted(VALID_POSITIONS))}")
+    primary_color = req.get("primary_color", "#7C3AED")
+    if not _HEX_COLOR_RE.match(primary_color):
+        raise HTTPException(status_code=400, detail="primary_color must be a hex color (e.g. #7C3AED)")
+    max_tokens = req.get("max_tokens", 1024)
+    if not isinstance(max_tokens, int) or not (MAX_TOKENS_RANGE[0] <= max_tokens <= MAX_TOKENS_RANGE[1]):
+        raise HTTPException(status_code=400, detail=f"max_tokens must be an integer between {MAX_TOKENS_RANGE[0]} and {MAX_TOKENS_RANGE[1]}")
+    temperature = req.get("temperature", 0.7)
+    if not isinstance(temperature, (int, float)) or not (TEMPERATURE_RANGE[0] <= temperature <= TEMPERATURE_RANGE[1]):
+        raise HTTPException(status_code=400, detail=f"temperature must be between {TEMPERATURE_RANGE[0]} and {TEMPERATURE_RANGE[1]}")
+    knowledge_text = req.get("knowledge_text", "")
+    if len(knowledge_text) > MAX_KNOWLEDGE_TEXT_LENGTH:
+        raise HTTPException(status_code=400, detail=f"knowledge_text must be {MAX_KNOWLEDGE_TEXT_LENGTH} characters or fewer")
+    knowledge_urls = req.get("knowledge_urls", [])
+    if not isinstance(knowledge_urls, list) or len(knowledge_urls) > MAX_KNOWLEDGE_URLS:
+        raise HTTPException(status_code=400, detail=f"knowledge_urls must be a list of at most {MAX_KNOWLEDGE_URLS} entries")
+
     cb = Chatbot(
         user_id=user.id,
-        name=req.get("name", "My Chatbot"),
-        instructions=req.get("instructions", "You are a helpful assistant."),
-        model=req.get("model", "claude-sonnet-4-20250514"),
+        name=name,
+        instructions=instructions,
+        model=model,
         welcome_message=req.get("welcome_message", "Hi! How can I help you today?"),
         placeholder_text=req.get("placeholder_text", "Type a message..."),
-        primary_color=req.get("primary_color", "#7C3AED"),
-        position=req.get("position", "bottom-right"),
+        primary_color=primary_color,
+        position=position,
         avatar_url=req.get("avatar_url", ""),
-        knowledge_text=req.get("knowledge_text", ""),
-        knowledge_urls=req.get("knowledge_urls", []),
-        max_tokens=req.get("max_tokens", 1024),
-        temperature=req.get("temperature", 0.7),
+        knowledge_text=knowledge_text,
+        knowledge_urls=knowledge_urls,
+        max_tokens=max_tokens,
+        temperature=temperature,
         connected_integrations=req.get("connected_integrations", []),
         is_active=req.get("is_active", True),
     )
@@ -112,8 +156,8 @@ async def create_chatbot(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="created", resource_type="chatbot", resource_id=cb.id, resource_name=cb.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for chatbot create: {e}")
 
     return _chatbot_to_dict(cb)
 
@@ -175,6 +219,22 @@ async def update_chatbot(
     if not cb:
         raise HTTPException(status_code=404, detail="Chatbot not found")
 
+    if "name" in req:
+        name = (req["name"] or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Chatbot name is required")
+        if len(name) > 200:
+            raise HTTPException(status_code=400, detail="Chatbot name must be under 200 characters")
+        req["name"] = name
+    if "max_tokens" in req:
+        mt = req["max_tokens"]
+        if not isinstance(mt, int) or mt < 1 or mt > 32000:
+            raise HTTPException(status_code=400, detail="max_tokens must be between 1 and 32000")
+    if "temperature" in req:
+        t = req["temperature"]
+        if not isinstance(t, (int, float)) or t < 0 or t > 2:
+            raise HTTPException(status_code=400, detail="temperature must be between 0 and 2")
+
     allowed_fields = [
         "name", "instructions", "model", "welcome_message", "placeholder_text",
         "primary_color", "position", "avatar_url", "knowledge_text", "knowledge_urls",
@@ -193,8 +253,8 @@ async def update_chatbot(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="updated", resource_type="chatbot", resource_id=cb.id, resource_name=cb.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for chatbot update: {e}")
 
     return _chatbot_to_dict(cb)
 
@@ -214,15 +274,15 @@ async def delete_chatbot(
 
     cb_name = cb.name
     cb_id = cb.id
-    db.delete(cb)
+    await db.delete(cb)
     await db.commit()
 
     try:
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="deleted", resource_type="chatbot", resource_id=cb_id, resource_name=cb_name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for chatbot delete: {e}")
 
     return {"message": "Deleted"}
 
@@ -704,7 +764,7 @@ async def embed_chat(
     except HTTPException:
         raise
     except Exception:
-        pass  # Redis not configured — allow all
+        logger.warning("Rate limit check failed for embed %s (Redis may not be configured)", embed_id, exc_info=True)
 
     # 1. Look up chatbot by embed_id, ensure is_active
     result = await db.execute(
@@ -802,7 +862,7 @@ async def embed_chat(
             from encryption import decrypt_value
             user_api_key = decrypt_value(provider_key.encrypted_key)
     except Exception:
-        pass  # Fall back to platform key
+        logger.warning("Failed to load user API key for chatbot %s, falling back to platform key", cb.id, exc_info=True)
 
     # 7. Call AI
     try:

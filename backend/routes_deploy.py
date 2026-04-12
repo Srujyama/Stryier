@@ -30,6 +30,7 @@ router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 VALID_RESOURCE_TYPES = {"workflow", "agent", "chatbot"}
 VALID_DEPLOY_TARGETS = {"serverless", "container", "edge"}
 VALID_REGIONS = {"us-east-1", "us-west-2", "eu-west-1", "ap-southeast-1", "ap-northeast-1"}
+VALID_DEPLOYMENT_STATUSES = {"pending", "building", "active", "stopped", "failed", "terminated"}
 
 
 def _serialize_deployment(d: Deployment) -> dict:
@@ -216,8 +217,8 @@ async def create_deploy(
             details={"deployment_id": deployment.id, "target": deploy_target, "region": region},
         )
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Failed to log audit for deployment {deployment.id}: {e}")
 
     # Start build + deploy in background
     asyncio.create_task(_deploy_in_background(deployment.id))
@@ -235,6 +236,10 @@ async def list_deployments(
     offset: int = Query(0, ge=0),
 ):
     """List the current user's deployments."""
+    if resource_type and resource_type not in VALID_RESOURCE_TYPES:
+        raise HTTPException(status_code=400, detail=f"resource_type must be one of: {', '.join(sorted(VALID_RESOURCE_TYPES))}")
+    if status and status not in VALID_DEPLOYMENT_STATUSES:
+        raise HTTPException(status_code=400, detail=f"status must be one of: {', '.join(sorted(VALID_DEPLOYMENT_STATUSES))}")
     q = select(Deployment).where(Deployment.user_id == user.id)
     if resource_type:
         q = q.where(Deployment.resource_type == resource_type)
@@ -335,8 +340,8 @@ async def delete_deploy(
             resource_name=deployment.resource_name,
         )
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Failed to log audit for deployment deletion {deployment.id}: {e}")
 
     # Delete logs then deployment
     log_result = await db.execute(
@@ -357,6 +362,11 @@ async def cost_estimate(req: dict):
     region = req.get("region", "us-east-1")
     config = req.get("config", {})
 
+    if deploy_target not in VALID_DEPLOY_TARGETS:
+        raise HTTPException(status_code=400, detail=f"deploy_target must be one of: {', '.join(sorted(VALID_DEPLOY_TARGETS))}")
+    if region not in VALID_REGIONS:
+        raise HTTPException(status_code=400, detail=f"region must be one of: {', '.join(sorted(VALID_REGIONS))}")
+
     if deploy_target == "serverless":
         return estimate_serverless_cost(
             invocations_per_month=config.get("invocations_per_month", 10000),
@@ -371,13 +381,12 @@ async def cost_estimate(req: dict):
             hours_per_month=config.get("hours_per_month", 730),
             region=region,
         )
-    elif deploy_target == "edge":
+    else:  # edge — validated above
         return estimate_edge_cost(
             requests_per_month=config.get("requests_per_month", 100000),
             avg_response_kb=config.get("avg_response_kb", 5.0),
             region=region,
         )
-    raise HTTPException(status_code=400, detail=f"Invalid deploy_target: {deploy_target}")
 
 
 @router.post("/recommend")

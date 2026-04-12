@@ -95,7 +95,7 @@ async def delete_secret(
         raise HTTPException(status_code=404, detail="Secret not found")
 
     secret_name = secret.name
-    db.delete(secret)
+    await db.delete(secret)
     await db.commit()
     await audit_log(db, user.id, "secret_delete", "secret", secret_id, {"name": secret_name}, request)
     await db.commit()

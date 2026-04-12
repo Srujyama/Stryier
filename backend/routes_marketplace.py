@@ -1,6 +1,7 @@
 """Marketplace module — browse, sell, and install workflows/agents/chatbots."""
 
 import json
+import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, or_, and_, desc
@@ -12,7 +13,25 @@ from models import (
 )
 from auth import get_current_user, get_optional_user
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/marketplace", tags=["marketplace"])
+
+# ── Validation constants ──
+VALID_RESOURCE_TYPES = {"workflow", "agent", "chatbot"}
+VALID_PRICING_TYPES = {"free", "one_time", "subscription"}
+VALID_SORT_OPTIONS = {"popular", "newest", "highest_rated"}
+VALID_CATEGORIES = {
+    "operations", "marketing", "sales", "support", "engineering",
+    "hr", "finance", "productivity", "communication", "other",
+}
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 1000
+MAX_LONG_DESCRIPTION_LENGTH = 10000
+MAX_REVIEW_TITLE_LENGTH = 200
+MAX_REVIEW_BODY_LENGTH = 5000
+MAX_TAGS = 20
+MAX_SCREENSHOTS = 10
 
 
 # ────────────────────────────────────────────────────────
@@ -92,6 +111,13 @@ async def browse_listings(
     offset: int = Query(0, ge=0),
 ):
     """Browse published marketplace listings."""
+    if sort not in VALID_SORT_OPTIONS:
+        raise HTTPException(status_code=400, detail=f"Invalid sort. Must be one of: {', '.join(sorted(VALID_SORT_OPTIONS))}")
+    if resource_type and resource_type not in VALID_RESOURCE_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid resource_type. Must be one of: {', '.join(sorted(VALID_RESOURCE_TYPES))}")
+    if pricing_type and pricing_type not in VALID_PRICING_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid pricing_type. Must be one of: {', '.join(sorted(VALID_PRICING_TYPES))}")
+
     q = select(MarketplaceListing).where(MarketplaceListing.status == "published")
 
     if category:
@@ -227,12 +253,39 @@ async def create_listing(
     resource_id = req.get("resource_id", "")
     name = req.get("name", "").strip()
 
-    if resource_type not in ("workflow", "agent", "chatbot"):
-        raise HTTPException(status_code=400, detail="resource_type must be workflow, agent, or chatbot")
+    if resource_type not in VALID_RESOURCE_TYPES:
+        raise HTTPException(status_code=400, detail=f"resource_type must be one of: {', '.join(sorted(VALID_RESOURCE_TYPES))}")
     if not resource_id:
         raise HTTPException(status_code=400, detail="resource_id is required")
     if not name:
         raise HTTPException(status_code=400, detail="name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"name must be {MAX_NAME_LENGTH} characters or fewer")
+    description = req.get("description", "")
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"description must be {MAX_DESCRIPTION_LENGTH} characters or fewer")
+    long_description = req.get("long_description", "")
+    if len(long_description) > MAX_LONG_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"long_description must be {MAX_LONG_DESCRIPTION_LENGTH} characters or fewer")
+    pricing_type = req.get("pricing_type", "free")
+    if pricing_type not in VALID_PRICING_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid pricing_type. Must be one of: {', '.join(sorted(VALID_PRICING_TYPES))}")
+    category = req.get("category", "operations")
+    if category not in VALID_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"Invalid category. Must be one of: {', '.join(sorted(VALID_CATEGORIES))}")
+    tags = req.get("tags", [])
+    if not isinstance(tags, list):
+        raise HTTPException(status_code=400, detail="tags must be a list")
+    if len(tags) > MAX_TAGS:
+        raise HTTPException(status_code=400, detail=f"tags cannot exceed {MAX_TAGS} entries")
+    screenshots = req.get("screenshots", [])
+    if not isinstance(screenshots, list):
+        raise HTTPException(status_code=400, detail="screenshots must be a list")
+    if len(screenshots) > MAX_SCREENSHOTS:
+        raise HTTPException(status_code=400, detail=f"screenshots cannot exceed {MAX_SCREENSHOTS} entries")
+    price_cents = req.get("price_cents", 0)
+    if not isinstance(price_cents, (int, float)) or price_cents < 0:
+        raise HTTPException(status_code=400, detail="price_cents must be a non-negative number")
 
     # Verify the resource exists and belongs to the user
     if resource_type == "workflow":
@@ -263,15 +316,15 @@ async def create_listing(
         resource_type=resource_type,
         resource_id=resource_id,
         name=name,
-        description=req.get("description", ""),
-        long_description=req.get("long_description", ""),
+        description=description,
+        long_description=long_description,
         icon=req.get("icon", ""),
-        category=req.get("category", "operations"),
-        tags=req.get("tags", []),
-        pricing_type=req.get("pricing_type", "free"),
-        price_cents=req.get("price_cents", 0),
+        category=category,
+        tags=tags,
+        pricing_type=pricing_type,
+        price_cents=price_cents,
         currency=req.get("currency", "USD"),
-        screenshots=req.get("screenshots", []),
+        screenshots=screenshots,
         demo_url=req.get("demo_url", ""),
         documentation=req.get("documentation", ""),
         version=req.get("version", "1.0.0"),
@@ -285,7 +338,7 @@ async def create_listing(
         await log_audit(db=db, user_id=user.id, action="created", resource_type="marketplace_listing", resource_id=listing.id, resource_name=listing.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for marketplace listing creation %s", listing.id, exc_info=True)
 
     return _serialize_listing(listing)
 
@@ -307,6 +360,35 @@ async def update_listing(
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
 
+    # Validate fields before applying
+    if "name" in req:
+        n = (req["name"] or "").strip()
+        if not n:
+            raise HTTPException(status_code=400, detail="name cannot be empty")
+        if len(n) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"name must be {MAX_NAME_LENGTH} characters or fewer")
+    if "description" in req and len(req["description"]) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"description must be {MAX_DESCRIPTION_LENGTH} characters or fewer")
+    if "long_description" in req and len(req["long_description"]) > MAX_LONG_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"long_description must be {MAX_LONG_DESCRIPTION_LENGTH} characters or fewer")
+    if "pricing_type" in req and req["pricing_type"] not in VALID_PRICING_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid pricing_type. Must be one of: {', '.join(sorted(VALID_PRICING_TYPES))}")
+    if "category" in req and req["category"] not in VALID_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"Invalid category. Must be one of: {', '.join(sorted(VALID_CATEGORIES))}")
+    if "tags" in req:
+        if not isinstance(req["tags"], list):
+            raise HTTPException(status_code=400, detail="tags must be a list")
+        if len(req["tags"]) > MAX_TAGS:
+            raise HTTPException(status_code=400, detail=f"tags cannot exceed {MAX_TAGS} entries")
+    if "screenshots" in req:
+        if not isinstance(req["screenshots"], list):
+            raise HTTPException(status_code=400, detail="screenshots must be a list")
+        if len(req["screenshots"]) > MAX_SCREENSHOTS:
+            raise HTTPException(status_code=400, detail=f"screenshots cannot exceed {MAX_SCREENSHOTS} entries")
+    if "price_cents" in req:
+        if not isinstance(req["price_cents"], (int, float)) or req["price_cents"] < 0:
+            raise HTTPException(status_code=400, detail="price_cents must be a non-negative number")
+
     allowed = {
         "name", "description", "long_description", "icon", "category", "tags",
         "pricing_type", "price_cents", "currency", "screenshots", "demo_url",
@@ -324,7 +406,7 @@ async def update_listing(
         await log_audit(db=db, user_id=user.id, action="updated", resource_type="marketplace_listing", resource_id=listing.id, resource_name=listing.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for marketplace listing update %s", listing.id, exc_info=True)
 
     return _serialize_listing(listing)
 
@@ -360,7 +442,7 @@ async def publish_listing(
         await log_audit(db=db, user_id=user.id, action="published", resource_type="marketplace_listing", resource_id=listing.id, resource_name=listing.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for marketplace listing publish %s", listing.id, exc_info=True)
 
     return _serialize_listing(listing)
 
@@ -391,7 +473,7 @@ async def archive_listing(
         await log_audit(db=db, user_id=user.id, action="archived", resource_type="marketplace_listing", resource_id=listing.id, resource_name=listing.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for marketplace listing archive %s", listing.id, exc_info=True)
 
     return {"message": "Listing archived"}
 
@@ -589,13 +671,19 @@ async def create_review(
     rating = req.get("rating")
     if not rating or not isinstance(rating, int) or rating < 1 or rating > 5:
         raise HTTPException(status_code=400, detail="Rating must be an integer 1-5")
+    title = req.get("title", "")
+    if len(title) > MAX_REVIEW_TITLE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"title must be {MAX_REVIEW_TITLE_LENGTH} characters or fewer")
+    body = req.get("body", "")
+    if len(body) > MAX_REVIEW_BODY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"body must be {MAX_REVIEW_BODY_LENGTH} characters or fewer")
 
     review = MarketplaceReview(
         listing_id=listing_id,
         user_id=user.id,
         rating=rating,
-        title=req.get("title", ""),
-        body=req.get("body", ""),
+        title=title,
+        body=body,
     )
     db.add(review)
 

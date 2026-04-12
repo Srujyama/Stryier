@@ -108,12 +108,13 @@ export interface NotificationOut {
 }
 
 // ── Approvals ──
+type ContextValue = string | number | boolean | null | undefined | Record<string, string | number | boolean | null | undefined>;
 export interface ApprovalOut {
   id: string;
   run_id: string;
   node_id: string;
   reason: string;
-  context_data: Record<string, unknown>;
+  context_data: Record<string, ContextValue>;
   status: string;
   decided_by: string | null;
   decided_at: string | null;

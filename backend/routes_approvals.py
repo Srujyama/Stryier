@@ -16,13 +16,22 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
 
+# ── Validation constants ──
 DEFAULT_SLA_HOURS = 4
+MAX_REASON_LENGTH = 2000
+MAX_NOTES_LENGTH = 5000
+MAX_EDITED_OUTPUT_KEYS = 200
+VALID_ACTIONS = {"approve", "reject"}
+DEFAULT_LIMIT = 100
+MAX_LIMIT = 500
 
 
 @router.get("", response_model=list[ApprovalOut])
 async def list_pending_approvals(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
 ):
     """Get all pending approvals for the current user's workflows."""
     result = await db.execute(
@@ -31,6 +40,7 @@ async def list_pending_approvals(
         .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
         .where(Workflow.user_id == user.id, Approval.status == "pending")
         .order_by(Approval.created_at.desc())
+        .limit(limit).offset(offset)
     )
     return [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
 
@@ -39,21 +49,30 @@ async def list_pending_approvals(
 async def list_all_approvals(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    offset: int = Query(default=0, ge=0),
+    status: str | None = Query(default=None, description="Filter by status: pending, approved, rejected"),
 ):
     """Get all approvals (any status) for the current user's workflows."""
-    result = await db.execute(
+    q = (
         select(Approval)
         .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
         .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
         .where(Workflow.user_id == user.id)
-        .order_by(Approval.created_at.desc())
     )
+    if status:
+        valid_statuses = {"pending", "approved", "rejected"}
+        if status not in valid_statuses:
+            raise HTTPException(status_code=400, detail=f"Invalid status '{status}'. Valid: {sorted(valid_statuses)}")
+        q = q.where(Approval.status == status)
+    q = q.order_by(Approval.created_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
     return [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
 
 
 @router.get("/overdue")
 async def list_overdue_approvals(
-    timeout_hours: float = Query(default=DEFAULT_SLA_HOURS, description="SLA timeout in hours"),
+    timeout_hours: float = Query(default=DEFAULT_SLA_HOURS, ge=0.1, le=720, description="SLA timeout in hours (max 30 days)"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -183,8 +202,16 @@ async def decide_approval(
             detail=f"Approval already {approval.status} by {approval.decided_by or 'unknown'}"
         )
 
-    if decision.action not in ("approve", "reject"):
-        raise HTTPException(status_code=400, detail="Action must be 'approve' or 'reject'")
+    if decision.action not in VALID_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"Action must be one of: {sorted(VALID_ACTIONS)}")
+
+    # Validate input lengths
+    if decision.reason and len(decision.reason) > MAX_REASON_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Reason must be under {MAX_REASON_LENGTH} characters")
+    if decision.notes and len(decision.notes) > MAX_NOTES_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Notes must be under {MAX_NOTES_LENGTH} characters")
+    if decision.edited_output and isinstance(decision.edited_output, dict) and len(decision.edited_output) > MAX_EDITED_OUTPUT_KEYS:
+        raise HTTPException(status_code=400, detail=f"Edited output must have fewer than {MAX_EDITED_OUTPUT_KEYS} keys")
 
     # Require reason when rejecting
     if decision.action == "reject" and not decision.reason:
@@ -243,8 +270,8 @@ async def decide_approval(
             },
         )
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Failed to log audit for approval {approval.id}: {e}")
 
     # If approved, resume the workflow execution
     if approval.status == "approved":
@@ -272,5 +299,19 @@ async def decide_approval(
 async def _resume_run(run_id: str):
     """Resume a paused workflow run in a fresh DB session."""
     from database import async_session
-    async with async_session() as db:
-        await execute_workflow(run_id, db)
+    try:
+        async with async_session() as db:
+            await execute_workflow(run_id, db)
+    except Exception as e:
+        logger.error(f"Failed to resume run {run_id} after approval: {e}", exc_info=True)
+        try:
+            async with async_session() as db:
+                result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
+                run = result.scalar_one_or_none()
+                if run and run.status == "running":
+                    run.status = "failed"
+                    run.output_data = {"error": f"Resume failed: {str(e)}"}
+                    run.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+        except Exception:
+            logger.warning("Failed to mark run %s as failed after resume error", run_id, exc_info=True)

@@ -22,6 +22,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
+# ── Validation constants ──
+import re
+MAX_NAME_LENGTH = 200
+MAX_EMAIL_LENGTH = 320
+MAX_AVATAR_URL_LENGTH = 2000
+MAX_API_KEY_LENGTH = 500
+MIN_API_KEY_LENGTH = 10
+VALID_PROVIDERS = {"anthropic", "openai", "google"}
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 
 class SyncRequest(BaseModel):
     uid: str
@@ -43,6 +53,14 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
     uid = claims["uid"]
     if uid != req.uid:
         raise HTTPException(status_code=401, detail="Token UID mismatch")
+
+    # Validate inputs
+    if req.name and len(req.name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Name must be under {MAX_NAME_LENGTH} characters")
+    if req.email and len(req.email) > MAX_EMAIL_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Email must be under {MAX_EMAIL_LENGTH} characters")
+    if req.email and not _EMAIL_RE.match(req.email):
+        raise HTTPException(status_code=400, detail="Invalid email format")
 
     # Find or create user
     result = await db.execute(select(User).where(User.id == uid))
@@ -99,9 +117,23 @@ async def update_profile(
     db: AsyncSession = Depends(get_db),
 ):
     """Update user profile (name, email)."""
+    if req.name is not None:
+        name = req.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+        if len(name) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Name must be under {MAX_NAME_LENGTH} characters")
+    if req.email is not None:
+        if len(req.email) > MAX_EMAIL_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Email must be under {MAX_EMAIL_LENGTH} characters")
+        if not _EMAIL_RE.match(req.email):
+            raise HTTPException(status_code=400, detail="Invalid email format")
+    if req.avatar_url is not None and len(req.avatar_url) > MAX_AVATAR_URL_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Avatar URL must be under {MAX_AVATAR_URL_LENGTH} characters")
+
     old_values = {"name": user.name, "email": user.email}
     if req.name is not None:
-        user.name = req.name
+        user.name = req.name.strip()
     if req.email is not None:
         user.email = req.email
     if req.avatar_url is not None:
@@ -124,7 +156,7 @@ async def delete_account(
     user_email = user.email
     await audit_log(db, user_id, "account_delete", "user", user_id, {"email": user_email}, request)
     await db.commit()
-    db.delete(user)
+    await db.delete(user)
     await db.commit()
     return {"message": "Account deleted"}
 
@@ -230,8 +262,12 @@ async def set_provider_key(
     db: AsyncSession = Depends(get_db),
 ):
     """Save or update a provider API key (encrypted at rest)."""
-    if req.provider not in ("anthropic", "openai", "google"):
-        raise HTTPException(status_code=400, detail="Provider must be 'anthropic', 'openai', or 'google'")
+    if req.provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Provider must be one of: {sorted(VALID_PROVIDERS)}")
+    if not req.api_key or len(req.api_key.strip()) < MIN_API_KEY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"API key must be at least {MIN_API_KEY_LENGTH} characters")
+    if len(req.api_key) > MAX_API_KEY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"API key must be under {MAX_API_KEY_LENGTH} characters")
 
     encrypted = encrypt_value(req.api_key)
     prefix = req.api_key[:10] + "..." + req.api_key[-4:]
@@ -276,8 +312,8 @@ async def test_provider_key(
     db: AsyncSession = Depends(get_db),
 ):
     """Test a saved provider API key by making a minimal API call."""
-    if provider not in ("anthropic", "openai", "google"):
-        raise HTTPException(status_code=400, detail="Invalid provider")
+    if provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Invalid provider. Valid: {sorted(VALID_PROVIDERS)}")
 
     result = await db.execute(
         select(UserProviderKey).where(

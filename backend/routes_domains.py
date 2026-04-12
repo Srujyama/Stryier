@@ -1,5 +1,7 @@
 """Custom Domains — register, verify, and manage custom domain mappings."""
 
+import logging
+import re
 import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -8,7 +10,16 @@ from database import get_db
 from models import User, CustomDomain, new_id
 from auth import get_current_user
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/domains", tags=["domains"])
+
+# ── Validation constants ──
+VALID_RESOURCE_TYPES = {"chatbot", "form", "scheduling", "api"}
+MAX_DOMAIN_LENGTH = 253  # RFC 1035
+_DOMAIN_RE = re.compile(
+    r"^(?!-)[a-z0-9-]{1,63}(?<!-)(\.[a-z0-9-]{1,63})*\.[a-z]{2,}$"
+)
 
 
 def _serialize(d: CustomDomain) -> dict:
@@ -33,12 +44,18 @@ async def register_domain(
     """Register a custom domain for a resource."""
     domain = (req.get("domain") or "").strip().lower()
     resource_type = req.get("resource_type", "chatbot")
-    resource_id = req.get("resource_id", "")
+    resource_id = (req.get("resource_id") or "").strip()
 
     if not domain:
         raise HTTPException(status_code=400, detail="Domain is required")
-    if resource_type not in ("chatbot", "form", "scheduling", "api"):
-        raise HTTPException(status_code=400, detail="Invalid resource_type")
+    if len(domain) > MAX_DOMAIN_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Domain must be {MAX_DOMAIN_LENGTH} characters or fewer")
+    if not _DOMAIN_RE.match(domain):
+        raise HTTPException(status_code=400, detail="Invalid domain format. Must be a valid hostname (e.g. app.example.com)")
+    if resource_type not in VALID_RESOURCE_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid resource_type. Must be one of: {', '.join(sorted(VALID_RESOURCE_TYPES))}")
+    if not resource_id:
+        raise HTTPException(status_code=400, detail="resource_id is required")
 
     # Check uniqueness
     existing = await db.execute(select(CustomDomain).where(CustomDomain.domain == domain))

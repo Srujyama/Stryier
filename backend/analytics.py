@@ -33,7 +33,7 @@ def track(user_id: str, event: str, properties: dict | None = None):
     try:
         ph.capture(distinct_id=user_id, event=event, properties=properties or {})
     except Exception:
-        pass
+        logger.warning("PostHog track failed for event %s user %s", event, user_id, exc_info=True)
 
 
 def identify(user_id: str, properties: dict | None = None):
@@ -44,4 +44,4 @@ def identify(user_id: str, properties: dict | None = None):
     try:
         ph.identify(distinct_id=user_id, properties=properties or {})
     except Exception:
-        pass
+        logger.warning("PostHog identify failed for user %s", user_id, exc_info=True)

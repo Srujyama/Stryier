@@ -17,6 +17,16 @@ from engine import execute_workflow
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 5000
+MAX_SEARCH_LENGTH = 200
+MAX_GENERATE_DESC_LENGTH = 2000
+MAX_BUDGET_PER_RUN = 1000.0
+MAX_MONTHLY_BUDGET = 100_000.0
+VALID_RUN_STATUSES = {"running", "completed", "failed", "paused_budget", "paused_approval"}
+VALID_EXPORT_FORMATS = {"stryda", "n8n"}
+
 
 # ── AI Copilot: Generate workflow from natural language ──
 @router.post("/generate")
@@ -32,6 +42,8 @@ async def generate_workflow(
     description = req.get("description", "").strip()
     if not description:
         raise HTTPException(status_code=400, detail="Description is required")
+    if len(description) > MAX_GENERATE_DESC_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Description must be under {MAX_GENERATE_DESC_LENGTH} characters")
 
     # Use the user's own API key if they have one saved
     user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
@@ -110,6 +122,9 @@ async def list_workflows(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
+    if search and len(search) > MAX_SEARCH_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Search query must be under {MAX_SEARCH_LENGTH} characters")
+
     q = select(Workflow).where(Workflow.user_id == user.id)
     if search:
         q = q.where(
@@ -126,10 +141,26 @@ async def create_workflow(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    # Validate name
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Workflow name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Workflow name must be under {MAX_NAME_LENGTH} characters")
+
+    description = (req.description or "").strip()
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+
+    if req.budget_limit_per_run is not None and (req.budget_limit_per_run < 0 or req.budget_limit_per_run > MAX_BUDGET_PER_RUN):
+        raise HTTPException(status_code=400, detail=f"Per-run budget must be between 0 and {MAX_BUDGET_PER_RUN}")
+    if req.monthly_budget is not None and (req.monthly_budget < 0 or req.monthly_budget > MAX_MONTHLY_BUDGET):
+        raise HTTPException(status_code=400, detail=f"Monthly budget must be between 0 and {MAX_MONTHLY_BUDGET}")
+
     wf = Workflow(
         user_id=user.id,
-        name=req.name,
-        description=req.description,
+        name=name,
+        description=description,
         canvas_data=req.canvas_data,
         budget_limit_per_run=req.budget_limit_per_run,
         monthly_budget=req.monthly_budget,
@@ -142,8 +173,8 @@ async def create_workflow(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="created", resource_type="workflow", resource_id=wf.id, resource_name=wf.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for workflow create: {e}")
 
     return WorkflowOut.model_validate(wf, from_attributes=True)
 
@@ -171,6 +202,9 @@ async def export_workflow_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     """Export a workflow in Stryda open format or n8n-compatible format."""
+    if format not in VALID_EXPORT_FORMATS:
+        raise HTTPException(status_code=400, detail=f"Invalid export format '{format}'. Valid: {sorted(VALID_EXPORT_FORMATS)}")
+
     from export_engine import export_workflow, export_workflow_as_n8n
 
     result = await db.execute(
@@ -200,7 +234,28 @@ async def update_workflow(
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
-    for field, value in req.model_dump(exclude_unset=True).items():
+    updates = req.model_dump(exclude_unset=True)
+    # Validate name if being updated
+    if "name" in updates:
+        name = (updates["name"] or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Workflow name is required")
+        if len(name) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Workflow name must be under {MAX_NAME_LENGTH} characters")
+        updates["name"] = name
+    if "description" in updates:
+        desc = (updates["description"] or "").strip()
+        if len(desc) > MAX_DESCRIPTION_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+        updates["description"] = desc
+    if "budget_limit_per_run" in updates and updates["budget_limit_per_run"] is not None:
+        if updates["budget_limit_per_run"] < 0 or updates["budget_limit_per_run"] > MAX_BUDGET_PER_RUN:
+            raise HTTPException(status_code=400, detail=f"Per-run budget must be between 0 and {MAX_BUDGET_PER_RUN}")
+    if "monthly_budget" in updates and updates["monthly_budget"] is not None:
+        if updates["monthly_budget"] < 0 or updates["monthly_budget"] > MAX_MONTHLY_BUDGET:
+            raise HTTPException(status_code=400, detail=f"Monthly budget must be between 0 and {MAX_MONTHLY_BUDGET}")
+
+    for field, value in updates.items():
         setattr(wf, field, value)
 
     await db.commit()
@@ -210,8 +265,8 @@ async def update_workflow(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="updated", resource_type="workflow", resource_id=wf.id, resource_name=wf.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for workflow update: {e}")
 
     return WorkflowOut.model_validate(wf, from_attributes=True)
 
@@ -231,15 +286,15 @@ async def delete_workflow(
 
     wf_name = wf.name
     wf_id = wf.id
-    db.delete(wf)
+    await db.delete(wf)
     await db.commit()
 
     try:
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="deleted", resource_type="workflow", resource_id=wf_id, resource_name=wf_name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for workflow delete: {e}")
 
     return {"message": "Deleted"}
 
@@ -294,7 +349,7 @@ async def _run_in_background(run_id: str):
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
         except Exception:
-            pass  # Last resort — at least we logged the original error
+            logger.warning("Failed to persist run failure status for run in workflow %s", workflow_id, exc_info=True)
 
 
 @router.get("/{workflow_id}/runs", response_model=list[RunOut])
@@ -302,7 +357,14 @@ async def list_runs(
     workflow_id: str,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    status: str | None = Query(None, description="Filter by status: running, completed, failed, paused_budget"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ):
+    # Validate status filter
+    if status and status not in VALID_RUN_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status '{status}'. Valid: {sorted(VALID_RUN_STATUSES)}")
+
     # Verify ownership
     result = await db.execute(
         select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
@@ -310,9 +372,11 @@ async def list_runs(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Workflow not found")
 
-    result = await db.execute(
-        select(WorkflowRun).where(WorkflowRun.workflow_id == workflow_id).order_by(WorkflowRun.started_at.desc())
-    )
+    q = select(WorkflowRun).where(WorkflowRun.workflow_id == workflow_id)
+    if status:
+        q = q.where(WorkflowRun.status == status)
+    q = q.order_by(WorkflowRun.started_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
     return [RunOut.model_validate(r, from_attributes=True) for r in result.scalars().all()]
 
 
@@ -423,7 +487,7 @@ async def publish_workflow(
         await log_audit(db=db, user_id=user.id, action="published", resource_type="workflow", resource_id=wf.id, resource_name=wf.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for workflow publish %s", wf.id, exc_info=True)
 
     return WorkflowOut.model_validate(wf, from_attributes=True)
 
@@ -461,7 +525,7 @@ async def duplicate_workflow(
         await log_audit(db=db, user_id=user.id, action="duplicated", resource_type="workflow", resource_id=duplicate.id, resource_name=duplicate.name, details={"source_workflow_id": wf.id})
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for workflow duplicate %s", duplicate.id, exc_info=True)
 
     return WorkflowOut.model_validate(duplicate, from_attributes=True)
 
@@ -729,7 +793,7 @@ async def rollback_to_version(
         )
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for workflow rollback %s", wf.id, exc_info=True)
 
     return {
         "message": f"Rolled back to v{target_version.version_number}",
@@ -861,7 +925,7 @@ async def update_execution_policy(
         )
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for workflow policy update %s", wf.id, exc_info=True)
 
     return {
         "workflow_id": wf.id,
@@ -967,7 +1031,7 @@ async def replace_approval_chain(
         )
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for approval chain update on workflow %s", workflow_id, exc_info=True)
 
     return [
         {

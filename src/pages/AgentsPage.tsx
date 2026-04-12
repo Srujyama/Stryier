@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Plus, Loader2, Search, Trash2, Clock, Cpu, Plug, Sparkles } from 'lucide-react';
+import { Bot, Plus, Loader2, Search, Trash2, Clock, Cpu, Plug, Sparkles, ChevronLeft, ChevronRight, ArrowUpDown, Download } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -8,6 +8,7 @@ import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
+import { cn } from '../lib/utils';
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
@@ -65,9 +66,13 @@ export default function AgentsPage() {
   const [newName, setNewName] = useState('');
   const [newGoal, setNewGoal] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [showCopilot, setShowCopilot] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState('');
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [sortBy, setSortBy] = useState<'newest' | 'name' | 'last_run'>('newest');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 12;
   const navigate = useNavigate();
 
   const handleCopilotGenerate = async () => {
@@ -107,12 +112,34 @@ export default function AgentsPage() {
 
   useEffect(() => { fetchAgents(); }, []);
 
-  const filteredAgents = searchQuery.trim()
-    ? agents.filter(a =>
-        a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        a.goal.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : agents;
+  // Reset page when filters/sort change
+  useEffect(() => { setPage(1); }, [searchQuery, statusFilter, sortBy]);
+
+  const sortedFilteredAgents = agents.filter(a => {
+    if (statusFilter && a.status !== statusFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return a.name.toLowerCase().includes(q) || a.goal.toLowerCase().includes(q);
+    }
+    return true;
+  }).sort((a, b) => {
+    switch (sortBy) {
+      case 'name': return a.name.localeCompare(b.name);
+      case 'last_run': return (b.last_run_at || '').localeCompare(a.last_run_at || '');
+      default: return (b.created_at || '').localeCompare(a.created_at || '');
+    }
+  });
+
+  const totalPages = Math.max(1, Math.ceil(sortedFilteredAgents.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const filteredAgents = sortedFilteredAgents.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const statusCounts = {
+    all: agents.length,
+    idle: agents.filter(a => a.status === 'idle').length,
+    running: agents.filter(a => a.status === 'running').length,
+    error: agents.filter(a => a.status === 'error').length,
+  };
 
   const handleCreate = async () => {
     if (!guardDemo('create agents')) return;
@@ -150,6 +177,33 @@ export default function AgentsPage() {
     }
   };
 
+  const handleExportAgents = () => {
+    const data = sortedFilteredAgents;
+    if (data.length === 0) return;
+    const headers = ['Name', 'Goal', 'Model', 'Status', 'Tools', 'Require Approval', 'Max Actions', 'Cost Limit', 'Last Run', 'Created'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = data.map(a => [
+      esc(a.name),
+      esc(a.goal),
+      esc(a.model),
+      esc(a.status),
+      esc((a.enabled_tools || []).join(', ')),
+      esc(a.require_approval ? 'Yes' : 'No'),
+      a.max_actions ?? '',
+      a.cost_limit ?? '',
+      esc(a.last_run_at ? new Date(a.last_run_at).toLocaleString() : ''),
+      esc(a.created_at ? new Date(a.created_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `agents-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const statusConfig = (s: string) => {
     if (s === 'running') return { variant: 'info' as const, dot: 'bg-blue-400', label: 'Running' };
     if (s === 'error') return { variant: 'destructive' as const, dot: 'bg-red-400', label: 'Error' };
@@ -170,6 +224,11 @@ export default function AgentsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {sortedFilteredAgents.length > 0 && (
+            <Button variant="outline" onClick={handleExportAgents} className="gap-1.5">
+              <Download size={14} /> Export ({sortedFilteredAgents.length})
+            </Button>
+          )}
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
             <Sparkles size={14} className="text-primary" /> AI Copilot
           </Button>
@@ -179,27 +238,71 @@ export default function AgentsPage() {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="relative mb-8">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          placeholder="Search agents by name or goal..."
-          className="pl-9"
-        />
+      {/* Search + Sort */}
+      <div className="flex gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search agents by name or goal..."
+            className="pl-9"
+          />
+        </div>
+        <div className="relative">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort agents"
+            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+          >
+            <option value="newest">Newest</option>
+            <option value="name">Name A–Z</option>
+            <option value="last_run">Last Run</option>
+          </select>
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        </div>
       </div>
+
+      {/* Status filter tabs */}
+      {agents.length > 0 && (
+        <div className="flex gap-1 mb-8 overflow-x-auto">
+          {([
+            { key: null, label: 'All', count: statusCounts.all },
+            { key: 'idle', label: 'Idle', count: statusCounts.idle },
+            { key: 'running', label: 'Running', count: statusCounts.running },
+            { key: 'error', label: 'Error', count: statusCounts.error },
+          ] as const).map(tab => (
+            <button
+              key={tab.label}
+              onClick={() => setStatusFilter(tab.key)}
+              className={cn(
+                'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5',
+                statusFilter === tab.key
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {tab.label}
+              <span className={cn(
+                'text-[10px] min-w-[18px] h-[18px] rounded-full flex items-center justify-center',
+                statusFilter === tab.key ? 'bg-primary-foreground/20' : 'bg-muted-foreground/10',
+              )}>{tab.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="create-agent-title" onClick={() => { setShowCreate(false); setNewName(''); setNewGoal(''); }}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
                   <Bot size={20} className="text-primary" />
                 </div>
-                <h2 className="text-lg font-semibold">New Agent</h2>
+                <h2 id="create-agent-title" className="text-lg font-semibold">New Agent</h2>
               </div>
               <div className="space-y-3">
                 <Input
@@ -230,7 +333,7 @@ export default function AgentsPage() {
 
       {/* Delete confirmation */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="alertdialog" aria-modal="true" aria-labelledby="delete-agent-title" onClick={() => setConfirmDeleteId(null)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -238,7 +341,7 @@ export default function AgentsPage() {
                   <Trash2 size={18} className="text-destructive" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Delete agent</h2>
+                  <h2 id="delete-agent-title" className="text-lg font-semibold">Delete agent</h2>
                   <p className="text-xs text-muted-foreground">
                     {agents.find(a => a.id === confirmDeleteId)?.name || 'This agent'}
                   </p>
@@ -307,6 +410,13 @@ export default function AgentsPage() {
       ) : (
         /* Card grid */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredAgents.length === 0 && sortedFilteredAgents.length === 0 && (
+            <div className="col-span-full text-center py-12 text-muted-foreground">
+              <Search size={32} className="mx-auto mb-3 opacity-30" />
+              <p className="text-sm font-medium">No agents match your filters</p>
+              <p className="text-xs mt-1">Try adjusting your search or status filter</p>
+            </div>
+          )}
           {filteredAgents.map((agent, i) => {
             const sc = statusConfig(agent.status);
             return (
@@ -354,6 +464,7 @@ export default function AgentsPage() {
                       size="sm"
                       onClick={e => handleDeleteClick(agent.id, e)}
                       disabled={deletingId === agent.id}
+                      aria-label={`Delete agent ${agent.name}`}
                       className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                     >
                       {deletingId === agent.id
@@ -368,18 +479,52 @@ export default function AgentsPage() {
         </div>
       )}
 
+      {/* Pagination */}
+      {!loading && sortedFilteredAgents.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-xs text-muted-foreground">
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, sortedFilteredAgents.length)} of {sortedFilteredAgents.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
+              <ChevronLeft size={14} />
+            </Button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+              .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                if (idx > 0 && p - (arr[idx - 1]) > 1) acc.push('ellipsis');
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
+                ) : (
+                  <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                    {item}
+                  </Button>
+                )
+              )}
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
+              <ChevronRight size={14} />
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* AI Copilot dialog */}
       {showCopilot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="copilot-agent-title" onClick={() => setShowCopilot(false)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles size={16} className="text-primary" />
-              <h2 className="text-sm font-semibold">AI Copilot</h2>
+              <h2 id="copilot-agent-title" className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
               value={copilotPrompt}
               onChange={e => setCopilotPrompt(e.target.value)}
               placeholder="Describe the agent you want to build..."
+              aria-label="Agent description for AI Copilot"
               rows={3}
               className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
             />

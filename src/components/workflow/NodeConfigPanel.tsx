@@ -137,7 +137,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       api.integrations.catalog({ search: nodeType }).then(apps => {
         const match = apps.find(a => a.id === nodeType);
         if (match) setCatalogApp(match);
-      }).catch(() => {});
+      }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] catalog lookup failed:', e); });
     }
   }, [nodeType, isKnownNodeType]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -146,7 +146,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
     if (nodeType === 'trigger' && triggerType === 'webhook') {
       api.webhooks.list().then(endpoints => {
         if (endpoints.length > 0) setWebhookEndpoint(endpoints[0]);
-      }).catch(() => { /* Webhook not configured */ });
+      }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] webhook list failed:', e); });
     }
   }, [triggerType, nodeType]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -3,6 +3,7 @@ import {
   Cloud, Server, Globe, Rocket, DollarSign, Activity, Settings,
   Play, Square, RefreshCw, Trash2, MapPin, Cpu, HardDrive,
   Loader2, ExternalLink, ChevronRight, ArrowLeft, Clock,
+  Search, ArrowUpDown, Download,
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { guardDemo } from '../lib/demoGuard';
@@ -106,15 +107,19 @@ export default function DeployPage() {
   const [tab, setTab] = useState('active');
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedDeploy, setSelectedDeploy] = useState<Deployment | null>(null);
 
   const fetchDeployments = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const data = await apiFetch<Deployment[]>('/api/deploy');
       setDeployments(data);
-    } catch {
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[Deploy] fetch deployments:', e);
       setDeployments([]);
+      setLoadError((e as Error).message || 'Failed to load deployments');
     } finally {
       setLoading(false);
     }
@@ -130,6 +135,13 @@ export default function DeployPage() {
           Manage deployments, launch new resources, and estimate costs.
         </p>
       </div>
+
+      {loadError && !selectedDeploy && (
+        <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 mb-6 text-sm text-destructive">
+          <span className="flex-1">{loadError}</span>
+          <Button variant="ghost" size="sm" onClick={fetchDeployments}>Retry</Button>
+        </div>
+      )}
 
       {selectedDeploy ? (
         <DeploymentDetail
@@ -177,10 +189,14 @@ function ActiveDeployments({
   onSelect: (d: Deployment) => void;
 }) {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'name' | 'status' | 'region' | 'newest'>('newest');
 
   const handleAction = async (id: string, action: 'redeploy' | 'stop' | 'delete') => {
     if (!guardDemo('run workflows')) return;
     setActionLoading(`${id}-${action}`);
+    setActionError('');
     try {
       if (action === 'delete') {
         await apiFetch(`/api/deploy/${id}`, { method: 'DELETE' });
@@ -188,15 +204,82 @@ function ActiveDeployments({
         await apiFetch(`/api/deploy/${id}/${action}`, { method: 'POST' });
       }
       onRefresh();
-    } catch { /* silent */ } finally {
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[Deploy] action:', e);
+      setActionError((e as Error).message || `Failed to ${action} deployment`);
+    } finally {
       setActionLoading(null);
     }
   };
 
+  const filteredDeployments = deployments
+    .filter(d => {
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (d.resource_name || d.resource_id).toLowerCase().includes(q)
+        || d.status.toLowerCase().includes(q)
+        || d.deploy_target.toLowerCase().includes(q)
+        || d.region.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'name': return (a.resource_name || a.resource_id).localeCompare(b.resource_name || b.resource_id);
+        case 'status': return a.status.localeCompare(b.status);
+        case 'region': return a.region.localeCompare(b.region);
+        default: return (b.created_at || '').localeCompare(a.created_at || '');
+      }
+    });
+
+  const handleExportDeployments = () => {
+    if (filteredDeployments.length === 0) return;
+    const headers = ['Name', 'Type', 'Target', 'Region', 'Status', 'URL', 'Cost/mo', 'Created'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredDeployments.map(d => [
+      esc(d.resource_name || d.resource_id),
+      esc(d.resource_type),
+      esc(d.deploy_target),
+      esc(d.region),
+      esc(d.status),
+      esc(d.deploy_url || ''),
+      d.cost_estimate != null ? d.cost_estimate.toFixed(2) : '',
+      esc(d.created_at ? new Date(d.created_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `deployments-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="animate-spin text-muted-foreground" size={24} />
+      <div className="space-y-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Card key={i}>
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="w-10 h-10 rounded-lg bg-muted animate-pulse shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="h-4 w-40 bg-muted animate-pulse rounded" />
+                  <div className="h-4 w-14 bg-muted animate-pulse rounded-full" />
+                  <div className="h-4 w-16 bg-muted animate-pulse rounded-full" />
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="h-3 w-24 bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-32 bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+                </div>
+              </div>
+              <div className="flex gap-1 shrink-0">
+                <div className="h-8 w-8 bg-muted animate-pulse rounded" />
+                <div className="h-8 w-8 bg-muted animate-pulse rounded" />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
     );
   }
@@ -217,12 +300,54 @@ function ActiveDeployments({
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end mb-2">
-        <Button variant="outline" size="sm" onClick={onRefresh}>
+      {/* Search + Sort + Export toolbar */}
+      <div className="flex gap-2 mb-2">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search deployments by name, status, target, region..."
+            className="pl-9 h-9"
+          />
+        </div>
+        <div className="relative">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort deployments"
+            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+          >
+            <option value="newest">Newest</option>
+            <option value="name">Name A–Z</option>
+            <option value="status">Status</option>
+            <option value="region">Region</option>
+          </select>
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        </div>
+        {filteredDeployments.length > 0 && (
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleExportDeployments}>
+            <Download size={14} /> Export ({filteredDeployments.length})
+          </Button>
+        )}
+        <Button variant="outline" size="sm" className="h-9" onClick={onRefresh}>
           <RefreshCw size={14} className="mr-1.5" /> Refresh
         </Button>
       </div>
-      {deployments.map((d) => (
+      {actionError && (
+        <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <span className="flex-1">{actionError}</span>
+          <button className="text-xs underline underline-offset-2" onClick={() => setActionError('')}>Dismiss</button>
+        </div>
+      )}
+      {filteredDeployments.length === 0 && deployments.length > 0 && (
+        <div className="text-center py-12 text-muted-foreground">
+          <Search size={32} className="mx-auto mb-3 opacity-30" />
+          <p className="text-sm font-medium">No deployments match your search</p>
+          <p className="text-xs mt-1">Try adjusting your search or sort criteria</p>
+        </div>
+      )}
+      {filteredDeployments.map((d) => (
         <Card
           key={d.id}
           className="cursor-pointer hover:border-muted-foreground/30 transition-all"
@@ -260,6 +385,7 @@ function ActiveDeployments({
                   variant="ghost" size="icon" className="h-8 w-8"
                   disabled={actionLoading === `${d.id}-stop`}
                   onClick={() => handleAction(d.id, 'stop')}
+                  aria-label={`Stop deployment ${d.resource_name || d.resource_id}`}
                 >
                   {actionLoading === `${d.id}-stop` ? <Loader2 size={14} className="animate-spin" /> : <Square size={14} />}
                 </Button>
@@ -269,6 +395,7 @@ function ActiveDeployments({
                   variant="ghost" size="icon" className="h-8 w-8"
                   disabled={actionLoading === `${d.id}-redeploy`}
                   onClick={() => handleAction(d.id, 'redeploy')}
+                  aria-label={`Redeploy ${d.resource_name || d.resource_id}`}
                 >
                   {actionLoading === `${d.id}-redeploy` ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                 </Button>
@@ -277,6 +404,7 @@ function ActiveDeployments({
                 variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
                 disabled={actionLoading === `${d.id}-delete`}
                 onClick={() => handleAction(d.id, 'delete')}
+                aria-label={`Delete deployment ${d.resource_name || d.resource_id}`}
               >
                 {actionLoading === `${d.id}-delete` ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
               </Button>
@@ -296,23 +424,42 @@ function DeploymentDetail({ deployment, onBack }: { deployment: Deployment; onBa
   const [metrics, setMetrics] = useState<DeployMetrics | null>(null);
   const [detailTab, setDetailTab] = useState('logs');
   const [loadingLogs, setLoadingLogs] = useState(true);
+  const [detailError, setDetailError] = useState('');
 
-  useEffect(() => {
+  const loadDetail = () => {
     setLoadingLogs(true);
+    setDetailError('');
     Promise.all([
-      apiFetch<DeployLog[]>(`/api/deploy/${deployment.id}/logs`).catch(() => []),
-      apiFetch<DeployMetrics>(`/api/deploy/${deployment.id}/metrics`).catch(() => null),
+      apiFetch<DeployLog[]>(`/api/deploy/${deployment.id}/logs`).catch((e) => {
+        if (import.meta.env.DEV) console.error('[Deploy] logs:', e);
+        return [] as DeployLog[];
+      }),
+      apiFetch<DeployMetrics>(`/api/deploy/${deployment.id}/metrics`).catch((e) => {
+        if (import.meta.env.DEV) console.error('[Deploy] metrics:', e);
+        return null;
+      }),
     ]).then(([l, m]) => {
       setLogs(l);
       setMetrics(m);
+    }).catch((e) => {
+      setDetailError((e as Error).message || 'Failed to load deployment details');
     }).finally(() => setLoadingLogs(false));
-  }, [deployment.id]);
+  };
+
+  useEffect(() => { loadDetail(); }, [deployment.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="space-y-6">
       <Button variant="ghost" size="sm" onClick={onBack}>
         <ArrowLeft size={14} className="mr-1.5" /> Back to deployments
       </Button>
+
+      {detailError && (
+        <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <span className="flex-1">{detailError}</span>
+          <Button variant="ghost" size="sm" onClick={loadDetail}>Retry</Button>
+        </div>
+      )}
 
       <div className="flex items-center gap-4">
         <h2 className="text-xl font-semibold">{deployment.resource_name || deployment.resource_id}</h2>
@@ -384,8 +531,13 @@ function DeploymentDetail({ deployment, onBack }: { deployment: Deployment; onBa
           <Card>
             <CardContent className="p-4">
               {loadingLogs ? (
-                <div className="flex justify-center py-8">
-                  <Loader2 size={20} className="animate-spin text-muted-foreground" />
+                <div className="space-y-2 py-2">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="flex gap-3">
+                      <div className="h-3 w-28 bg-muted animate-pulse rounded shrink-0" />
+                      <div className="h-3 bg-muted animate-pulse rounded" style={{ width: `${50 + Math.random() * 40}%` }} />
+                    </div>
+                  ))}
                 </div>
               ) : logs.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-8">No logs available.</p>
@@ -450,6 +602,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null);
   const [costEstimate, setCostEstimate] = useState<CostEstimate | null>(null);
   const [deploying, setDeploying] = useState(false);
+  const [deployError, setDeployError] = useState('');
 
   // Fetch resources when type changes
   useEffect(() => {
@@ -462,16 +615,22 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
           const wfs = await api.workflows.list();
           items = wfs.map((w: { id: string; name: string }) => ({ id: w.id, name: w.name }));
         } else if (resourceType === 'agent') {
-          // Agents use the same pattern
-          const agents = await apiFetch<{ id: string; name: string }[]>('/api/agents').catch(() => []);
+          const agents = await apiFetch<{ id: string; name: string }[]>('/api/agents').catch((e) => {
+            if (import.meta.env.DEV) console.error('[Deploy] agents list:', e);
+            return [] as { id: string; name: string }[];
+          });
           items = agents;
         } else {
-          const bots = await apiFetch<{ id: string; name: string }[]>('/api/chatbots').catch(() => []);
+          const bots = await apiFetch<{ id: string; name: string }[]>('/api/chatbots').catch((e) => {
+            if (import.meta.env.DEV) console.error('[Deploy] chatbots list:', e);
+            return [] as { id: string; name: string }[];
+          });
           items = bots;
         }
         setResources(items);
-      } catch {
+      } catch (e) {
         setResources([]);
+        setDeployError(`Failed to load ${resourceType}s: ${(e as Error).message || 'Unknown error'}`);
       } finally {
         setLoadingResources(false);
       }
@@ -484,7 +643,10 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
     apiFetch<Recommendation>('/api/deploy/recommend', {
       method: 'POST',
       body: JSON.stringify({ resource_type: resourceType, invocations_per_month: 10000 }),
-    }).then(setRecommendation).catch(() => setRecommendation(null));
+    }).then(setRecommendation).catch((e) => {
+      if (import.meta.env.DEV) console.error('[Deploy] recommend:', e);
+      setRecommendation(null);
+    });
   }, [resourceType]);
 
   // Get cost estimate when config changes
@@ -499,7 +661,10 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
           region,
           config: { memory_mb: memoryMb, invocations_per_month: 10000, avg_duration_ms: 500 },
         }),
-      }).then(setCostEstimate).catch(() => setCostEstimate(null));
+      }).then(setCostEstimate).catch((e) => {
+        if (import.meta.env.DEV) console.error('[Deploy] estimate:', e);
+        setCostEstimate(null);
+      });
     }, 300);
     return () => clearTimeout(timer);
   }, [step, resourceType, deployTarget, region, memoryMb]);
@@ -507,6 +672,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
   const handleDeploy = async () => {
     if (!guardDemo('run workflows')) return;
     setDeploying(true);
+    setDeployError('');
     try {
       await apiFetch('/api/deploy', {
         method: 'POST',
@@ -524,7 +690,10 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
         }),
       });
       onCreated();
-    } catch { /* silent */ } finally {
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[Deploy] deploy:', e);
+      setDeployError((e as Error).message || 'Deployment failed. Please try again.');
+    } finally {
       setDeploying(false);
     }
   };
@@ -801,6 +970,13 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
             </CardContent>
           </Card>
 
+          {deployError && (
+            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <span className="flex-1">{deployError}</span>
+              <button className="text-xs underline underline-offset-2" onClick={() => setDeployError('')}>Dismiss</button>
+            </div>
+          )}
+
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(2)}>
               <ArrowLeft size={14} className="mr-1.5" /> Back
@@ -838,7 +1014,10 @@ function CostCalculator() {
           region,
           config: { memory_mb: memoryMb, invocations_per_month: invocationsPerMonth, avg_duration_ms: avgDurationMs },
         }),
-      }).then(setEstimate).catch(() => setEstimate(null)).finally(() => setEstimating(false));
+      }).then(setEstimate).catch((e) => {
+        if (import.meta.env.DEV) console.error('[Deploy] cost estimate:', e);
+        setEstimate(null);
+      }).finally(() => setEstimating(false));
     }, 400);
     return () => clearTimeout(timer);
   }, [resourceType, deployTarget, region, memoryMb, invocationsPerMonth, avgDurationMs]);

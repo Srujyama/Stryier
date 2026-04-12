@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Store, Search, Star, Download, ChevronRight, ArrowLeft, Filter, Package, Plus, Sparkles, TrendingUp, Check } from 'lucide-react';
+import { Store, Search, Star, Download, ChevronRight, ArrowLeft, Filter, Package, Plus, Sparkles, TrendingUp, Check, ArrowUpDown } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -40,16 +40,37 @@ function StarRating({ rating }: { rating: number }) {
   );
 }
 
+type SortOption = 'popular' | 'top-rated' | 'price-low' | 'price-high' | 'name';
+
+const SORT_OPTIONS: { key: SortOption; label: string }[] = [
+  { key: 'popular', label: 'Most Popular' },
+  { key: 'top-rated', label: 'Top Rated' },
+  { key: 'price-low', label: 'Price: Low to High' },
+  { key: 'price-high', label: 'Price: High to Low' },
+  { key: 'name', label: 'Name A–Z' },
+];
+
 export default function MarketplacePage() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [installedIds, setInstalledIds] = useState<Set<string>>(new Set());
+  const [sortBy, setSortBy] = useState<SortOption>('popular');
+  const [showSortMenu, setShowSortMenu] = useState(false);
 
   const filtered = DEMO_LISTINGS.filter(l => {
     const matchesSearch = !search || l.name.toLowerCase().includes(search.toLowerCase()) || l.description.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = selectedCategory === 'All' || l.category === selectedCategory;
     return matchesSearch && matchesCategory;
+  }).sort((a, b) => {
+    switch (sortBy) {
+      case 'popular': return b.install_count - a.install_count;
+      case 'top-rated': return b.rating - a.rating;
+      case 'price-low': return a.price - b.price;
+      case 'price-high': return b.price - a.price;
+      case 'name': return a.name.localeCompare(b.name);
+      default: return 0;
+    }
   });
 
   const featured = DEMO_LISTINGS.filter(l => l.is_featured);
@@ -130,10 +151,35 @@ export default function MarketplacePage() {
         </TabsList>
 
         <TabsContent value="browse" className="space-y-6">
-          {/* Search */}
-          <div className="relative max-w-md">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search marketplace..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-10 rounded-lg" />
+          {/* Search + Sort */}
+          <div className="flex items-center gap-3">
+            <div className="relative max-w-md flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder="Search marketplace..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-10 rounded-lg" />
+            </div>
+            <div className="relative">
+              <Button variant="outline" size="sm" className="h-10 gap-1.5 text-sm rounded-lg" onClick={() => setShowSortMenu(v => !v)}>
+                <ArrowUpDown size={14} />
+                {SORT_OPTIONS.find(o => o.key === sortBy)?.label}
+              </Button>
+              {showSortMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowSortMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1 z-50 bg-popover border border-border rounded-lg shadow-lg py-1 min-w-[180px]">
+                    {SORT_OPTIONS.map(opt => (
+                      <button
+                        key={opt.key}
+                        onClick={() => { setSortBy(opt.key); setShowSortMenu(false); }}
+                        className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-accent ${sortBy === opt.key ? 'text-foreground font-medium' : 'text-muted-foreground'}`}
+                      >
+                        {opt.label}
+                        {sortBy === opt.key && <Check size={12} className="inline ml-2" />}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Category Pills */}

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GitBranch, Plus, Play, Shield, Trash2, Loader2, Search, Copy, Sparkles, Clock } from 'lucide-react';
+import { GitBranch, Plus, Play, Shield, Trash2, Loader2, Search, Copy, Sparkles, Clock, ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react';
 import AICopilot from '../components/workflow/AICopilot';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -10,6 +10,7 @@ import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { Card } from '../components/ui/card';
+import { cn } from '../lib/utils';
 
 function formatRelativeTime(iso: string | null | undefined) {
   if (!iso) return 'Just now';
@@ -34,23 +35,71 @@ export default function WorkflowsPage() {
   const [newDesc, setNewDesc] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCopilot, setShowCopilot] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'draft'>('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'name' | 'updated'>('newest');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 12;
   const navigate = useNavigate();
   const api = useApi();
 
   const fetchAll = () => {
     setLoading(true);
-    api.workflows.list().then(setItems).finally(() => setLoading(false));
+    setError(null);
+    api.workflows.list()
+      .then(setItems)
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load workflows');
+        if (import.meta.env.DEV) console.error('[Workflows] Load error:', e);
+      })
+      .finally(() => setLoading(false));
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchAll(); }, []);
 
-  // Filter workflows locally by search query
-  const filteredItems = searchQuery.trim()
-    ? items.filter(w =>
-        w.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (w.description || '').toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : items;
+  // Keyboard: Escape closes modals
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      if (confirmDeleteId) setConfirmDeleteId(null);
+      else if (showCreate) { setShowCreate(false); setNewName(''); setNewDesc(''); }
+      else if (showCopilot) setShowCopilot(false);
+    }
+  }, [confirmDeleteId, showCreate, showCopilot]);
+
+  useEffect(() => {
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [handleKeyDown]);
+
+  // Reset page on filter/sort/search change
+  useEffect(() => { setPage(1); }, [searchQuery, statusFilter, sortBy]);
+
+  const statusCounts = {
+    all: items.length,
+    active: items.filter(w => w.is_active).length,
+    draft: items.filter(w => !w.is_active).length,
+  };
+
+  // Filter + sort + paginate
+  const allFiltered = items.filter(w => {
+    if (statusFilter === 'active' && !w.is_active) return false;
+    if (statusFilter === 'draft' && w.is_active) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return w.name.toLowerCase().includes(q) || (w.description || '').toLowerCase().includes(q);
+    }
+    return true;
+  }).sort((a, b) => {
+    switch (sortBy) {
+      case 'name': return a.name.localeCompare(b.name);
+      case 'updated': return (b.updated_at || '').localeCompare(a.updated_at || '');
+      default: return (b.created_at || '').localeCompare(a.created_at || '');
+    }
+  });
+
+  const totalPages = Math.max(1, Math.ceil(allFiltered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const filteredItems = allFiltered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const handleDuplicate = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -136,23 +185,66 @@ export default function WorkflowsPage() {
         </div>
       </div>
 
-      {/* Search bar */}
-      <div className="relative mb-8">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          placeholder="Search workflows by name or description..."
-          className="pl-9"
-        />
+      {/* Search + Sort */}
+      <div className="flex gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search workflows by name or description..."
+            className="pl-9"
+          />
+        </div>
+        <div className="relative">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort workflows"
+            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+          >
+            <option value="newest">Newest</option>
+            <option value="updated">Last Updated</option>
+            <option value="name">Name A–Z</option>
+          </select>
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        </div>
       </div>
+
+      {/* Status filter tabs */}
+      {items.length > 0 && (
+        <div className="flex gap-1 mb-8 overflow-x-auto">
+          {([
+            { key: 'all' as const, label: 'All', count: statusCounts.all },
+            { key: 'active' as const, label: 'Active', count: statusCounts.active },
+            { key: 'draft' as const, label: 'Draft', count: statusCounts.draft },
+          ]).map(tab => (
+            <button
+              key={tab.label}
+              onClick={() => setStatusFilter(tab.key)}
+              className={cn(
+                'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5',
+                statusFilter === tab.key
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {tab.label}
+              <span className={cn(
+                'text-[10px] min-w-[18px] h-[18px] rounded-full flex items-center justify-center',
+                statusFilter === tab.key ? 'bg-primary-foreground/20' : 'bg-muted-foreground/10',
+              )}>{tab.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="create-workflow-title" onClick={() => { setShowCreate(false); setNewName(''); setNewDesc(''); }}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
-              <h2 className="text-lg font-semibold mb-4">New workflow</h2>
+              <h2 id="create-workflow-title" className="text-lg font-semibold mb-4">New workflow</h2>
               <div className="space-y-3">
                 <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Workflow name" autoFocus />
                 <Textarea value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Description (optional)" rows={2} />
@@ -170,7 +262,7 @@ export default function WorkflowsPage() {
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="alertdialog" aria-modal="true" aria-labelledby="delete-workflow-title" onClick={() => setConfirmDeleteId(null)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -178,7 +270,7 @@ export default function WorkflowsPage() {
                   <Trash2 size={18} className="text-destructive" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Delete workflow</h2>
+                  <h2 id="delete-workflow-title" className="text-lg font-semibold">Delete workflow</h2>
                   <p className="text-xs text-muted-foreground">
                     {items.find(w => w.id === confirmDeleteId)?.name || 'This workflow'}
                   </p>
@@ -195,6 +287,18 @@ export default function WorkflowsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !loading && (
+        <div className="text-center py-20">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <GitBranch size={24} className="text-destructive" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load workflows</h3>
+          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <Button onClick={fetchAll}>Try again</Button>
         </div>
       )}
 
@@ -233,6 +337,13 @@ export default function WorkflowsPage() {
       ) : (
         /* Card grid */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredItems.length === 0 && allFiltered.length === 0 && (
+            <div className="col-span-full text-center py-12 text-muted-foreground">
+              <Search size={32} className="mx-auto mb-3 opacity-30" />
+              <p className="text-sm font-medium">No workflows match your filters</p>
+              <p className="text-xs mt-1">Try adjusting your search or status filter</p>
+            </div>
+          )}
           {filteredItems.map((wf, i) => {
             const nodes = wf.canvas_data?.nodes || [];
             const nodeCount = nodes.length;
@@ -273,15 +384,16 @@ export default function WorkflowsPage() {
                     {aiCount > 0 && <span>{aiCount} AI</span>}
                     {hitlCount > 0 && <span className="flex items-center gap-0.5"><Shield size={10} /> {hitlCount}</span>}
                     <span className="font-mono">${wf.budget_limit_per_run.toFixed(2)}</span>
+                    <span className="flex items-center gap-0.5"><Clock size={10} /> {formatRelativeTime(wf.updated_at)}</span>
                   </div>
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={(e) => handleRun(wf.id, e)} disabled={runningId === wf.id}>
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={(e) => handleRun(wf.id, e)} disabled={runningId === wf.id} aria-label={`Run workflow ${wf.name}`}>
                       {runningId === wf.id ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" onClick={(e) => handleDuplicate(wf.id, e)} disabled={duplicatingId === wf.id} title="Duplicate">
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" onClick={(e) => handleDuplicate(wf.id, e)} disabled={duplicatingId === wf.id} title="Duplicate" aria-label={`Duplicate workflow ${wf.name}`}>
                       {duplicatingId === wf.id ? <Loader2 size={12} className="animate-spin" /> : <Copy size={12} />}
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={(e) => handleDeleteClick(wf.id, e)} disabled={deletingId === wf.id} title="Delete">
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={(e) => handleDeleteClick(wf.id, e)} disabled={deletingId === wf.id} title="Delete" aria-label={`Delete workflow ${wf.name}`}>
                       {deletingId === wf.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                     </Button>
                   </div>
@@ -291,6 +403,40 @@ export default function WorkflowsPage() {
           })}
         </div>
       )}
+
+      {/* Pagination */}
+      {!loading && allFiltered.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-xs text-muted-foreground">
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, allFiltered.length)} of {allFiltered.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
+              <ChevronLeft size={14} />
+            </Button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+              .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                if (idx > 0 && p - (arr[idx - 1]) > 1) acc.push('ellipsis');
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
+                ) : (
+                  <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                    {item}
+                  </Button>
+                )
+              )}
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
+              <ChevronRight size={14} />
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* AI Copilot modal */}
       {showCopilot && (
         <AICopilot

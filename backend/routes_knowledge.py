@@ -1,5 +1,6 @@
 """Knowledge Base routes — wiki pages, file attachments, AI context endpoint."""
 
+import logging
 import os
 import re
 import base64
@@ -13,7 +14,16 @@ from database import get_db
 from models import User, KnowledgePage, KnowledgeFile, new_id, utcnow
 from auth import get_current_user
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
+
+# ── Validation constants ──
+MAX_TITLE_LENGTH = 300
+MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB
+ALLOWED_MIME_PREFIXES = {"image/", "application/pdf", "text/", "application/json",
+                          "application/msword", "application/vnd.openxmlformats",
+                          "application/vnd.ms-excel", "application/zip"}
 
 # Directory for uploaded files
 FILES_DIR = Path(__file__).parent / "data" / "files"
@@ -78,6 +88,14 @@ async def create_page(
     title = req.get("title", "").strip()
     if not title:
         raise HTTPException(status_code=400, detail="title is required")
+    if len(title) > MAX_TITLE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Title must be {MAX_TITLE_LENGTH} characters or fewer")
+    tags = req.get("tags", [])
+    if not isinstance(tags, list):
+        raise HTTPException(status_code=400, detail="tags must be a list")
+    sort_order = req.get("sort_order", 0)
+    if not isinstance(sort_order, (int, float)):
+        raise HTTPException(status_code=400, detail="sort_order must be a number")
 
     # Generate unique slug
     base_slug = _slugify(title)
@@ -101,8 +119,8 @@ async def create_page(
         content=req.get("content", ""),
         icon=req.get("icon", ""),
         is_published=req.get("is_published", False),
-        sort_order=req.get("sort_order", 0),
-        tags=req.get("tags", []),
+        sort_order=int(sort_order),
+        tags=tags,
     )
     db.add(page)
     await db.commit()
@@ -211,6 +229,17 @@ async def update_page(
     if not page:
         raise HTTPException(status_code=404, detail="Page not found")
 
+    if "title" in req:
+        t = (req["title"] or "").strip()
+        if not t:
+            raise HTTPException(status_code=400, detail="Title cannot be empty")
+        if len(t) > MAX_TITLE_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Title must be {MAX_TITLE_LENGTH} characters or fewer")
+    if "tags" in req and not isinstance(req["tags"], list):
+        raise HTTPException(status_code=400, detail="tags must be a list")
+    if "sort_order" in req and not isinstance(req["sort_order"], (int, float)):
+        raise HTTPException(status_code=400, detail="sort_order must be a number")
+
     updatable = ["title", "content", "icon", "is_published", "sort_order", "tags", "parent_id"]
     for field in updatable:
         if field in req:
@@ -283,7 +312,9 @@ async def reorder_page(
         raise HTTPException(status_code=404, detail="Page not found")
 
     if "sort_order" in req:
-        page.sort_order = req["sort_order"]
+        if not isinstance(req["sort_order"], (int, float)):
+            raise HTTPException(status_code=400, detail="sort_order must be a number")
+        page.sort_order = int(req["sort_order"])
     if "parent_id" in req:
         page.parent_id = req["parent_id"]
     page.updated_at = utcnow()
@@ -311,9 +342,19 @@ async def upload_file(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Page not found")
 
+    # Validate MIME type
+    mime = file.content_type or "application/octet-stream"
+    if not any(mime.startswith(prefix) for prefix in ALLOWED_MIME_PREFIXES):
+        raise HTTPException(status_code=400, detail=f"File type '{mime}' is not allowed. Supported: images, PDFs, text, JSON, Office documents, ZIP.")
+
     # Read file content
     content = await file.read()
     file_size = len(content)
+
+    if file_size > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail=f"File too large. Maximum size is {MAX_FILE_SIZE // (1024 * 1024)} MB.")
+    if file_size == 0:
+        raise HTTPException(status_code=400, detail="File is empty")
 
     # Save to disk
     file_id = new_id()

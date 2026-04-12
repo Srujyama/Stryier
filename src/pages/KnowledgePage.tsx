@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, Edit, Upload, Trash2, FolderOpen, Folder, File, Home } from 'lucide-react';
+import { BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, Edit, Upload, Trash2, FolderOpen, Folder, File, Home, Loader2, AlertCircle, Download } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -137,6 +137,9 @@ export default function KnowledgePage() {
   const [showNewPage, setShowNewPage] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<KPage[]>('/api/knowledge/pages')
@@ -154,8 +157,37 @@ export default function KnowledgePage() {
     ? pages.filter(p => p.title.toLowerCase().includes(searchQuery.toLowerCase()) || p.content.toLowerCase().includes(searchQuery.toLowerCase()))
     : [];
 
+  const handleExportPages = () => {
+    if (pages.length === 0) return;
+    const headers = ['Title', 'Slug', 'Published', 'Parent', 'Content Length', 'Created', 'Updated'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const parentName = (pid: string | null) => {
+      if (!pid) return '';
+      const p = pages.find(pg => pg.id === pid);
+      return p ? p.title : '';
+    };
+    const rows = pages.map(p => [
+      esc(p.title),
+      esc(p.slug),
+      esc(p.is_published ? 'Yes' : 'No'),
+      esc(parentName(p.parent_id)),
+      (p.content || '').length,
+      esc(p.created_at ? new Date(p.created_at).toLocaleString() : ''),
+      esc(p.updated_at ? new Date(p.updated_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `knowledge-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleCreatePage = async () => {
     if (!newTitle.trim()) return;
+    setSaveError(null);
     try {
       const p = await apiFetch<KPage>('/api/knowledge/pages', {
         method: 'POST',
@@ -165,11 +197,15 @@ export default function KnowledgePage() {
       setNewTitle('');
       setShowNewPage(false);
       setSelectedPage(p);
-    } catch {}
+    } catch (e) {
+      setSaveError((e as Error).message || 'Failed to create page');
+      if (import.meta.env.DEV) console.error('[KnowledgePage] Create error:', e);
+    }
   };
 
   const handleSave = async () => {
     if (!selectedPage) return;
+    setSaveError(null);
     try {
       const updated = await apiFetch<KPage>(`/api/knowledge/pages/${selectedPage.id}`, {
         method: 'PUT',
@@ -178,7 +214,25 @@ export default function KnowledgePage() {
       setPages(prev => prev.map(p => p.id === updated.id ? updated : p));
       setSelectedPage(updated);
       setEditing(false);
-    } catch {}
+    } catch (e) {
+      setSaveError((e as Error).message || 'Failed to save page');
+      if (import.meta.env.DEV) console.error('[KnowledgePage] Save error:', e);
+    }
+  };
+
+  const handleDeletePage = async (pageId: string) => {
+    setDeletingId(pageId);
+    setConfirmDeleteId(null);
+    try {
+      await apiFetch(`/api/knowledge/pages/${pageId}`, { method: 'DELETE' });
+      setPages(prev => prev.filter(p => p.id !== pageId));
+      if (selectedPage?.id === pageId) setSelectedPage(null);
+    } catch (e) {
+      setSaveError((e as Error).message || 'Failed to delete page');
+      if (import.meta.env.DEV) console.error('[KnowledgePage] Delete error:', e);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   if (loading) return <SkeletonLoader />;
@@ -213,9 +267,16 @@ export default function KnowledgePage() {
             <p className="text-sm text-muted-foreground">Documentation, guides, and internal wiki</p>
           </div>
         </div>
-        <Button size="sm" onClick={() => setShowNewPage(true)} className="rounded-lg">
-          <Plus size={14} className="mr-1.5" /> New Page
-        </Button>
+        <div className="flex items-center gap-2">
+          {pages.length > 0 && (
+            <Button size="sm" variant="outline" onClick={handleExportPages} className="rounded-lg gap-1.5">
+              <Download size={14} /> Export ({pages.length})
+            </Button>
+          )}
+          <Button size="sm" onClick={() => setShowNewPage(true)} className="rounded-lg">
+            <Plus size={14} className="mr-1.5" /> New Page
+          </Button>
+        </div>
       </div>
 
       {showNewPage && (
@@ -227,6 +288,45 @@ export default function KnowledgePage() {
           <Button size="sm" onClick={handleCreatePage} className="rounded-lg">Create</Button>
           <Button size="sm" variant="ghost" onClick={() => setShowNewPage(false)} className="rounded-lg">Cancel</Button>
         </Card>
+      )}
+
+      {/* Save/action error banner */}
+      {saveError && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive">
+          <AlertCircle size={14} />
+          {saveError}
+          <button onClick={() => setSaveError(null)} className="ml-auto text-destructive/60 hover:text-destructive">&times;</button>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Delete page</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {pages.find(p => p.id === confirmDeleteId)?.title || 'This page'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">
+                Are you sure? This will also delete all child pages and file attachments.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={() => handleDeletePage(confirmDeleteId)} className="flex-1">
+                  <Trash2 size={14} /> Delete
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="flex gap-6 min-h-[600px]">
@@ -326,6 +426,9 @@ export default function KnowledgePage() {
                     }}><Edit size={14} className="mr-1.5" /> Edit</Button>
                     <Button size="sm" variant="outline" className="rounded-lg" onClick={() => { setShowNewPage(true); }}>
                       <Plus size={14} className="mr-1.5" /> Add Child
+                    </Button>
+                    <Button size="sm" variant="outline" className="rounded-lg text-muted-foreground hover:text-destructive" onClick={() => setConfirmDeleteId(selectedPage.id)} disabled={deletingId === selectedPage.id}>
+                      {deletingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     </Button>
                   </div>
                 </div>

@@ -8,6 +8,16 @@ from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/tables", tags=["tables"])
 
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 2000
+MAX_FIELDS = 100
+MAX_VIEWS = 20
+MAX_RECORD_DATA_KEYS = 200
+MAX_SEARCH_LENGTH = 200
+VALID_FIELD_TYPES = {"text", "number", "email", "url", "date", "boolean", "select"}
+VALID_SORT_DIRS = {"asc", "desc"}
+
 
 @router.post("/generate")
 async def generate_table(
@@ -50,6 +60,8 @@ async def list_tables(
 ):
     q = select(Table).where(Table.user_id == user.id)
     if search:
+        if len(search) > MAX_SEARCH_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Search query must be under {MAX_SEARCH_LENGTH} characters")
         q = q.where(
             Table.name.ilike(f"%{search}%") | Table.description.ilike(f"%{search}%")
         )
@@ -107,13 +119,38 @@ async def create_table(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    name = (req.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Table name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Table name must be under {MAX_NAME_LENGTH} characters")
+
+    description = (req.get("description") or "").strip()
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+
+    fields = req.get("fields", [])
+    if not isinstance(fields, list):
+        raise HTTPException(status_code=400, detail="'fields' must be a list")
+    if len(fields) > MAX_FIELDS:
+        raise HTTPException(status_code=400, detail=f"Max {MAX_FIELDS} fields per table")
+    for f in fields:
+        if isinstance(f, dict) and f.get("type") and f["type"] not in VALID_FIELD_TYPES:
+            raise HTTPException(status_code=400, detail=f"Invalid field type '{f['type']}'. Valid: {sorted(VALID_FIELD_TYPES)}")
+
+    views = req.get("views", [])
+    if not isinstance(views, list):
+        raise HTTPException(status_code=400, detail="'views' must be a list")
+    if len(views) > MAX_VIEWS:
+        raise HTTPException(status_code=400, detail=f"Max {MAX_VIEWS} views per table")
+
     t = Table(
         id=new_id(),
         user_id=user.id,
-        name=req.get("name", "Untitled Table"),
-        description=req.get("description", ""),
-        fields=req.get("fields", []),
-        views=req.get("views", []),
+        name=name,
+        description=description,
+        fields=fields,
+        views=views,
     )
     db.add(t)
     await db.commit()
@@ -161,6 +198,35 @@ async def update_table(
     if not t:
         raise HTTPException(status_code=404, detail="Table not found")
 
+    if "name" in req:
+        name = (req["name"] or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Table name is required")
+        if len(name) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Table name must be under {MAX_NAME_LENGTH} characters")
+        req["name"] = name
+
+    if "description" in req:
+        desc = (req["description"] or "").strip()
+        if len(desc) > MAX_DESCRIPTION_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+        req["description"] = desc
+
+    if "fields" in req:
+        if not isinstance(req["fields"], list):
+            raise HTTPException(status_code=400, detail="'fields' must be a list")
+        if len(req["fields"]) > MAX_FIELDS:
+            raise HTTPException(status_code=400, detail=f"Max {MAX_FIELDS} fields per table")
+        for f in req["fields"]:
+            if isinstance(f, dict) and f.get("type") and f["type"] not in VALID_FIELD_TYPES:
+                raise HTTPException(status_code=400, detail=f"Invalid field type '{f['type']}'. Valid: {sorted(VALID_FIELD_TYPES)}")
+
+    if "views" in req:
+        if not isinstance(req["views"], list):
+            raise HTTPException(status_code=400, detail="'views' must be a list")
+        if len(req["views"]) > MAX_VIEWS:
+            raise HTTPException(status_code=400, detail=f"Max {MAX_VIEWS} views per table")
+
     changed_fields = [f for f in ("name", "description", "fields", "views") if f in req]
     for field in changed_fields:
         setattr(t, field, req[field])
@@ -194,7 +260,7 @@ async def delete_table(
 
     t_name = t.name
     t_id = t.id
-    db.delete(t)
+    await db.delete(t)
     await db.commit()
     await audit_log(db, user.id, "table_delete", "table", t_id, {"name": t_name}, request)
     await db.commit()
@@ -213,6 +279,9 @@ async def list_records(
     sort_field: str | None = Query(None),
     sort_dir: str | None = Query("asc"),
 ):
+    if sort_dir and sort_dir not in VALID_SORT_DIRS:
+        raise HTTPException(status_code=400, detail=f"sort_dir must be one of {sorted(VALID_SORT_DIRS)}")
+
     # Verify ownership
     result = await db.execute(
         select(Table).where(Table.id == table_id, Table.user_id == user.id)
@@ -254,10 +323,16 @@ async def create_record(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Table not found")
 
+    data = req.get("data", {})
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="'data' must be an object")
+    if len(data) > MAX_RECORD_DATA_KEYS:
+        raise HTTPException(status_code=400, detail=f"Record data must have at most {MAX_RECORD_DATA_KEYS} keys")
+
     record = TableRecord(
         id=new_id(),
         table_id=table_id,
-        data=req.get("data", {}),
+        data=data,
     )
     db.add(record)
     await db.commit()
@@ -326,7 +401,7 @@ async def delete_record(
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
 
-    db.delete(record)
+    await db.delete(record)
     await db.commit()
     await audit_log(db, user.id, "record_delete", "record", record_id, {"table_id": table_id}, request)
     await db.commit()
