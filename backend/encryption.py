@@ -1,6 +1,7 @@
 """Encryption utilities for storing API keys and secrets at rest."""
 
 import base64
+import hashlib
 import logging
 import os
 from cryptography.fernet import Fernet
@@ -14,12 +15,13 @@ _is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION"))
 def _get_key() -> bytes:
     """Get encryption key from environment.
 
-    Raises in production if ENCRYPTION_KEY is not configured.
+    Uses SHA-256 key derivation to ensure proper 32-byte key regardless
+    of input length. Raises in production if ENCRYPTION_KEY is not configured.
     Falls back to a dev-only key in local development with a warning.
     """
     if ENCRYPTION_KEY:
-        key = ENCRYPTION_KEY.encode()
-        return key.ljust(32, b'\0')[:32]
+        # Derive a proper 32-byte key using SHA-256 instead of null-byte padding
+        return hashlib.sha256(ENCRYPTION_KEY.encode()).digest()
 
     if _is_production:
         raise RuntimeError(
@@ -31,7 +33,7 @@ def _get_key() -> bytes:
         "ENCRYPTION_KEY not set — using insecure dev-only key. "
         "Do NOT use this in production."
     )
-    return b"stryda-dev-key-change-me!!!!!!!!!"[:32]
+    return hashlib.sha256(b"stryda-dev-key-change-me").digest()
 
 
 def encrypt_value(plaintext: str) -> str:

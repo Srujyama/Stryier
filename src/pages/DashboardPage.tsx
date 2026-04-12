@@ -4,7 +4,7 @@ import {
   GitBranch, Play, Shield, ChevronRight, Clock,
   MessageSquare, Cpu, Database, BookOpen,
   Activity, CheckCircle2, Bot, Zap, Plus,
-  TrendingUp, TrendingDown, ArrowRight,
+  ArrowRight, Sparkles,
   Users, Mail, Calendar, Store, Globe,
   Table2, FileText, BarChart3, ArrowLeftRight,
   Plug, BookTemplate, CreditCard, ClipboardList,
@@ -70,34 +70,13 @@ function SkeletonRow() {
   );
 }
 
-/* ── Demo data fallback ── */
-
-const DEMO_STATS: DashboardStats = {
-  total_workflows: 12,
-  active_workflows: 8,
-  total_runs: 847,
-  runs_today: 34,
-  pending_approvals: 3,
-  total_spend_this_month: 127.45,
-  budget_remaining: 372.55,
-  budget_utilization_pct: 25.5,
-  recent_runs: [
-    { id: 'r1', workflow_id: 'w1', workflow_name: 'Customer Onboarding', status: 'completed', current_node_id: '', input_data: {}, output_data: {}, node_results: {}, total_cost: 0.12, total_input_tokens: 1200, total_output_tokens: 800, started_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(), completed_at: new Date().toISOString() },
-    { id: 'r2', workflow_id: 'w2', workflow_name: 'Lead Scoring Pipeline', status: 'running', current_node_id: '', input_data: {}, output_data: {}, node_results: {}, total_cost: 0.08, total_input_tokens: 900, total_output_tokens: 600, started_at: new Date(Date.now() - 1000 * 60 * 2).toISOString(), completed_at: null },
-    { id: 'r3', workflow_id: 'w3', workflow_name: 'Weekly Report Generator', status: 'completed', current_node_id: '', input_data: {}, output_data: {}, node_results: {}, total_cost: 0.24, total_input_tokens: 2400, total_output_tokens: 1800, started_at: new Date(Date.now() - 1000 * 60 * 15).toISOString(), completed_at: new Date(Date.now() - 1000 * 60 * 12).toISOString() },
-    { id: 'r4', workflow_id: 'w4', workflow_name: 'Support Ticket Triage', status: 'failed', current_node_id: '', input_data: {}, output_data: {}, node_results: {}, total_cost: 0.03, total_input_tokens: 300, total_output_tokens: 100, started_at: new Date(Date.now() - 1000 * 60 * 30).toISOString(), completed_at: new Date(Date.now() - 1000 * 60 * 28).toISOString() },
-    { id: 'r5', workflow_id: 'w5', workflow_name: 'Content Repurposing', status: 'completed', current_node_id: '', input_data: {}, output_data: {}, node_results: {}, total_cost: 0.18, total_input_tokens: 1800, total_output_tokens: 1400, started_at: new Date(Date.now() - 1000 * 60 * 45).toISOString(), completed_at: new Date(Date.now() - 1000 * 60 * 40).toISOString() },
-  ],
-  pending_approval_items: [],
-};
-
 /* ── Feature Hub data ── */
 
 const CORE_FEATURES = [
   { label: 'Workflows', desc: 'AI-powered automations', icon: GitBranch, path: '/workflows', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
   { label: 'Agents', desc: 'Autonomous AI agents', icon: Cpu, path: '/agents', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
   { label: 'Chatbots', desc: 'Conversational AI', icon: MessageSquare, path: '/chatbots', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { label: 'Templates', desc: '60+ ready-to-use', icon: BookTemplate, path: '/templates', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
+  { label: 'Templates', desc: '100+ ready-to-use', icon: BookTemplate, path: '/templates', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
 ];
 
 const PLATFORM_FEATURES = [
@@ -191,51 +170,59 @@ export default function DashboardPage() {
     );
   }
 
-  const data = stats || DEMO_STATS;
+  const isNewAccount = !stats;
+  const data = stats || {
+    total_workflows: 0,
+    active_workflows: 0,
+    total_runs: 0,
+    runs_today: 0,
+    pending_approvals: 0,
+    total_spend_this_month: 0,
+    budget_remaining: 0,
+    budget_utilization_pct: 0,
+    recent_runs: [],
+    pending_approval_items: [],
+  };
 
   /* ── Derived values ── */
   const successfulRuns = data.recent_runs.filter(r => r.status === 'completed').length;
   const successRate = data.total_runs > 0
     ? Math.round((successfulRuns / Math.max(data.recent_runs.length, 1)) * 100)
-    : 98;
+    : 0;
 
   /* ── KPI card data ── */
   const kpiCards = [
     {
       label: 'Total Workflows',
       value: data.total_workflows,
-      sub: `${data.active_workflows} active`,
+      sub: data.active_workflows > 0 ? `${data.active_workflows} active` : 'none yet',
       icon: GitBranch,
       iconBg: 'bg-blue-500/10',
       iconColor: 'text-blue-600 dark:text-blue-400',
-      trend: { value: 12, positive: true },
     },
     {
       label: 'Total Runs',
       value: data.runs_today,
-      sub: 'today',
+      sub: data.runs_today > 0 ? 'today' : 'none today',
       icon: Activity,
       iconBg: 'bg-emerald-500/10',
       iconColor: 'text-emerald-600 dark:text-emerald-400',
-      trend: { value: 8, positive: true },
     },
     {
       label: 'Success Rate',
-      value: `${successRate}%`,
-      sub: `${data.total_runs} total runs`,
+      value: data.total_runs > 0 ? `${successRate}%` : '—',
+      sub: data.total_runs > 0 ? `${data.total_runs} total runs` : 'no runs yet',
       icon: CheckCircle2,
       iconBg: 'bg-violet-500/10',
       iconColor: 'text-violet-600 dark:text-violet-400',
-      trend: { value: 3, positive: true },
     },
     {
       label: 'Active Agents',
       value: data.active_workflows,
-      sub: `${data.pending_approvals} pending`,
+      sub: data.pending_approvals > 0 ? `${data.pending_approvals} pending` : 'none pending',
       icon: Bot,
       iconBg: 'bg-amber-500/10',
       iconColor: 'text-amber-600 dark:text-amber-400',
-      trend: { value: 5, positive: false },
     },
   ];
 
@@ -262,7 +249,9 @@ export default function DashboardPage() {
               {formatDate()}
             </p>
             <p className="text-sm text-muted-foreground/70 mt-1">
-              Your AI workspace is running smoothly.
+              {isNewAccount
+                ? 'Welcome to your AI workspace. Let\u2019s get started!'
+                : 'Your AI workspace is running smoothly.'}
             </p>
           </div>
           <Button
@@ -290,15 +279,6 @@ export default function DashboardPage() {
                 <div className={cn('w-10 h-10 rounded-full flex items-center justify-center', kpi.iconBg)}>
                   <kpi.icon size={18} className={kpi.iconColor} />
                 </div>
-                <div className={cn(
-                  'flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full',
-                  kpi.trend.positive
-                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
-                    : 'text-red-600 dark:text-red-400 bg-red-500/10',
-                )}>
-                  {kpi.trend.positive ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                  {kpi.trend.value}%
-                </div>
               </div>
               <p className="text-3xl font-semibold tracking-tight text-foreground">{kpi.value}</p>
               <p className="text-sm text-muted-foreground mt-1">{kpi.label}</p>
@@ -308,8 +288,35 @@ export default function DashboardPage() {
         ))}
       </div>
 
+      {/* ── Getting Started (new accounts only) ── */}
+      {isNewAccount && (
+        <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-10 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
+          <CardContent className="p-8 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500/20 to-violet-500/20 flex items-center justify-center mx-auto mb-4">
+              <Sparkles size={24} className="text-blue-600 dark:text-blue-400" />
+            </div>
+            <h2 className="text-xl font-semibold text-foreground mb-2">
+              Welcome to Stryda
+            </h2>
+            <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
+              Build AI-powered workflows, deploy autonomous agents, and automate your business — all without code. Start by creating your first workflow or explore our 100+ ready-made templates.
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <Button onClick={() => navigate('/workflows')} className="gap-2">
+                <Plus size={15} />
+                Create Workflow
+              </Button>
+              <Button variant="outline" onClick={() => navigate('/templates')} className="gap-2">
+                <BookTemplate size={15} />
+                Browse Templates
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* ── Quick Create ── */}
-      <div className="animate-fade-in-up mb-10" style={{ animationDelay: '320ms' }}>
+      <div className="animate-fade-in-up mb-10" style={{ animationDelay: isNewAccount ? '400ms' : '320ms' }}>
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-semibold text-foreground">Quick Create</h2>

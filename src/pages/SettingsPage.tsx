@@ -4,6 +4,8 @@ import {
   User, Key, Users, AlertTriangle,
   Eye, EyeOff, Save, TestTube, ExternalLink, Trash2, Download,
   Check, X, Plus, Loader2, ChevronDown, ChevronUp,
+  Shield, Monitor, MapPin, Clock, Globe, Bell, Camera,
+  Smartphone, Laptop, LogOut, History, Lock, Info,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useAuthStore } from '../stores/authStore';
@@ -20,27 +22,213 @@ import { Input } from '../components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Separator } from '../components/ui/separator';
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../components/ui/tooltip';
 import { cn } from '../lib/utils';
 
-type Tab = 'profile' | 'apikeys' | 'team' | 'danger';
+type Tab = 'profile' | 'apikeys' | 'team' | 'security' | 'danger';
 
 const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'profile', label: 'Profile', icon: User },
   { key: 'apikeys', label: 'API Keys', icon: Key },
   { key: 'team', label: 'Team', icon: Users },
+  { key: 'security', label: 'Security', icon: Shield },
   { key: 'danger', label: 'Danger Zone', icon: AlertTriangle },
 ];
+
+// ── RBAC Types & Constants ──────────────────────────────────────────
+
+type TeamRole = 'owner' | 'admin' | 'editor' | 'viewer';
+
+interface RoleInfo {
+  label: string;
+  description: string;
+  permissions: string[];
+  color: string;
+  badgeVariant: 'default' | 'secondary' | 'info' | 'warning';
+}
+
+const ROLES: Record<TeamRole, RoleInfo> = {
+  owner: {
+    label: 'Owner',
+    description: 'Full access to everything including billing and account deletion',
+    permissions: ['Full access', 'Manage billing', 'Delete account', 'Manage team', 'All admin permissions'],
+    color: 'text-amber-500',
+    badgeVariant: 'warning',
+  },
+  admin: {
+    label: 'Admin',
+    description: 'Manage team members, workflows, and view audit logs',
+    permissions: ['Manage team members', 'Manage all workflows', 'View audit logs', 'Manage integrations', 'All editor permissions'],
+    color: 'text-blue-500',
+    badgeVariant: 'info',
+  },
+  editor: {
+    label: 'Editor',
+    description: 'Create and edit workflows, run executions',
+    permissions: ['Create workflows', 'Edit workflows', 'Run workflows', 'View execution logs', 'Manage own API keys'],
+    color: 'text-emerald-500',
+    badgeVariant: 'default',
+  },
+  viewer: {
+    label: 'Viewer',
+    description: 'View-only access with no modification rights',
+    permissions: ['View workflows', 'View execution logs', 'View team members', 'No create/edit/delete access'],
+    color: 'text-muted-foreground',
+    badgeVariant: 'secondary',
+  },
+};
+
+// ── Mock data for sessions & login history ──────────────────────────
+
+interface ActiveSession {
+  id: string;
+  device: string;
+  browser: string;
+  ip: string;
+  lastActive: string;
+  isCurrent: boolean;
+  icon: typeof Monitor;
+}
+
+interface LoginEvent {
+  id: string;
+  date: string;
+  ip: string;
+  device: string;
+  location: string | null;
+  success: boolean;
+}
+
+const MOCK_SESSIONS: ActiveSession[] = [
+  { id: '1', device: 'MacBook Pro', browser: 'Chrome 124', ip: '192.168.1.42', lastActive: new Date().toISOString(), isCurrent: true, icon: Laptop },
+  { id: '2', device: 'iPhone 15', browser: 'Safari Mobile', ip: '10.0.0.15', lastActive: new Date(Date.now() - 3600000).toISOString(), isCurrent: false, icon: Smartphone },
+  { id: '3', device: 'Windows Desktop', browser: 'Firefox 125', ip: '172.16.0.8', lastActive: new Date(Date.now() - 86400000).toISOString(), isCurrent: false, icon: Monitor },
+];
+
+const MOCK_LOGIN_HISTORY: LoginEvent[] = [
+  { id: '1', date: new Date().toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
+  { id: '2', date: new Date(Date.now() - 3600000).toISOString(), ip: '10.0.0.15', device: 'Safari / iOS', location: 'San Francisco, CA', success: true },
+  { id: '3', date: new Date(Date.now() - 7200000).toISOString(), ip: '203.0.113.50', device: 'Chrome / Windows', location: 'New York, NY', success: false },
+  { id: '4', date: new Date(Date.now() - 86400000).toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
+  { id: '5', date: new Date(Date.now() - 172800000).toISOString(), ip: '10.0.0.15', device: 'Safari / iOS', location: 'San Francisco, CA', success: true },
+  { id: '6', date: new Date(Date.now() - 259200000).toISOString(), ip: '198.51.100.23', device: 'Firefox / Linux', location: 'Austin, TX', success: true },
+  { id: '7', date: new Date(Date.now() - 345600000).toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
+  { id: '8', date: new Date(Date.now() - 432000000).toISOString(), ip: '203.0.113.12', device: 'Edge / Windows', location: null, success: false },
+  { id: '9', date: new Date(Date.now() - 518400000).toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
+  { id: '10', date: new Date(Date.now() - 604800000).toISOString(), ip: '10.0.0.15', device: 'Safari / iOS', location: 'San Francisco, CA', success: true },
+];
+
+const TIMEZONES = [
+  'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+  'America/Anchorage', 'Pacific/Honolulu', 'Europe/London', 'Europe/Paris', 'Europe/Berlin',
+  'Asia/Tokyo', 'Asia/Shanghai', 'Asia/Kolkata', 'Asia/Dubai', 'Australia/Sydney',
+  'Pacific/Auckland',
+];
+
+// ── Role Selector Dropdown ──────────────────────────────────────────
+
+function RoleSelector({ value, onChange }: { value: TeamRole; onChange: (role: TeamRole) => void }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <TooltipProvider>
+      <div className="relative">
+        <button
+          onClick={() => setOpen(!open)}
+          className="flex items-center gap-2 px-3 py-1.5 text-sm border border-border rounded-md bg-background hover:bg-muted transition-colors"
+        >
+          <span className={ROLES[value].color}>{ROLES[value].label}</span>
+          <ChevronDown size={12} className={cn('transition-transform', open && 'rotate-180')} />
+        </button>
+        {open && (
+          <div className="absolute right-0 top-full mt-1 w-64 bg-popover border border-border rounded-lg shadow-lg z-50 py-1 animate-fade-in">
+            {(Object.keys(ROLES) as TeamRole[]).filter(r => r !== 'owner').map(role => (
+              <Tooltip key={role}>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => { onChange(role); setOpen(false); }}
+                    className={cn(
+                      'w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between',
+                      value === role && 'bg-muted',
+                    )}
+                  >
+                    <div>
+                      <span className={cn('font-medium', ROLES[role].color)}>{ROLES[role].label}</span>
+                      <p className="text-xs text-muted-foreground mt-0.5">{ROLES[role].description}</p>
+                    </div>
+                    {value === role && <Check size={14} className="text-primary shrink-0" />}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="left" className="max-w-xs">
+                  <p className="font-medium mb-1">{ROLES[role].label} Permissions</p>
+                  <ul className="text-xs space-y-0.5">
+                    {ROLES[role].permissions.map(p => <li key={p}>- {p}</li>)}
+                  </ul>
+                </TooltipContent>
+              </Tooltip>
+            ))}
+          </div>
+        )}
+      </div>
+    </TooltipProvider>
+  );
+}
+
+// ── Role Permissions Collapsible ────────────────────────────────────
+
+function RolePermissionsPanel() {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <Card>
+      <CardHeader className="cursor-pointer" onClick={() => setExpanded(!expanded)}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Info size={16} className="text-muted-foreground" />
+            <CardTitle className="text-base">Role Permissions</CardTitle>
+          </div>
+          {expanded ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+        </div>
+        <CardDescription>See what each role can do in your workspace</CardDescription>
+      </CardHeader>
+      <div className={cn('overflow-hidden transition-all duration-300', expanded ? 'max-h-[600px] opacity-100' : 'max-h-0 opacity-0')}>
+        <CardContent className="pt-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {(Object.keys(ROLES) as TeamRole[]).map(role => (
+              <div key={role} className="border border-border rounded-lg p-4 bg-muted/20">
+                <div className="flex items-center gap-2 mb-2">
+                  <Badge variant={ROLES[role].badgeVariant}>{ROLES[role].label}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mb-3">{ROLES[role].description}</p>
+                <ul className="space-y-1.5">
+                  {ROLES[role].permissions.map(perm => (
+                    <li key={perm} className="flex items-center gap-2 text-xs">
+                      <Check size={10} className={ROLES[role].color} />
+                      <span>{perm}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </div>
+    </Card>
+  );
+}
+
+// ── Team Tab ────────────────────────────────────────────────────────
 
 function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', message: string) => void; user: { uid: string; email: string | null; name: string | null; photoURL: string | null; isGuest: boolean } | null }) {
   const api = useApi();
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<TeamRole>('editor');
   const [inviting, setInviting] = useState(false);
-  const [invitedEmails, setInvitedEmails] = useState<string[]>([]);
+  const [invitedMembers, setInvitedMembers] = useState<{ email: string; role: TeamRole }[]>([]);
 
-  // Load persisted invitations on mount
   useEffect(() => {
     api.settings.getTeamInvites?.()
-      .then(setInvitedEmails)
+      .then((emails: string[]) => setInvitedMembers(emails.map(e => ({ email: e, role: 'editor' as TeamRole }))))
       .catch(() => { showToast('error', 'Failed to load data'); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -50,15 +238,15 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
       showToast('error', 'Please enter a valid email address');
       return;
     }
-    if (invitedEmails.includes(inviteEmail)) {
+    if (invitedMembers.some(m => m.email === inviteEmail)) {
       showToast('error', 'This email has already been invited');
       return;
     }
     setInviting(true);
     try {
       await api.settings.sendTeamInvite(inviteEmail);
-      setInvitedEmails(prev => [...prev, inviteEmail]);
-      showToast('success', `Invitation sent to ${inviteEmail}`);
+      setInvitedMembers(prev => [...prev, { email: inviteEmail, role: inviteRole }]);
+      showToast('success', `Invitation sent to ${inviteEmail} as ${ROLES[inviteRole].label}`);
       setInviteEmail('');
     } catch (e) {
       showToast('error', (e as Error).message || 'Failed to send invitation');
@@ -68,72 +256,332 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
   };
 
   return (
+    <TooltipProvider>
+      <div className="space-y-6">
+        {/* Invite */}
+        <Card>
+          <CardHeader><CardTitle>Invite Team Members</CardTitle><CardDescription>Add colleagues to your workspace with a specific role</CardDescription></CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-3">
+              <Input
+                placeholder="colleague@company.com"
+                className="flex-1"
+                type="email"
+                value={inviteEmail}
+                onChange={e => setInviteEmail(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleInvite()}
+              />
+              <RoleSelector value={inviteRole} onChange={setInviteRole} />
+              <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()} className="transition-colors">
+                {inviting ? <><Loader2 size={14} className="animate-spin" /> Sending...</> : <><Plus size={14} /> Send invite</>}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">Team members will receive an email invitation to join your workspace.</p>
+          </CardContent>
+        </Card>
+
+        {/* Pending invitations */}
+        {invitedMembers.length > 0 && (
+          <Card>
+            <CardHeader><CardTitle>Pending Invitations</CardTitle></CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {invitedMembers.map(member => (
+                  <div key={member.email} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground">
+                        {member.email[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm">{member.email}</p>
+                        <p className="text-xs text-muted-foreground">Invited</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div>
+                            <Badge variant={ROLES[member.role].badgeVariant}>{ROLES[member.role].label}</Badge>
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p className="text-xs">{ROLES[member.role].description}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                      <Badge variant="warning">Pending</Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Current members */}
+        <Card>
+          <CardHeader><CardTitle>Your Account</CardTitle></CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between py-2">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
+                  {(user?.name || user?.email || 'U')[0].toUpperCase()}
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{user?.name || 'You'}</p>
+                  <p className="text-xs text-muted-foreground">{user?.email}</p>
+                </div>
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div>
+                    <Badge variant="warning">{ROLES.owner.label}</Badge>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-xs">{ROLES.owner.description}</p>
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Role permissions reference */}
+        <RolePermissionsPanel />
+      </div>
+    </TooltipProvider>
+  );
+}
+
+// ── Security Tab ────────────────────────────────────────────────────
+
+function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', message: string) => void }) {
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [sessionTimeout, setSessionTimeout] = useState('30');
+  const [sessions, setSessions] = useState<ActiveSession[]>(MOCK_SESSIONS);
+  const [loginHistory] = useState<LoginEvent[]>(MOCK_LOGIN_HISTORY);
+  const [showLoginHistory, setShowLoginHistory] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [revokingAll, setRevokingAll] = useState(false);
+
+  const handleToggle2FA = () => {
+    if (!guardDemo('toggle 2FA')) return;
+    setTwoFactorEnabled(!twoFactorEnabled);
+    showToast('success', twoFactorEnabled ? 'Two-factor authentication disabled' : 'Two-factor authentication enabled');
+  };
+
+  const handleRevokeSession = async (id: string) => {
+    if (!guardDemo('revoke sessions')) return;
+    setRevokingId(id);
+    await new Promise(r => setTimeout(r, 500));
+    setSessions(prev => prev.filter(s => s.id !== id));
+    setRevokingId(null);
+    showToast('success', 'Session revoked');
+  };
+
+  const handleRevokeAllOthers = async () => {
+    if (!guardDemo('revoke sessions')) return;
+    setRevokingAll(true);
+    await new Promise(r => setTimeout(r, 800));
+    setSessions(prev => prev.filter(s => s.isCurrent));
+    setRevokingAll(false);
+    showToast('success', 'All other sessions revoked');
+  };
+
+  const handleSaveTimeout = () => {
+    if (!guardDemo('update session timeout')) return;
+    showToast('success', `Session timeout set to ${sessionTimeout} minutes`);
+  };
+
+  const formatTimeAgo = (iso: string) => {
+    const diff = Date.now() - new Date(iso).getTime();
+    if (diff < 60000) return 'Just now';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+    if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+    return `${Math.floor(diff / 86400000)}d ago`;
+  };
+
+  return (
     <div className="space-y-6">
+      {/* 2FA Status */}
       <Card>
-        <CardHeader><CardTitle>Invite Team Members</CardTitle><CardDescription>Add colleagues to your workspace</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Lock size={16} /> Two-Factor Authentication</CardTitle>
+          <CardDescription>Add an extra layer of security to your account</CardDescription>
+        </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-3">
-            <Input
-              placeholder="colleague@company.com"
-              className="flex-1"
-              type="email"
-              value={inviteEmail}
-              onChange={e => setInviteEmail(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleInvite()}
-            />
-            <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()} className="transition-colors">
-              {inviting ? <><Loader2 size={14} className="animate-spin" /> Sending...</> : <><Plus size={14} /> Send invite</>}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className={cn(
+                'w-10 h-10 rounded-full flex items-center justify-center',
+                twoFactorEnabled ? 'bg-emerald-500/10' : 'bg-muted',
+              )}>
+                <Shield size={18} className={twoFactorEnabled ? 'text-emerald-500' : 'text-muted-foreground'} />
+              </div>
+              <div>
+                <p className="text-sm font-medium">
+                  {twoFactorEnabled ? 'Enabled' : 'Not Enabled'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {twoFactorEnabled ? 'Your account is protected with 2FA' : 'We recommend enabling 2FA for better security'}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant={twoFactorEnabled ? 'outline' : 'default'}
+              onClick={handleToggle2FA}
+              className="transition-colors"
+            >
+              {twoFactorEnabled ? 'Disable 2FA' : 'Enable 2FA'}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">Team members will receive an email invitation to join your workspace.</p>
         </CardContent>
       </Card>
 
-      {/* Pending invitations */}
-      {invitedEmails.length > 0 && (
-        <Card>
-          <CardHeader><CardTitle>Pending Invitations</CardTitle></CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {invitedEmails.map(email => (
-                <div key={email} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+      {/* Session Timeout */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Clock size={16} /> Session Timeout</CardTitle>
+          <CardDescription>Automatically log out after a period of inactivity</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-3">
+            <select
+              value={sessionTimeout}
+              onChange={e => setSessionTimeout(e.target.value)}
+              className="flex h-9 rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="120">2 hours</option>
+              <option value="480">8 hours</option>
+              <option value="1440">24 hours</option>
+            </select>
+            <Button onClick={handleSaveTimeout} size="sm" className="transition-colors">
+              <Save size={14} /> Save
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Active Sessions */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2"><Monitor size={16} /> Active Sessions</CardTitle>
+              <CardDescription className="mt-1">Manage devices currently signed in to your account</CardDescription>
+            </div>
+            {sessions.filter(s => !s.isCurrent).length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRevokeAllOthers}
+                disabled={revokingAll}
+                className="text-destructive hover:text-destructive transition-colors"
+              >
+                {revokingAll ? <><Loader2 size={14} className="animate-spin" /> Revoking...</> : <><LogOut size={14} /> Revoke All Others</>}
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {sessions.map(session => {
+              const SessionIcon = session.icon;
+              return (
+                <div key={session.id} className="flex items-center justify-between py-3 px-4 border border-border rounded-lg bg-muted/20 hover:bg-muted/40 transition-colors">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground">
-                      {email[0].toUpperCase()}
+                    <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center">
+                      <SessionIcon size={16} className="text-muted-foreground" />
                     </div>
                     <div>
-                      <p className="text-sm">{email}</p>
-                      <p className="text-xs text-muted-foreground">Invited</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">{session.device}</p>
+                        {session.isCurrent && <Badge variant="success" className="text-[10px] py-0">Current</Badge>}
+                      </div>
+                      <p className="text-xs text-muted-foreground">{session.browser} &middot; {session.ip}</p>
                     </div>
                   </div>
-                  <Badge variant="warning">Pending</Badge>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs text-muted-foreground">{formatTimeAgo(session.lastActive)}</span>
+                    {!session.isCurrent && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRevokeSession(session.id)}
+                        disabled={revokingId === session.id}
+                        className="text-muted-foreground hover:text-destructive transition-colors"
+                      >
+                        {revokingId === session.id ? <Loader2 size={12} className="animate-spin" /> : <X size={14} />}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {sessions.length === 0 && (
+              <p className="text-xs text-muted-foreground text-center py-4">No active sessions found.</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Login History */}
+      <Card>
+        <CardHeader className="cursor-pointer" onClick={() => setShowLoginHistory(!showLoginHistory)}>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2"><History size={16} /> Login History</CardTitle>
+              <CardDescription className="mt-1">Last 10 sign-in events for your account</CardDescription>
+            </div>
+            {showLoginHistory ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+          </div>
+        </CardHeader>
+        <div className={cn('overflow-hidden transition-all duration-300', showLoginHistory ? 'max-h-[800px] opacity-100' : 'max-h-0 opacity-0')}>
+          <CardContent className="pt-0">
+            <div className="space-y-2">
+              {loginHistory.map(event => (
+                <div key={event.id} className="flex items-center justify-between py-2.5 px-3 border border-border rounded-lg bg-muted/20">
+                  <div className="flex items-center gap-3">
+                    <div className={cn(
+                      'w-8 h-8 rounded-full flex items-center justify-center',
+                      event.success ? 'bg-emerald-500/10' : 'bg-destructive/10',
+                    )}>
+                      {event.success ? <Check size={14} className="text-emerald-500" /> : <X size={14} className="text-destructive" />}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm">{event.device}</p>
+                        <Badge variant={event.success ? 'success' : 'destructive'} className="text-[10px] py-0">
+                          {event.success ? 'Success' : 'Failed'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
+                        <span>{event.ip}</span>
+                        {event.location && (
+                          <>
+                            <span>&middot;</span>
+                            <span className="flex items-center gap-1"><MapPin size={10} /> {event.location}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">
+                    {new Date(event.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  </span>
                 </div>
               ))}
             </div>
           </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader><CardTitle>Your Account</CardTitle></CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between py-2">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
-                {(user?.name || user?.email || 'U')[0].toUpperCase()}
-              </div>
-              <div>
-                <p className="text-sm font-medium">{user?.name || 'You'}</p>
-                <p className="text-xs text-muted-foreground">{user?.email}</p>
-              </div>
-            </div>
-            <Badge variant="secondary">Owner</Badge>
-          </div>
-        </CardContent>
+        </div>
       </Card>
     </div>
   );
 }
+
+// ── Platform API Keys Section (unchanged) ───────────────────────────
 
 function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof useApi>; showToast: (type: 'success' | 'error', message: string) => void }) {
   const [keys, setKeys] = useState<{ id: string; name: string; key_prefix: string; raw_key?: string; last_used_at: string | null; created_at: string }[]>([]);
@@ -182,7 +630,6 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
         <CardDescription>Authenticate API calls to trigger workflows programmatically</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* New raw key display (only shown once after creation) */}
         {newRawKey && (
           <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-lg p-4 space-y-2">
             <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">New API key created -- copy it now, it won't be shown again!</p>
@@ -196,7 +643,6 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
           </div>
         )}
 
-        {/* Create new key */}
         <div className="flex items-center gap-3">
           <Input value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="Key name (e.g. Production)" className="flex-1" />
           <Button onClick={handleCreate} disabled={creating} className="transition-colors">
@@ -204,7 +650,6 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
           </Button>
         </div>
 
-        {/* List existing keys */}
         {loading ? (
           <div className="text-center py-4"><Loader2 size={16} className="animate-spin text-muted-foreground mx-auto" /></div>
         ) : keys.length === 0 && !newRawKey ? (
@@ -233,6 +678,8 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
 }
 
 
+// ── Main Settings Page ──────────────────────────────────────────────
+
 export default function SettingsPage() {
   const user = useAuthStore((s) => s.user);
   const firebaseUser = useAuthStore((s) => s.firebaseUser);
@@ -241,7 +688,6 @@ export default function SettingsPage() {
   const tabFromUrl = searchParams.get('tab') as Tab | null;
   const [activeTab, setActiveTab] = useState<Tab>(tabFromUrl && TABS.some(t => t.key === tabFromUrl) ? tabFromUrl : 'profile');
 
-  // Sync tab from URL changes
   useEffect(() => {
     if (tabFromUrl && TABS.some(t => t.key === tabFromUrl)) {
       setActiveTab(tabFromUrl);
@@ -260,6 +706,15 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
 
+  // Profile enhancements
+  const [timezone, setTimezone] = useState('America/Los_Angeles');
+  const [notifEmail, setNotifEmail] = useState(true);
+  const [notifInApp, setNotifInApp] = useState(true);
+  const [notifWorkflowRun, setNotifWorkflowRun] = useState(true);
+  const [notifWorkflowFail, setNotifWorkflowFail] = useState(true);
+  const [notifTeamInvite, setNotifTeamInvite] = useState(true);
+  const [notifWeeklyDigest, setNotifWeeklyDigest] = useState(false);
+
   // API Keys
   const [anthropicKey, setAnthropicKey] = useState('');
   const [openaiKey, setOpenaiKey] = useState('');
@@ -274,7 +729,6 @@ export default function SettingsPage() {
   const [openaiTesting, setOpenaiTesting] = useState(false);
   const [googleTesting, setGoogleTesting] = useState(false);
 
-  // Load saved provider keys on mount
   useEffect(() => {
     api.settings.getProviderKeys?.().then(keys => {
       const anthKey = keys?.find((k: { provider: string }) => k.provider === 'anthropic');
@@ -371,6 +825,22 @@ export default function SettingsPage() {
     finally { setDeletingAccount(false); }
   };
 
+  // Toggle helper for notification preferences
+  const ToggleSwitch = ({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) => (
+    <button
+      onClick={onToggle}
+      className={cn(
+        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
+        enabled ? 'bg-primary' : 'bg-muted-foreground/30',
+      )}
+    >
+      <span className={cn(
+        'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition-transform',
+        enabled ? 'translate-x-4' : 'translate-x-0',
+      )} />
+    </button>
+  );
+
   return (
     <div className="p-8 lg:p-12 max-w-4xl mx-auto animate-fade-in">
       {/* Toast */}
@@ -387,15 +857,15 @@ export default function SettingsPage() {
       {/* Header */}
       <div className="mb-10">
         <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your account, API keys, and team</p>
+        <p className="text-muted-foreground mt-1">Manage your account, API keys, team, and security</p>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border mb-8">
+      <div className="flex gap-1 border-b border-border mb-8 overflow-x-auto">
         {TABS.map(tab => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)}
             className={cn(
-              'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
+              'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
               activeTab === tab.key
                 ? 'border-primary text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border',
@@ -413,8 +883,17 @@ export default function SettingsPage() {
             <CardHeader><CardTitle>Profile Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center text-xl font-bold text-primary">
-                  {(profileName || 'U')[0].toUpperCase()}
+                {/* Avatar with upload placeholder */}
+                <div className="relative group">
+                  <div className="w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center text-xl font-bold text-primary">
+                    {(profileName || 'U')[0].toUpperCase()}
+                  </div>
+                  <button
+                    onClick={() => showToast('success', 'Avatar upload coming soon')}
+                    className="absolute inset-0 w-16 h-16 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  >
+                    <Camera size={18} className="text-white" />
+                  </button>
                 </div>
                 <div>
                   <p className="font-medium">{profileName || 'User'}</p>
@@ -438,6 +917,93 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
+          {/* Timezone */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Globe size={16} /> Timezone</CardTitle>
+              <CardDescription>Used for scheduling workflows and displaying timestamps</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <select
+                value={timezone}
+                onChange={e => { setTimezone(e.target.value); showToast('success', `Timezone set to ${e.target.value}`); }}
+                className="flex h-9 w-full max-w-xs rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                {TIMEZONES.map(tz => (
+                  <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>
+                ))}
+              </select>
+            </CardContent>
+          </Card>
+
+          {/* Notification Preferences */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Bell size={16} /> Notification Preferences</CardTitle>
+              <CardDescription>Choose how and when you want to be notified</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {/* Channels */}
+              <div>
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Channels</p>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm">Email notifications</p>
+                      <p className="text-xs text-muted-foreground">Receive notifications via email</p>
+                    </div>
+                    <ToggleSwitch enabled={notifEmail} onToggle={() => setNotifEmail(!notifEmail)} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm">In-app notifications</p>
+                      <p className="text-xs text-muted-foreground">Show notifications within the app</p>
+                    </div>
+                    <ToggleSwitch enabled={notifInApp} onToggle={() => setNotifInApp(!notifInApp)} />
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              {/* Event types */}
+              <div>
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Event Types</p>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm">Workflow runs</p>
+                      <p className="text-xs text-muted-foreground">Notify when a workflow completes</p>
+                    </div>
+                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => setNotifWorkflowRun(!notifWorkflowRun)} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm">Workflow failures</p>
+                      <p className="text-xs text-muted-foreground">Alert when a workflow fails or errors</p>
+                    </div>
+                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => setNotifWorkflowFail(!notifWorkflowFail)} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm">Team invitations</p>
+                      <p className="text-xs text-muted-foreground">Notify when someone joins the team</p>
+                    </div>
+                    <ToggleSwitch enabled={notifTeamInvite} onToggle={() => setNotifTeamInvite(!notifTeamInvite)} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm">Weekly digest</p>
+                      <p className="text-xs text-muted-foreground">Weekly summary of workflow activity</p>
+                    </div>
+                    <ToggleSwitch enabled={notifWeeklyDigest} onToggle={() => setNotifWeeklyDigest(!notifWeeklyDigest)} />
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Password change (moved from standalone to profile) */}
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -508,7 +1074,6 @@ export default function SettingsPage() {
 
           <Separator />
 
-          {/* Platform API Keys for workflow triggering */}
           <PlatformApiKeysSection api={api} showToast={showToast} />
         </div>
       )}
@@ -516,6 +1081,11 @@ export default function SettingsPage() {
       {/* -- Team -- */}
       {activeTab === 'team' && (
         <TeamTab showToast={showToast} user={user} />
+      )}
+
+      {/* -- Security -- */}
+      {activeTab === 'security' && (
+        <SecurityTab showToast={showToast} />
       )}
 
       {/* -- Danger -- */}

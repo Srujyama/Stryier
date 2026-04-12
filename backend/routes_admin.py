@@ -23,10 +23,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
-# Admin emails that can be promoted — hardcoded for security
-ADMIN_EMAILS = [
-    "srujanyamali@berkeley.edu",
-]
+# Admin emails that can be promoted — configurable via env var
+_admin_emails_raw = os.getenv("ADMIN_EMAILS", "srujanyamali@berkeley.edu")
+ADMIN_EMAILS = [e.strip() for e in _admin_emails_raw.split(",") if e.strip()]
 
 # All available add-on keys
 ALL_ADDONS = [

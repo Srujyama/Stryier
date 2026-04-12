@@ -128,12 +128,7 @@ function renderWidget(widget: Widget) {
 }
 
 export default function DashboardBuilderPage() {
-  const [widgets, setWidgets] = useState<Widget[]>([
-    { id: newWidgetId(), type: 'kpi', title: 'Total Workflow Runs', col: 0, row: 0, width: 1, height: 1, dataSource: 'Workflow Runs', config: {} },
-    { id: newWidgetId(), type: 'bar_chart', title: 'Weekly API Calls', col: 1, row: 0, width: 2, height: 1, dataSource: 'API Calls', config: {} },
-    { id: newWidgetId(), type: 'line_chart', title: 'Revenue Trend', col: 0, row: 1, width: 2, height: 1, dataSource: 'Revenue', config: {} },
-    { id: newWidgetId(), type: 'counter', title: 'Total Contacts', col: 2, row: 1, width: 1, height: 1, dataSource: 'Contacts Added', config: {} },
-  ]);
+  const [widgets, setWidgets] = useState<Widget[]>([]);
   const [showAddWidget, setShowAddWidget] = useState(false);
   const [editingWidget, setEditingWidget] = useState<string | null>(null);
 

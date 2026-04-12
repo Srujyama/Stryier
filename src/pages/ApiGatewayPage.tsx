@@ -78,11 +78,15 @@ export default function ApiGatewayPage() {
   const [tryItResult, setTryItResult] = useState<string | null>(null);
   const [tryItLoading, setTryItLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<ApiEndpointItem[]>('/api/gateway/endpoints')
       .then(setEndpoints)
-      .catch(() => {})
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load endpoints');
+        if (import.meta.env.DEV) console.error('[ApiGatewayPage] Fetch error:', e);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -152,6 +156,21 @@ export default function ApiGatewayPage() {
   );
 
   if (loading) return <SkeletonLoader />;
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center max-w-sm">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <Globe size={20} className="text-destructive" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load API Gateway</h3>
+          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <Button onClick={() => window.location.reload()} variant="outline" size="sm">Try again</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">

@@ -1,13 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Mail, Plus, Search, Send, Clock, FileText, Users, ChevronRight, Star, Paperclip, Trash2, Inbox, X } from 'lucide-react';
-import { auth } from '../lib/firebase';
+import { useState } from 'react';
+import { Mail, Plus, Search, Send, FileText, Users, ChevronRight, Star, Inbox, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
-
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 interface EmailMsg {
   id: string; from: string; to: string; subject: string; body: string;
@@ -25,22 +22,6 @@ interface Campaign {
   scheduled_at: string | null; created_at: string;
 }
 
-// Demo data
-const DEMO_INBOX: EmailMsg[] = [
-  { id: '1', from: 'sarah@acme.com', to: 'me', subject: 'Partnership Opportunity', body: 'Hi, I would like to discuss a potential partnership...', is_read: false, is_starred: true, sent_at: '2025-01-15T10:30:00Z' },
-  { id: '2', from: 'john@startup.io', to: 'me', subject: 'API Integration Question', body: 'We are looking to integrate your API into our workflow...', is_read: true, is_starred: false, sent_at: '2025-01-15T09:15:00Z' },
-  { id: '3', from: 'team@github.com', to: 'me', subject: 'New PR needs review', body: 'A new pull request has been opened on your repository...', is_read: true, is_starred: false, sent_at: '2025-01-14T16:00:00Z' },
-];
-
-const DEMO_TEMPLATES: EmailTemplate[] = [
-  { id: 't1', name: 'Welcome Email', subject: 'Welcome to {{company_name}}!', body: 'Hi {{first_name}},\n\nWelcome to {{company_name}}! We are excited to have you on board.\n\nBest regards,\n{{sender_name}}', variables: ['first_name', 'company_name', 'sender_name'], created_at: '2025-01-10T00:00:00Z' },
-  { id: 't2', name: 'Follow-up', subject: 'Following up on our conversation', body: 'Hi {{first_name}},\n\nI wanted to follow up on our recent conversation about {{topic}}.\n\nLet me know if you have any questions.\n\nBest,\n{{sender_name}}', variables: ['first_name', 'topic', 'sender_name'], created_at: '2025-01-08T00:00:00Z' },
-];
-
-const DEMO_CAMPAIGNS: Campaign[] = [
-  { id: 'c1', name: 'Q1 Newsletter', template_id: 't1', status: 'sent', audience_count: 500, sent_count: 487, open_rate: 34.2, scheduled_at: null, created_at: '2025-01-05T00:00:00Z' },
-  { id: 'c2', name: 'Product Launch', template_id: 't2', status: 'scheduled', audience_count: 1200, sent_count: 0, open_rate: 0, scheduled_at: '2025-02-01T09:00:00Z', created_at: '2025-01-14T00:00:00Z' },
-];
 
 function getInitials(email: string) {
   const name = email.split('@')[0];
@@ -66,9 +47,9 @@ const CAMPAIGN_STATUS_STYLE: Record<string, string> = {
 };
 
 export default function EmailPage() {
-  const [inbox, setInbox] = useState<EmailMsg[]>(DEMO_INBOX);
-  const [templates, setTemplates] = useState<EmailTemplate[]>(DEMO_TEMPLATES);
-  const [campaigns, setCampaigns] = useState<Campaign[]>(DEMO_CAMPAIGNS);
+  const [inbox, setInbox] = useState<EmailMsg[]>([]);
+  const [templates, setTemplates] = useState<EmailTemplate[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [selectedEmail, setSelectedEmail] = useState<EmailMsg | null>(null);
   const [showCompose, setShowCompose] = useState(false);
   const [composeData, setComposeData] = useState({ to: '', subject: '', body: '' });
@@ -275,6 +256,15 @@ export default function EmailPage() {
             </Card>
           )}
 
+          {templates.length === 0 && !showNewTemplate ? (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
+                <FileText size={24} className="opacity-40" />
+              </div>
+              <p className="text-sm font-medium">No templates yet</p>
+              <p className="text-xs mt-1">Create reusable email templates with variables</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {templates.map(t => (
               <Card key={t.id} className="rounded-xl hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 overflow-hidden">
@@ -298,6 +288,7 @@ export default function EmailPage() {
               </Card>
             ))}
           </div>
+          )}
         </TabsContent>
 
         {/* Campaigns */}
@@ -362,6 +353,15 @@ export default function EmailPage() {
             </Card>
           )}
 
+          {campaigns.length === 0 && !showCampaignWizard ? (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
+                <Users size={24} className="opacity-40" />
+              </div>
+              <p className="text-sm font-medium">No campaigns yet</p>
+              <p className="text-xs mt-1">Create your first email campaign to reach your audience</p>
+            </div>
+          ) : campaigns.length > 0 && (
           <div className="border rounded-xl overflow-hidden bg-card">
             <table className="w-full text-sm">
               <thead>
@@ -399,6 +399,7 @@ export default function EmailPage() {
               </tbody>
             </table>
           </div>
+          )}
         </TabsContent>
       </Tabs>
     </div>

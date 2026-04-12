@@ -97,6 +97,11 @@ async def init_db():
                 ("agents", "permission_scopes", "TEXT DEFAULT '[]'"),
                 ("agents", "kill_switch", "BOOLEAN DEFAULT 0"),
                 ("agents", "dangerous_action_approval", "TEXT DEFAULT '[]'"),
+                # Approval decision notes and reject reason
+                ("approvals", "notes", "TEXT"),
+                ("approvals", "reject_reason", "TEXT"),
+                # Audit log integrity hash
+                ("audit_logs", "integrity_hash", "TEXT DEFAULT ''"),
             ]
             for table, column, col_type in migrations:
                 try:
