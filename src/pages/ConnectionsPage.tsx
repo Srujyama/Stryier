@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plug, Search, Check, ExternalLink, X,
-  Key, ArrowRight, Globe, Loader2, Unplug, Clock, RefreshCw, AlertTriangle,
+  Key, ArrowRight, Globe, Loader2, Unplug, RefreshCw,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -11,7 +11,7 @@ import { cn } from '../lib/utils';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
-import { Card, CardContent } from '../components/ui/card';
+import { Card } from '../components/ui/card';
 
 function AppIcon({ app, size = 'sm' }: { app: CatalogApp; size?: 'sm' | 'lg' }) {
   const [imgError, setImgError] = useState(false);
@@ -237,18 +237,23 @@ export default function ConnectionsPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="mb-10">
-        <h1 className="text-3xl font-semibold tracking-tight">Connections</h1>
-        <p className="text-muted-foreground mt-1">Connect your apps and services — {catalog.length} integrations available</p>
+      {/* Page header */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <Plug size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Connections</h1>
+            <p className="text-sm text-muted-foreground">Connect your apps and services -- {catalog.length} integrations available</p>
+          </div>
+        </div>
       </div>
 
       {/* Search + Categories */}
-      <div className="flex flex-col md:flex-row gap-4 mb-8">
-        <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search integrations..." className="pl-9" />
-        </div>
+      <div className="relative mb-6">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search integrations..." className="pl-9" />
       </div>
 
       {/* Category tabs */}
@@ -265,8 +270,28 @@ export default function ConnectionsPage() {
         ))}
       </div>
 
+      {/* Loading state */}
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i} className="rounded-xl border p-5 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-muted animate-pulse" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/3 bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-1/3 bg-muted animate-pulse rounded" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="h-3 w-full bg-muted animate-pulse rounded" />
+                <div className="h-3 w-4/5 bg-muted animate-pulse rounded" />
+              </div>
+              <div className="border-t border-border pt-3">
+                <div className="h-3 w-1/2 bg-muted animate-pulse rounded" />
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : (
         <div className="space-y-10">
           {/* Connected */}
@@ -275,36 +300,64 @@ export default function ConnectionsPage() {
               <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-widest mb-4 flex items-center gap-2">
                 <Check size={12} className="text-success" /> Connected ({connectedApps.length})
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {connectedApps.map(app => {
                   const conn = connections.find(c => c.provider === app.id);
                   const isExpired = conn?.is_expired || conn?.status === 'expired';
                   const expiresSoon = conn?.expires_soon;
                   return (
-                  <Card key={app.id} className={cn("group", isExpired && "border-destructive/30")}>
-                    <CardContent className="p-4 flex items-center gap-3">
-                      <AppIcon app={app} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{app.name}</p>
-                        {isExpired ? (
-                          <p className="text-[10px] text-destructive flex items-center gap-1"><AlertTriangle size={10} /> Token expired</p>
-                        ) : expiresSoon ? (
-                          <p className="text-[10px] text-warning flex items-center gap-1"><Clock size={10} /> Expires soon</p>
-                        ) : (
-                          <p className="text-[10px] text-success">Connected</p>
-                        )}
+                  <Card key={app.id} className={cn(
+                    "group rounded-xl border p-5 space-y-3 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200",
+                    isExpired ? "border-l-2 border-l-red-500" : "border-l-2 border-l-emerald-500"
+                  )}>
+                    {/* Card header */}
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <AppIcon app={app} />
+                        <h3 className="text-sm font-semibold truncate">{app.name}</h3>
                       </div>
-                      {(isExpired || expiresSoon) && app.auth_type === 'oauth2' && (
-                        <Button variant="ghost" size="sm" onClick={() => handleRefresh(app.id)} disabled={refreshingId === app.id}
-                          className="text-muted-foreground hover:text-foreground shrink-0" title="Refresh token">
-                          {refreshingId === app.id ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                        </Button>
+                      {isExpired ? (
+                        <Badge variant="destructive" className="text-[10px] shrink-0 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+                          Expired
+                        </Badge>
+                      ) : expiresSoon ? (
+                        <Badge variant="warning" className="text-[10px] shrink-0 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                          Expiring
+                        </Badge>
+                      ) : (
+                        <Badge variant="success" className="text-[10px] shrink-0 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                          Connected
+                        </Badge>
                       )}
-                      <Button variant="ghost" size="sm" onClick={() => handleDisconnect(app.id)} disabled={disconnectingId === app.id}
-                        className="text-muted-foreground hover:text-destructive shrink-0">
-                        {disconnectingId === app.id ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
-                      </Button>
-                    </CardContent>
+                    </div>
+
+                    {/* Card body */}
+                    <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                      {app.description || 'Connected integration'}
+                    </p>
+
+                    {/* Card footer */}
+                    <div className="border-t border-border pt-3 flex items-center justify-between">
+                      <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                        {app.action_count > 0 && <span>{app.action_count} actions</span>}
+                        {app.trigger_count > 0 && <span>{app.trigger_count} triggers</span>}
+                      </div>
+                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        {(isExpired || expiresSoon) && app.auth_type === 'oauth2' && (
+                          <Button variant="ghost" size="sm" onClick={() => handleRefresh(app.id)} disabled={refreshingId === app.id}
+                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" title="Refresh token">
+                            {refreshingId === app.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" onClick={() => handleDisconnect(app.id)} disabled={disconnectingId === app.id}
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" title="Disconnect">
+                          {disconnectingId === app.id ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />}
+                        </Button>
+                      </div>
+                    </div>
                   </Card>
                   );
                 })}
@@ -318,33 +371,43 @@ export default function ConnectionsPage() {
               <Globe size={12} /> {activeCategory || 'All apps'} ({availableApps.length})
             </h2>
             {availableApps.length === 0 && (
-              <div className="text-center py-16">
-                <Plug size={24} className="text-muted-foreground/30 mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">No integrations found{search ? ` for "${search}"` : ''}</p>
+              <div className="text-center py-20">
+                <Plug size={48} className="text-muted-foreground/20 mx-auto mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No integrations found</h3>
+                <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
+                  {search ? `No results for "${search}". Try a different search term.` : 'No integrations available in this category.'}
+                </p>
               </div>
             )}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {availableApps.map((app, i) => (
-                <Card key={app.id} className="group hover:border-foreground/10 transition-colors animate-fade-in" style={{ animationDelay: `${i * 20}ms` }}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start gap-3 mb-3">
+                <Card key={app.id} className="group rounded-xl border p-5 space-y-3 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 animate-fade-in" style={{ animationDelay: `${i * 20}ms` }}>
+                  {/* Card header */}
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
                       <AppIcon app={app} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{app.name}</p>
-                        <p className="text-[11px] text-muted-foreground line-clamp-1">{app.description}</p>
-                      </div>
+                      <h3 className="text-sm font-semibold truncate">{app.name}</h3>
                     </div>
-                    <div className="flex items-center gap-1.5 mb-3 flex-wrap">
+                  </div>
+
+                  {/* Card body */}
+                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                    {app.description || 'Connect this integration'}
+                  </p>
+
+                  {/* Card footer */}
+                  <div className="border-t border-border pt-3 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
                       {app.action_count > 0 && <Badge variant="secondary" className="text-[10px]">{app.action_count} actions</Badge>}
                       {app.trigger_count > 0 && <Badge variant="info" className="text-[10px]">{app.trigger_count} triggers</Badge>}
                     </div>
-                    <Button size="sm" className="w-full" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
-                      {connectingId === app.id ? <><Loader2 size={12} className="animate-spin" /> Connecting...</> :
-                        app.auth_type === 'oauth2' ? <>Sign in with {app.name}</> :
-                        app.auth_type === 'api_key' ? <><Key size={12} /> Connect with API key</> :
-                        <><ArrowRight size={12} /> Connect</>}
+                    <Button size="sm" className="h-7 text-xs" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
+                      {connectingId === app.id ? <><Loader2 size={10} className="animate-spin" /> ...</> :
+                        app.auth_type === 'oauth2' ? <>Sign in</> :
+                        app.auth_type === 'api_key' ? <><Key size={10} /> Connect</> :
+                        <><ArrowRight size={10} /> Connect</>}
                     </Button>
-                  </CardContent>
+                  </div>
                 </Card>
               ))}
             </div>

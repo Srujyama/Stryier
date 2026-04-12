@@ -172,11 +172,11 @@ export default function BillingPage() {
   const activeAddonKeys = activeAddons.map(a => a.addon_key);
 
   return (
-    <div className="p-8 lg:p-12 max-w-5xl mx-auto animate-fade-in">
+    <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
       {/* Toast */}
       {toast && (
         <div className={cn(
-          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-fade-in border',
+          'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg animate-fade-in border',
           toast.type === 'error'
             ? 'bg-card border-destructive/20 text-destructive'
             : 'bg-card border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
@@ -186,12 +186,16 @@ export default function BillingPage() {
         </div>
       )}
 
-      <div className="mb-10">
+      <div className="mb-8">
         <div className="flex items-center gap-3 mb-1">
-          <CreditCard size={24} className="text-muted-foreground" />
-          <h1 className="text-3xl font-semibold tracking-tight">Billing</h1>
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <CreditCard size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Billing</h1>
+            <p className="text-sm text-muted-foreground">Manage your subscription, add-ons, and usage</p>
+          </div>
         </div>
-        <p className="text-muted-foreground">Manage your subscription, add-ons, and usage</p>
       </div>
 
       <div className="space-y-8">
@@ -221,19 +225,25 @@ export default function BillingPage() {
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[
-                { label: 'Tasks used', value: `${usageStats?.runsThisMonth ?? '—'}`, limit: currentPlan === 'free' ? '100' : 'Unlimited' },
-                { label: 'Workflows', value: `${usageStats?.workflows ?? '—'}`, limit: currentPlan === 'free' ? '5' : 'Unlimited' },
-                { label: 'Team members', value: '1', limit: currentPlan === 'free' ? '1' : activeAddonKeys.includes('team_collab') ? '25' : '1' },
-                { label: 'AI models', value: currentPlan === 'free' ? '3' : '22', limit: currentPlan === 'free' ? '3' : '22' },
+                { label: 'Tasks used', value: `${usageStats?.runsThisMonth ?? '—'}`, limit: currentPlan === 'free' ? '100' : 'Unlimited', numValue: usageStats?.runsThisMonth ?? 0, numLimit: currentPlan === 'free' ? 100 : 0 },
+                { label: 'Workflows', value: `${usageStats?.workflows ?? '—'}`, limit: currentPlan === 'free' ? '5' : 'Unlimited', numValue: usageStats?.workflows ?? 0, numLimit: currentPlan === 'free' ? 5 : 0 },
+                { label: 'Team members', value: '1', limit: currentPlan === 'free' ? '1' : activeAddonKeys.includes('team_collab') ? '25' : '1', numValue: 1, numLimit: currentPlan === 'free' ? 1 : 25 },
+                { label: 'AI models', value: currentPlan === 'free' ? '3' : '22', limit: currentPlan === 'free' ? '3' : '22', numValue: currentPlan === 'free' ? 3 : 22, numLimit: currentPlan === 'free' ? 3 : 22 },
               ].map((s, i) => {
                 const Icon = STAT_ICONS[i];
+                const pct = s.numLimit > 0 ? Math.min((s.numValue / s.numLimit) * 100, 100) : 0;
                 return (
-                  <div key={s.label} className="bg-muted/50 rounded-lg p-3 border border-border/50">
-                    <div className="flex items-center gap-1.5 mb-1">
+                  <div key={s.label} className="bg-muted/30 rounded-xl p-4 border border-border/50 hover:shadow-sm transition-shadow">
+                    <div className="flex items-center gap-1.5 mb-2">
                       <Icon size={12} className="text-muted-foreground" />
-                      <p className="text-xs text-muted-foreground uppercase tracking-widest">{s.label}</p>
+                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">{s.label}</p>
                     </div>
-                    <p className="text-lg font-semibold">{s.value} <span className="text-xs text-muted-foreground font-normal">/ {s.limit}</span></p>
+                    <p className="text-lg font-bold tracking-tight">{s.value} <span className="text-xs text-muted-foreground font-normal">/ {s.limit}</span></p>
+                    {s.numLimit > 0 && (
+                      <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
+                        <div className={cn('h-full rounded-full transition-all duration-500', pct > 80 ? 'bg-amber-500' : 'bg-primary/60')} style={{ width: `${pct}%` }} />
+                      </div>
+                    )}
                   </div>
                 );
               })}

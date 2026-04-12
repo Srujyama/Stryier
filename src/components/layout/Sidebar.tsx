@@ -1,16 +1,16 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
   MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
-  Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe,
+  Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
-import { Separator } from '../ui/separator';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -19,32 +19,99 @@ import {
 import { cn } from '../../lib/utils';
 import { useThemeStore } from '../../stores/themeStore';
 
-const mainNav = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/workflows', icon: GitBranch, label: 'Workflows' },
-  { to: '/chatbots', icon: MessageSquare, label: 'Chatbots' },
-  { to: '/agents', icon: Cpu, label: 'Agents' },
-  { to: '/tables', icon: Table2, label: 'Tables' },
-  { to: '/forms', icon: FileText, label: 'Forms' },
-  { to: '/import', icon: ArrowLeftRight, label: 'Import' },
-  { to: '/crm', icon: Users, label: 'CRM' },
-  { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
-  { to: '/dashboard-builder', icon: BarChart3, label: 'Dashboards' },
-  { to: '/email', icon: Mail, label: 'Email' },
-  { to: '/scheduling', icon: Calendar, label: 'Scheduling' },
-  { to: '/marketplace', icon: Store, label: 'Marketplace' },
-  { to: '/api-gateway', icon: Globe, label: 'API Gateway' },
-  { to: '/approvals', icon: Shield, label: 'Approvals' },
-  { to: '/costs', icon: DollarSign, label: 'Cost Control' },
+// --- Section definitions ---
+
+interface NavItemDef {
+  to: string;
+  icon: typeof LayoutDashboard;
+  label: string;
+  badge?: string;
+}
+
+interface SectionDef {
+  key: string;
+  label: string;
+  items: NavItemDef[];
+}
+
+const sections: SectionDef[] = [
+  {
+    key: 'core',
+    label: 'Core',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/workflows', icon: GitBranch, label: 'Workflows' },
+      { to: '/agents', icon: Cpu, label: 'Agents' },
+      { to: '/chatbots', icon: MessageSquare, label: 'Chatbots' },
+    ],
+  },
+  {
+    key: 'data',
+    label: 'Data',
+    items: [
+      { to: '/tables', icon: Table2, label: 'Tables' },
+      { to: '/forms', icon: FileText, label: 'Forms' },
+      { to: '/crm', icon: Users, label: 'CRM' },
+    ],
+  },
+  {
+    key: 'tools',
+    label: 'Tools',
+    items: [
+      { to: '/email', icon: Mail, label: 'Email' },
+      { to: '/scheduling', icon: Calendar, label: 'Scheduling' },
+      { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
+      { to: '/dashboard-builder', icon: BarChart3, label: 'Dashboards' },
+    ],
+  },
+  {
+    key: 'platform',
+    label: 'Platform',
+    items: [
+      { to: '/marketplace', icon: Store, label: 'Marketplace' },
+      { to: '/api-gateway', icon: Globe, label: 'API Gateway' },
+      { to: '/import', icon: ArrowLeftRight, label: 'Import' },
+    ],
+  },
+  {
+    key: 'admin',
+    label: 'Admin',
+    items: [
+      { to: '/approvals', icon: Shield, label: 'Approvals' },
+      { to: '/costs', icon: DollarSign, label: 'Cost Control' },
+      { to: '/memory', icon: Database, label: 'Memory' },
+      { to: '/templates', icon: BookTemplate, label: 'Templates' },
+      { to: '/connections', icon: Plug, label: 'Connections' },
+      { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
+      { to: '/billing', icon: CreditCard, label: 'Billing' },
+      { to: '/settings', icon: Settings, label: 'Settings' },
+    ],
+  },
 ];
 
-const secondaryNav = [
-  { to: '/memory', icon: Database, label: 'Memory' },
-  { to: '/templates', icon: BookTemplate, label: 'Templates' },
-  { to: '/connections', icon: Plug, label: 'Connections' },
-  { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
-  { to: '/billing', icon: CreditCard, label: 'Billing' },
-];
+// --- localStorage helpers ---
+
+const STORAGE_KEY = 'stryda-sidebar-sections';
+
+function loadCollapsedSections(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function saveCollapsedSections(state: Record<string, boolean>) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore
+  }
+}
+
+// --- Sub-components ---
 
 interface SidebarProps {
   collapsed: boolean;
@@ -54,7 +121,7 @@ interface SidebarProps {
 function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   const { theme, toggleTheme } = useThemeStore();
   const btn = (
-    <Button variant="ghost" size="icon" className="h-7 flex-1" onClick={toggleTheme}>
+    <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={toggleTheme}>
       {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
     </Button>
   );
@@ -69,9 +136,8 @@ function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   return btn;
 }
 
-function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: string; icon: typeof LayoutDashboard; label: string; badge?: string; collapsed: boolean }) {
+function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: NavItemDef & { collapsed: boolean }) {
   const location = useLocation();
-  // For links with query params (e.g. /settings?tab=billing), check manually
   const hasQuery = to.includes('?');
   const manualActive = hasQuery && location.pathname + location.search === to;
 
@@ -80,10 +146,10 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: s
       to={to}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-3 px-3 py-[5px] rounded-lg text-[13px] font-medium transition-all duration-150',
+          'group relative flex items-center gap-3 px-3 py-[6px] rounded-lg text-[13px] font-medium transition-all duration-200',
           (hasQuery ? manualActive : isActive)
-            ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-            : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/50',
+            ? 'bg-sidebar-accent/60 text-sidebar-accent-foreground before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-[2px] before:rounded-full before:bg-primary'
+            : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/40',
           collapsed && 'justify-center px-2',
         )
       }
@@ -109,10 +175,112 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: { to: s
   return link;
 }
 
+function CollapsibleSection({
+  section,
+  sidebarCollapsed,
+  isOpen,
+  onToggle,
+}: {
+  section: SectionDef;
+  sidebarCollapsed: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [maxHeight, setMaxHeight] = useState<string>(isOpen ? 'none' : '0px');
+
+  useEffect(() => {
+    if (!contentRef.current) return;
+    if (isOpen) {
+      // Expand: measure scroll height and set it, then switch to 'none' after transition
+      const h = contentRef.current.scrollHeight;
+      setMaxHeight(`${h}px`);
+      const timer = setTimeout(() => setMaxHeight('none'), 220);
+      return () => clearTimeout(timer);
+    } else {
+      // Collapse: set explicit height first so transition works, then set to 0
+      const h = contentRef.current.scrollHeight;
+      setMaxHeight(`${h}px`);
+      // Force reflow before collapsing
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setMaxHeight('0px');
+        });
+      });
+    }
+  }, [isOpen]);
+
+  // When sidebar is collapsed, show only icons in a flat list (no headers, no collapsing)
+  if (sidebarCollapsed) {
+    return (
+      <div className="space-y-px">
+        {section.items.map(item => (
+          <NavItem key={item.to} {...item} collapsed />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Section header */}
+      <button
+        onClick={onToggle}
+        className="flex items-center w-full px-3 py-1.5 group cursor-pointer"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70 select-none">
+          {section.label}
+        </span>
+        <ChevronDown
+          size={12}
+          className={cn(
+            'ml-auto text-muted-foreground/50 transition-transform duration-200 opacity-0 group-hover:opacity-100',
+            !isOpen && '-rotate-90',
+          )}
+        />
+      </button>
+
+      {/* Collapsible items */}
+      <div
+        ref={contentRef}
+        className="overflow-hidden transition-[max-height] duration-200 ease-in-out"
+        style={{ maxHeight }}
+      >
+        <div className="space-y-px">
+          {section.items.map(item => (
+            <NavItem key={item.to} {...item} collapsed={false} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- Main Sidebar ---
+
 export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { logout, user } = useAuthStore();
   const navigate = useNavigate();
   const isGuest = user?.isGuest;
+
+  // Section collapse state: true = expanded, false = collapsed
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    const saved = loadCollapsedSections();
+    const initial: Record<string, boolean> = {};
+    for (const s of sections) {
+      // Default to expanded; saved state stores collapsed (false) sections
+      initial[s.key] = saved[s.key] !== undefined ? saved[s.key] : true;
+    }
+    return initial;
+  });
+
+  const toggleSection = useCallback((key: string) => {
+    setOpenSections(prev => {
+      const next = { ...prev, [key]: !prev[key] };
+      saveCollapsedSections(next);
+      return next;
+    });
+  }, []);
 
   const handleLogout = async () => {
     await logout();
@@ -123,55 +291,62 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     <TooltipProvider delayDuration={0}>
       <aside
         className={cn(
-          'flex flex-col h-screen sticky top-0 bg-sidebar border-r border-sidebar-border transition-all duration-200',
+          'flex flex-col h-screen sticky top-0 border-r border-sidebar-border transition-all duration-200',
           collapsed ? 'w-16' : 'w-60',
         )}
+        style={{
+          background: 'linear-gradient(180deg, hsl(var(--sidebar-background)) 0%, hsl(var(--sidebar-background) / 0.97) 100%)',
+        }}
       >
-        {/* Logo */}
-        <div className={cn('flex items-center h-11 px-3 shrink-0', collapsed ? 'justify-center' : 'gap-2.5')}>
+        {/* Logo area - more spacious */}
+        <div className={cn(
+          'flex items-center h-14 px-3.5 shrink-0 border-b border-sidebar-border/50',
+          collapsed ? 'justify-center' : 'gap-2.5',
+        )}>
           <LogoIcon size={collapsed ? 22 : 24} />
           {!collapsed && (
-            <p className="text-sm font-semibold text-foreground truncate">Stryda</p>
+            <p className="text-sm font-semibold text-foreground truncate tracking-tight">Stryda</p>
           )}
         </div>
 
-        <Separator />
-
-        {/* All nav items — compact, no scroll */}
-        <nav className="flex-1 px-2 py-1.5 space-y-px overflow-hidden">
-          {mainNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
-
-          <div className="py-0.5"><Separator /></div>
-
-          {secondaryNav.map(item => <NavItem key={item.to} {...item} collapsed={collapsed} />)}
-
-          <div className="py-0.5"><Separator /></div>
-
-          <NavItem to="/settings" icon={Settings} label="Settings" collapsed={collapsed} />
+        {/* Nav sections */}
+        <nav className="flex-1 px-2 py-2 space-y-2 overflow-y-auto overflow-x-hidden scrollbar-thin">
+          {sections.map((section) => (
+            <CollapsibleSection
+              key={section.key}
+              section={section}
+              sidebarCollapsed={collapsed}
+              isOpen={openSections[section.key] ?? true}
+              onToggle={() => toggleSection(section.key)}
+            />
+          ))}
         </nav>
 
-        {/* Compact upgrade — only for free plan users */}
+        {/* Upgrade CTA */}
         {isGuest && !collapsed && (
-          <div className="px-3 pb-1">
+          <div className="px-3 pb-1.5">
             <Button size="sm" className="w-full h-7 text-xs" variant="outline" onClick={() => navigate('/login')}>
               Sign up free <ExternalLink size={11} />
             </Button>
           </div>
         )}
         {!isGuest && !collapsed && (
-          <div className="px-3 pb-1">
-            <Button size="sm" className="w-full h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground transition-colors" onClick={() => navigate('/billing')}>
+          <div className="px-3 pb-1.5">
+            <Button size="sm" className="w-full h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground transition-colors duration-200" onClick={() => navigate('/billing')}>
               Upgrade plan
             </Button>
           </div>
         )}
 
-        {/* User section */}
-        <div className={cn('px-2 py-1 shrink-0', collapsed && 'flex justify-center')}>
+        {/* User section - subtle top border, more padding */}
+        <div className={cn(
+          'px-2 py-2 shrink-0 border-t border-sidebar-border/60',
+          collapsed && 'flex justify-center',
+        )}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className={cn(
-                'flex items-center gap-2 w-full rounded-lg p-1.5 hover:bg-accent transition-colors text-left',
+                'flex items-center gap-2 w-full rounded-lg p-1.5 hover:bg-accent/50 transition-colors duration-200 text-left',
                 collapsed && 'justify-center p-1.5',
               )}>
                 <Avatar className="h-7 w-7">
@@ -215,9 +390,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </div>
 
         {/* Theme toggle + Collapse */}
-        <div className="px-2 py-1 shrink-0 border-t border-sidebar-border flex items-center gap-1">
+        <div className="px-2 py-1.5 shrink-0 border-t border-sidebar-border/40 flex items-center gap-1">
           <ThemeToggle collapsed={collapsed} />
-          <Button variant="ghost" size="icon" className="h-7 flex-1" onClick={onToggle}>
+          <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={onToggle}>
             {collapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
           </Button>
         </div>

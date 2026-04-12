@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Table2, Plus, Loader2, Search, Trash2, Database, Rows3, Sparkles } from 'lucide-react';
+import { Table2, Plus, Loader2, Search, Trash2, Database, Rows3, Sparkles, Clock } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -37,6 +37,16 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     throw new Error(`Backend error ${res.status}: ${text}`);
   }
   return res.json() as Promise<T>;
+}
+
+function formatRelativeTime(iso: string | null | undefined) {
+  if (!iso) return 'Just now';
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < 60000) return 'Just now';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  if (diff < 172800000) return 'Yesterday';
+  return `${Math.floor(diff / 86400000)}d ago`;
 }
 
 export default function TablesPage() {
@@ -137,10 +147,16 @@ export default function TablesPage() {
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      {/* Page header */}
       <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Tables</h1>
-          <p className="text-muted-foreground mt-1">Store and manage structured data like a spreadsheet</p>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <Database size={20} className="text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Tables</h1>
+            <p className="text-sm text-muted-foreground">Store and manage structured data like a spreadsheet</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
@@ -225,14 +241,32 @@ export default function TablesPage() {
         </div>
       )}
 
-      {/* Content */}
+      {/* Loading state */}
       {loading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={20} className="animate-spin text-muted-foreground" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i} className="rounded-xl border p-5 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-muted animate-pulse" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/3 bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-1/3 bg-muted animate-pulse rounded" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="h-3 w-full bg-muted animate-pulse rounded" />
+                <div className="h-3 w-4/5 bg-muted animate-pulse rounded" />
+              </div>
+              <div className="border-t border-border pt-3">
+                <div className="h-3 w-1/2 bg-muted animate-pulse rounded" />
+              </div>
+            </Card>
+          ))}
         </div>
       ) : tables.length === 0 ? (
+        /* Empty state */
         <div className="text-center py-20">
-          <Database size={28} className="text-muted-foreground/30 mx-auto mb-4" />
+          <Database size={48} className="text-muted-foreground/20 mx-auto mb-4" />
           <h3 className="text-lg font-semibold mb-2">No tables yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first table to start storing structured data
@@ -242,40 +276,54 @@ export default function TablesPage() {
           </Button>
         </div>
       ) : (
+        /* Card grid */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((t, i) => (
             <Card
               key={t.id}
               onClick={() => navigate(`/tables/${t.id}`)}
-              className="cursor-pointer hover:border-primary/40 transition-all hover:shadow-lg hover:shadow-primary/5 animate-fade-in group"
+              className="group cursor-pointer rounded-xl border p-5 space-y-3 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 animate-fade-in"
               style={{ animationDelay: `${i * 40}ms` }}
             >
-              <div className="p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              {/* Card header */}
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                     <Table2 size={16} className="text-primary" />
                   </div>
+                  <h3 className="text-sm font-semibold truncate">{t.name}</h3>
+                </div>
+                <Badge variant="secondary" className="text-[10px] shrink-0 flex items-center gap-1">
+                  <Rows3 size={10} /> {t.record_count} records
+                </Badge>
+              </div>
+
+              {/* Card body */}
+              <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                {t.description || 'No description'}
+              </p>
+
+              {/* Card footer */}
+              <div className="border-t border-border pt-3 flex items-center justify-between">
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    <Table2 size={10} /> {(t.fields || []).length} fields
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock size={10} /> {formatRelativeTime(t.updated_at || t.created_at)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={(e) => handleDeleteClick(t.id, e)}
                     disabled={deletingId === t.id}
-                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                    title="Delete"
                   >
                     {deletingId === t.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                   </Button>
-                </div>
-                <h3 className="font-semibold text-sm mb-1 truncate">{t.name}</h3>
-                <p className="text-xs text-muted-foreground truncate mb-3">
-                  {t.description || 'No description'}
-                </p>
-                <div className="flex items-center gap-3">
-                  <Badge variant="secondary" className="text-[10px] gap-1">
-                    <Table2 size={10} /> {(t.fields || []).length} fields
-                  </Badge>
-                  <Badge variant="secondary" className="text-[10px] gap-1">
-                    <Rows3 size={10} /> {t.record_count} records
-                  </Badge>
                 </div>
               </div>
             </Card>
@@ -300,9 +348,9 @@ export default function TablesPage() {
             />
             <div className="flex gap-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
-                {copilotLoading ? 'generating...' : 'generate'}
+                {copilotLoading ? 'Generating...' : 'Generate'}
               </Button>
-              <Button variant="outline" onClick={() => setShowCopilot(false)}>cancel</Button>
+              <Button variant="outline" onClick={() => setShowCopilot(false)}>Cancel</Button>
             </div>
           </div>
         </div>
