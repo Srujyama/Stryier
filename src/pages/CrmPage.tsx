@@ -115,9 +115,9 @@ export default function CrmPage() {
 
   useEffect(() => {
     Promise.all([
-      apiFetch<Contact[]>('/api/crm/contacts').catch(() => []),
-      apiFetch<Company[]>('/api/crm/companies').catch(() => []),
-      apiFetch<Deal[]>('/api/crm/deals').catch(() => []),
+      apiFetch<{ items: Contact[]; total: number }>('/api/crm/contacts').then(r => r.items).catch(() => []),
+      apiFetch<{ items: Company[]; total: number }>('/api/crm/companies').then(r => r.items).catch(() => []),
+      apiFetch<{ items: Deal[]; total: number }>('/api/crm/deals').then(r => r.items).catch(() => []),
     ]).then(([c, co, d]) => { setContacts(c); setCompanies(co); setDeals(d); }).finally(() => setLoading(false));
   }, []);
 
