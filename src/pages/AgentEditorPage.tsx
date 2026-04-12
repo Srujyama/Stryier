@@ -206,18 +206,26 @@ export default function AgentEditorPage() {
     setCatalogLoading(true);
     apiFetch<Integration[]>('/api/integrations/catalog')
       .then(setCatalog)
-      .catch(() => setCatalog([]))
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[AgentEditor] catalog:', e);
+        setCatalog([]);
+        showToast('error', 'Failed to load tool catalog');
+      })
       .finally(() => setCatalogLoading(false));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchRuns = useCallback(() => {
     if (!id) return;
     setRunsLoading(true);
     apiFetch<AgentRun[]>(`/api/agents/${id}/runs`)
       .then(setRuns)
-      .catch(() => setRuns([]))
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[AgentEditor] runs:', e);
+        setRuns([]);
+        showToast('error', 'Failed to load run history');
+      })
       .finally(() => setRunsLoading(false));
-  }, [id]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (activeTab === 'tools' && catalog.length === 0) fetchCatalog();
@@ -439,10 +447,37 @@ export default function AgentEditorPage() {
 
   if (!agent) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 size={20} className="animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Loading agent...</p>
+      <div className="min-h-screen bg-background">
+        {/* Skeleton header */}
+        <div className="bg-card border-b border-border px-6 py-4">
+          <div className="max-w-5xl mx-auto flex items-center gap-4">
+            <div className="w-8 h-8 rounded-lg bg-muted animate-pulse" />
+            <div className="w-10 h-10 rounded-xl bg-muted animate-pulse" />
+            <div className="flex-1 space-y-1.5">
+              <div className="h-5 w-44 bg-muted animate-pulse rounded" />
+              <div className="h-3 w-28 bg-muted animate-pulse rounded" />
+            </div>
+            <div className="h-6 w-16 bg-muted animate-pulse rounded-full" />
+          </div>
+        </div>
+        {/* Skeleton tabs */}
+        <div className="border-b border-border bg-card/50">
+          <div className="max-w-5xl mx-auto flex gap-4 py-3 px-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-5 w-20 bg-muted animate-pulse rounded" />
+            ))}
+          </div>
+        </div>
+        {/* Skeleton form */}
+        <div className="max-w-5xl mx-auto px-6 py-8">
+          <div className="max-w-2xl space-y-6">
+            {[80, 80, 192, 80, 40].map((h, i) => (
+              <div key={i} className="space-y-2">
+                <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+                <div className="bg-muted animate-pulse rounded-lg" style={{ height: `${h / 4}px` }} />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );

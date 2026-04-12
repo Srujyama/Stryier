@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Mail, Plus, Search, Send, FileText, Users, ChevronRight, Star, Inbox, X } from 'lucide-react';
+import { Mail, Plus, Search, Send, FileText, Users, ChevronRight, Star, Inbox, X, MailOpen, ArrowUpDown, Download } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
+import { cn } from '../lib/utils';
 
 interface EmailMsg {
   id: string; from: string; to: string; subject: string; body: string;
@@ -59,11 +60,51 @@ export default function EmailPage() {
   const [showCampaignWizard, setShowCampaignWizard] = useState(false);
   const [campaignStep, setCampaignStep] = useState(0);
   const [newCampaign, setNewCampaign] = useState({ name: '', template_id: '', audience_filter: '', schedule: '' });
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'starred'>('all');
+  const [inboxSortBy, setInboxSortBy] = useState<'newest' | 'oldest' | 'subject' | 'sender'>('newest');
 
-  const filteredInbox = inbox.filter(e =>
-    e.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    e.from.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredInbox = inbox.filter(e => {
+    if (inboxFilter === 'unread' && e.is_read) return false;
+    if (inboxFilter === 'starred' && !e.is_starred) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return e.subject.toLowerCase().includes(q) || e.from.toLowerCase().includes(q);
+    }
+    return true;
+  }).sort((a, b) => {
+    switch (inboxSortBy) {
+      case 'oldest': return (a.sent_at || '').localeCompare(b.sent_at || '');
+      case 'subject': return a.subject.localeCompare(b.subject);
+      case 'sender': return a.from.localeCompare(b.from);
+      default: return (b.sent_at || '').localeCompare(a.sent_at || '');
+    }
+  });
+
+  const inboxCounts = {
+    all: inbox.length,
+    unread: inbox.filter(e => !e.is_read).length,
+    starred: inbox.filter(e => e.is_starred).length,
+  };
+
+  const handleExportInbox = () => {
+    if (filteredInbox.length === 0) return;
+    const headers = ['From', 'To', 'Subject', 'Read', 'Starred', 'Sent At'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredInbox.map(e => [
+      esc(e.from), esc(e.to), esc(e.subject),
+      e.is_read ? 'Yes' : 'No',
+      e.is_starred ? 'Yes' : 'No',
+      esc(e.sent_at ? new Date(e.sent_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `emails-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleSendEmail = () => {
     if (!composeData.to || !composeData.subject) return;
@@ -102,7 +143,7 @@ export default function EmailPage() {
         <Card className="p-5 space-y-4 rounded-xl border-primary/30 shadow-lg">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground">New Email</h3>
-            <button onClick={() => setShowCompose(false)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
+            <button onClick={() => setShowCompose(false)} aria-label="Close compose" className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
               <X size={14} />
             </button>
           </div>
@@ -128,9 +169,57 @@ export default function EmailPage() {
 
         {/* Inbox */}
         <TabsContent value="inbox" className="space-y-4">
-          <div className="relative max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search emails..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9 rounded-lg" />
+          <div className="flex items-center gap-3">
+            <div className="relative max-w-sm flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder="Search emails..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9 rounded-lg" />
+            </div>
+            <div className="relative">
+              <select
+                value={inboxSortBy}
+                onChange={e => setInboxSortBy(e.target.value as typeof inboxSortBy)}
+                aria-label="Sort emails"
+                className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+              >
+                <option value="newest">Newest</option>
+                <option value="oldest">Oldest</option>
+                <option value="subject">Subject A–Z</option>
+                <option value="sender">Sender A–Z</option>
+              </select>
+              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            </div>
+            {filteredInbox.length > 0 && (
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleExportInbox}>
+                <Download size={14} /> Export ({filteredInbox.length})
+              </Button>
+            )}
+            <div className="flex gap-1">
+              {([
+                { key: 'all' as const, label: 'All', icon: Inbox, count: inboxCounts.all },
+                { key: 'unread' as const, label: 'Unread', icon: MailOpen, count: inboxCounts.unread },
+                { key: 'starred' as const, label: 'Starred', icon: Star, count: inboxCounts.starred },
+              ]).map(tab => (
+                <button
+                  key={tab.key}
+                  onClick={() => setInboxFilter(tab.key)}
+                  className={cn(
+                    'px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5',
+                    inboxFilter === tab.key
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  <tab.icon size={12} />
+                  {tab.label}
+                  {tab.count > 0 && (
+                    <span className={cn(
+                      'text-[10px] min-w-[16px] h-[16px] rounded-full flex items-center justify-center',
+                      inboxFilter === tab.key ? 'bg-primary-foreground/20' : 'bg-muted-foreground/10',
+                    )}>{tab.count}</span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex gap-4">

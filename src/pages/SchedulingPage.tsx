@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Plus, Clock, Copy, Check, Trash2, ExternalLink, ChevronLeft, ChevronRight, User, X, Link2 } from 'lucide-react';
+import { Calendar, Plus, Clock, Copy, Check, Trash2, ExternalLink, ChevronLeft, ChevronRight, User, X, Link2, Search, Loader2, ArrowUpDown, Download } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -94,15 +94,101 @@ export default function SchedulingPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
 
-  useEffect(() => {
-    apiFetch<SchedulingPageItem[]>('/api/scheduling/pages')
-      .then(setPages)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [pageStatusFilter, setPageStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [pageSortBy, setPageSortBy] = useState<'newest' | 'name' | 'duration'>('newest');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<'all' | 'confirmed' | 'pending' | 'cancelled'>('all');
+
+  const fetchData = () => {
+    setLoading(true);
+    setError(null);
+    Promise.all([
+      apiFetch<SchedulingPageItem[]>('/api/scheduling/pages'),
+      apiFetch<Booking[]>('/api/scheduling/bookings').catch(() => [] as Booking[]),
+    ])
+      .then(([p, b]) => { setPages(p); setBookings(b); })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load scheduling pages');
         if (import.meta.env.DEV) console.error('[SchedulingPage] Fetch error:', e);
       })
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchData(); }, []);
+
+  const activePageCount = pages.filter(p => p.is_active).length;
+  const inactivePageCount = pages.filter(p => !p.is_active).length;
+
+  const filteredPages = pages
+    .filter(p => {
+      if (pageStatusFilter === 'active' && !p.is_active) return false;
+      if (pageStatusFilter === 'inactive' && p.is_active) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (pageSortBy === 'name') return a.name.localeCompare(b.name);
+      if (pageSortBy === 'duration') return a.duration - b.duration;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+
+  const confirmedCount = bookings.filter(b => b.status === 'confirmed').length;
+  const pendingCount = bookings.filter(b => b.status === 'pending').length;
+  const cancelledCount = bookings.filter(b => b.status === 'cancelled').length;
+
+  const filteredBookings = bookings
+    .filter(b => {
+      if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return b.guest_name.toLowerCase().includes(q) || b.guest_email.toLowerCase().includes(q);
+      }
+      return true;
+    });
+
+  const handleExportBookings = () => {
+    const headers = ['Guest Name', 'Guest Email', 'Date', 'Start Time', 'End Time', 'Status', 'Page'];
+    const rows = filteredBookings.map(b => {
+      const pageName = pages.find(p => p.id === b.page_id)?.name || '';
+      return [
+        b.guest_name,
+        b.guest_email,
+        new Date(b.start_time).toLocaleDateString(),
+        new Date(b.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        new Date(b.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        b.status,
+        pageName,
+      ];
+    });
+    const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bookings_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDelete = async (id: string) => {
+    setDeletingId(id);
+    setConfirmDeleteId(null);
+    try {
+      await apiFetch(`/api/scheduling/pages/${id}`, { method: 'DELETE' });
+      setPages(prev => prev.filter(p => p.id !== id));
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[SchedulingPage] Delete error:', e);
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const handleCreate = async () => {
     if (!newPage.name) return;
@@ -114,11 +200,8 @@ export default function SchedulingPage() {
       setPages(prev => [...prev, p]);
       setNewPage({ name: '', slug: '', duration: 30, description: '' });
       setShowCreate(false);
-    } catch {
-      setPages(prev => [...prev, {
-        id: `sp_${Date.now()}`, ...newPage, is_active: true, availability, created_at: new Date().toISOString(),
-      }]);
-      setShowCreate(false);
+    } catch (e) {
+      setError(`Failed to create page: ${(e as Error).message || 'Unknown error'}`);
     }
   };
 
@@ -163,6 +246,47 @@ export default function SchedulingPage() {
           <Plus size={14} className="mr-1.5" /> New Page
         </Button>
       </div>
+
+      {/* Search bar */}
+      <div className="relative">
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          placeholder="Search pages, bookings, or guests..."
+          className="pl-9"
+        />
+      </div>
+
+      {/* Delete confirmation dialog */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-scheduling-title" className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" />
+                </div>
+                <div>
+                  <h2 id="delete-scheduling-title" className="text-lg font-semibold">Delete scheduling page</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {pages.find(p => p.id === confirmDeleteId)?.name || 'This page'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">
+                Are you sure? This will also cancel all future bookings for this page.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={() => handleDelete(confirmDeleteId)} className="flex-1">
+                  <Trash2 size={14} /> Delete
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Tabs defaultValue="pages" className="space-y-6">
         <TabsList className="bg-muted/50 p-1 rounded-lg">
@@ -239,6 +363,38 @@ export default function SchedulingPage() {
             </Card>
           )}
 
+          {/* Status filter + sort */}
+          {pages.length > 0 && (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1">
+                {(['all', 'active', 'inactive'] as const).map(f => {
+                  const count = f === 'all' ? pages.length : f === 'active' ? activePageCount : inactivePageCount;
+                  if (f !== 'all' && count === 0) return null;
+                  return (
+                    <button key={f} onClick={() => setPageStatusFilter(f)}
+                      className={cn('px-3 py-1.5 text-xs rounded-lg font-medium transition-colors capitalize',
+                        pageStatusFilter === f ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      )}>
+                      {f} {count > 0 && <span className="ml-1 opacity-60">{count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">{filteredPages.length} page{filteredPages.length !== 1 ? 's' : ''}</span>
+                <div className="relative">
+                  <ArrowUpDown size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                  <select value={pageSortBy} onChange={e => setPageSortBy(e.target.value as typeof pageSortBy)} aria-label="Sort scheduling pages"
+                    className="pl-7 pr-3 py-1.5 text-xs rounded-lg border bg-card text-foreground appearance-none cursor-pointer hover:border-foreground/20 transition-colors">
+                    <option value="newest">Newest</option>
+                    <option value="name">Name</option>
+                    <option value="duration">Duration</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
           {pages.length === 0 && !showCreate && (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
@@ -249,9 +405,18 @@ export default function SchedulingPage() {
             </div>
           )}
 
+          {filteredPages.length === 0 && pages.length > 0 && (
+            <div className="text-center py-12">
+              <Search size={24} className="mx-auto mb-3 text-muted-foreground/40" />
+              <p className="text-sm font-medium text-muted-foreground">No matching pages</p>
+              <button onClick={() => { setSearchQuery(''); setPageStatusFilter('all'); }}
+                className="text-xs text-primary hover:underline mt-2">Clear filters</button>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pages.map(page => (
-              <Card key={page.id} className="rounded-xl hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 overflow-hidden">
+            {filteredPages.map(page => (
+              <Card key={page.id} className="group rounded-xl hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 overflow-hidden">
                 <div className="p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="font-semibold text-sm text-foreground">{page.name}</h3>
@@ -266,9 +431,15 @@ export default function SchedulingPage() {
                     <span className="flex items-center gap-1"><Link2 size={12} /> /{page.slug}</span>
                   </div>
                 </div>
-                <div className="px-5 py-3 border-t bg-muted/10">
-                  <Button size="sm" variant="outline" className="w-full h-8 text-xs rounded-lg" onClick={() => copyEmbed(page)}>
+                <div className="px-5 py-3 border-t bg-muted/10 flex items-center gap-2">
+                  <Button size="sm" variant="outline" className="flex-1 h-8 text-xs rounded-lg" onClick={() => copyEmbed(page)}>
                     {copiedId === page.id ? <><Check size={12} className="mr-1.5" /> Copied!</> : <><Copy size={12} className="mr-1.5" /> Copy Embed Code</>}
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-lg" onClick={() => window.open(`${BASE_URL}/schedule/${page.slug}`, '_blank')} title="Open public page" aria-label={`Open public page ${page.name}`}>
+                    <ExternalLink size={12} />
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-destructive" onClick={() => setConfirmDeleteId(page.id)} disabled={deletingId === page.id} title="Delete" aria-label={`Delete scheduling page ${page.name}`}>
+                    {deletingId === page.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                   </Button>
                 </div>
               </Card>
@@ -277,13 +448,34 @@ export default function SchedulingPage() {
         </TabsContent>
 
         <TabsContent value="bookings" className="space-y-4">
-          <div className="flex gap-2">
-            <Button size="sm" variant={viewMode === 'list' ? 'default' : 'outline'} onClick={() => setViewMode('list')} className="h-8 text-xs rounded-lg">List View</Button>
-            <Button size="sm" variant={viewMode === 'calendar' ? 'default' : 'outline'} onClick={() => setViewMode('calendar')} className="h-8 text-xs rounded-lg">Calendar</Button>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1">
+              {(['all', 'confirmed', 'pending', 'cancelled'] as const).map(f => {
+                const count = f === 'all' ? bookings.length : f === 'confirmed' ? confirmedCount : f === 'pending' ? pendingCount : cancelledCount;
+                if (f !== 'all' && count === 0) return null;
+                return (
+                  <button key={f} onClick={() => setBookingStatusFilter(f)}
+                    className={cn('px-3 py-1.5 text-xs rounded-lg font-medium transition-colors capitalize',
+                      bookingStatusFilter === f ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                    )}>
+                    {f} {count > 0 && <span className="ml-1 opacity-60">{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2">
+              {filteredBookings.length > 0 && (
+                <Button size="sm" variant="outline" onClick={handleExportBookings} className="h-8 text-xs rounded-lg">
+                  <Download size={12} className="mr-1.5" /> Export ({filteredBookings.length})
+                </Button>
+              )}
+              <Button size="sm" variant={viewMode === 'list' ? 'default' : 'outline'} onClick={() => setViewMode('list')} className="h-8 text-xs rounded-lg">List View</Button>
+              <Button size="sm" variant={viewMode === 'calendar' ? 'default' : 'outline'} onClick={() => setViewMode('calendar')} className="h-8 text-xs rounded-lg">Calendar</Button>
+            </div>
           </div>
 
           {viewMode === 'list' ? (
-            bookings.length === 0 ? (
+            filteredBookings.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                 <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
                   <User size={32} className="opacity-40" />
@@ -293,7 +485,7 @@ export default function SchedulingPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {bookings.map(b => (
+                {filteredBookings.map(b => (
                   <Card key={b.id} className="rounded-xl hover:shadow-md transition-all duration-200 overflow-hidden">
                     <div className="p-4 flex items-center gap-4">
                       {/* Avatar */}

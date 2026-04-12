@@ -1,6 +1,9 @@
 """Team management routes — CRUD for teams and team members."""
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
+
+logger = logging.getLogger(__name__)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -10,6 +13,14 @@ from schemas import TeamMemberOut, TeamInvite
 from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/teams", tags=["teams"])
+
+# ── Validation constants ──
+import re
+MAX_TEAM_NAME_LENGTH = 200
+MAX_EMAIL_LENGTH = 320
+MAX_MEMBERS_PER_TEAM = 50
+VALID_ROLES = {"admin", "editor", "viewer"}
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 @router.get("")
@@ -26,7 +37,8 @@ async def get_my_team(
 
     if not team:
         # Auto-create a personal team
-        team = Team(id=new_id(), name=f"{user.name or user.email}'s Workspace", owner_id=user.id)
+        display = (user.name or user.email or "User")[:MAX_TEAM_NAME_LENGTH - 12]
+        team = Team(id=new_id(), name=f"{display}'s Workspace", owner_id=user.id)
         owner_member = TeamMember(
             id=new_id(), team_id=team.id, user_id=user.id,
             role="owner", invited_email=user.email or "",
@@ -66,16 +78,35 @@ async def invite_member(
     db: AsyncSession = Depends(get_db),
 ):
     """Invite a team member by email."""
+    # Validate inputs
+    email = (req.email or "").strip().lower()
+    if not email or len(email) > MAX_EMAIL_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Email is required and must be under {MAX_EMAIL_LENGTH} characters")
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Invalid email format")
+    if req.role not in VALID_ROLES:
+        raise HTTPException(status_code=400, detail=f"Invalid role '{req.role}'. Valid: {sorted(VALID_ROLES)}")
+    if email == (user.email or "").lower():
+        raise HTTPException(status_code=400, detail="You cannot invite yourself")
+
     result = await db.execute(select(Team).where(Team.owner_id == user.id))
     team = result.scalar_one_or_none()
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
 
+    # Enforce member limit
+    from sqlalchemy import func
+    count_result = await db.execute(
+        select(func.count()).select_from(TeamMember).where(TeamMember.team_id == team.id)
+    )
+    if (count_result.scalar() or 0) >= MAX_MEMBERS_PER_TEAM:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_MEMBERS_PER_TEAM} members per team")
+
     # Check if already invited
     existing = await db.execute(
         select(TeamMember).where(
             TeamMember.team_id == team.id,
-            TeamMember.invited_email == req.email,
+            TeamMember.invited_email == email,
         )
     )
     if existing.scalar_one_or_none():
@@ -86,11 +117,11 @@ async def invite_member(
         team_id=team.id,
         user_id=user.id,  # Track inviter; will be updated to invitee's ID when they accept
         role=req.role,
-        invited_email=req.email,
+        invited_email=email,
     )
     db.add(member)
     await db.commit()
-    await audit_log(db, user.id, "member_add", "team_member", member.id, {"email": req.email, "role": req.role, "team_id": team.id}, request)
+    await audit_log(db, user.id, "member_add", "team_member", member.id, {"email": email, "role": req.role, "team_id": team.id}, request)
     await db.commit()
 
     # Send notification (best effort)
@@ -98,14 +129,14 @@ async def invite_member(
         from notifications import create_notification
         await create_notification(
             db=db, user_id=user.id, type="team_invite",
-            title=f"Invited {req.email} to your team",
-            body=f"{req.email} has been invited as {req.role}.",
+            title=f"Invited {email} to your team",
+            body=f"{email} has been invited as {req.role}.",
             link="/settings?tab=team",
         )
     except Exception:
-        pass
+        logger.warning("Failed to create notification for team invite of %s", email, exc_info=True)
 
-    return {"status": "invited", "email": req.email, "role": req.role}
+    return {"status": "invited", "email": email, "role": req.role}
 
 
 @router.delete("/members/{member_id}")
@@ -131,7 +162,7 @@ async def remove_member(
 
     member_email = member.invited_email
     member_role = member.role
-    db.delete(member)
+    await db.delete(member)
     await db.commit()
     await audit_log(db, user.id, "member_remove", "team_member", member_id, {"email": member_email, "role": member_role, "team_id": team.id}, request)
     await db.commit()

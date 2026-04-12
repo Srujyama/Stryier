@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2, MessageSquare, Cpu, Table2, FileText, Search, Zap } from 'lucide-react';
+import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2, MessageSquare, Cpu, Table2, FileText, Search, Zap, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowUpDown, Download } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { TemplateOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -137,6 +137,7 @@ export default function TemplatesPage() {
   const [productType, setProductType] = useState<ProductType>('all');
   const [selectedCat, setSelectedCat] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'name' | 'product'>('name');
   const navigate = useNavigate();
   const api = useApi();
 
@@ -181,10 +182,28 @@ export default function TemplatesPage() {
       results.push(...staticFiltered);
     }
 
+    results.sort((a, b) => {
+      switch (sortBy) {
+        case 'product': return (a.product || '').localeCompare(b.product || '') || a.name.localeCompare(b.name);
+        default: return a.name.localeCompare(b.name);
+      }
+    });
+
     return results;
   };
 
   const filtered = getFilteredTemplates();
+
+  // ── Pagination ──
+  const PAGE_SIZE = 12;
+  const [page, setPage] = useState(1);
+  // Reset page when filters change
+  useEffect(() => { setPage(1); }, [productType, selectedCat, searchQuery, sortBy]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedTemplates = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const startItem = (safePage - 1) * PAGE_SIZE + 1;
+  const endItem = Math.min(safePage * PAGE_SIZE, filtered.length);
 
   const handleCloneWorkflow = async (id: string) => {
     setCloning(id);
@@ -206,6 +225,26 @@ export default function TemplatesPage() {
       form: '/forms',
     };
     navigate(routes[template.product] || '/templates', { state: { templateName: template.name, templateDescription: template.description } });
+  };
+
+  const handleExportTemplates = () => {
+    if (filtered.length === 0) return;
+    const headers = ['Name', 'Product', 'Category', 'Description'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filtered.map(t => [
+      esc(t.name),
+      esc((t as any).product || 'workflow'),
+      esc((t as any).category || (t as any).template_category || ''),
+      esc(t.description),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `templates-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const getProductIcon = (product: string) => {
@@ -300,6 +339,33 @@ export default function TemplatesPage() {
         </div>
       )}
 
+      {/* Sort + Export toolbar */}
+      {!loading && filtered.length > 0 && (
+        <div className="flex items-center justify-between mb-6">
+          <p className="text-xs text-muted-foreground">
+            {filtered.length} {filtered.length === 1 ? 'template' : 'templates'}
+            {searchQuery.trim() ? ` matching "${searchQuery}"` : ''}
+          </p>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <select
+                value={sortBy}
+                onChange={e => setSortBy(e.target.value as typeof sortBy)}
+                aria-label="Sort templates"
+                className="h-8 pl-7 pr-3 rounded-lg border bg-background text-xs text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+              >
+                <option value="name">Name A–Z</option>
+                <option value="product">Product type</option>
+              </select>
+              <ArrowUpDown size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            </div>
+            <Button variant="outline" size="sm" onClick={handleExportTemplates} className="h-8 gap-1.5 text-xs">
+              <Download size={12} /> Export ({filtered.length})
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Error */}
       {error && (
         <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-6 text-sm text-destructive">{error}</div>
@@ -307,7 +373,28 @@ export default function TemplatesPage() {
 
       {/* Templates grid */}
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i}>
+              <CardContent className="p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-5 w-16 bg-muted animate-pulse rounded-full" />
+                  <div className="h-5 w-20 bg-muted animate-pulse rounded-full" />
+                </div>
+                <div className="h-4 w-3/4 bg-muted animate-pulse rounded" />
+                <div className="space-y-1.5">
+                  <div className="h-3 w-full bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-2/3 bg-muted animate-pulse rounded" />
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="h-3 w-16 bg-muted animate-pulse rounded" />
+                  <div className="h-3 w-12 bg-muted animate-pulse rounded" />
+                </div>
+                <div className="h-8 w-full bg-muted animate-pulse rounded-lg" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20">
           <BookTemplate size={28} className="text-muted-foreground/30 mx-auto mb-4" />
@@ -315,7 +402,7 @@ export default function TemplatesPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((t, i) => {
+          {paginatedTemplates.map((t, i) => {
             const isWorkflow = (t as any).product === 'workflow' || (t as any).is_template;
             const product = (t as any).product || 'workflow';
             const ProductIcon = getProductIcon(product);
@@ -365,6 +452,32 @@ export default function TemplatesPage() {
             );
           })}
         </div>
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between mt-6 pt-4 border-t border-border">
+              <span className="text-xs text-muted-foreground">
+                Showing {startItem}–{endItem} of {filtered.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(1)} title="First page" aria-label="First page">
+                  <ChevronsLeft size={14} />
+                </Button>
+                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} title="Previous page" aria-label="Previous page">
+                  <ChevronLeft size={14} />
+                </Button>
+                <span className="text-xs px-2 text-muted-foreground">
+                  Page {safePage} of {totalPages}
+                </span>
+                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} title="Next page" aria-label="Next page">
+                  <ChevronRight size={14} />
+                </Button>
+                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(totalPages)} title="Last page" aria-label="Last page">
+                  <ChevronsRight size={14} />
+                </Button>
+              </div>
+            </div>
+          )}
       )}
     </div>
   );

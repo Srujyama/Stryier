@@ -592,7 +592,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   const [copiedKey, setCopiedKey] = useState(false);
 
   useEffect(() => {
-    api.platformKeys.list().then(setKeys).catch(() => { /* Keys not configured */ }).finally(() => setLoading(false));
+    api.platformKeys.list().then(setKeys).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] platform keys:', e); }).finally(() => setLoading(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreate = async () => {
@@ -737,7 +737,7 @@ export default function SettingsPage() {
       if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
       if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
       if (gKey) { setGoogleKey(gKey.key_prefix); setGoogleSaved(true); }
-    }).catch(() => { /* Keys not configured */ });
+    }).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] provider keys:', e); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Danger

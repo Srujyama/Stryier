@@ -118,7 +118,7 @@ export default function NodePalette({ onAddNode }: Props) {
         a.actions.some(act => act.type === 'action')
       );
       setCatalogApps(withActions);
-    }).catch(() => {});
+    }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodePalette] catalog load failed:', e); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Convert catalog apps to NodeTemplates for the "Connected Apps" category

@@ -3,8 +3,11 @@
 import csv
 import io
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+logger = logging.getLogger(__name__)
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, or_, func, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -103,7 +106,7 @@ async def create_memory(
                 metadata={"type": memory.type, "tags": ",".join(memory.tags or []), "workflow": memory.workflow_name or ""},
             )
         except Exception:
-            pass  # Non-fatal — memory is saved in DB regardless
+            logger.warning("Pinecone upsert failed for memory %s (non-fatal)", memory.id, exc_info=True)
 
     await audit_log(db, user.id, "memory_create", "memory", memory.id, {"type": memory.type, "tags": memory.tags or []}, request)
     await db.commit()
@@ -133,7 +136,7 @@ async def delete_memory(
 
     memory_type = memory.type
     memory_tags = memory.tags or []
-    db.delete(memory)
+    await db.delete(memory)
     await db.commit()
     await audit_log(db, user.id, "memory_delete", "memory", memory_id, {"type": memory_type, "tags": memory_tags}, request)
     await db.commit()
@@ -143,7 +146,7 @@ async def delete_memory(
         from vector_service import delete_memory as delete_vector
         await delete_vector(memory_id)
     except Exception:
-        pass
+        logger.warning("Pinecone delete failed for memory %s (non-fatal)", memory_id, exc_info=True)
 
     return {"message": "Deleted"}
 
@@ -375,7 +378,7 @@ async def bulk_import_memories(
             ]
             await bulk_upsert_memories(batch)
         except Exception:
-            pass  # Non-fatal
+            logger.warning("Pinecone bulk upsert failed during memory import (non-fatal)", exc_info=True)
 
     await audit_log(db, user.id, "memory_bulk_import", "memory", "", {"imported": len(created), "skipped": len(memories) - len(to_import)}, request)
     await db.commit()

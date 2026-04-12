@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plug, Search, Check, ExternalLink, X,
   Key, ArrowRight, Globe, Loader2, Unplug, RefreshCw,
+  ChevronLeft, ChevronRight, Download,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -190,14 +191,50 @@ export default function ConnectionsPage() {
     }
   };
 
+  const PAGE_SIZE = 18;
+  const [page, setPage] = useState(1);
+
+  // Reset page when filters change
+  useEffect(() => { setPage(1); }, [search, activeCategory]);
+
   const connectedApps = catalog.filter(a => connectedIds.has(a.id));
-  const availableApps = catalog.filter(a => !connectedIds.has(a.id));
+  const allAvailableApps = catalog.filter(a => !connectedIds.has(a.id));
+
+  const handleExportConnections = () => {
+    if (connectedApps.length === 0) return;
+    const headers = ['Name', 'Category', 'Auth Type', 'Status', 'Actions', 'Triggers', 'Connected At'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = connectedApps.map(app => {
+      const conn = connections.find(c => c.provider === app.id);
+      const status = conn?.is_expired ? 'Expired' : conn?.expires_soon ? 'Expiring' : 'Connected';
+      return [
+        esc(app.name),
+        esc(app.category || ''),
+        esc(app.auth_type || ''),
+        esc(status),
+        app.action_count ?? 0,
+        app.trigger_count ?? 0,
+        esc(conn?.connected_at ? new Date(conn.connected_at).toLocaleString() : ''),
+      ].join(',');
+    });
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `connections-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  const totalPages = Math.max(1, Math.ceil(allAvailableApps.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const availableApps = allAvailableApps.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
       {/* Toast */}
       {toast && (
-        <div className={cn(
+        <div role="alert" className={cn(
           'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium shadow-lg animate-fade-in bg-card border',
           toast.type === 'success' ? 'border-success/20 text-success' : 'border-destructive/20 text-destructive',
         )}>
@@ -208,16 +245,16 @@ export default function ConnectionsPage() {
 
       {/* API Key Modal */}
       {apiKeyModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="apikey-modal-title" onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }}>
+          <Card className="w-full max-w-md" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <AppIcon app={apiKeyModal} size="lg" />
                 <div className="flex-1">
-                  <h3 className="font-semibold">Connect {apiKeyModal.name}</h3>
+                  <h3 id="apikey-modal-title" className="font-semibold">Connect {apiKeyModal.name}</h3>
                   <p className="text-xs text-muted-foreground">Enter your API key to connect</p>
                 </div>
-                <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} className="text-muted-foreground hover:text-foreground"><X size={16} /></button>
+                <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground"><X size={16} /></button>
               </div>
               <Input type="password" value={apiKeyValue} onChange={e => setApiKeyValue(e.target.value)}
                 placeholder="Paste your API key" autoFocus className="mb-3 font-mono" />
@@ -248,6 +285,11 @@ export default function ConnectionsPage() {
             <p className="text-sm text-muted-foreground">Connect your apps and services -- {catalog.length} integrations available</p>
           </div>
         </div>
+        {connectedApps.length > 0 && (
+          <Button variant="outline" onClick={handleExportConnections} className="gap-1.5">
+            <Download size={14} /> Export ({connectedApps.length})
+          </Button>
+        )}
       </div>
 
       {/* Search + Categories */}
@@ -348,12 +390,12 @@ export default function ConnectionsPage() {
                       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                         {(isExpired || expiresSoon) && app.auth_type === 'oauth2' && (
                           <Button variant="ghost" size="sm" onClick={() => handleRefresh(app.id)} disabled={refreshingId === app.id}
-                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" title="Refresh token">
+                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" title="Refresh token" aria-label={`Refresh token for ${app.name}`}>
                             {refreshingId === app.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                           </Button>
                         )}
                         <Button variant="ghost" size="sm" onClick={() => handleDisconnect(app.id)} disabled={disconnectingId === app.id}
-                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" title="Disconnect">
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" title="Disconnect" aria-label={`Disconnect ${app.name}`}>
                           {disconnectingId === app.id ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />}
                         </Button>
                       </div>
@@ -368,9 +410,9 @@ export default function ConnectionsPage() {
           {/* Available */}
           <section>
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Globe size={12} /> {activeCategory || 'All apps'} ({availableApps.length})
+              <Globe size={12} /> {activeCategory || 'All apps'} ({allAvailableApps.length})
             </h2>
-            {availableApps.length === 0 && (
+            {allAvailableApps.length === 0 && (
               <div className="text-center py-20">
                 <Plug size={48} className="text-muted-foreground/20 mx-auto mb-4" />
                 <h3 className="text-lg font-semibold mb-2">No integrations found</h3>
@@ -411,6 +453,39 @@ export default function ConnectionsPage() {
                 </Card>
               ))}
             </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between mt-6 pt-4 border-t border-border">
+                <p className="text-xs text-muted-foreground">
+                  Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, allAvailableApps.length)} of {allAvailableApps.length}
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
+                    <ChevronLeft size={14} />
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                    .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                      if (idx > 0 && p - (arr[idx - 1]) > 1) acc.push('ellipsis');
+                      acc.push(p);
+                      return acc;
+                    }, [])
+                    .map((item, idx) =>
+                      item === 'ellipsis' ? (
+                        <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
+                      ) : (
+                        <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                          {item}
+                        </Button>
+                      )
+                    )}
+                  <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
+                    <ChevronRight size={14} />
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}

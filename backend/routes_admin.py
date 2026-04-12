@@ -4,12 +4,13 @@ Protected by ADMIN_SECRET environment variable.
 """
 
 import os
+import re
 import logging
 import uuid
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +23,13 @@ from audit_helpers import audit_log
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+# ── Validation constants ──────────────────────────────────────────────
+MAX_SECRET_LENGTH = 500
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 128
+MAX_EMAIL_LENGTH = 320
+_EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
 # Admin emails that can be promoted — configurable via env var
 _admin_emails_raw = os.getenv("ADMIN_EMAILS", "srujanyamali@berkeley.edu")
@@ -42,10 +50,47 @@ class BootstrapRequest(BaseModel):
     secret: str  # Must match ADMIN_SECRET env var
     password: str | None = None  # Optional — Firebase manages auth
 
+    @field_validator("secret")
+    @classmethod
+    def validate_secret(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v or len(v) > MAX_SECRET_LENGTH:
+            raise ValueError(f"secret must be 1-{MAX_SECRET_LENGTH} characters")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        if len(v) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+        if len(v) > MAX_PASSWORD_LENGTH:
+            raise ValueError(f"password must be at most {MAX_PASSWORD_LENGTH} characters")
+        return v
+
 
 class PromoteRequest(BaseModel):
     secret: str
     email: str
+
+    @field_validator("secret")
+    @classmethod
+    def validate_secret(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v or len(v) > MAX_SECRET_LENGTH:
+            raise ValueError(f"secret must be 1-{MAX_SECRET_LENGTH} characters")
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        v = (v or "").strip().lower()
+        if not v or len(v) > MAX_EMAIL_LENGTH:
+            raise ValueError(f"email must be 1-{MAX_EMAIL_LENGTH} characters")
+        if not _EMAIL_RE.match(v):
+            raise ValueError("Invalid email format")
+        return v
 
 
 def _verify_admin_secret(secret: str):

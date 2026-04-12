@@ -60,13 +60,21 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 
 // ── Source configs ────────────────────────────────────────────────────────────
 
-const SOURCES: { key: ImportSource; label: string; description: string; tagline: string; color: string }[] = [
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+const SOURCES: { key: ImportSource; label: string; description: string; tagline: string; color: string; exportSteps: string[] }[] = [
   {
     key: 'zapier',
     label: 'Zapier',
     description: 'Import Zaps exported as JSON. Supports triggers, actions, and filters.',
     tagline: 'Coming from Zapier? Import your Zaps in one click!',
     color: 'text-orange-400',
+    exportSteps: [
+      'Open your Zap in the Zapier editor',
+      'Click the three-dot menu (⋯) in the top-right',
+      'Select "Export to JSON" or "Download"',
+      'Upload the downloaded .json file here',
+    ],
   },
   {
     key: 'n8n',
@@ -74,6 +82,12 @@ const SOURCES: { key: ImportSource; label: string; description: string; tagline:
     description: 'Import n8n workflows exported as JSON. Supports most node types.',
     tagline: 'Migrate your n8n workflows with full node mapping.',
     color: 'text-emerald-400',
+    exportSteps: [
+      'Open your workflow in the n8n editor',
+      'Click the three-dot menu or go to Workflow → Download',
+      'Save the .json file to your computer',
+      'Upload the downloaded .json file here',
+    ],
   },
   {
     key: 'stryda',
@@ -81,6 +95,11 @@ const SOURCES: { key: ImportSource; label: string; description: string; tagline:
     description: 'Import a Stryda workflow backup to restore or clone across accounts.',
     tagline: 'Restore from a Stryda export or move between environments.',
     color: 'text-violet-400',
+    exportSteps: [
+      'Open the workflow you want to export',
+      'Click the ⋯ menu → "Export as JSON"',
+      'Upload the downloaded .json file here',
+    ],
   },
 ];
 
@@ -100,7 +119,18 @@ export default function ImportPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  const [fileError, setFileError] = useState('');
+
   const handleFileRead = useCallback((file: File) => {
+    setFileError('');
+    if (file.size > MAX_FILE_SIZE) {
+      setFileError(`File too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum size is 5 MB.`);
+      return;
+    }
+    if (!file.name.endsWith('.json')) {
+      setFileError('Only .json files are supported.');
+      return;
+    }
     setFileName(file.name);
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -284,6 +314,30 @@ export default function ImportPage() {
               onChange={handleFileInput}
             />
           </div>
+
+          {/* File error */}
+          {fileError && (
+            <div className="flex items-center gap-2 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5">
+              <AlertTriangle size={14} /> {fileError}
+            </div>
+          )}
+
+          {/* How to export instructions */}
+          {!jsonData && (
+            <Card className="border-border/50">
+              <CardContent className="p-4">
+                <p className="text-sm font-medium mb-2">How to export from {SOURCES.find(s => s.key === source)?.label}</p>
+                <ol className="space-y-1.5">
+                  {SOURCES.find(s => s.key === source)?.exportSteps.map((step, i) => (
+                    <li key={i} className="text-xs text-muted-foreground flex items-start gap-2">
+                      <span className="w-4 h-4 rounded-full bg-muted flex items-center justify-center text-[10px] font-medium shrink-0 mt-0.5">{i + 1}</span>
+                      {step}
+                    </li>
+                  ))}
+                </ol>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Paste JSON */}
           <div>

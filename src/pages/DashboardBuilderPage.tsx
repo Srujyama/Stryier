@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { BarChart3, Plus, GripVertical, Settings, Trash2, X, Save, TrendingUp, Hash, Table2, Activity } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { BarChart3, Plus, GripVertical, Settings, Trash2, X, Save, TrendingUp, Hash, Table2, Activity, Download, Upload, Copy } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Input } from '../components/ui/input';
@@ -144,8 +144,66 @@ export default function DashboardBuilderPage() {
 
   const removeWidget = (id: string) => setWidgets(prev => prev.filter(w => w.id !== id));
 
+  const duplicateWidget = (id: string) => {
+    const source = widgets.find(w => w.id === id);
+    if (!source) return;
+    setWidgets(prev => [...prev, {
+      ...source,
+      id: newWidgetId(),
+      title: `${source.title} (copy)`,
+      row: Math.max(0, ...prev.map(w => w.row)) + 1,
+    }]);
+  };
+
   const updateWidget = (id: string, updates: Partial<Widget>) =>
     setWidgets(prev => prev.map(w => w.id === id ? { ...w, ...updates } : w));
+
+  // ── Export / Import ──
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExport = () => {
+    const data = JSON.stringify(widgets, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'dashboard.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target?.result as string);
+        if (Array.isArray(parsed)) {
+          // Re-assign IDs to avoid collisions
+          const imported = parsed.map((w: Widget) => ({ ...w, id: newWidgetId() }));
+          setWidgets(prev => [...prev, ...imported]);
+        }
+      } catch {
+        if (import.meta.env.DEV) console.warn('[DashboardBuilder] Invalid JSON import');
+      }
+    };
+    reader.readAsText(file);
+    // Reset so the same file can be imported again
+    e.target.value = '';
+  };
+
+  // ── Escape to close panels ──
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (editingWidget) setEditingWidget(null);
+        else if (showAddWidget) setShowAddWidget(false);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [editingWidget, showAddWidget]);
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">
@@ -160,6 +218,11 @@ export default function DashboardBuilderPage() {
           </div>
         </div>
         <div className="flex gap-2">
+          {widgets.length > 0 && (
+            <Button size="sm" variant="outline" onClick={handleExport} className="rounded-lg"><Download size={14} className="mr-1.5" /> Export</Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => importInputRef.current?.click()} className="rounded-lg"><Upload size={14} className="mr-1.5" /> Import</Button>
+          <input ref={importInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
           <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)} className="rounded-lg"><Plus size={14} className="mr-1.5" /> Add Widget</Button>
         </div>
       </div>
@@ -187,9 +250,11 @@ export default function DashboardBuilderPage() {
           <Card key={w.id} className={`relative group overflow-hidden rounded-xl hover:shadow-md transition-all duration-200 ${w.width === 2 ? 'col-span-2' : ''} ${w.width === 3 ? 'col-span-3' : ''}`}>
             {/* Toolbar on hover */}
             <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button onClick={() => setEditingWidget(editingWidget === w.id ? null : w.id)}
+              <button onClick={() => duplicateWidget(w.id)} title="Duplicate widget"
+                className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Copy size={12} /></button>
+              <button onClick={() => setEditingWidget(editingWidget === w.id ? null : w.id)} title="Configure widget"
                 className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Settings size={12} /></button>
-              <button onClick={() => removeWidget(w.id)}
+              <button onClick={() => removeWidget(w.id)} title="Remove widget"
                 className="p-1.5 rounded-lg bg-muted/80 hover:bg-destructive/20 hover:text-destructive transition-colors"><Trash2 size={12} /></button>
             </div>
 

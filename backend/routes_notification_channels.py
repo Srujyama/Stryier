@@ -13,6 +13,39 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/notification-channels", tags=["notification-channels"])
 
+# ── Validation constants ──
+VALID_CHANNEL_TYPES = {"email", "sms", "slack", "webhook", "push"}
+VALID_TRIGGER_EVENTS = {
+    "workflow_completed", "workflow_failed", "workflow_started",
+    "approval_needed", "approval_decided",
+    "budget_alert", "budget_exceeded",
+    "agent_completed", "agent_failed",
+    "deployment_active", "deployment_failed",
+    "custom",
+}
+MAX_NAME_LENGTH = 200
+MAX_TEMPLATE_LENGTH = 5000
+MAX_CHANNEL_IDS = 20
+
+# Required config keys per channel type
+_REQUIRED_CONFIG: dict[str, list[str]] = {
+    "email": ["recipient"],
+    "slack": ["webhook_url"],
+    "webhook": ["url"],
+    "sms": ["phone_number"],
+    "push": [],
+}
+
+
+def _validate_channel_config(channel_type: str, config: dict) -> None:
+    """Validate that required config keys are present for the channel type."""
+    if not isinstance(config, dict):
+        raise HTTPException(status_code=400, detail="config must be a JSON object")
+    required = _REQUIRED_CONFIG.get(channel_type, [])
+    for key in required:
+        if not config.get(key):
+            raise HTTPException(status_code=400, detail=f"config.{key} is required for {channel_type} channels")
+
 
 # ────────────────────────────────────────────────────────
 # Channels
@@ -26,8 +59,10 @@ async def create_channel(
 ):
     """Create a notification channel (email, sms, slack, webhook, push)."""
     channel_type = req.get("channel_type", "").strip()
-    if channel_type not in ("email", "sms", "slack", "webhook", "push"):
-        raise HTTPException(status_code=400, detail="Invalid channel_type. Must be: email, sms, slack, webhook, push")
+    if channel_type not in VALID_CHANNEL_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid channel_type. Must be one of: {', '.join(sorted(VALID_CHANNEL_TYPES))}")
+    config = req.get("config", {})
+    _validate_channel_config(channel_type, config)
 
     channel = NotificationChannel(
         id=new_id(),
@@ -73,6 +108,13 @@ async def update_channel(
     channel = result.scalar_one_or_none()
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
+
+    if "channel_type" in req:
+        if req["channel_type"] not in VALID_CHANNEL_TYPES:
+            raise HTTPException(status_code=400, detail=f"Invalid channel_type. Must be one of: {', '.join(sorted(VALID_CHANNEL_TYPES))}")
+    if "config" in req:
+        ct = req.get("channel_type", channel.channel_type)
+        _validate_channel_config(ct, req["config"])
 
     for field in ("channel_type", "config", "is_active"):
         if field in req:
@@ -143,17 +185,29 @@ async def create_rule(
     trigger_event = req.get("trigger_event", "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="'name' is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Name must be {MAX_NAME_LENGTH} characters or fewer")
     if not trigger_event:
         raise HTTPException(status_code=400, detail="'trigger_event' is required")
+    if trigger_event not in VALID_TRIGGER_EVENTS:
+        raise HTTPException(status_code=400, detail=f"Invalid trigger_event. Must be one of: {', '.join(sorted(VALID_TRIGGER_EVENTS))}")
+    channel_ids = req.get("channel_ids", [])
+    if not isinstance(channel_ids, list):
+        raise HTTPException(status_code=400, detail="channel_ids must be a list")
+    if len(channel_ids) > MAX_CHANNEL_IDS:
+        raise HTTPException(status_code=400, detail=f"channel_ids cannot exceed {MAX_CHANNEL_IDS} entries")
+    message_template = req.get("message_template", "")
+    if len(message_template) > MAX_TEMPLATE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"message_template must be {MAX_TEMPLATE_LENGTH} characters or fewer")
 
     rule = NotificationRule(
         id=new_id(),
         user_id=user.id,
         name=name,
         trigger_event=trigger_event,
-        channel_ids=req.get("channel_ids", []),
+        channel_ids=channel_ids,
         conditions=req.get("conditions", {}),
-        message_template=req.get("message_template", ""),
+        message_template=message_template,
         is_active=req.get("is_active", True),
     )
     db.add(rule)
@@ -193,6 +247,22 @@ async def update_rule(
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
+
+    if "name" in req:
+        n = (req["name"] or "").strip()
+        if not n:
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+        if len(n) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Name must be {MAX_NAME_LENGTH} characters or fewer")
+    if "trigger_event" in req and req["trigger_event"] not in VALID_TRIGGER_EVENTS:
+        raise HTTPException(status_code=400, detail=f"Invalid trigger_event. Must be one of: {', '.join(sorted(VALID_TRIGGER_EVENTS))}")
+    if "channel_ids" in req:
+        if not isinstance(req["channel_ids"], list):
+            raise HTTPException(status_code=400, detail="channel_ids must be a list")
+        if len(req["channel_ids"]) > MAX_CHANNEL_IDS:
+            raise HTTPException(status_code=400, detail=f"channel_ids cannot exceed {MAX_CHANNEL_IDS} entries")
+    if "message_template" in req and len(req["message_template"]) > MAX_TEMPLATE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"message_template must be {MAX_TEMPLATE_LENGTH} characters or fewer")
 
     for field in ("name", "trigger_event", "channel_ids", "conditions", "message_template", "is_active"):
         if field in req:

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Plus, Loader2, Search, Trash2, ClipboardList, ExternalLink, Sparkles, Clock } from 'lucide-react';
+import { FileText, Plus, Loader2, Search, Trash2, ClipboardList, ExternalLink, Sparkles, Clock, ArrowUpDown, Download } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
+import { cn } from '../lib/utils';
 
 interface FormItem {
   id: string;
@@ -58,6 +59,9 @@ export default function FormsPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'name' | 'submissions'>('newest');
+  const [error, setError] = useState<string | null>(null);
   const [showCopilot, setShowCopilot] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState('');
   const [copilotLoading, setCopilotLoading] = useState(false);
@@ -87,11 +91,13 @@ export default function FormsPage() {
 
   const fetchAll = () => {
     setLoading(true);
+    setError(null);
     apiFetch<FormItem[]>('/api/forms')
       .then(setItems)
-      .catch((e) => {
-        if (import.meta.env.DEV) console.warn('[Forms] fetch failed:', e);
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load forms');
         setItems([]);
+        if (import.meta.env.DEV) console.error('[Forms] Fetch error:', e);
       })
       .finally(() => setLoading(false));
   };
@@ -99,12 +105,49 @@ export default function FormsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchAll(); }, []);
 
-  const filteredItems = searchQuery.trim()
-    ? items.filter(f =>
-        f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (f.description || '').toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : items;
+  const filteredItems = items
+    .filter(f => {
+      if (statusFilter === 'active' && !f.is_active) return false;
+      if (statusFilter === 'inactive' && f.is_active) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return f.name.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'name': return a.name.localeCompare(b.name);
+        case 'submissions': return (b.submission_count ?? 0) - (a.submission_count ?? 0);
+        default: return (b.created_at || '').localeCompare(a.created_at || '');
+      }
+    });
+
+  const activeCount = items.filter(f => f.is_active).length;
+  const inactiveCount = items.filter(f => !f.is_active).length;
+
+  const handleExportForms = () => {
+    if (filteredItems.length === 0) return;
+    const headers = ['Name', 'Description', 'Slug', 'Status', 'Submissions', 'Fields', 'Created'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredItems.map(f => [
+      esc(f.name),
+      esc(f.description),
+      esc(f.slug),
+      esc(f.is_active ? 'Active' : 'Inactive'),
+      f.submission_count ?? 0,
+      Array.isArray(f.fields) ? f.fields.length : 0,
+      esc(f.created_at ? new Date(f.created_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `forms-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleCreate = async () => {
     if (!guardDemo('create forms')) return;
@@ -155,6 +198,11 @@ export default function FormsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {filteredItems.length > 0 && (
+            <Button variant="outline" onClick={handleExportForms} className="gap-1.5">
+              <Download size={14} /> Export ({filteredItems.length})
+            </Button>
+          )}
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
             <Sparkles size={14} className="text-primary" /> AI Copilot
           </Button>
@@ -175,12 +223,50 @@ export default function FormsPage() {
         />
       </div>
 
+      {/* Status filter tabs + Sort */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-1">
+          {([
+            { key: 'all', label: 'All', count: items.length },
+            { key: 'active', label: 'Active', count: activeCount },
+            { key: 'inactive', label: 'Inactive', count: inactiveCount },
+          ] as const).map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setStatusFilter(tab.key)}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+                statusFilter === tab.key
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent',
+              )}
+            >
+              {tab.label}
+              <span className="ml-1.5 text-[10px] opacity-60">{tab.count}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ArrowUpDown size={12} />
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort forms"
+            className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+          >
+            <option value="newest">Newest</option>
+            <option value="name">Name</option>
+            <option value="submissions">Most submissions</option>
+          </select>
+        </div>
+      </div>
+
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="create-form-title" onClick={() => { setShowCreate(false); setNewName(''); }}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
-              <h2 className="text-lg font-semibold mb-4">New Form</h2>
+              <h2 id="create-form-title" className="text-lg font-semibold mb-4">New Form</h2>
               <div className="space-y-3">
                 <Input
                   value={newName}
@@ -205,7 +291,7 @@ export default function FormsPage() {
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="alertdialog" aria-modal="true" aria-labelledby="delete-form-title" onClick={() => setConfirmDeleteId(null)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -213,7 +299,7 @@ export default function FormsPage() {
                   <Trash2 size={18} className="text-destructive" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Delete form</h2>
+                  <h2 id="delete-form-title" className="text-lg font-semibold">Delete form</h2>
                   <p className="text-xs text-muted-foreground">
                     {items.find(f => f.id === confirmDeleteId)?.name || 'This form'}
                   </p>
@@ -232,6 +318,18 @@ export default function FormsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !loading && (
+        <div className="text-center py-20">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <FileText size={24} className="text-destructive" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load forms</h3>
+          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <Button onClick={fetchAll}>Try again</Button>
         </div>
       )}
 
@@ -271,6 +369,19 @@ export default function FormsPage() {
         </div>
       ) : (
         /* Card grid */
+        filteredItems.length === 0 ? (
+        <div className="text-center py-16">
+          <Search size={32} className="text-muted-foreground/20 mx-auto mb-3" />
+          <p className="text-sm font-medium text-muted-foreground">No forms match your filters</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">Try adjusting your search or status filter</p>
+          <button
+            onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}
+            className="text-xs text-primary hover:underline mt-3 inline-block"
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((form, i) => (
             <Card
@@ -318,6 +429,7 @@ export default function FormsPage() {
                     }}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-primary"
                     title="Open public form"
+                    aria-label={`Open public form ${form.name}`}
                   >
                     <ExternalLink size={12} />
                   </Button>
@@ -328,6 +440,7 @@ export default function FormsPage() {
                     disabled={deletingId === form.id}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                     title="Delete"
+                    aria-label={`Delete form ${form.name}`}
                   >
                     {deletingId === form.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                   </Button>
@@ -336,20 +449,21 @@ export default function FormsPage() {
             </Card>
           ))}
         </div>
-      )}
+      ))}
 
       {/* AI Copilot dialog */}
       {showCopilot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="copilot-form-title" onClick={() => setShowCopilot(false)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles size={16} className="text-primary" />
-              <h2 className="text-sm font-semibold">AI Copilot</h2>
+              <h2 id="copilot-form-title" className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
               value={copilotPrompt}
               onChange={e => setCopilotPrompt(e.target.value)}
               placeholder="Describe the form you want to build..."
+              aria-label="Form description for AI Copilot"
               rows={3}
               className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
             />

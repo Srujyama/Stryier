@@ -57,6 +57,7 @@ def cache_get(key: str) -> str | None:
     try:
         return r.get(key)
     except Exception:
+        logger.warning("Redis cache_get failed for key %s", key, exc_info=True)
         return None
 
 
@@ -68,4 +69,4 @@ def cache_set(key: str, value: str, ttl: int = 300):
     try:
         r.set(key, value, ex=ttl)
     except Exception:
-        pass
+        logger.warning("Redis cache_set failed for key %s", key, exc_info=True)

@@ -40,6 +40,7 @@ async def zapier_compat_webhook(
         try:
             payload = await request.json()
         except Exception:
+            logger.warning("Failed to parse Zapier compat JSON body, falling back to raw text")
             payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
     elif "form" in content_type:
         form = await request.form()
@@ -104,6 +105,7 @@ async def n8n_compat_webhook(
         try:
             payload = await request.json()
         except Exception:
+            logger.warning("Failed to parse n8n compat JSON body, falling back to raw text")
             payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
     else:
         payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
@@ -196,4 +198,4 @@ async def _run_workflow_bg(run_id: str):
                     run.output_data = {"error": str(e)}
                     await db.commit()
         except Exception:
-            pass
+            logger.warning("Failed to mark compat run %s as failed after execution error", run_id, exc_info=True)

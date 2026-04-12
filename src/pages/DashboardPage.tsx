@@ -102,6 +102,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activityFilter, setActivityFilter] = useState<'all' | 'completed' | 'failed' | 'running'>('all');
   const api = useApi();
   const navigate = useNavigate();
 
@@ -331,7 +332,11 @@ export default function DashboardPage() {
             <Card
               key={feat.label}
               onClick={() => navigate(feat.path)}
-              className="rounded-xl border border-border/60 cursor-pointer group hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
+              onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(feat.path); } }}
+              role="button"
+              tabIndex={0}
+              aria-label={`${feat.label} — ${feat.desc}`}
+              className="rounded-xl border border-border/60 cursor-pointer group hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <CardContent className="p-4 flex items-center gap-3">
                 <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center shrink-0', feat.bg)}>
@@ -365,6 +370,32 @@ export default function DashboardPage() {
               </Button>
             </div>
 
+            {/* Activity status filter tabs */}
+            {data.recent_runs.length > 0 && (
+              <div className="flex items-center gap-1 mt-3 mb-2">
+                {([
+                  { key: 'all', label: 'All', count: data.recent_runs.length },
+                  { key: 'completed', label: 'Completed', count: data.recent_runs.filter(r => r.status === 'completed').length },
+                  { key: 'failed', label: 'Failed', count: data.recent_runs.filter(r => r.status === 'failed').length },
+                  { key: 'running', label: 'Running', count: data.recent_runs.filter(r => r.status === 'running').length },
+                ] as const).filter(t => t.key === 'all' || t.count > 0).map((tab) => (
+                  <button
+                    key={tab.key}
+                    onClick={() => setActivityFilter(tab.key)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                      activityFilter === tab.key
+                        ? 'bg-foreground/10 text-foreground'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-accent/40',
+                    )}
+                  >
+                    {tab.label}
+                    <span className="ml-1 text-[10px] text-muted-foreground/60">{tab.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {data.recent_runs.length === 0 ? (
               <div className="text-center py-16">
                 <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
@@ -375,13 +406,19 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="mt-3">
-                {data.recent_runs.slice(0, 5).map((run, idx) => {
+                {data.recent_runs
+                  .filter(r => activityFilter === 'all' || r.status === activityFilter)
+                  .slice(0, 5).map((run, idx) => {
                   const status = STATUS_MAP[run.status] || { label: run.status, variant: 'secondary' as const };
                   return (
                     <div
                       key={run.id}
                       onClick={() => navigate(`/workflows/${run.workflow_id}`)}
-                      className="flex items-center py-3.5 border-b border-border/40 last:border-0 group cursor-pointer hover:bg-accent/40 transition-colors -mx-3 px-3 rounded-lg"
+                      onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/workflows/${run.workflow_id}`); } }}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${run.workflow_name || run.workflow_id.slice(0, 12)} — ${STATUS_MAP[run.status]?.label || run.status}`}
+                      className="flex items-center py-3.5 border-b border-border/40 last:border-0 group cursor-pointer hover:bg-accent/40 transition-colors -mx-3 px-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       <div className="mr-4">
                         <div className={cn(
@@ -409,6 +446,12 @@ export default function DashboardPage() {
                     </div>
                   );
                 })}
+                {data.recent_runs.filter(r => activityFilter === 'all' || r.status === activityFilter).length === 0 && (
+                  <div className="text-center py-8">
+                    <p className="text-sm text-muted-foreground">No {activityFilter} runs found.</p>
+                    <button onClick={() => setActivityFilter('all')} className="text-xs text-muted-foreground/60 hover:text-foreground mt-1 underline">Show all</button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -464,7 +507,7 @@ export default function DashboardPage() {
               <p className="text-sm font-medium text-foreground">{data.budget_utilization_pct.toFixed(0)}%</p>
             </div>
             <div className="mt-4">
-              <div className="h-2 bg-secondary rounded-full overflow-hidden">
+              <div className="h-2 bg-secondary rounded-full overflow-hidden" role="progressbar" aria-valuenow={Math.round(data.budget_utilization_pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`Budget utilization ${data.budget_utilization_pct.toFixed(0)}%`}>
                 <div
                   className={cn(
                     'h-full rounded-full transition-all duration-1000 ease-out',
@@ -492,7 +535,11 @@ export default function DashboardPage() {
               <div
                 key={feat.label}
                 onClick={() => navigate(feat.path)}
-                className="group flex items-center gap-2.5 p-3 rounded-xl border border-border/40 cursor-pointer hover:border-border hover:bg-accent/40 hover:shadow-sm transition-all duration-200"
+                onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(feat.path); } }}
+                role="button"
+                tabIndex={0}
+                aria-label={`${feat.label} — ${feat.desc}`}
+                className="group flex items-center gap-2.5 p-3 rounded-xl border border-border/40 cursor-pointer hover:border-border hover:bg-accent/40 hover:shadow-sm transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', feat.bg)}>
                   <feat.icon size={15} className={feat.color} />
@@ -518,7 +565,11 @@ export default function DashboardPage() {
                 <div
                   key={item.label}
                   onClick={() => navigate(item.path)}
-                  className="flex items-center gap-2 p-2.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors"
+                  onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(item.path); } }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={item.label}
+                  className="flex items-center gap-2 p-2.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <item.icon size={14} />
                   <span className="text-xs font-medium">{item.label}</span>

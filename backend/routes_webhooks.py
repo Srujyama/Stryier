@@ -24,6 +24,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["webhooks"])
 
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_WEBHOOK_PAYLOAD_BYTES = 1_048_576  # 1 MB
+MAX_API_KEYS_PER_USER = 20
+MAX_WEBHOOKS_PER_USER = 50
+
 
 # ═══════════════════════════════════════════════════════════════
 # Inbound Webhook Ingress (public — no auth required)
@@ -45,6 +51,11 @@ async def webhook_ingress(slug: str, request: Request):
         if not endpoint:
             raise HTTPException(status_code=404, detail="Webhook not found")
 
+        # Reject oversized payloads
+        content_length = int(request.headers.get("content-length", 0))
+        if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
+            raise HTTPException(status_code=413, detail=f"Payload too large. Max {MAX_WEBHOOK_PAYLOAD_BYTES // 1024}KB")
+
         # Optional HMAC signature verification
         sig_header = request.headers.get("x-stryda-signature", "")
         if endpoint.secret and sig_header:
@@ -60,6 +71,7 @@ async def webhook_ingress(slug: str, request: Request):
             try:
                 payload = await request.json()
             except Exception:
+                logger.warning("Failed to parse webhook JSON body, falling back to raw text")
                 payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
         elif "form" in content_type:
             form = await request.form()
@@ -128,7 +140,7 @@ async def webhook_ingress(slug: str, request: Request):
                             wr.output_data = {"error": str(e)}
                             await bg_db.commit()
                 except Exception:
-                    pass
+                    logger.warning("Failed to mark webhook run %s as failed after execution error", rid, exc_info=True)
 
         asyncio.create_task(_run_workflow_bg(run_id))
 
@@ -170,12 +182,26 @@ async def create_webhook(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Webhook name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Webhook name must be under {MAX_NAME_LENGTH} characters")
+
+    # Enforce per-user webhook limit
+    from sqlalchemy import func
+    count_result = await db.execute(
+        select(func.count()).select_from(WebhookEndpoint).where(WebhookEndpoint.user_id == user.id)
+    )
+    if (count_result.scalar() or 0) >= MAX_WEBHOOKS_PER_USER:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_WEBHOOKS_PER_USER} webhook endpoints per account")
+
     slug = f"wh_{secrets.token_urlsafe(16)}"
     secret = secrets.token_hex(32)
 
     endpoint = WebhookEndpoint(
         user_id=user.id,
-        name=req.name,
+        name=name,
         slug=slug,
         secret=secret,
     )
@@ -221,7 +247,7 @@ async def delete_webhook(
         raise HTTPException(status_code=404, detail="Webhook not found")
 
     endpoint_name = endpoint.name
-    db.delete(endpoint)
+    await db.delete(endpoint)
     await db.commit()
     await audit_log(db, user.id, "webhook_delete", "webhook", webhook_id, {"name": endpoint_name}, request)
     await db.commit()
@@ -259,23 +285,37 @@ async def create_api_key(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new platform API key. Returns the raw key ONCE — it's not stored."""
+    key_name = (req.name or "").strip()
+    if not key_name:
+        raise HTTPException(status_code=400, detail="API key name is required")
+    if len(key_name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"API key name must be under {MAX_NAME_LENGTH} characters")
+
+    # Enforce per-user API key limit
+    from sqlalchemy import func as sa_func
+    key_count = await db.execute(
+        select(sa_func.count()).select_from(PlatformApiKey).where(PlatformApiKey.user_id == user.id)
+    )
+    if (key_count.scalar() or 0) >= MAX_API_KEYS_PER_USER:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_API_KEYS_PER_USER} API keys per account")
+
     raw_key = f"stryda_live_{secrets.token_urlsafe(32)}"
     key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
     key_prefix = raw_key[:20]
 
     api_key = PlatformApiKey(
         user_id=user.id,
-        name=req.name,
+        name=key_name,
         key_hash=key_hash,
         key_prefix=key_prefix,
     )
     db.add(api_key)
     await db.commit()
-    await audit_log(db, user.id, "api_key_create", "platform_api_key", api_key.id, {"name": req.name, "key_prefix": key_prefix}, request)
+    await audit_log(db, user.id, "api_key_create", "platform_api_key", api_key.id, {"name": key_name, "key_prefix": key_prefix}, request)
     await db.commit()
 
     return {
-        "id": api_key.id, "name": req.name, "key_prefix": key_prefix,
+        "id": api_key.id, "name": key_name, "key_prefix": key_prefix,
         "raw_key": raw_key,  # Only returned once
         "created_at": api_key.created_at.isoformat(),
     }
@@ -297,7 +337,7 @@ async def revoke_api_key(
 
     key_name = key.name
     key_prefix = key.key_prefix
-    db.delete(key)
+    await db.delete(key)
     await db.commit()
     await audit_log(db, user.id, "api_key_delete", "platform_api_key", key_id, {"name": key_name, "key_prefix": key_prefix}, request)
     await db.commit()
@@ -349,7 +389,7 @@ async def api_trigger_workflow(
         try:
             input_data = await request.json()
         except Exception:
-            pass
+            logger.warning("Failed to parse JSON body for API-triggered workflow, using empty input")
 
         from models import new_id
         run = WorkflowRun(
@@ -369,8 +409,21 @@ async def api_trigger_workflow(
         wf_id = workflow.id
 
         async def _run_api_workflow_bg(rid: str):
-            async with async_session() as bg_db:
-                await execute_workflow(rid, bg_db)
+            try:
+                async with async_session() as bg_db:
+                    await execute_workflow(rid, bg_db)
+            except Exception as e:
+                logger.error(f"API-triggered workflow failed for run {rid}: {e}", exc_info=True)
+                try:
+                    async with async_session() as bg_db:
+                        r = await bg_db.execute(select(WorkflowRun).where(WorkflowRun.id == rid))
+                        wr = r.scalar_one_or_none()
+                        if wr and wr.status == "running":
+                            wr.status = "failed"
+                            wr.output_data = {"error": str(e)}
+                            await bg_db.commit()
+                except Exception:
+                    logger.warning("Failed to mark API run %s as failed after execution error", rid, exc_info=True)
 
         asyncio.create_task(_run_api_workflow_bg(run_id))
 

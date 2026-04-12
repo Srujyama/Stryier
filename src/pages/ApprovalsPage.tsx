@@ -20,6 +20,7 @@ import {
   User,
   TrendingUp,
   CircleCheck,
+  Download,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -182,6 +183,33 @@ export default function ApprovalsPage() {
     }
   };
 
+  const handleExportApprovals = () => {
+    const data = filteredItems;
+    if (data.length === 0) return;
+    const headers = ['ID', 'Status', 'Reason', 'Workflow', 'Node', 'Decided By', 'Notes', 'Reject Reason', 'Created At', 'Decided At'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = data.map(a => [
+      esc(a.id),
+      esc(a.status),
+      esc(a.reason),
+      esc(a.context_data?.workflow_name || ''),
+      esc(a.context_data?.node_label || a.node_id || ''),
+      esc(a.decided_by || ''),
+      esc(a.notes || ''),
+      esc(a.reject_reason || ''),
+      esc(a.created_at ? new Date(a.created_at).toLocaleString() : ''),
+      esc(a.decided_at ? new Date(a.decided_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `approvals-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   // ── Stats ──
   const approvedCount = history.filter(a => a.status === 'approved').length;
   const rejectedCount = history.filter(a => a.status === 'rejected').length;
@@ -266,13 +294,16 @@ export default function ApprovalsPage() {
 
       {/* Tabs + Filters */}
       <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-1 border-b border-border">
+        <div className="flex items-center gap-1 border-b border-border" role="tablist" aria-label="Approval tabs">
           {[
             { key: 'pending' as const, label: 'Pending', count: pending.length },
             { key: 'history' as const, label: 'History', count: history.length },
           ].map(t => (
             <button
               key={t.key}
+              role="tab"
+              aria-selected={tab === t.key}
+              aria-controls={`tabpanel-${t.key}`}
               onClick={() => { setTab(t.key); setSelectedIds(new Set()); setExpandedId(null); }}
               className={cn(
                 'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
@@ -285,7 +316,12 @@ export default function ApprovalsPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowFilters(!showFilters)}>
+          {filteredItems.length > 0 && (
+            <Button variant="outline" size="sm" onClick={handleExportApprovals} aria-label={`Export ${filteredItems.length} approvals as CSV`}>
+              <Download size={12} /> Export ({filteredItems.length})
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} aria-label="Toggle filters">
             <Filter size={12} /> Filter <ChevronDown size={12} />
           </Button>
         </div>
@@ -358,7 +394,31 @@ export default function ApprovalsPage() {
       )}
 
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+        <div className="space-y-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i} className="rounded-xl border p-5">
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 rounded-xl bg-muted animate-pulse shrink-0" />
+                <div className="flex-1 space-y-3">
+                  <div className="flex items-center gap-3">
+                    <div className="h-4 w-1/3 bg-muted animate-pulse rounded" />
+                    <div className="h-5 w-16 bg-muted animate-pulse rounded-full" />
+                  </div>
+                  <div className="h-3 w-2/3 bg-muted animate-pulse rounded" />
+                  <div className="flex items-center gap-4 pt-1">
+                    <div className="h-3 w-24 bg-muted animate-pulse rounded" />
+                    <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+                    <div className="h-3 w-16 bg-muted animate-pulse rounded" />
+                  </div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <div className="h-8 w-20 bg-muted animate-pulse rounded-lg" />
+                  <div className="h-8 w-20 bg-muted animate-pulse rounded-lg" />
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : loadError ? (
         <div className="text-center py-20">
           <Shield size={28} className="text-destructive/30 mx-auto mb-4" />
@@ -435,11 +495,21 @@ export default function ApprovalsPage() {
                 <CardContent className="p-0">
                   {/* Main Row — clickable to expand */}
                   <div
-                    className="p-5 cursor-pointer hover:bg-muted/30 transition-colors"
+                    className="p-5 cursor-pointer hover:bg-muted/30 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none rounded-t-xl"
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
+                    aria-label={`${String(a.context_data?.node_label || 'Approval')} — ${isPending ? `pending, ${pCfg.label} priority` : a.status}`}
                     onClick={(e) => {
                       // Don't expand when clicking buttons/inputs
                       if ((e.target as HTMLElement).closest('button, input, textarea, a')) return;
                       setExpandedId(isExpanded ? null : a.id);
+                    }}
+                    onKeyDown={(e: React.KeyboardEvent) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('button, input, textarea, a')) {
+                        e.preventDefault();
+                        setExpandedId(isExpanded ? null : a.id);
+                      }
                     }}
                   >
                     <div className="flex items-start gap-4">
@@ -447,6 +517,8 @@ export default function ApprovalsPage() {
                       {tab === 'pending' && (
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleSelect(a.id); }}
+                          aria-label={`${isSelected ? 'Deselect' : 'Select'} approval for ${String(a.context_data?.node_label || a.id.slice(0, 8))}`}
+                          aria-pressed={isSelected}
                           className={cn(
                             'w-5 h-5 rounded border flex items-center justify-center shrink-0 mt-0.5 transition-colors',
                             isSelected ? 'bg-primary border-primary text-primary-foreground' : 'border-border hover:border-foreground',
@@ -505,7 +577,7 @@ export default function ApprovalsPage() {
                         </div>
 
                         {/* Budget cost bar (always visible for budget items) */}
-                        {isBudget && a.context_data?.projected_total != null && (
+                        {Boolean(isBudget && a.context_data?.projected_total != null) && (
                           <div className="bg-muted rounded-lg px-3 py-2 mb-2">
                             <div className="flex items-center justify-between">
                               <span className="text-xs text-muted-foreground">Projected cost</span>
@@ -578,13 +650,13 @@ export default function ApprovalsPage() {
                           </div>
 
                           {/* Cost info if available */}
-                          {a.context_data?.projected_total != null && (
+                          {Boolean(a.context_data?.projected_total != null) && (
                             <div className="space-y-2 pt-2 border-t border-border">
                               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cost Info</h4>
-                              {a.context_data.current_cost != null && <DetailRow label="Current cost" value={`$${Number(a.context_data.current_cost).toFixed(2)}`} />}
-                              {a.context_data.estimated_additional != null && <DetailRow label="Est. additional" value={`$${Number(a.context_data.estimated_additional).toFixed(2)}`} />}
+                              {Boolean(a.context_data.current_cost != null) && <DetailRow label="Current cost" value={`$${Number(a.context_data.current_cost).toFixed(2)}`} />}
+                              {Boolean(a.context_data.estimated_additional != null) && <DetailRow label="Est. additional" value={`$${Number(a.context_data.estimated_additional).toFixed(2)}`} />}
                               <DetailRow label="Projected total" value={`$${Number(a.context_data.projected_total).toFixed(2)}`} />
-                              {a.context_data.budget_limit != null && <DetailRow label="Budget limit" value={`$${Number(a.context_data.budget_limit).toFixed(2)}`} />}
+                              {Boolean(a.context_data.budget_limit != null) && <DetailRow label="Budget limit" value={`$${Number(a.context_data.budget_limit).toFixed(2)}`} />}
                             </div>
                           )}
                         </div>
@@ -592,7 +664,7 @@ export default function ApprovalsPage() {
                         {/* Right: AI output + context */}
                         <div className="space-y-3">
                           {/* AI output preview */}
-                          {a.context_data && 'ai_output_preview' in a.context_data && (
+                          {Boolean(a.context_data?.ai_output_preview != null) && (
                             <div>
                               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">AI Output Preview</h4>
                               <div className="bg-muted rounded-lg px-3 py-2 border-l-2 border-primary">
@@ -602,7 +674,7 @@ export default function ApprovalsPage() {
                           )}
 
                           {/* Approval message */}
-                          {a.context_data && 'approval_message' in a.context_data && (
+                          {Boolean(a.context_data?.approval_message != null) && (
                             <div>
                               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Approval Message</h4>
                               <div className="bg-muted rounded-lg px-3 py-2">

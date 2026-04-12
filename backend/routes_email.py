@@ -1,6 +1,7 @@
 """Email routes — messages, templates, and campaigns."""
 
 import logging
+import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func
@@ -15,6 +16,31 @@ from email_service import send_email_resend, render_template
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/email", tags=["email"])
+
+# ── Validation constants ──
+VALID_DIRECTIONS = {"inbound", "outbound"}
+VALID_MESSAGE_STATUSES = {"queued", "sent", "failed", "bounced", "delivered", "opened", "clicked"}
+VALID_TEMPLATE_CATEGORIES = {"transactional", "marketing", "notification", "welcome", "other"}
+VALID_CAMPAIGN_STATUSES = {"draft", "sending", "paused", "completed", "cancelled"}
+MAX_RECIPIENTS = 50  # max to + cc + bcc per single send
+MAX_SUBJECT_LENGTH = 998  # RFC 2822 line length limit
+MAX_NAME_LENGTH = 200
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _validate_email(email: str) -> bool:
+    """Basic email format validation."""
+    return bool(_EMAIL_RE.match(email))
+
+
+def _validate_email_list(emails: list, field_name: str) -> list[str]:
+    """Validate a list of email addresses, return cleaned list."""
+    if not isinstance(emails, list):
+        raise HTTPException(status_code=400, detail=f"'{field_name}' must be a list of email addresses")
+    for e in emails:
+        if not isinstance(e, str) or not _validate_email(e.strip()):
+            raise HTTPException(status_code=400, detail=f"Invalid email address in '{field_name}': {e}")
+    return [e.strip() for e in emails]
 
 
 # ────────────────────────────────────────────────────────
@@ -33,18 +59,30 @@ async def send_email(
         raise HTTPException(status_code=400, detail="'to' is required")
     if isinstance(to, str):
         to = [to]
+    to = _validate_email_list(to, "to")
+    if not to:
+        raise HTTPException(status_code=400, detail="'to' must contain at least one email address")
 
     subject = req.get("subject", "")
+    if len(subject) > MAX_SUBJECT_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Subject must be {MAX_SUBJECT_LENGTH} characters or fewer")
     body_html = req.get("body_html", "")
     body_text = req.get("body_text", "")
     template_id = req.get("template_id")
     variables = req.get("variables", {})
     contact_id = req.get("contact_id")
     from_email = req.get("from_email", "")
+    if from_email and not _validate_email(from_email):
+        raise HTTPException(status_code=400, detail=f"Invalid 'from_email': {from_email}")
     from_name = req.get("from_name", "")
-    cc = req.get("cc", [])
-    bcc = req.get("bcc", [])
+    cc = _validate_email_list(req.get("cc", []), "cc")
+    bcc = _validate_email_list(req.get("bcc", []), "bcc")
+    total_recipients = len(to) + len(cc) + len(bcc)
+    if total_recipients > MAX_RECIPIENTS:
+        raise HTTPException(status_code=400, detail=f"Total recipients (to + cc + bcc) cannot exceed {MAX_RECIPIENTS}")
     tags = req.get("tags", [])
+    if not isinstance(tags, list):
+        raise HTTPException(status_code=400, detail="'tags' must be a list")
     scheduled_for = req.get("scheduled_for")
 
     # If template_id provided, render from template
@@ -120,6 +158,10 @@ async def list_messages(
     db: AsyncSession = Depends(get_db),
 ):
     """List sent/received emails with optional filters."""
+    if direction and direction not in VALID_DIRECTIONS:
+        raise HTTPException(status_code=400, detail=f"Invalid direction. Must be one of: {', '.join(sorted(VALID_DIRECTIONS))}")
+    if status and status not in VALID_MESSAGE_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_MESSAGE_STATUSES))}")
     q = select(EmailMessage).where(EmailMessage.user_id == user.id)
     if direction:
         q = q.where(EmailMessage.direction == direction)
@@ -206,13 +248,18 @@ async def create_template(
     name = req.get("name", "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="'name' is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Name must be {MAX_NAME_LENGTH} characters or fewer")
+    category = req.get("category", "transactional")
+    if category not in VALID_TEMPLATE_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"Invalid category. Must be one of: {', '.join(sorted(VALID_TEMPLATE_CATEGORIES))}")
     tpl = EmailTemplate(
         id=new_id(),
         user_id=user.id,
         name=name,
         subject_template=req.get("subject_template", ""),
         body_template=req.get("body_template", ""),
-        category=req.get("category", "transactional"),
+        category=category,
         variables=req.get("variables", []),
         is_active=req.get("is_active", True),
     )
@@ -274,9 +321,19 @@ async def update_template(
     if not tpl:
         raise HTTPException(status_code=404, detail="Template not found")
 
+    if "name" in req:
+        n = (req["name"] or "").strip()
+        if not n:
+            raise HTTPException(status_code=400, detail="Name cannot be empty")
+        if len(n) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Name must be {MAX_NAME_LENGTH} characters or fewer")
+    if "category" in req and req["category"] not in VALID_TEMPLATE_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"Invalid category. Must be one of: {', '.join(sorted(VALID_TEMPLATE_CATEGORIES))}")
+
     for field in ("name", "subject_template", "body_template", "category", "variables", "is_active"):
         if field in req:
             setattr(tpl, field, req[field])
+    tpl.updated_at = utcnow()
 
     await db.commit()
     await db.refresh(tpl)
@@ -347,6 +404,8 @@ async def create_campaign(
     template_id = req.get("template_id", "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="'name' is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Name must be {MAX_NAME_LENGTH} characters or fewer")
     if not template_id:
         raise HTTPException(status_code=400, detail="'template_id' is required")
 
@@ -381,6 +440,8 @@ async def list_campaigns(
     db: AsyncSession = Depends(get_db),
 ):
     """List email campaigns."""
+    if status_filter and status_filter not in VALID_CAMPAIGN_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_CAMPAIGN_STATUSES))}")
     q = select(EmailCampaign).where(EmailCampaign.user_id == user.id)
     if status_filter:
         q = q.where(EmailCampaign.status == status_filter)

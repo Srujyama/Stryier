@@ -20,6 +20,14 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["public-api"])
 
+# ── Validation constants ──
+VALID_MEMORY_TYPES = {"user", "agent", "system"}
+MAX_CONTENT_LENGTH = 50000
+MAX_MESSAGE_LENGTH = 100000
+MAX_TOKENS_RANGE = (1, 16384)
+MAX_TOP_K = 100
+MAX_LIMIT = 200
+
 
 async def get_api_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
     """Authenticate via x-api-key header. Returns the user who owns the key."""
@@ -145,6 +153,10 @@ async def list_memories(
     type: str | None = None, limit: int = 50,
 ):
     """List memories. Optionally filter by type (user, agent, system)."""
+    if type and type not in VALID_MEMORY_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid type. Must be one of: {', '.join(sorted(VALID_MEMORY_TYPES))}")
+    if limit < 1 or limit > MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
     q = select(Memory).where(Memory.user_id == user.id)
     if type:
         q = q.where(Memory.type == type)
@@ -167,12 +179,20 @@ async def create_memory(
     content = body.get("content", "")
     if not content:
         raise HTTPException(status_code=400, detail="content is required")
+    if len(content) > MAX_CONTENT_LENGTH:
+        raise HTTPException(status_code=400, detail=f"content must be {MAX_CONTENT_LENGTH} characters or fewer")
+    mem_type = body.get("type", "user")
+    if mem_type not in VALID_MEMORY_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid type. Must be one of: {', '.join(sorted(VALID_MEMORY_TYPES))}")
+    tags = body.get("tags", [])
+    if not isinstance(tags, list):
+        raise HTTPException(status_code=400, detail="tags must be a list")
 
     mem = Memory(
         user_id=user.id,
-        type=body.get("type", "user"),
+        type=mem_type,
         content=content,
-        tags=body.get("tags", []),
+        tags=tags,
         workflow_id=body.get("workflow_id", ""),
         workflow_name=body.get("workflow_name", ""),
         relevance=1.0,
@@ -185,8 +205,8 @@ async def create_memory(
     try:
         from vector_service import upsert_memory
         await upsert_memory(mem.id, user.id, content, {"type": mem.type, "tags": ",".join(mem.tags or [])})
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Failed to index memory {mem.id} in Pinecone: {e}")
 
     return {"id": mem.id, "type": mem.type, "content": mem.content, "created_at": mem.created_at.isoformat()}
 
@@ -203,6 +223,8 @@ async def search_memory(
         raise HTTPException(status_code=400, detail="query is required")
 
     top_k = body.get("top_k", 5)
+    if not isinstance(top_k, int) or top_k < 1 or top_k > MAX_TOP_K:
+        raise HTTPException(status_code=400, detail=f"top_k must be an integer between 1 and {MAX_TOP_K}")
 
     # Try Pinecone semantic search
     try:
@@ -210,8 +232,8 @@ async def search_memory(
         results = await search_memories(user.id, query, top_k)
         if results:
             return {"results": results, "source": "pinecone"}
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Pinecone search failed, falling back to DB: {e}")
 
     # Fallback: keyword search in DB
     result = await db.execute(
@@ -246,11 +268,15 @@ async def ai_chat(
     message = body.get("message", "")
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
+    if len(message) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"message must be {MAX_MESSAGE_LENGTH} characters or fewer")
 
     model = body.get("model", "claude-sonnet-4-20250514")
     system_prompt = body.get("system_prompt", "You are a helpful assistant.")
     inject_memory = body.get("inject_memory", True)
     max_tokens = body.get("max_tokens", 2048)
+    if not isinstance(max_tokens, int) or max_tokens < MAX_TOKENS_RANGE[0] or max_tokens > MAX_TOKENS_RANGE[1]:
+        raise HTTPException(status_code=400, detail=f"max_tokens must be an integer between {MAX_TOKENS_RANGE[0]} and {MAX_TOKENS_RANGE[1]}")
 
     # Inject memories if enabled
     if inject_memory:
@@ -260,8 +286,8 @@ async def ai_chat(
             if memories:
                 context = "\n".join([m["content"] for m in memories if m.get("content")])
                 system_prompt += f"\n\n--- Context from Memory ---\n{context}\n--- End Context ---"
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"Memory injection failed for ai_chat: {e}")
 
     # Get user's BYOK key
     from engine import _get_user_provider_key

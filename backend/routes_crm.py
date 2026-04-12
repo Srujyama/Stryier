@@ -1,7 +1,10 @@
 """CRM routes — contacts, companies, deals, activities, pipelines, dashboard."""
 
+import logging
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
+
+logger = logging.getLogger(__name__)
 from sqlalchemy import select, func, or_, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -109,19 +112,33 @@ def _pipeline_dict(p: CrmPipeline) -> dict:
 #  CONTACTS
 # ═══════════════════════════════════════════════
 
+VALID_CONTACT_STATUSES = {"lead", "prospect", "customer", "churned", "archived"}
+VALID_ACTIVITY_TYPES = {"note", "call", "email", "meeting", "task", "deal_update", "status_change", "system"}
+VALID_DEAL_STAGES = {"lead", "qualified", "proposal", "negotiation", "won", "lost"}
+MAX_IMPORT_BATCH = 500
+
+
 @router.post("/contacts")
 async def create_contact(
     req: dict,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    first_name = (req.get("first_name") or "").strip()
+    last_name = (req.get("last_name") or "").strip()
+    email = (req.get("email") or "").strip()
+    if not first_name and not last_name and not email:
+        raise HTTPException(status_code=400, detail="At least one of first_name, last_name, or email is required")
+    status = req.get("status", "lead")
+    if status not in VALID_CONTACT_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_CONTACT_STATUSES))}")
     contact = CrmContact(
         id=new_id(),
         user_id=user.id,
         company_id=req.get("company_id"),
-        first_name=req.get("first_name", ""),
-        last_name=req.get("last_name", ""),
-        email=req.get("email", ""),
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
         phone=req.get("phone", ""),
         title=req.get("title", ""),
         avatar_url=req.get("avatar_url", ""),
@@ -221,6 +238,8 @@ async def update_contact(
     if not contact:
         raise HTTPException(status_code=404, detail="Contact not found")
 
+    if "status" in req and req["status"] not in VALID_CONTACT_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_CONTACT_STATUSES))}")
     updatable = [
         "company_id", "first_name", "last_name", "email", "phone", "title",
         "avatar_url", "status", "source", "source_id", "custom_fields", "tags",
@@ -262,6 +281,10 @@ async def import_contacts(
     contacts_data = req.get("contacts", [])
     if not isinstance(contacts_data, list):
         raise HTTPException(status_code=400, detail="contacts must be a list")
+    if len(contacts_data) == 0:
+        raise HTTPException(status_code=400, detail="contacts list is empty")
+    if len(contacts_data) > MAX_IMPORT_BATCH:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_IMPORT_BATCH} contacts per import batch")
 
     created = []
     for item in contacts_data:
@@ -417,18 +440,30 @@ async def create_deal(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if not req.get("name"):
+    name = (req.get("name") or "").strip()
+    if not name:
         raise HTTPException(status_code=400, detail="name is required")
+    if len(name) > 200:
+        raise HTTPException(status_code=400, detail="name must be 200 characters or fewer")
+    stage = req.get("stage", "lead")
+    if stage not in VALID_DEAL_STAGES:
+        raise HTTPException(status_code=400, detail=f"Invalid stage. Must be one of: {', '.join(sorted(VALID_DEAL_STAGES))}")
+    value = req.get("value", 0.0)
+    if not isinstance(value, (int, float)) or value < 0:
+        raise HTTPException(status_code=400, detail="value must be a non-negative number")
+    probability = req.get("probability", 0)
+    if not isinstance(probability, (int, float)) or probability < 0 or probability > 100:
+        raise HTTPException(status_code=400, detail="probability must be between 0 and 100")
     deal = CrmDeal(
         id=new_id(),
         user_id=user.id,
         contact_id=req.get("contact_id"),
         company_id=req.get("company_id"),
-        name=req["name"],
-        value=req.get("value", 0.0),
+        name=name,
+        value=value,
         currency=req.get("currency", "USD"),
-        stage=req.get("stage", "lead"),
-        probability=req.get("probability", 0),
+        stage=stage,
+        probability=probability,
         expected_close_date=req.get("expected_close_date"),
         actual_close_date=req.get("actual_close_date"),
         assigned_to=req.get("assigned_to", ""),
@@ -506,6 +541,14 @@ async def update_deal(
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
 
+    if "name" in req and not (req["name"] or "").strip():
+        raise HTTPException(status_code=400, detail="name cannot be empty")
+    if "stage" in req and req["stage"] not in VALID_DEAL_STAGES:
+        raise HTTPException(status_code=400, detail=f"Invalid stage. Must be one of: {', '.join(sorted(VALID_DEAL_STAGES))}")
+    if "value" in req and (not isinstance(req["value"], (int, float)) or req["value"] < 0):
+        raise HTTPException(status_code=400, detail="value must be a non-negative number")
+    if "probability" in req and (not isinstance(req["probability"], (int, float)) or req["probability"] < 0 or req["probability"] > 100):
+        raise HTTPException(status_code=400, detail="probability must be between 0 and 100")
     updatable = [
         "contact_id", "company_id", "name", "value", "currency", "stage",
         "probability", "expected_close_date", "actual_close_date",
@@ -536,8 +579,12 @@ async def update_deal_stage(
         raise HTTPException(status_code=404, detail="Deal not found")
 
     if "stage" in req:
+        if req["stage"] not in VALID_DEAL_STAGES:
+            raise HTTPException(status_code=400, detail=f"Invalid stage. Must be one of: {', '.join(sorted(VALID_DEAL_STAGES))}")
         deal.stage = req["stage"]
     if "probability" in req:
+        if not isinstance(req["probability"], (int, float)) or req["probability"] < 0 or req["probability"] > 100:
+            raise HTTPException(status_code=400, detail="probability must be between 0 and 100")
         deal.probability = req["probability"]
     deal.updated_at = utcnow()
     await db.commit()
@@ -572,12 +619,17 @@ async def create_activity(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not req.get("contact_id") and not req.get("deal_id"):
+        raise HTTPException(status_code=400, detail="At least one of contact_id or deal_id is required")
+    activity_type = req.get("type", "note")
+    if activity_type not in VALID_ACTIVITY_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid type. Must be one of: {', '.join(sorted(VALID_ACTIVITY_TYPES))}")
     activity = CrmActivity(
         id=new_id(),
         user_id=user.id,
         contact_id=req.get("contact_id"),
         deal_id=req.get("deal_id"),
-        type=req.get("type", "note"),
+        type=activity_type,
         subject=req.get("subject", ""),
         body=req.get("body", ""),
         extra_data=req.get("metadata", {}),

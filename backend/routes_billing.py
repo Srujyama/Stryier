@@ -20,6 +20,27 @@ router = APIRouter(prefix="/api/billing", tags=["billing"])
 
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 
+# ── Validation constants ──
+VALID_PLANS = {"cloud", "self_hosted", "starter", "pro", "team"}
+VALID_INTERVALS = {"monthly", "annual"}
+ALLOWED_REDIRECT_ORIGINS = {"https://stryda.ai", "https://www.stryda.ai", "http://localhost:5173", "http://localhost:3000"}
+MAX_WEBHOOK_PAYLOAD_BYTES = 1_048_576  # 1 MB
+MAX_INVOICES_LIMIT = 50
+MAX_ADDON_KEY_LENGTH = 100
+
+
+def _validate_redirect_url(url: str, field: str = "base_url") -> str:
+    """Validate redirect URL against allowed origins to prevent open redirect attacks."""
+    from urllib.parse import urlparse
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        return "https://stryda.ai"
+    parsed = urlparse(url)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    if origin not in ALLOWED_REDIRECT_ORIGINS:
+        raise HTTPException(status_code=400, detail=f"Invalid {field}: only stryda.ai origins are allowed")
+    return url
+
 
 # ── Authenticated routes ──
 
@@ -130,10 +151,10 @@ async def create_checkout(
     plan = req.get("plan", "")
     interval = req.get("interval", "monthly")
 
-    if plan not in ("cloud", "self_hosted", "starter", "pro", "team"):
-        raise HTTPException(status_code=400, detail="Invalid plan.")
-    if interval not in ("monthly", "annual"):
-        raise HTTPException(status_code=400, detail="Invalid interval. Must be monthly or annual.")
+    if plan not in VALID_PLANS:
+        raise HTTPException(status_code=400, detail=f"Invalid plan. Valid: {sorted(VALID_PLANS)}")
+    if interval not in VALID_INTERVALS:
+        raise HTTPException(status_code=400, detail=f"Invalid interval. Valid: {sorted(VALID_INTERVALS)}")
 
     price_key = f"{plan}_{interval}"
     price_id = stripe_service.PRICE_IDS.get(price_key)
@@ -156,8 +177,8 @@ async def create_checkout(
             user.stripe_customer_id = customer_id
             await db.commit()
 
-        # Build success/cancel URLs
-        base_url = req.get("base_url", "https://stryda.ai")
+        # Build success/cancel URLs (validated against allowed origins)
+        base_url = _validate_redirect_url(req.get("base_url", "https://stryda.ai"))
         success_url = f"{base_url}/settings/billing?session_id={{CHECKOUT_SESSION_ID}}"
         cancel_url = f"{base_url}/settings/billing?canceled=true"
 
@@ -186,7 +207,7 @@ async def create_portal(
     if not user.stripe_customer_id:
         raise HTTPException(status_code=400, detail="No billing account found. Subscribe to a plan first.")
 
-    base_url = (req or {}).get("return_url", "https://stryda.ai/settings")
+    base_url = _validate_redirect_url((req or {}).get("return_url", "https://stryda.ai/settings"), "return_url")
 
     try:
         portal_url = stripe_service.create_portal_session(
@@ -329,7 +350,7 @@ async def create_addon_checkout(
             user.stripe_customer_id = customer_id
             await db.commit()
 
-        base_url = req.get("base_url", "https://stryda.ai")
+        base_url = _validate_redirect_url(req.get("base_url", "https://stryda.ai"))
         checkout_url = stripe_service.create_addon_checkout(
             customer_id=customer_id,
             addon_key=addon_key,
@@ -355,6 +376,11 @@ async def cancel_addon(
     db: AsyncSession = Depends(get_db),
 ):
     """Cancel an add-on subscription at period end."""
+    if len(addon_key) > MAX_ADDON_KEY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Add-on key too long (max {MAX_ADDON_KEY_LENGTH} chars)")
+    if addon_key not in stripe_service.ADDON_PRICE_IDS:
+        raise HTTPException(status_code=400, detail=f"Unknown add-on: {addon_key}")
+
     result = await db.execute(
         select(UserAddon).where(
             UserAddon.user_id == user.id,
@@ -385,6 +411,10 @@ async def cancel_addon(
 @router.post("/webhook")
 async def stripe_webhook(request: Request):
     """Handle Stripe webhook events. No auth — verified by Stripe signature."""
+    content_length = int(request.headers.get("content-length", 0))
+    if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Webhook payload too large")
+
     payload = await request.body()
     sig_header = request.headers.get("stripe-signature", "")
 
@@ -540,7 +570,7 @@ async def _handle_checkout_completed(db: AsyncSession, session: dict):
         await log_audit(db=db, user_id=user.id, action="created", resource_type="subscription", resource_id=subscription_id, resource_name=plan, details={"plan": plan, "stripe_customer_id": customer_id})
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for subscription creation %s", subscription_id, exc_info=True)
 
     logger.info(f"User {user.id} subscribed to {plan} (sub: {subscription_id})")
 
@@ -593,7 +623,7 @@ async def _handle_subscription_updated(db: AsyncSession, subscription: dict):
             await log_audit(db=db, user_id=sub.user_id, action="updated", resource_type="subscription", resource_id=subscription_id, resource_name=sub.plan, details={"status": status, "cancel_at_period_end": cancel_at_period_end})
             await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for subscription update %s", subscription_id, exc_info=True)
 
     logger.info(f"Subscription {subscription_id} updated: status={status}")
 
@@ -768,7 +798,7 @@ async def _handle_charge_refunded(db: AsyncSession, charge: dict):
             details={"amount_refunded_cents": refund_amount, "customer_id": customer_id},
         )
     except Exception:
-        pass
+        logger.warning("Failed to log audit for subscription refund, customer %s", customer_id, exc_info=True)
 
     await db.commit()
     logger.info(f"User {user.id} downgraded to free after refund")
