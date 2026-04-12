@@ -1,9 +1,12 @@
 """API Gateway — manage endpoints and catch-all execution."""
 
+import logging
 import time
 import threading
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
+
+logger = logging.getLogger(__name__)
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +15,9 @@ from models import User, ApiEndpoint, ApiGatewayLog, Workflow, WorkflowRun, new_
 from auth import get_current_user
 
 router = APIRouter(prefix="/api/gateway", tags=["api-gateway"])
+
+VALID_METHODS = {"GET", "POST", "PUT", "DELETE"}
+VALID_AUTH_TYPES = {"none", "api_key", "bearer"}
 
 
 # ── In-memory rate limiter ──
@@ -112,10 +118,20 @@ async def create_endpoint(
     method = (req.get("method") or "GET").upper()
     if not name:
         raise HTTPException(status_code=400, detail="Name is required")
+    if len(name) > 200:
+        raise HTTPException(status_code=400, detail="Name must be 200 characters or fewer")
     if not path:
         raise HTTPException(status_code=400, detail="Path is required")
-    if method not in ("GET", "POST", "PUT", "DELETE"):
-        raise HTTPException(status_code=400, detail="Invalid method")
+    if not path.startswith("/"):
+        path = "/" + path
+    if method not in VALID_METHODS:
+        raise HTTPException(status_code=400, detail=f"Invalid method. Must be one of: {', '.join(sorted(VALID_METHODS))}")
+    auth_type = req.get("auth_type", "none")
+    if auth_type not in VALID_AUTH_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid auth_type. Must be one of: {', '.join(sorted(VALID_AUTH_TYPES))}")
+    rate_limit = req.get("rate_limit", 100)
+    if not isinstance(rate_limit, int) or rate_limit < 1 or rate_limit > 10000:
+        raise HTTPException(status_code=400, detail="rate_limit must be an integer between 1 and 10000")
 
     ep = ApiEndpoint(
         id=new_id(),
@@ -124,8 +140,8 @@ async def create_endpoint(
         path=path,
         method=method,
         description=req.get("description", ""),
-        auth_type=req.get("auth_type", "none"),
-        rate_limit=req.get("rate_limit", 100),
+        auth_type=auth_type,
+        rate_limit=rate_limit,
         connected_workflow_id=req.get("connected_workflow_id") or None,
         response_template=req.get("response_template", {}),
     )
@@ -183,10 +199,21 @@ async def update_endpoint(
     if not ep:
         raise HTTPException(status_code=404, detail="Endpoint not found")
 
+    if "name" in req and not (req["name"] or "").strip():
+        raise HTTPException(status_code=400, detail="Name cannot be empty")
+    if "name" in req and len((req["name"] or "").strip()) > 200:
+        raise HTTPException(status_code=400, detail="Name must be 200 characters or fewer")
+    if "method" in req and req["method"] not in VALID_METHODS:
+        raise HTTPException(status_code=400, detail=f"Invalid method. Must be one of: {', '.join(sorted(VALID_METHODS))}")
+    if "auth_type" in req and req["auth_type"] not in VALID_AUTH_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid auth_type. Must be one of: {', '.join(sorted(VALID_AUTH_TYPES))}")
+    if "rate_limit" in req and (not isinstance(req["rate_limit"], int) or req["rate_limit"] < 1 or req["rate_limit"] > 10000):
+        raise HTTPException(status_code=400, detail="rate_limit must be an integer between 1 and 10000")
     for field in ("name", "path", "method", "description", "auth_type", "rate_limit",
                   "connected_workflow_id", "response_template", "is_active"):
         if field in req:
             setattr(ep, field, req[field])
+    ep.updated_at = utcnow()
     await db.commit()
     await db.refresh(ep)
     return _serialize(ep)
@@ -323,8 +350,9 @@ async def gateway_execute(
             db.add(run)
             await db.commit()
             response_data["workflow_run_id"] = run.id
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"Failed to trigger workflow {ep.connected_workflow_id} from gateway endpoint {ep.id}: {e}")
+            response_data["workflow_error"] = "Failed to trigger connected workflow"
 
     duration = int((time.time() - start) * 1000)
 

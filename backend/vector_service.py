@@ -184,7 +184,7 @@ async def delete_memory(memory_id: str):
     try:
         idx.delete(ids=[memory_id])
     except Exception:
-        pass
+        logger.warning("Pinecone delete failed for memory %s", memory_id, exc_info=True)
 
 
 async def bulk_upsert_memories(memories: list[dict]):
@@ -208,6 +208,7 @@ async def bulk_upsert_memories(memories: list[dict]):
                     },
                 })
         except Exception:
+            logger.warning("Failed to generate embedding for memory %s during bulk upsert", mem.get("id", "unknown"), exc_info=True)
             continue
 
     if vectors:

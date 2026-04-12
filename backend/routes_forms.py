@@ -1,10 +1,23 @@
 import asyncio
+import logging
+import re
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Form, FormSubmission, Table, TableRecord, Workflow, WorkflowRun, new_id
 from auth import get_current_user
+
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 2000
+MAX_FIELDS = 100
+MAX_SUBMIT_TEXT_LENGTH = 100
+MAX_SUCCESS_MESSAGE_LENGTH = 1000
+VALID_FIELD_TYPES = {"text", "email", "number", "textarea", "select", "checkbox", "date", "file", "url", "phone"}
+_HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+
+logger = logging.getLogger(__name__)
 
 # ── Authenticated routes (user's forms) ──
 router = APIRouter(prefix="/api/forms", tags=["forms"])
@@ -86,11 +99,33 @@ async def create_form(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    name = (req.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Form name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Form name must be {MAX_NAME_LENGTH} characters or fewer")
+
+    description = (req.get("description") or "").strip()
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Description must be {MAX_DESCRIPTION_LENGTH} characters or fewer")
+
+    fields = req.get("fields", [])
+    if not isinstance(fields, list):
+        raise HTTPException(status_code=400, detail="Fields must be a list")
+    if len(fields) > MAX_FIELDS:
+        raise HTTPException(status_code=400, detail=f"A form cannot have more than {MAX_FIELDS} fields")
+    for i, f in enumerate(fields):
+        if not isinstance(f, dict):
+            raise HTTPException(status_code=400, detail=f"Field {i} must be an object")
+        ftype = f.get("type", "")
+        if ftype and ftype not in VALID_FIELD_TYPES:
+            raise HTTPException(status_code=400, detail=f"Field {i} has invalid type '{ftype}'. Must be one of: {', '.join(sorted(VALID_FIELD_TYPES))}")
+
     form = Form(
         user_id=user.id,
-        name=req.get("name", "Untitled Form"),
-        description=req.get("description", ""),
-        fields=req.get("fields", []),
+        name=name,
+        description=description,
+        fields=fields,
     )
     db.add(form)
     await db.commit()
@@ -100,8 +135,8 @@ async def create_form(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="created", resource_type="form", resource_id=form.id, resource_name=form.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for form create: {e}")
 
     return {
         "id": form.id,
@@ -172,6 +207,35 @@ async def update_form(
     if not form:
         raise HTTPException(status_code=404, detail="Form not found")
 
+    # Validate before applying
+    if "name" in req:
+        name = (req["name"] or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Form name cannot be empty")
+        if len(name) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Form name must be {MAX_NAME_LENGTH} characters or fewer")
+    if "description" in req and len((req["description"] or "")) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Description must be {MAX_DESCRIPTION_LENGTH} characters or fewer")
+    if "fields" in req:
+        fields = req["fields"]
+        if not isinstance(fields, list):
+            raise HTTPException(status_code=400, detail="Fields must be a list")
+        if len(fields) > MAX_FIELDS:
+            raise HTTPException(status_code=400, detail=f"A form cannot have more than {MAX_FIELDS} fields")
+        for i, f in enumerate(fields):
+            if not isinstance(f, dict):
+                raise HTTPException(status_code=400, detail=f"Field {i} must be an object")
+            ftype = f.get("type", "")
+            if ftype and ftype not in VALID_FIELD_TYPES:
+                raise HTTPException(status_code=400, detail=f"Field {i} has invalid type '{ftype}'")
+    if "primary_color" in req and req["primary_color"]:
+        if not _HEX_COLOR_RE.match(req["primary_color"]):
+            raise HTTPException(status_code=400, detail="primary_color must be a valid hex color (e.g. #FF5733)")
+    if "submit_text" in req and len((req["submit_text"] or "")) > MAX_SUBMIT_TEXT_LENGTH:
+        raise HTTPException(status_code=400, detail=f"submit_text must be {MAX_SUBMIT_TEXT_LENGTH} characters or fewer")
+    if "success_message" in req and len((req["success_message"] or "")) > MAX_SUCCESS_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"success_message must be {MAX_SUCCESS_MESSAGE_LENGTH} characters or fewer")
+
     allowed_fields = {
         "name", "description", "fields", "primary_color", "submit_text",
         "success_message", "connected_table_id", "connected_workflow_id", "is_active",
@@ -187,8 +251,8 @@ async def update_form(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="updated", resource_type="form", resource_id=form.id, resource_name=form.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for form update: {e}")
 
     return {
         "id": form.id,
@@ -223,15 +287,15 @@ async def delete_form(
 
     form_name = form.name
     form_id_val = form.id
-    db.delete(form)
+    await db.delete(form)
     await db.commit()
 
     try:
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="deleted", resource_type="form", resource_id=form_id_val, resource_name=form_name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for form delete: {e}")
 
     return {"message": "Deleted"}
 
@@ -359,8 +423,8 @@ async def submit_form(
                 db.add(record)
                 table.record_count = (table.record_count or 0) + 1
                 await db.commit()
-        except Exception:
-            pass  # Don't fail the submission if table insert fails
+        except Exception as e:
+            logger.warning(f"Table insert failed for form submission: {e}")
 
     # If connected to a workflow, trigger it
     if form.connected_workflow_id:
@@ -381,8 +445,8 @@ async def submit_form(
 
                 # Execute in background
                 asyncio.create_task(_run_workflow_in_background(run.id))
-        except Exception:
-            pass  # Don't fail the submission if workflow trigger fails
+        except Exception as e:
+            logger.warning(f"Workflow trigger failed for form submission: {e}")
 
     return {
         "success": True,
@@ -395,5 +459,20 @@ async def _run_workflow_in_background(run_id: str):
     """Execute a workflow run in the background with its own DB session."""
     from database import async_session
     from engine import execute_workflow
-    async with async_session() as db:
-        await execute_workflow(run_id, db)
+    try:
+        async with async_session() as db:
+            await execute_workflow(run_id, db)
+    except Exception as e:
+        logger.error(f"Background workflow execution failed for form-triggered run {run_id}: {e}", exc_info=True)
+        try:
+            async with async_session() as db:
+                result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == run_id))
+                run = result.scalar_one_or_none()
+                if run and run.status == "running":
+                    run.status = "failed"
+                    run.output_data = {"error": str(e)}
+                    from datetime import datetime, timezone
+                    run.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+        except Exception:
+            logger.warning("Failed to mark form-triggered run as failed after execution error", exc_info=True)

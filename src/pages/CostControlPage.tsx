@@ -808,9 +808,12 @@ export default function CostControlPage() {
     } finally { setSaving(false); }
   };
 
+  const [exportError, setExportError] = useState<string | null>(null);
+
   const handleExport = async () => {
     if (!guardDemo('export cost data')) return;
     setExporting(true);
+    setExportError(null);
     try {
       const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '90d' ? 90 : 30;
       const csvData = await api.budget.exportCsv(days);
@@ -821,12 +824,54 @@ export default function CostControlPage() {
       a.download = `stryda-costs-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      // silently fail
+    } catch (e) {
+      const msg = (e as Error).message || 'Failed to export cost data';
+      setExportError(msg);
+      console.error('Cost export failed:', e);
     } finally { setExporting(false); }
   };
 
-  if (loading) return <div className="flex justify-center py-32"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>;
+  if (loading) return (
+    <div className="p-8 lg:p-12 max-w-[1400px] mx-auto animate-fade-in">
+      {/* Header skeleton */}
+      <div className="flex items-center justify-between mb-8">
+        <div className="space-y-2">
+          <div className="h-8 w-48 bg-muted animate-pulse rounded" />
+          <div className="h-4 w-72 bg-muted animate-pulse rounded" />
+        </div>
+        <div className="flex gap-2">
+          <div className="h-8 w-32 bg-muted animate-pulse rounded-lg" />
+          <div className="h-8 w-24 bg-muted animate-pulse rounded-lg" />
+        </div>
+      </div>
+      {/* Stat cards skeleton */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Card key={i} className="rounded-xl border p-5 space-y-3">
+            <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+            <div className="h-7 w-24 bg-muted animate-pulse rounded" />
+            <div className="h-1.5 w-full bg-muted animate-pulse rounded-full" />
+          </Card>
+        ))}
+      </div>
+      {/* Chart + table skeleton */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="rounded-xl border p-5 space-y-3">
+          <div className="h-4 w-32 bg-muted animate-pulse rounded" />
+          <div className="h-40 w-full bg-muted animate-pulse rounded" />
+        </Card>
+        <Card className="rounded-xl border p-5 space-y-3">
+          <div className="h-4 w-40 bg-muted animate-pulse rounded" />
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 py-2">
+              <div className="h-3 w-1/3 bg-muted animate-pulse rounded" />
+              <div className="h-3 w-16 bg-muted animate-pulse rounded ml-auto" />
+            </div>
+          ))}
+        </Card>
+      </div>
+    </div>
+  );
 
   if (error) {
     return (
@@ -1049,6 +1094,17 @@ export default function CostControlPage() {
           </div>
         </Button>
       </div>
+
+      {/* Export error */}
+      {exportError && (
+        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-3 mb-4 text-sm flex items-center gap-2">
+          <AlertTriangle size={14} className="text-destructive shrink-0" />
+          <span className="text-destructive flex-1">{exportError}</span>
+          <button onClick={() => setExportError(null)} className="text-muted-foreground hover:text-foreground">
+            <span className="sr-only">Dismiss</span>×
+          </button>
+        </div>
+      )}
 
       {/* ── Top stats row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

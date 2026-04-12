@@ -18,6 +18,14 @@ from audit_helpers import audit_log
 
 router = APIRouter(prefix="/api/budget", tags=["budget"])
 
+# ── Validation constants ──
+MAX_MONTHLY_BUDGET = 100_000.0
+MIN_MONTHLY_BUDGET = 0.0
+MAX_ALERT_THRESHOLD_PCT = 100
+MIN_ALERT_THRESHOLD_PCT = 1
+MAX_PER_RUN_BUDGET = 50_000.0
+MAX_LOG_LIMIT = 500
+
 
 @router.get("", response_model=BudgetConfigOut)
 async def get_budget_config(
@@ -49,6 +57,21 @@ async def update_budget_config(
 
     old_values = {"global_monthly_budget": config.global_monthly_budget, "alert_threshold_pct": config.alert_threshold_pct}
     changes = req.model_dump(exclude_unset=True)
+
+    # Validate budget values
+    if "global_monthly_budget" in changes:
+        v = changes["global_monthly_budget"]
+        if v is not None and (v < MIN_MONTHLY_BUDGET or v > MAX_MONTHLY_BUDGET):
+            raise HTTPException(status_code=400, detail=f"Monthly budget must be between {MIN_MONTHLY_BUDGET} and {MAX_MONTHLY_BUDGET}")
+    if "alert_threshold_pct" in changes:
+        v = changes["alert_threshold_pct"]
+        if v is not None and (v < MIN_ALERT_THRESHOLD_PCT or v > MAX_ALERT_THRESHOLD_PCT):
+            raise HTTPException(status_code=400, detail=f"Alert threshold must be between {MIN_ALERT_THRESHOLD_PCT}% and {MAX_ALERT_THRESHOLD_PCT}%")
+    if "per_run_budget" in changes:
+        v = changes.get("per_run_budget")
+        if v is not None and (v < 0 or v > MAX_PER_RUN_BUDGET):
+            raise HTTPException(status_code=400, detail=f"Per-run budget must be between 0 and {MAX_PER_RUN_BUDGET}")
+
     for field, value in changes.items():
         setattr(config, field, value)
 
@@ -158,11 +181,12 @@ async def get_spend_summary(
 
 @router.get("/logs", response_model=list[CostLogOut])
 async def get_cost_logs(
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=MAX_LOG_LIMIT),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get recent cost log entries."""
+    """Get recent cost log entries with pagination."""
     result = await db.execute(
         select(CostLog)
         .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
@@ -170,6 +194,7 @@ async def get_cost_logs(
         .where(Workflow.user_id == user.id)
         .order_by(CostLog.created_at.desc())
         .limit(limit)
+        .offset(offset)
     )
     return [CostLogOut.model_validate(c, from_attributes=True) for c in result.scalars().all()]
 

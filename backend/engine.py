@@ -286,7 +286,7 @@ async def execute_workflow(run_id: str, db: AsyncSession):
                         },
                     )
             except Exception:
-                pass  # Pinecone indexing is non-fatal
+                logger.warning("Pinecone indexing failed for memory in run %s (non-fatal)", run.id, exc_info=True)
     except Exception as e:
         logger.debug(f"Auto-learn memory save skipped: {e}")
 
@@ -299,7 +299,7 @@ async def execute_workflow(run_id: str, db: AsyncSession):
             "cost": run.total_cost, "tokens": run.total_input_tokens + run.total_output_tokens,
         })
     except Exception:
-        pass
+        logger.warning("Failed to track workflow_run_completed analytics for run %s", run.id, exc_info=True)
 
     logger.info(f"Run {run.id} completed. Cost: ${run.total_cost:.4f}")
 
@@ -931,7 +931,7 @@ async def _get_integration_credentials(user_id: str, provider: str, db: AsyncSes
         try:
             creds["refresh_token"] = decrypt_value(integration.refresh_token_encrypted)
         except Exception:
-            pass
+            logger.warning(f"Failed to decrypt {provider} refresh token for user {user_id}")
     return creds
 
 
@@ -977,7 +977,7 @@ async def _execute_ai_node(
                     for r in semantic_results if r.get("content")
                 ]
         except Exception:
-            pass
+            logger.warning("Semantic memory search failed for AI node (non-fatal, falling back to DB)", exc_info=True)
 
         # Step 2: Fallback — fetch recent memories from DB if Pinecone unavailable
         if not memory_entries:

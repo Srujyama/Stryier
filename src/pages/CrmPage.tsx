@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Users, Plus, Search, Building2, DollarSign, Activity, TrendingUp, ChevronDown, ChevronRight, Phone, Mail, MoreHorizontal, Trash2, UserCircle, Briefcase } from 'lucide-react';
+import { Users, Plus, Search, Building2, DollarSign, Activity, TrendingUp, ChevronDown, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Phone, Mail, MoreHorizontal, Trash2, UserCircle, Briefcase, Download, AlertTriangle, ArrowUpDown } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -108,22 +108,60 @@ export default function CrmPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showAddContact, setShowAddContact] = useState(false);
   const [newContact, setNewContact] = useState({ name: '', email: '', phone: '', company_name: '', title: '' });
+  const [contactsPage, setContactsPage] = useState(1);
+  const [contactSortBy, setContactSortBy] = useState<'newest' | 'name' | 'company' | 'status'>('newest');
+  const CONTACTS_PAGE_SIZE = 25;
 
-  useEffect(() => {
+  const loadData = () => {
+    setLoading(true);
+    setLoadError('');
     Promise.all([
-      apiFetch<{ items: Contact[]; total: number }>('/api/crm/contacts').then(r => r.items).catch(() => []),
-      apiFetch<{ items: Company[]; total: number }>('/api/crm/companies').then(r => r.items).catch(() => []),
-      apiFetch<{ items: Deal[]; total: number }>('/api/crm/deals').then(r => r.items).catch(() => []),
-    ]).then(([c, co, d]) => { setContacts(c); setCompanies(co); setDeals(d); }).finally(() => setLoading(false));
-  }, []);
+      apiFetch<{ items: Contact[]; total: number }>('/api/crm/contacts').then(r => r.items).catch((e) => {
+        if (import.meta.env.DEV) console.error('[CRM] contacts:', e);
+        return [] as Contact[];
+      }),
+      apiFetch<{ items: Company[]; total: number }>('/api/crm/companies').then(r => r.items).catch((e) => {
+        if (import.meta.env.DEV) console.error('[CRM] companies:', e);
+        return [] as Company[];
+      }),
+      apiFetch<{ items: Deal[]; total: number }>('/api/crm/deals').then(r => r.items).catch((e) => {
+        if (import.meta.env.DEV) console.error('[CRM] deals:', e);
+        return [] as Deal[];
+      }),
+    ]).then(([c, co, d]) => { setContacts(c); setCompanies(co); setDeals(d); })
+      .catch((e) => { setLoadError((e as Error).message || 'Failed to load CRM data'); })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { loadData(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filteredContacts = useMemo(() =>
-    contacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) || c.email.toLowerCase().includes(search.toLowerCase())),
-    [contacts, search]
+    contacts
+      .filter(c => c.name.toLowerCase().includes(search.toLowerCase()) || c.email.toLowerCase().includes(search.toLowerCase()))
+      .sort((a, b) => {
+        switch (contactSortBy) {
+          case 'name': return a.name.localeCompare(b.name);
+          case 'company': return (a.company_name || '').localeCompare(b.company_name || '');
+          case 'status': return (a.status || '').localeCompare(b.status || '');
+          default: return (b.created_at || '').localeCompare(a.created_at || '');
+        }
+      }),
+    [contacts, search, contactSortBy]
+  );
+
+  // Reset to page 1 when search/sort changes
+  useEffect(() => { setContactsPage(1); }, [search, contactSortBy]);
+
+  const totalContactPages = Math.max(1, Math.ceil(filteredContacts.length / CONTACTS_PAGE_SIZE));
+  const safeContactsPage = Math.min(contactsPage, totalContactPages);
+  const paginatedContacts = filteredContacts.slice(
+    (safeContactsPage - 1) * CONTACTS_PAGE_SIZE,
+    safeContactsPage * CONTACTS_PAGE_SIZE,
   );
 
   const dealsByStage = useMemo(() => {
@@ -144,10 +182,57 @@ export default function CrmPage() {
       setContacts(prev => [c, ...prev]);
       setNewContact({ name: '', email: '', phone: '', company_name: '', title: '' });
       setShowAddContact(false);
-    } catch {}
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[CRM] add contact:', e);
+    }
+  };
+
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const handleExportContacts = () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const headers = ['Name', 'Email', 'Phone', 'Company', 'Title', 'Status', 'Tags', 'Created'];
+      const rows = filteredContacts.map(c => [
+        c.name,
+        c.email,
+        c.phone,
+        c.company_name,
+        c.title,
+        c.status,
+        (c.tags || []).join('; '),
+        c.created_at ? new Date(c.created_at).toLocaleDateString() : '',
+      ]);
+      const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `crm_contacts_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportError((e as Error).message || 'Export failed');
+      console.error('CRM export failed:', e);
+    } finally {
+      setExporting(false);
+    }
   };
 
   if (loading) return <SkeletonLoader />;
+
+  if (loadError) {
+    return (
+      <div className="p-6 max-w-[1400px] mx-auto">
+        <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button size="sm" onClick={loadData}>Retry</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">
@@ -177,11 +262,37 @@ export default function CrmPage() {
 
         {/* Contacts Tab */}
         <TabsContent value="contacts" className="space-y-4">
+          {exportError && (
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-destructive/30 bg-destructive/5 text-sm text-destructive">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span className="flex-1">{exportError}</span>
+              <button onClick={() => setExportError(null)} className="text-xs underline underline-offset-2">Dismiss</button>
+            </div>
+          )}
           <div className="flex items-center gap-3">
             <div className="relative flex-1 max-w-sm">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input placeholder="Search contacts..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 rounded-lg" />
             </div>
+            <div className="relative">
+              <select
+                value={contactSortBy}
+                onChange={e => setContactSortBy(e.target.value as typeof contactSortBy)}
+                aria-label="Sort contacts"
+                className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+              >
+                <option value="newest">Newest</option>
+                <option value="name">Name A–Z</option>
+                <option value="company">Company</option>
+                <option value="status">Status</option>
+              </select>
+              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            </div>
+            {filteredContacts.length > 0 && (
+              <Button size="sm" variant="outline" onClick={handleExportContacts} disabled={exporting} className="rounded-lg h-9">
+                <Download size={14} className="mr-1.5" /> {exporting ? 'Exporting...' : `Export CSV (${filteredContacts.length})`}
+              </Button>
+            )}
           </div>
 
           {showAddContact && (
@@ -201,7 +312,7 @@ export default function CrmPage() {
             </Card>
           )}
 
-          {filteredContacts.length === 0 ? (
+          {paginatedContacts.length === 0 && filteredContacts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
                 <UserCircle size={32} className="opacity-40" />
@@ -222,7 +333,7 @@ export default function CrmPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredContacts.map(c => (
+                  {paginatedContacts.map(c => (
                     <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20 cursor-pointer transition-colors" onClick={() => setExpandedId(expandedId === c.id ? null : c.id)}>
                       <td className="p-3 pl-4">
                         <div className="flex items-center gap-3">
@@ -245,6 +356,32 @@ export default function CrmPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {filteredContacts.length > CONTACTS_PAGE_SIZE && (
+            <div className="flex items-center justify-between pt-2">
+              <p className="text-xs text-muted-foreground">
+                Showing {(safeContactsPage - 1) * CONTACTS_PAGE_SIZE + 1}–{Math.min(safeContactsPage * CONTACTS_PAGE_SIZE, filteredContacts.length)} of {filteredContacts.length} contacts
+              </p>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage <= 1} onClick={() => setContactsPage(1)} aria-label="First page">
+                  <ChevronsLeft size={12} />
+                </Button>
+                <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage <= 1} onClick={() => setContactsPage(p => p - 1)} aria-label="Previous page">
+                  <ChevronLeft size={12} />
+                </Button>
+                <span className="text-xs text-muted-foreground px-2">
+                  {safeContactsPage} / {totalContactPages}
+                </span>
+                <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage >= totalContactPages} onClick={() => setContactsPage(p => p + 1)} aria-label="Next page">
+                  <ChevronRight size={12} />
+                </Button>
+                <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage >= totalContactPages} onClick={() => setContactsPage(totalContactPages)} aria-label="Last page">
+                  <ChevronsRight size={12} />
+                </Button>
+              </div>
             </div>
           )}
 

@@ -292,6 +292,7 @@ export default function ChatbotEditorPage() {
   const [expandedConv, setExpandedConv] = useState<string | null>(null);
 
   const [exporting, setExporting] = useState(false);
+  const [governanceError, setGovernanceError] = useState('');
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -330,26 +331,36 @@ export default function ChatbotEditorPage() {
   // ── Load governance data when tab switches ──
   const loadGovernanceData = useCallback(() => {
     if (!id) return;
+    setGovernanceError('');
 
     // Analytics
     setAnalyticsLoading(true);
     apiFetch<AnalyticsData>(`/api/chatbots/${id}/analytics`)
       .then(setAnalytics)
-      .catch(() => {/* silent */})
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[ChatbotEditor] analytics:', e);
+        setGovernanceError((e as Error).message || 'Failed to load analytics');
+      })
       .finally(() => setAnalyticsLoading(false));
 
     // Feedback
     setFeedbackLoading(true);
     apiFetch<FeedbackItem[]>(`/api/chatbots/${id}/feedback`)
       .then(setFeedback)
-      .catch(() => setFeedback([]))
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[ChatbotEditor] feedback:', e);
+        setFeedback([]);
+      })
       .finally(() => setFeedbackLoading(false));
 
     // Moderation logs
     setModLogsLoading(true);
     apiFetch<ModerationLog[]>(`/api/chatbots/${id}/moderation-logs`)
       .then(setModerationLogs)
-      .catch(() => setModerationLogs([]))
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[ChatbotEditor] moderation-logs:', e);
+        setModerationLogs([]);
+      })
       .finally(() => setModLogsLoading(false));
 
     // Conversations
@@ -369,7 +380,10 @@ export default function ChatbotEditorPage() {
     if (convStatus) params.set('status', convStatus);
     apiFetch<ConversationItem[]>(`/api/chatbots/${id}/conversations?${params}`)
       .then(setConversations)
-      .catch(() => setConversations([]))
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[ChatbotEditor] conversations:', e);
+        setConversations([]);
+      })
       .finally(() => setConvLoading(false));
   }, [id, convSearch, convStatus, convOffset]);
 
@@ -487,10 +501,33 @@ export default function ChatbotEditorPage() {
 
   if (loading || !chatbot) {
     return (
-      <div className="flex items-center justify-center h-screen bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 size={24} className="animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Loading chatbot...</p>
+      <div className="h-screen flex flex-col bg-background">
+        {/* Skeleton header */}
+        <div className="bg-card border-b border-border px-6 py-3 flex items-center gap-4 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="w-8 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-4 w-36 bg-muted animate-pulse rounded" />
+            <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+          </div>
+          <div className="h-6 w-16 bg-muted animate-pulse rounded-full" />
+        </div>
+        {/* Skeleton tabs */}
+        <div className="bg-card border-b border-border px-6 flex gap-4 shrink-0 py-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-5 w-16 bg-muted animate-pulse rounded" />
+          ))}
+        </div>
+        {/* Skeleton form content */}
+        <div className="flex-1 overflow-hidden">
+          <div className="max-w-2xl mx-auto px-8 py-8 space-y-6">
+            {[{ label: 10, input: 10 }, { label: 14, input: 48 }, { label: 8, input: 10 }, { label: 12, input: 10 }].map((field, i) => (
+              <div key={i} className="space-y-2">
+                <div className="h-3 bg-muted animate-pulse rounded" style={{ width: `${field.label * 8}px` }} />
+                <div className="bg-muted animate-pulse rounded-lg" style={{ height: `${field.input * 4}px` }} />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -930,6 +967,20 @@ export default function ChatbotEditorPage() {
         {/* ═══════════════════ Governance Tab ═══════════════════ */}
         {activeTab === 'governance' && (
           <div className="max-w-3xl mx-auto px-4 sm:px-8 py-8 space-y-5 animate-fade-in">
+
+            {/* ── Governance error banner ── */}
+            {governanceError && (
+              <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span className="flex-1">{governanceError}</span>
+                <button
+                  className="text-xs underline underline-offset-2 hover:no-underline"
+                  onClick={() => { setGovernanceError(''); loadGovernanceData(); }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             {/* ── Analytics Dashboard ── */}
             <CollapsibleSection title="Analytics Dashboard" icon={BarChart3} defaultOpen>

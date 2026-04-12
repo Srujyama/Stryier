@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Globe, Plus, Search, Trash2, Play, Copy, Check, Loader2, ChevronDown, ChevronRight, Zap, X, Shield, Activity } from 'lucide-react';
+import { Globe, Plus, Search, Trash2, Play, Copy, Check, Loader2, ChevronDown, ChevronRight, Zap, X, Shield, Activity, AlertCircle, ArrowUpDown, Download } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -78,7 +78,12 @@ export default function ApiGatewayPage() {
   const [tryItResult, setTryItResult] = useState<string | null>(null);
   const [tryItLoading, setTryItLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'name' | 'calls'>('newest');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<ApiEndpointItem[]>('/api/gateway/endpoints')
@@ -96,14 +101,18 @@ export default function ApiGatewayPage() {
     try {
       const l = await apiFetch<GatewayLog[]>(`/api/gateway/endpoints/${ep.id}/logs`);
       setLogs(l);
-    } catch { setLogs([]); }
+    } catch (e) {
+      setLogs([]);
+      if (import.meta.env.DEV) console.error('[ApiGateway] Failed to load logs:', e);
+    }
     setLogsLoading(false);
   };
 
   const handleCreate = async () => {
     if (!newEndpoint.name || !newEndpoint.path) return;
+    setActionError(null);
     let responseTemplate = {};
-    try { responseTemplate = JSON.parse(newEndpoint.response_template); } catch {}
+    try { responseTemplate = JSON.parse(newEndpoint.response_template); } catch { /* invalid JSON, use empty object */ }
     try {
       const ep = await apiFetch<ApiEndpointItem>('/api/gateway/endpoints', {
         method: 'POST',
@@ -116,15 +125,28 @@ export default function ApiGatewayPage() {
       setEndpoints(prev => [ep, ...prev]);
       setNewEndpoint({ name: '', path: '', method: 'GET', description: '', auth_type: 'none', rate_limit: 100, connected_workflow_id: '', response_template: '{ "message": "OK" }' });
       setShowCreate(false);
-    } catch {}
+    } catch (e) {
+      setActionError((e as Error).message || 'Failed to create endpoint');
+      if (import.meta.env.DEV) console.error('[ApiGateway] Create error:', e);
+    }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDeleteConfirm = async () => {
+    if (!confirmDeleteId) return;
+    const id = confirmDeleteId;
+    setDeletingId(id);
+    setConfirmDeleteId(null);
+    setActionError(null);
     try {
       await apiFetch(`/api/gateway/endpoints/${id}`, { method: 'DELETE' });
       setEndpoints(prev => prev.filter(e => e.id !== id));
       if (selectedEndpoint?.id === id) setSelectedEndpoint(null);
-    } catch {}
+    } catch (e) {
+      setActionError((e as Error).message || 'Failed to delete endpoint');
+      if (import.meta.env.DEV) console.error('[ApiGateway] Delete error:', e);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const handleTryIt = async () => {
@@ -150,10 +172,43 @@ export default function ApiGatewayPage() {
     setTryItLoading(false);
   };
 
-  const filtered = endpoints.filter(e =>
-    e.name.toLowerCase().includes(search.toLowerCase()) ||
-    e.path.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = endpoints
+    .filter(e => {
+      if (statusFilter === 'active' && !e.is_active) return false;
+      if (statusFilter === 'inactive' && e.is_active) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        return e.name.toLowerCase().includes(q) || e.path.toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'name': return a.name.localeCompare(b.name);
+        case 'calls': return (b.request_count ?? 0) - (a.request_count ?? 0);
+        default: return (b.created_at || '').localeCompare(a.created_at || '');
+      }
+    });
+
+  const handleExportEndpoints = () => {
+    if (filtered.length === 0) return;
+    const headers = ['Name', 'Method', 'Path', 'Auth', 'Status', 'Requests', 'Rate Limit', 'Last Called', 'Created'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filtered.map(e => [
+      esc(e.name), esc(e.method), esc(e.path), esc(e.auth_type),
+      esc(e.is_active ? 'Active' : 'Inactive'), e.request_count ?? 0, e.rate_limit ?? 0,
+      esc(e.last_called_at ? new Date(e.last_called_at).toLocaleString() : ''),
+      esc(e.created_at ? new Date(e.created_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `api-endpoints-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) return <SkeletonLoader />;
 
@@ -242,13 +297,88 @@ export default function ApiGatewayPage() {
         </Card>
       )}
 
+      {/* Action error banner */}
+      {actionError && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive">
+          <AlertCircle size={14} />
+          {actionError}
+          <button onClick={() => setActionError(null)} className="ml-auto text-destructive/60 hover:text-destructive">&times;</button>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="alertdialog" aria-modal="true" onClick={() => setConfirmDeleteId(null)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Delete endpoint</h2>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    {endpoints.find(e => e.id === confirmDeleteId)?.path || 'This endpoint'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">
+                Are you sure? This will remove the endpoint and all its invocation logs.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={handleDeleteConfirm} className="flex-1">
+                  <Trash2 size={14} /> Delete
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-6">
         {/* Endpoints List */}
         <div className="flex-1 space-y-4">
-          <div className="relative max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search endpoints..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 rounded-lg" />
+          <div className="flex gap-2 items-center">
+            <div className="relative flex-1 max-w-sm">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder="Search endpoints..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 rounded-lg" />
+            </div>
+            <div className="relative">
+              <select
+                value={sortBy}
+                onChange={e => setSortBy(e.target.value as typeof sortBy)}
+                className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+              >
+                <option value="newest">Newest</option>
+                <option value="name">Name A–Z</option>
+                <option value="calls">Most Calls</option>
+              </select>
+              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            </div>
+            {filtered.length > 0 && (
+              <Button variant="outline" size="sm" onClick={handleExportEndpoints} className="h-9 gap-1.5">
+                <Download size={13} /> Export ({filtered.length})
+              </Button>
+            )}
           </div>
+          {endpoints.length > 0 && (
+            <div className="flex gap-1 mt-2">
+              {(['all', 'active', 'inactive'] as const).map(s => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className={`px-3 py-1 text-xs font-medium rounded-lg transition-colors capitalize ${
+                    statusFilter === s
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground'
+                  }`}
+                >
+                  {s} {s === 'all' ? `(${endpoints.length})` : s === 'active' ? `(${endpoints.filter(e => e.is_active).length})` : `(${endpoints.filter(e => !e.is_active).length})`}
+                </button>
+              ))}
+            </div>
+          )}
 
           {filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
@@ -304,9 +434,10 @@ export default function ApiGatewayPage() {
                         }`}>{ep.is_active ? 'Active' : 'Inactive'}</Badge>
                       </td>
                       <td className="p-3 pr-4 text-right">
-                        <button onClick={e => { e.stopPropagation(); handleDelete(ep.id); }}
-                          className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
-                          <Trash2 size={14} />
+                        <button onClick={e => { e.stopPropagation(); setConfirmDeleteId(ep.id); }}
+                          disabled={deletingId === ep.id}
+                          className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50">
+                          {deletingId === ep.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                         </button>
                       </td>
                     </tr>

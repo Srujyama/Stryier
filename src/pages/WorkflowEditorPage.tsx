@@ -144,6 +144,22 @@ export default function WorkflowEditorPage() {
   const [approvalLoading, setApprovalLoading] = useState(false);
   const [approvalSaving, setApprovalSaving] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [govError, setGovError] = useState<string | null>(null);
+
+  // Keyboard: Escape closes panels
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showGovernance) setShowGovernance(false);
+        else if (showDeploy) setShowDeploy(false);
+        else if (showRuns) setShowRuns(false);
+        else if (showSettings) setShowSettings(false);
+        else if (selectedRun) setSelectedRun(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showGovernance, showDeploy, showRuns, showSettings, selectedRun]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -199,8 +215,10 @@ export default function WorkflowEditorPage() {
     try {
       const items = await govFetch<WorkflowVersion[]>(`/api/workflows/${id}/versions`);
       setVersions(items);
-    } catch { setVersions([]); }
-    finally { setVersionsLoading(false); }
+    } catch (e) {
+      setVersions([]);
+      if (import.meta.env.DEV) console.warn('[WorkflowEditor] Versions fetch failed:', e);
+    } finally { setVersionsLoading(false); }
   }, [id]);
 
   const fetchPolicy = useCallback(async () => {
@@ -209,8 +227,9 @@ export default function WorkflowEditorPage() {
     try {
       const p = await govFetch<ExecutionPolicy>(`/api/workflows/${id}/policy`);
       setPolicy(p);
-    } catch { /* keep defaults */ }
-    finally { setPolicyLoading(false); }
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[WorkflowEditor] Policy fetch failed:', e);
+    } finally { setPolicyLoading(false); }
   }, [id]);
 
   const fetchApprovalChain = useCallback(async () => {
@@ -219,8 +238,10 @@ export default function WorkflowEditorPage() {
     try {
       const chain = await govFetch<ApprovalStep[]>(`/api/workflows/${id}/approval-chain`);
       setApprovalChain(chain);
-    } catch { setApprovalChain([]); }
-    finally { setApprovalLoading(false); }
+    } catch (e) {
+      setApprovalChain([]);
+      if (import.meta.env.DEV) console.warn('[WorkflowEditor] Approval chain fetch failed:', e);
+    } finally { setApprovalLoading(false); }
   }, [id]);
 
   useEffect(() => {
@@ -506,7 +527,7 @@ export default function WorkflowEditorPage() {
 
       {/* Settings panel */}
       {showSettings && (
-        <div className="bg-card/90 border-b border-border px-6 py-4 animate-slide-in-right">
+        <div className="bg-card/90 border-b border-border px-6 py-4 animate-slide-in-right" role="region" aria-label="Workflow settings">
           <div className="flex items-center gap-8">
             <div>
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Monthly Budget</label>
@@ -574,7 +595,7 @@ export default function WorkflowEditorPage() {
 
         {/* Deploy / Integrate panel */}
         {showDeploy && (
-          <div className="w-96 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-y-auto">
+          <div className="w-96 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-y-auto" role="complementary" aria-label="Deploy workflow">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="text-sm font-semibold text-foreground">Integrate This Workflow</h3>
               <button onClick={() => setShowDeploy(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
@@ -590,7 +611,7 @@ export default function WorkflowEditorPage() {
         {/* Runs panel */}
         {/* Governance panel */}
         {showGovernance && (
-          <div className="w-[420px] bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden">
+          <div className="w-[420px] bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden" role="complementary" aria-label="Workflow governance">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="text-sm font-semibold text-foreground flex items-center gap-2"><Shield size={14} className="text-amber-400" /> Governance</h3>
               <button onClick={() => setShowGovernance(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
@@ -894,7 +915,7 @@ export default function WorkflowEditorPage() {
         )}
 
         {showRuns && (
-          <div className="w-80 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden">
+          <div className="w-80 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden" role="complementary" aria-label="Run history">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="text-sm font-semibold text-foreground">Run History</h3>
               <button onClick={() => { setShowRuns(false); setSelectedRun(null); }} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Table2, Plus, Loader2, Search, Trash2, Database, Rows3, Sparkles, Clock } from 'lucide-react';
+import { Table2, Plus, Loader2, Search, Trash2, Database, Rows3, Sparkles, Clock, ArrowUpDown, Download } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -58,6 +58,8 @@ export default function TablesPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'name' | 'records'>('newest');
+  const [error, setError] = useState<string | null>(null);
   const [showCopilot, setShowCopilot] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState('');
   const [copilotLoading, setCopilotLoading] = useState(false);
@@ -87,21 +89,56 @@ export default function TablesPage() {
 
   const fetchAll = () => {
     setLoading(true);
+    setError(null);
     apiFetch<TableItem[]>('/api/tables')
       .then(setTables)
-      .catch((e) => { if (import.meta.env.DEV) console.error('Failed to load tables:', e); })
+      .catch((e: Error) => {
+        setError(e.message || 'Failed to load tables');
+        setTables([]);
+        if (import.meta.env.DEV) console.error('[Tables] Fetch error:', e);
+      })
       .finally(() => setLoading(false));
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchAll(); }, []);
 
-  const filteredItems = searchQuery.trim()
-    ? tables.filter(t =>
-        t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (t.description || '').toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : tables;
+  const filteredItems = tables
+    .filter(t => {
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return t.name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'name': return a.name.localeCompare(b.name);
+        case 'records': return (b.record_count ?? 0) - (a.record_count ?? 0);
+        default: return (b.created_at || '').localeCompare(a.created_at || '');
+      }
+    });
+
+  const handleExportTables = () => {
+    if (filteredItems.length === 0) return;
+    const headers = ['Name', 'Description', 'Fields', 'Records', 'Views', 'Created', 'Updated'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = filteredItems.map(t => [
+      esc(t.name),
+      esc(t.description),
+      esc(Array.isArray(t.fields) ? t.fields.map(f => f.name).join(', ') : ''),
+      t.record_count ?? 0,
+      Array.isArray(t.views) ? t.views.length : 0,
+      esc(t.created_at ? new Date(t.created_at).toLocaleString() : ''),
+      esc(t.updated_at ? new Date(t.updated_at).toLocaleString() : ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tables-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleCreate = async () => {
     if (!guardDemo('create tables')) return;
@@ -159,6 +196,11 @@ export default function TablesPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {filteredItems.length > 0 && (
+            <Button variant="outline" onClick={handleExportTables} className="gap-1.5">
+              <Download size={14} /> Export ({filteredItems.length})
+            </Button>
+          )}
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
             <Sparkles size={14} className="text-primary" /> AI Copilot
           </Button>
@@ -179,12 +221,35 @@ export default function TablesPage() {
         />
       </div>
 
+      {/* Sort + count */}
+      {!loading && tables.length > 0 && (
+        <div className="flex items-center justify-between mb-6">
+          <p className="text-xs text-muted-foreground">
+            {filteredItems.length} {filteredItems.length === 1 ? 'table' : 'tables'}
+            {searchQuery.trim() ? ` matching "${searchQuery}"` : ''}
+          </p>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <ArrowUpDown size={12} />
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as typeof sortBy)}
+              aria-label="Sort tables"
+              className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+            >
+              <option value="newest">Newest</option>
+              <option value="name">Name</option>
+              <option value="records">Most records</option>
+            </select>
+          </div>
+        </div>
+      )}
+
       {/* Create dialog */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="create-table-title" onClick={() => { setShowCreate(false); setNewName(''); }}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
-              <h2 className="text-lg font-semibold mb-4">New Table</h2>
+              <h2 id="create-table-title" className="text-lg font-semibold mb-4">New Table</h2>
               <div className="space-y-3">
                 <Input
                   value={newName}
@@ -213,7 +278,7 @@ export default function TablesPage() {
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="alertdialog" aria-modal="true" aria-labelledby="delete-table-title" onClick={() => setConfirmDeleteId(null)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -221,7 +286,7 @@ export default function TablesPage() {
                   <Trash2 size={18} className="text-destructive" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Delete table</h2>
+                  <h2 id="delete-table-title" className="text-lg font-semibold">Delete table</h2>
                   <p className="text-xs text-muted-foreground">
                     {tables.find(t => t.id === confirmDeleteId)?.name || 'This table'}
                   </p>
@@ -238,6 +303,18 @@ export default function TablesPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !loading && (
+        <div className="text-center py-20">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <Database size={24} className="text-destructive" />
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load tables</h3>
+          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <Button onClick={fetchAll}>Try again</Button>
         </div>
       )}
 
@@ -277,6 +354,18 @@ export default function TablesPage() {
         </div>
       ) : (
         /* Card grid */
+        filteredItems.length === 0 ? (
+        <div className="text-center py-16">
+          <Search size={32} className="text-muted-foreground/20 mx-auto mb-3" />
+          <p className="text-sm font-medium text-muted-foreground">No tables match your search</p>
+          <button
+            onClick={() => setSearchQuery('')}
+            className="text-xs text-primary hover:underline mt-2 inline-block"
+          >
+            Clear search
+          </button>
+        </div>
+      ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((t, i) => (
             <Card
@@ -321,6 +410,7 @@ export default function TablesPage() {
                     disabled={deletingId === t.id}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                     title="Delete"
+                    aria-label={`Delete table ${t.name}`}
                   >
                     {deletingId === t.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                   </Button>
@@ -329,20 +419,21 @@ export default function TablesPage() {
             </Card>
           ))}
         </div>
-      )}
+      ))}
 
       {/* AI Copilot dialog */}
       {showCopilot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="copilot-table-title" onClick={() => setShowCopilot(false)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-4">
               <Sparkles size={16} className="text-primary" />
-              <h2 className="text-sm font-semibold">AI Copilot</h2>
+              <h2 id="copilot-table-title" className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
               value={copilotPrompt}
               onChange={e => setCopilotPrompt(e.target.value)}
               placeholder="Describe the table you want to create..."
+              aria-label="Table description for AI Copilot"
               rows={3}
               className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
             />

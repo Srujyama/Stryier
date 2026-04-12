@@ -4,7 +4,7 @@ import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import {
   ArrowLeft, Plus, Loader2, Table2, Trash2, Check, X,
-  ChevronDown, GripVertical,
+  ChevronDown, GripVertical, AlertCircle,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 
@@ -223,6 +223,11 @@ export default function TableEditorPage() {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
 
+  // Error + delete confirmation
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const fetchTable = useCallback(async () => {
     if (!id) return;
     try {
@@ -255,12 +260,17 @@ export default function TableEditorPage() {
   const saveTable = async (updates: Partial<TableData>) => {
     if (!id || !table) return;
     setSaving(true);
+    setActionError(null);
     try {
       const updated = await apiFetch<TableData>(`/api/tables/${id}`, {
         method: 'PUT',
         body: JSON.stringify(updates),
       });
       setTable(updated);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Failed to save table';
+      setActionError(msg);
+      if (import.meta.env.DEV) console.error('[TableEditor] saveTable error:', e);
     } finally {
       setSaving(false);
     }
@@ -268,10 +278,17 @@ export default function TableEditorPage() {
 
   const saveRecord = async (recordId: string, data: Record<string, unknown>) => {
     if (!id) return;
-    await apiFetch(`/api/tables/${id}/records/${recordId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ data }),
-    });
+    setActionError(null);
+    try {
+      await apiFetch(`/api/tables/${id}/records/${recordId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ data }),
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Failed to save record';
+      setActionError(msg);
+      if (import.meta.env.DEV) console.error('[TableEditor] saveRecord error:', e);
+    }
   };
 
   // ── Handlers ──
@@ -314,18 +331,36 @@ export default function TableEditorPage() {
   const handleAddRecord = async () => {
     if (!guardDemo('add records')) return;
     if (!id) return;
-    const record = await apiFetch<TableRecord>(`/api/tables/${id}/records`, {
-      method: 'POST',
-      body: JSON.stringify({ data: {} }),
-    });
-    setRecords(prev => [record, ...prev]);
+    setActionError(null);
+    try {
+      const record = await apiFetch<TableRecord>(`/api/tables/${id}/records`, {
+        method: 'POST',
+        body: JSON.stringify({ data: {} }),
+      });
+      setRecords(prev => [record, ...prev]);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Failed to add record';
+      setActionError(msg);
+      if (import.meta.env.DEV) console.error('[TableEditor] addRecord error:', e);
+    }
   };
 
   const handleDeleteRecord = async (recordId: string) => {
     if (!guardDemo('delete records')) return;
     if (!id) return;
-    await apiFetch(`/api/tables/${id}/records/${recordId}`, { method: 'DELETE' });
-    setRecords(prev => prev.filter(r => r.id !== recordId));
+    setDeletingId(recordId);
+    setActionError(null);
+    try {
+      await apiFetch(`/api/tables/${id}/records/${recordId}`, { method: 'DELETE' });
+      setRecords(prev => prev.filter(r => r.id !== recordId));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Failed to delete record';
+      setActionError(msg);
+      if (import.meta.env.DEV) console.error('[TableEditor] deleteRecord error:', e);
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
+    }
   };
 
   const handleCellSave = async (recordId: string, fieldId: string, value: unknown) => {
@@ -350,10 +385,44 @@ export default function TableEditorPage() {
 
   if (loading || !table) {
     return (
-      <div className="flex items-center justify-center h-screen bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 size={24} className="animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Loading table...</p>
+      <div className="h-screen flex flex-col bg-background">
+        {/* Skeleton header */}
+        <div className="bg-card border-b border-border px-4 py-3 flex items-center gap-4 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="w-8 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-4 w-40 bg-muted animate-pulse rounded" />
+            <div className="h-3 w-24 bg-muted animate-pulse rounded" />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-24 bg-muted animate-pulse rounded-lg" />
+            <div className="h-8 w-24 bg-muted animate-pulse rounded-lg" />
+          </div>
+        </div>
+        {/* Skeleton spreadsheet */}
+        <div className="flex-1 overflow-hidden p-0">
+          {/* Column headers */}
+          <div className="flex border-b border-border bg-muted/30 px-2">
+            <div className="w-10 h-9 shrink-0" />
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex-1 min-w-[140px] h-9 flex items-center px-3">
+                <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+              </div>
+            ))}
+          </div>
+          {/* Rows */}
+          {Array.from({ length: 10 }).map((_, r) => (
+            <div key={r} className="flex border-b border-border/50 px-2">
+              <div className="w-10 h-10 flex items-center justify-center shrink-0">
+                <div className="h-3 w-4 bg-muted animate-pulse rounded" />
+              </div>
+              {Array.from({ length: 5 }).map((_, c) => (
+                <div key={c} className="flex-1 min-w-[140px] h-10 flex items-center px-3">
+                  <div className={`h-3 bg-muted animate-pulse rounded`} style={{ width: `${50 + ((r + c) % 4) * 15}%` }} />
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -420,6 +489,37 @@ export default function TableEditorPage() {
           </Button>
         </div>
       </div>
+
+      {/* Error banner */}
+      {actionError && (
+        <div className="px-4 py-2 bg-destructive/10 border-b border-destructive/20 flex items-center gap-2 text-sm text-destructive shrink-0">
+          <AlertCircle size={14} />
+          <span className="flex-1">{actionError}</span>
+          <button onClick={() => setActionError(null)} className="p-0.5 hover:bg-destructive/20 rounded"><X size={14} /></button>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-card border border-border rounded-xl w-full max-w-sm p-5 shadow-xl" role="alertdialog" aria-modal="true" aria-label="Confirm delete record">
+            <h3 className="text-sm font-semibold mb-2">Delete Record</h3>
+            <p className="text-xs text-muted-foreground mb-4">Are you sure you want to delete this record? This action cannot be undone.</p>
+            <div className="flex gap-2">
+              <Button
+                variant="destructive"
+                size="sm"
+                className="flex-1"
+                onClick={() => handleDeleteRecord(confirmDeleteId)}
+                disabled={deletingId === confirmDeleteId}
+              >
+                {deletingId === confirmDeleteId ? <><Loader2 size={12} className="animate-spin" /> Deleting...</> : <><Trash2 size={12} /> Delete</>}
+              </Button>
+              <Button variant="outline" size="sm" className="flex-1" onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add field dialog */}
       {showAddField && (
@@ -584,11 +684,12 @@ export default function TableEditorPage() {
                   {/* Delete row button */}
                   <td className="px-1 py-0 text-center">
                     <button
-                      onClick={() => handleDeleteRecord(record.id)}
-                      className="p-1 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
+                      onClick={() => setConfirmDeleteId(record.id)}
+                      className="p-1 rounded hover:bg-destructive/10 text-muted-foreground/40 hover:text-destructive transition-colors"
                       style={{ opacity: undefined }}
                       onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
                       onMouseLeave={e => (e.currentTarget.style.opacity = '0.3')}
+                      title="Delete record"
                     >
                       <Trash2 size={12} />
                     </button>

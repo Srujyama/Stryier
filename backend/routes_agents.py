@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,11 @@ from database import get_db
 from models import User, Agent, AgentRun, AgentActionLog, AgentApproval, new_id
 from auth import get_current_user
 from agent_engine import execute_agent
+
+logger = logging.getLogger(__name__)
+
+VALID_MODELS = {"claude-sonnet-4-20250514", "claude-haiku-4-20250414", "gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"}
+VALID_TRIGGERS = {"manual", "schedule", "webhook", "event"}
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -97,18 +103,40 @@ async def create_agent(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    name = (req.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Agent name is required")
+    if len(name) > 200:
+        raise HTTPException(status_code=400, detail="Agent name must be under 200 characters")
+
+    model = req.get("model", "claude-sonnet-4-20250514")
+    if model not in VALID_MODELS:
+        raise HTTPException(status_code=400, detail=f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
+
+    trigger_type = req.get("trigger_type", "manual")
+    if trigger_type not in VALID_TRIGGERS:
+        raise HTTPException(status_code=400, detail=f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
+
+    max_actions = req.get("max_actions_per_run", 10)
+    if not isinstance(max_actions, int) or max_actions < 1 or max_actions > 1000:
+        raise HTTPException(status_code=400, detail="max_actions_per_run must be between 1 and 1000")
+
+    max_cost = req.get("max_cost_per_run", 1.0)
+    if not isinstance(max_cost, (int, float)) or max_cost < 0 or max_cost > 1000:
+        raise HTTPException(status_code=400, detail="max_cost_per_run must be between 0 and 1000")
+
     agent = Agent(
         user_id=user.id,
-        name=req.get("name", "My Agent"),
-        goal=req.get("goal", ""),
-        instructions=req.get("instructions", ""),
-        model=req.get("model", "claude-sonnet-4-20250514"),
+        name=name,
+        goal=(req.get("goal") or "").strip(),
+        instructions=(req.get("instructions") or "").strip(),
+        model=model,
         allowed_integrations=req.get("allowed_integrations", []),
         allowed_actions=req.get("allowed_actions", []),
         require_approval=req.get("require_approval", False),
-        max_actions_per_run=req.get("max_actions_per_run", 10),
-        max_cost_per_run=req.get("max_cost_per_run", 1.0),
-        trigger_type=req.get("trigger_type", "manual"),
+        max_actions_per_run=max_actions,
+        max_cost_per_run=max_cost,
+        trigger_type=trigger_type,
         cron_expression=req.get("cron_expression", ""),
     )
     db.add(agent)
@@ -119,8 +147,8 @@ async def create_agent(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="created", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for agent create: {e}")
 
     return {
         "id": agent.id,
@@ -219,8 +247,8 @@ async def decide_approval(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action=f"approval_{action}d", resource_type="agent_approval", resource_id=approval_id, resource_name=approval.tool_name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {"id": approval.id, "status": approval.status, "decided_by": approval.decided_by}
 
@@ -304,6 +332,27 @@ async def update_agent(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
+    # Validate specific fields if present
+    if "name" in req:
+        name = (req["name"] or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Agent name is required")
+        if len(name) > 200:
+            raise HTTPException(status_code=400, detail="Agent name must be under 200 characters")
+        req["name"] = name
+    if "model" in req and req["model"] not in VALID_MODELS:
+        raise HTTPException(status_code=400, detail=f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
+    if "trigger_type" in req and req["trigger_type"] not in VALID_TRIGGERS:
+        raise HTTPException(status_code=400, detail=f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
+    if "max_actions_per_run" in req:
+        v = req["max_actions_per_run"]
+        if not isinstance(v, int) or v < 1 or v > 1000:
+            raise HTTPException(status_code=400, detail="max_actions_per_run must be between 1 and 1000")
+    if "max_cost_per_run" in req:
+        v = req["max_cost_per_run"]
+        if not isinstance(v, (int, float)) or v < 0 or v > 1000:
+            raise HTTPException(status_code=400, detail="max_cost_per_run must be between 0 and 1000")
+
     updatable_fields = [
         "name", "goal", "instructions", "model",
         "allowed_integrations", "allowed_actions",
@@ -323,8 +372,8 @@ async def update_agent(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="updated", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {
         "id": agent.id,
@@ -366,15 +415,15 @@ async def delete_agent(
 
     agent_name = agent.name
     agent_id_val = agent.id
-    db.delete(agent)
+    await db.delete(agent)
     await db.commit()
 
     try:
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="deleted", resource_type="agent", resource_id=agent_id_val, resource_name=agent_name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed for agent delete: {e}")
 
     return {"message": "Deleted"}
 
@@ -408,8 +457,8 @@ async def run_agent(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="run", resource_type="agent", resource_id=agent.id, resource_name=agent.name, details={"run_id": run.id})
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     # Execute in background (non-blocking)
     asyncio.create_task(_run_agent_in_background(run.id))
@@ -452,7 +501,7 @@ async def _run_agent_in_background(run_id: str):
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
         except Exception:
-            pass
+            logger.warning("Failed to mark agent run %s as failed after execution error", run_id, exc_info=True)
 
 
 # ── List runs ──
@@ -736,8 +785,8 @@ async def update_guardrails(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="updated_guardrails", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {"id": agent.id, "guardrails_config": agent.guardrails_config}
 
@@ -766,8 +815,8 @@ async def update_permissions(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="updated_permissions", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {"id": agent.id, "permission_scopes": agent.permission_scopes, "dangerous_action_approval": agent.dangerous_action_approval}
 
@@ -805,8 +854,8 @@ async def kill_agent(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="kill_switch_activated", resource_type="agent", resource_id=agent.id, resource_name=agent.name, details={"killed_runs": killed_count})
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {"id": agent.id, "kill_switch": True, "killed_runs": killed_count}
 
@@ -832,8 +881,8 @@ async def resume_agent(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="kill_switch_deactivated", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {"id": agent.id, "kill_switch": False}
 
@@ -861,7 +910,7 @@ async def toggle_sandbox(
         from routes_audit import log_audit
         await log_audit(db=db, user_id=user.id, action="toggled_sandbox", resource_type="agent", resource_id=agent.id, resource_name=agent.name, details={"sandbox_mode": agent.sandbox_mode})
         await db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Audit log failed: {e}")
 
     return {"id": agent.id, "sandbox_mode": agent.sandbox_mode}

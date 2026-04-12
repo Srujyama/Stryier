@@ -180,7 +180,7 @@ export default function MemoryPage() {
   useEffect(() => {
     if (!hasAddon) return;
     setInsightsLoading(true);
-    api.memory.insights().then(setInsights).catch(() => {}).finally(() => setInsightsLoading(false));
+    api.memory.insights().then(setInsights).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] insights:', e); }).finally(() => setInsightsLoading(false));
   }, [hasAddon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Handlers ─────────────────────────────────────────────── */
@@ -216,9 +216,10 @@ export default function MemoryPage() {
     setConfirmDeleteId(null);
     try {
       await api.memory.delete(id);
-      api.memory.stats().then(s => setStats(s as typeof stats)).catch(() => {});
-    } catch {
+      api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); });
+    } catch (e) {
       setMemories(prev);
+      setError(`Failed to delete memory: ${(e as Error).message || 'Unknown error'}`);
     }
   };
 
@@ -230,9 +231,10 @@ export default function MemoryPage() {
     try {
       await Promise.all([...selectedIds].map(id => api.memory.delete(id)));
       setSelectedIds(new Set());
-      api.memory.stats().then(s => setStats(s as typeof stats)).catch(() => {});
-    } catch {
+      api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); });
+    } catch (e) {
       setMemories(prev);
+      setError(`Failed to delete ${selectedIds.size} memories: ${(e as Error).message || 'Unknown error'}`);
     }
   };
 
@@ -259,8 +261,9 @@ export default function MemoryPage() {
     try {
       const res = await api.memory.semanticSearch(search, 20);
       setSemanticResults(res.results);
-    } catch {
+    } catch (e) {
       setSemanticResults(null);
+      setError(`Semantic search failed: ${(e as Error).message || 'Unknown error'}`);
     } finally {
       setSemanticLoading(false);
     }
@@ -288,8 +291,9 @@ export default function MemoryPage() {
     try {
       const res = await api.memory.findSimilar(memoryId, 5);
       setSimilarResults(res.similar);
-    } catch {
+    } catch (e) {
       setSimilarResults([]);
+      setError(`Find similar failed: ${(e as Error).message || 'Unknown error'}`);
     } finally {
       setSimilarLoading(false);
     }
@@ -930,7 +934,31 @@ export default function MemoryPage() {
 
       {/* ── Memory List ──────────────────────────────────────── */}
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
+        <div className="space-y-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i} className="rounded-xl border">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-4 h-4 rounded bg-muted animate-pulse shrink-0 mt-0.5" />
+                  <div className="w-10 h-10 rounded-xl bg-muted animate-pulse shrink-0" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="h-4 w-full bg-muted animate-pulse rounded" />
+                    <div className="h-4 w-3/4 bg-muted animate-pulse rounded" />
+                    <div className="flex gap-1.5 mt-1">
+                      <div className="h-5 w-14 bg-muted animate-pulse rounded-full" />
+                      <div className="h-5 w-16 bg-muted animate-pulse rounded-full" />
+                    </div>
+                    <div className="flex items-center gap-3 mt-1">
+                      <div className="h-4 w-16 bg-muted animate-pulse rounded-full" />
+                      <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+                      <div className="h-3 w-24 bg-muted animate-pulse rounded" />
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       ) : error ? (
         <div className="text-center py-20">
           <Database size={28} className="text-destructive/30 mx-auto mb-4" />

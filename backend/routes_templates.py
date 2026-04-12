@@ -1,3 +1,4 @@
+import re
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,17 +9,34 @@ from schemas import TemplateOut, WorkflowOut
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
+# ── Validation constants ──────────────────────────────────────────────
+MAX_LIMIT = 200
+DEFAULT_LIMIT = 100
+MAX_CATEGORY_LENGTH = 100
+_ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,64}$")
+
 
 @router.get("", response_model=list[TemplateOut])
 async def list_templates(
     category: str = "",
+    limit: int = DEFAULT_LIMIT,
+    offset: int = 0,
     db: AsyncSession = Depends(get_db),
 ):
     """List all public workflow templates."""
+    if limit < 1 or limit > MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be >= 0")
+
+    category = (category or "").strip()
+    if len(category) > MAX_CATEGORY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"category must be at most {MAX_CATEGORY_LENGTH} characters")
+
     query = select(Workflow).where(Workflow.is_template == True)
     if category:
         query = query.where(Workflow.template_category == category)
-    query = query.order_by(Workflow.created_at.desc())
+    query = query.order_by(Workflow.created_at.desc()).offset(offset).limit(limit)
 
     result = await db.execute(query)
     return [TemplateOut.model_validate(w, from_attributes=True) for w in result.scalars().all()]
@@ -31,6 +49,10 @@ async def clone_template(
     db: AsyncSession = Depends(get_db),
 ):
     """Clone a template into the user's workflows."""
+    template_id = (template_id or "").strip()
+    if not template_id or not _ID_RE.match(template_id):
+        raise HTTPException(status_code=400, detail="Invalid template_id: must be 1-64 alphanumeric/dash/underscore characters")
+
     result = await db.execute(
         select(Workflow).where(Workflow.id == template_id, Workflow.is_template == True)
     )

@@ -224,6 +224,7 @@ export default function AuditPage() {
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -239,6 +240,7 @@ export default function AuditPage() {
   const [actionFilter, setActionFilter] = useState('');
   const [anomalyLoading, setAnomalyLoading] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Enhanced filter state
   const [dateFrom, setDateFrom] = useState('');
@@ -246,6 +248,10 @@ export default function AuditPage() {
   const [userFilter, setUserFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+
+  // Pagination
+  const PAGE_SIZE = 50;
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Real-time state
   const [isLive, setIsLive] = useState(true);
@@ -295,7 +301,12 @@ export default function AuditPage() {
           setHasAddon(false);
         }
       }
-    } catch { /* network error -- silently degrade */ }
+    } catch (e) {
+      if (!isPolling) {
+        setLoadError((e as Error).message || 'Failed to load audit data');
+        if (import.meta.env.DEV) console.error('[AuditPage] Fetch error:', e);
+      }
+    }
     if (!isPolling) setLoading(false);
   }, [backendUrl, getHeaders]);
 
@@ -315,27 +326,36 @@ export default function AuditPage() {
 
   const refreshAnomalies = async () => {
     setAnomalyLoading(true);
+    setActionError(null);
     try {
       const headers = await getHeaders();
       const res = await fetch(`${backendUrl}/api/audit/anomalies`, { headers });
       if (res.ok) setAnomalyData(await res.json());
-    } catch { /* ignore */ }
+      else setActionError(`Failed to refresh anomalies (${res.status})`);
+    } catch (e) {
+      setActionError((e as Error).message || 'Failed to refresh anomalies');
+    }
     setAnomalyLoading(false);
   };
 
   const fetchReport = async (period: 'week' | 'month' | 'quarter' | 'year') => {
     setReportPeriod(period);
     setReportLoading(true);
+    setActionError(null);
     try {
       const headers = await getHeaders();
       const res = await fetch(`${backendUrl}/api/audit/compliance-report?period=${period}`, { headers });
       if (res.ok) setComplianceReport(await res.json());
-    } catch { /* ignore */ }
+      else setActionError(`Failed to load compliance report (${res.status})`);
+    } catch (e) {
+      setActionError((e as Error).message || 'Failed to load compliance report');
+    }
     setReportLoading(false);
   };
 
   const handleExport = async (format: 'csv' | 'json') => {
     setExportLoading(format);
+    setActionError(null);
     try {
       const headers = await getHeaders();
       const params = new URLSearchParams({ format, days: String(dateRange) });
@@ -351,8 +371,12 @@ export default function AuditPage() {
         a.download = `audit_export.${format}`;
         a.click();
         URL.revokeObjectURL(url);
+      } else {
+        setActionError(`Export failed (${res.status})`);
       }
-    } catch { /* ignore */ }
+    } catch (e) {
+      setActionError((e as Error).message || 'Export failed');
+    }
     setExportLoading(null);
   };
 
@@ -395,6 +419,15 @@ export default function AuditPage() {
 
     return true;
   });
+
+  // Pagination derived state
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedLogs = filteredLogs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  // Reset page when filters change
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setCurrentPage(1); }, [filter, dateFrom, dateTo, userFilter, severityFilter]);
 
   const visibleAnomalies = (anomalyData?.anomalies || []).filter(
     a => !dismissedAnomalies.has(`${a.type}-${a.timestamp}`)
@@ -465,6 +498,14 @@ export default function AuditPage() {
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
+      {/* Action error banner */}
+      {actionError && (
+        <div className="flex items-center gap-2 px-4 py-3 mb-4 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive animate-fade-in">
+          <Shield size={14} className="shrink-0" />
+          <span className="flex-1">{actionError}</span>
+          <button onClick={() => setActionError(null)} aria-label="Dismiss error" className="text-destructive/60 hover:text-destructive shrink-0">✕</button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
@@ -483,6 +524,8 @@ export default function AuditPage() {
               setIsLive(prev => !prev);
               if (!isLive) setNewEventCount(0);
             }}
+            aria-label={isLive ? 'Pause live updates' : 'Resume live updates'}
+            aria-pressed={isLive}
             className={cn(
               'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border',
               isLive
@@ -949,6 +992,8 @@ export default function AuditPage() {
             variant={showFilters ? 'default' : 'outline'}
             size="sm"
             onClick={() => setShowFilters(prev => !prev)}
+            aria-expanded={showFilters}
+            aria-label="Toggle advanced filters"
             className="transition-colors shrink-0"
           >
             <Filter size={14} className="mr-1.5" />
@@ -976,6 +1021,7 @@ export default function AuditPage() {
                     value={dateFrom}
                     max={dateTo || toDateInputValue(new Date())}
                     onChange={e => setDateFrom(e.target.value)}
+                    aria-label="Filter from date"
                     className="w-full px-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
@@ -991,6 +1037,7 @@ export default function AuditPage() {
                     min={dateFrom}
                     max={toDateInputValue(new Date())}
                     onChange={e => setDateTo(e.target.value)}
+                    aria-label="Filter to date"
                     className="w-full px-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
@@ -1005,6 +1052,7 @@ export default function AuditPage() {
                     <select
                       value={userFilter}
                       onChange={e => setUserFilter(e.target.value)}
+                      aria-label="Filter by user"
                       className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                     >
                       <option value="">All users</option>
@@ -1025,6 +1073,7 @@ export default function AuditPage() {
                     <select
                       value={severityFilter}
                       onChange={e => setSeverityFilter(e.target.value)}
+                      aria-label="Filter by severity"
                       className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                     >
                       <option value="">All severities</option>
@@ -1068,15 +1117,40 @@ export default function AuditPage() {
       {/* ── Activity Timeline + Log entries ── */}
       <div className="space-y-0">
         {loading && (
-          <div className="flex flex-col items-center justify-center py-16">
-            <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-              <Activity size={24} className="text-muted-foreground animate-pulse" />
-            </div>
-            <p className="text-sm text-muted-foreground">Loading audit trail...</p>
+          <div className="space-y-0">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="flex items-start gap-4 p-4 border-b border-border/50">
+                <div className="w-9 h-9 rounded-lg bg-muted animate-pulse shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-4 w-24 bg-muted animate-pulse rounded" />
+                    <div className="h-4 w-16 bg-muted animate-pulse rounded-full" />
+                  </div>
+                  <div className="h-3 w-3/4 bg-muted animate-pulse rounded" />
+                  <div className="flex gap-3">
+                    <div className="h-3 w-20 bg-muted animate-pulse rounded" />
+                    <div className="h-3 w-28 bg-muted animate-pulse rounded" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
-        {!loading && filteredLogs.length === 0 && (
+        {!loading && loadError && (
+          <div className="flex flex-col items-center justify-center py-16">
+            <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center mb-4">
+              <Shield size={28} className="text-destructive" />
+            </div>
+            <p className="text-sm font-medium text-foreground mb-1">Failed to load audit data</p>
+            <p className="text-xs text-muted-foreground mb-4">{loadError}</p>
+            <Button size="sm" variant="outline" onClick={() => { setLoadError(null); setLoading(true); fetchData(); }}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {!loading && !loadError && filteredLogs.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16">
             <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
               <Shield size={28} className="opacity-40 text-muted-foreground" />
@@ -1094,7 +1168,7 @@ export default function AuditPage() {
             <div className="absolute left-[19px] top-3 bottom-3 w-px bg-border" />
 
             <div className="space-y-1">
-              {filteredLogs.map((log) => {
+              {paginatedLogs.map((log) => {
                 const expanded = expandedId === log.id;
                 const dotColor = TIMELINE_DOT_COLORS[log.action] || 'bg-muted-foreground';
                 const hasBeforeAfter = log.before_values && log.after_values &&
@@ -1105,6 +1179,8 @@ export default function AuditPage() {
                   <button
                     key={log.id}
                     onClick={() => setExpandedId(expanded ? null : log.id)}
+                    aria-expanded={expanded}
+                    aria-label={`${ACTION_LABELS[log.action] || log.action} ${log.resource_type} ${log.resource_name || log.resource_id} — ${formatRelativeTime(log.created_at)}`}
                     className={cn(
                       'w-full text-left rounded-lg p-3 pl-12 relative transition-colors',
                       expanded ? 'bg-accent/20' : 'hover:bg-accent/10'
@@ -1263,6 +1339,22 @@ export default function AuditPage() {
                 );
               })}
             </div>
+
+            {/* Pagination controls */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between mt-4 pt-3 border-t border-border">
+                <span className="text-xs text-muted-foreground">
+                  Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredLogs.length)} of {filteredLogs.length}
+                </span>
+                <div className="flex items-center gap-1">
+                  <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setCurrentPage(1)} aria-label="First page" className="h-7 px-2 text-xs">First</Button>
+                  <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} aria-label="Previous page" className="h-7 px-2 text-xs">Prev</Button>
+                  <span className="text-xs text-muted-foreground px-2">{safePage} / {totalPages}</span>
+                  <Button variant="outline" size="sm" disabled={safePage >= totalPages} onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} aria-label="Next page" className="h-7 px-2 text-xs">Next</Button>
+                  <Button variant="outline" size="sm" disabled={safePage >= totalPages} onClick={() => setCurrentPage(totalPages)} aria-label="Last page" className="h-7 px-2 text-xs">Last</Button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

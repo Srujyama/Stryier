@@ -1,9 +1,12 @@
 """Scheduling / Calendar module — Calendly-like booking system."""
 
+import logging
 import re
 import uuid
 from datetime import datetime, timezone, timedelta, date, time
 from fastapi import APIRouter, Depends, HTTPException, Query
+
+logger = logging.getLogger(__name__)
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +18,21 @@ from models import (
 from auth import get_current_user
 
 router = APIRouter(prefix="/api/scheduling", tags=["scheduling"])
+
+# ── Validation constants ──
+MAX_NAME_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 2000
+MAX_MESSAGE_LENGTH = 2000
+MAX_CUSTOM_FIELDS = 20
+MIN_DURATION = 5
+MAX_DURATION = 480
+MIN_BUFFER = 0
+MAX_BUFFER = 120
+MIN_DAYS_AHEAD = 1
+MAX_DAYS_AHEAD = 365
+VALID_DAYS = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+VALID_BOOKING_STATUSES = {"confirmed", "pending", "cancelled", "rescheduled", "no_show"}
 
 
 # ────────────────────────────────────────────────────────
@@ -147,6 +165,42 @@ async def create_scheduling_page(
     name = req.get("name", "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="Name is required")
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Name must be under {MAX_NAME_LENGTH} characters")
+
+    description = (req.get("description") or "").strip()
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+
+    duration = req.get("duration_minutes", 30)
+    if not isinstance(duration, int) or duration < MIN_DURATION or duration > MAX_DURATION:
+        raise HTTPException(status_code=400, detail=f"Duration must be between {MIN_DURATION} and {MAX_DURATION} minutes")
+
+    buffer = req.get("buffer_minutes", 15)
+    if not isinstance(buffer, int) or buffer < MIN_BUFFER or buffer > MAX_BUFFER:
+        raise HTTPException(status_code=400, detail=f"Buffer must be between {MIN_BUFFER} and {MAX_BUFFER} minutes")
+
+    max_days = req.get("max_days_ahead", 30)
+    if not isinstance(max_days, int) or max_days < MIN_DAYS_AHEAD or max_days > MAX_DAYS_AHEAD:
+        raise HTTPException(status_code=400, detail=f"Max days ahead must be between {MIN_DAYS_AHEAD} and {MAX_DAYS_AHEAD}")
+
+    primary_color = req.get("primary_color", "#7C3AED")
+    if primary_color and not _HEX_COLOR_RE.match(primary_color):
+        raise HTTPException(status_code=400, detail="primary_color must be a valid hex color (e.g. #7C3AED)")
+
+    welcome_msg = (req.get("welcome_message") or "").strip()
+    if len(welcome_msg) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Welcome message must be under {MAX_MESSAGE_LENGTH} characters")
+
+    confirmation_msg = (req.get("confirmation_message") or "Your meeting has been booked!").strip()
+    if len(confirmation_msg) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Confirmation message must be under {MAX_MESSAGE_LENGTH} characters")
+
+    custom_fields = req.get("custom_fields", [])
+    if not isinstance(custom_fields, list):
+        raise HTTPException(status_code=400, detail="custom_fields must be a list")
+    if len(custom_fields) > MAX_CUSTOM_FIELDS:
+        raise HTTPException(status_code=400, detail=f"Max {MAX_CUSTOM_FIELDS} custom fields")
 
     slug = req.get("slug") or _make_slug(name)
     # Ensure slug uniqueness
@@ -158,8 +212,8 @@ async def create_scheduling_page(
         user_id=user.id,
         name=name,
         slug=slug,
-        description=req.get("description", ""),
-        duration_minutes=req.get("duration_minutes", 30),
+        description=description,
+        duration_minutes=duration,
         available_hours=req.get("available_hours", {
             "monday": [{"start": "09:00", "end": "17:00"}],
             "tuesday": [{"start": "09:00", "end": "17:00"}],
@@ -168,14 +222,14 @@ async def create_scheduling_page(
             "friday": [{"start": "09:00", "end": "17:00"}],
         }),
         timezone=req.get("timezone", "America/Los_Angeles"),
-        buffer_minutes=req.get("buffer_minutes", 15),
-        max_days_ahead=req.get("max_days_ahead", 30),
-        primary_color=req.get("primary_color", "#7C3AED"),
-        welcome_message=req.get("welcome_message", ""),
-        confirmation_message=req.get("confirmation_message", "Your meeting has been booked!"),
+        buffer_minutes=buffer,
+        max_days_ahead=max_days,
+        primary_color=primary_color,
+        welcome_message=welcome_msg,
+        confirmation_message=confirmation_msg,
         connected_workflow_id=req.get("connected_workflow_id"),
         connected_calendar_integration_id=req.get("connected_calendar_integration_id"),
-        custom_fields=req.get("custom_fields", []),
+        custom_fields=custom_fields,
     )
     db.add(page)
     await db.commit()
@@ -186,7 +240,7 @@ async def create_scheduling_page(
         await log_audit(db=db, user_id=user.id, action="created", resource_type="scheduling_page", resource_id=page.id, resource_name=page.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for scheduling page creation %s", page.id, exc_info=True)
 
     return _serialize_page(page)
 
@@ -256,6 +310,43 @@ async def update_scheduling_page(
     if not page:
         raise HTTPException(status_code=404, detail="Scheduling page not found")
 
+    # Validate individual fields before applying
+    if "name" in req:
+        n = (req["name"] or "").strip()
+        if not n:
+            raise HTTPException(status_code=400, detail="Name is required")
+        if len(n) > MAX_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Name must be under {MAX_NAME_LENGTH} characters")
+        req["name"] = n
+    if "description" in req:
+        d = (req["description"] or "").strip()
+        if len(d) > MAX_DESCRIPTION_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Description must be under {MAX_DESCRIPTION_LENGTH} characters")
+        req["description"] = d
+    if "duration_minutes" in req:
+        dur = req["duration_minutes"]
+        if not isinstance(dur, int) or dur < MIN_DURATION or dur > MAX_DURATION:
+            raise HTTPException(status_code=400, detail=f"Duration must be between {MIN_DURATION} and {MAX_DURATION} minutes")
+    if "buffer_minutes" in req:
+        buf = req["buffer_minutes"]
+        if not isinstance(buf, int) or buf < MIN_BUFFER or buf > MAX_BUFFER:
+            raise HTTPException(status_code=400, detail=f"Buffer must be between {MIN_BUFFER} and {MAX_BUFFER} minutes")
+    if "max_days_ahead" in req:
+        md = req["max_days_ahead"]
+        if not isinstance(md, int) or md < MIN_DAYS_AHEAD or md > MAX_DAYS_AHEAD:
+            raise HTTPException(status_code=400, detail=f"Max days ahead must be between {MIN_DAYS_AHEAD} and {MAX_DAYS_AHEAD}")
+    if "primary_color" in req and req["primary_color"] and not _HEX_COLOR_RE.match(req["primary_color"]):
+        raise HTTPException(status_code=400, detail="primary_color must be a valid hex color (e.g. #7C3AED)")
+    if "welcome_message" in req and len((req["welcome_message"] or "")) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Welcome message must be under {MAX_MESSAGE_LENGTH} characters")
+    if "confirmation_message" in req and len((req["confirmation_message"] or "")) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Confirmation message must be under {MAX_MESSAGE_LENGTH} characters")
+    if "custom_fields" in req:
+        if not isinstance(req["custom_fields"], list):
+            raise HTTPException(status_code=400, detail="custom_fields must be a list")
+        if len(req["custom_fields"]) > MAX_CUSTOM_FIELDS:
+            raise HTTPException(status_code=400, detail=f"Max {MAX_CUSTOM_FIELDS} custom fields")
+
     allowed = {
         "name", "description", "duration_minutes", "available_hours", "timezone",
         "buffer_minutes", "max_days_ahead", "primary_color", "welcome_message",
@@ -274,7 +365,7 @@ async def update_scheduling_page(
         await log_audit(db=db, user_id=user.id, action="updated", resource_type="scheduling_page", resource_id=page.id, resource_name=page.name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for scheduling page update %s", page.id, exc_info=True)
 
     return _serialize_page(page)
 
@@ -302,7 +393,7 @@ async def delete_scheduling_page(
         await log_audit(db=db, user_id=user.id, action="deleted", resource_type="scheduling_page", resource_id=page_id_val, resource_name=page_name)
         await db.commit()
     except Exception:
-        pass
+        logger.warning("Failed to log audit for scheduling page deletion %s", page_id_val, exc_info=True)
 
     return {"message": "Deleted"}
 
@@ -541,7 +632,7 @@ async def create_public_booking(
             await db.flush()
         contact_id = contact.id
     except Exception:
-        pass
+        logger.warning("Failed to create/find CRM contact for booking by %s", email, exc_info=True)
 
     booking = Booking(
         scheduling_page_id=page.id,
@@ -573,7 +664,7 @@ async def create_public_booking(
             db.add(activity)
             await db.commit()
         except Exception:
-            pass
+            logger.warning("Failed to create CRM activity for booking %s", booking.id, exc_info=True)
 
     # Trigger connected workflow if set
     if page.connected_workflow_id:
@@ -609,7 +700,7 @@ async def create_public_booking(
                         await execute_workflow(rid, session)
                 asyncio.create_task(_run_workflow(run.id))
         except Exception:
-            pass
+            logger.warning("Failed to trigger connected workflow for booking on page %s", page.id, exc_info=True)
 
     return {
         **_serialize_booking(booking),

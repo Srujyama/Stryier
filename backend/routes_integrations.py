@@ -24,6 +24,12 @@ from audit_helpers import audit_log
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/integrations", tags=["integrations"])
 
+# ── Validation constants ──
+MAX_API_KEY_LENGTH = 500
+MAX_REDIRECT_URI_LENGTH = 2000
+MAX_METADATA_KEYS = 20
+MAX_SEARCH_LENGTH = 200
+
 
 # ── Catalog ──
 
@@ -33,6 +39,8 @@ async def list_catalog(
     search: str | None = None,
     popular_only: bool = False,
 ):
+    if search and len(search) > MAX_SEARCH_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Search query must be {MAX_SEARCH_LENGTH} characters or fewer")
     apps = get_all_apps()
     if category:
         apps = [a for a in apps if a.category == category]
@@ -117,6 +125,13 @@ async def connect_with_api_key(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not req.app_id.strip():
+        raise HTTPException(status_code=400, detail="app_id is required")
+    if req.api_key and len(req.api_key) > MAX_API_KEY_LENGTH:
+        raise HTTPException(status_code=400, detail=f"API key must be {MAX_API_KEY_LENGTH} characters or fewer")
+    if req.metadata and len(req.metadata) > MAX_METADATA_KEYS:
+        raise HTTPException(status_code=400, detail=f"metadata cannot exceed {MAX_METADATA_KEYS} keys")
+
     app_def = get_app(req.app_id)
     if not app_def:
         raise HTTPException(status_code=404, detail=f"App '{req.app_id}' not found")
@@ -154,6 +169,11 @@ async def get_oauth_authorize_url(
     user: User = Depends(get_current_user),
 ):
     """Get the OAuth authorize URL. User clicks Connect → redirected to provider login."""
+    if not redirect_uri or len(redirect_uri) > MAX_REDIRECT_URI_LENGTH:
+        raise HTTPException(status_code=400, detail=f"redirect_uri is required and must be {MAX_REDIRECT_URI_LENGTH} characters or fewer")
+    if not redirect_uri.startswith("http://") and not redirect_uri.startswith("https://"):
+        raise HTTPException(status_code=400, detail="redirect_uri must start with http:// or https://")
+
     app_def = get_app(app_id)
     if not app_def:
         raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
@@ -191,6 +211,13 @@ async def connect_oauth_callback(
     db: AsyncSession = Depends(get_db),
 ):
     """Exchange the authorization code for tokens after user authorizes."""
+    if not req.app_id.strip():
+        raise HTTPException(status_code=400, detail="app_id is required")
+    if not req.code.strip():
+        raise HTTPException(status_code=400, detail="Authorization code is required")
+    if not req.redirect_uri or len(req.redirect_uri) > MAX_REDIRECT_URI_LENGTH:
+        raise HTTPException(status_code=400, detail=f"redirect_uri is required and must be {MAX_REDIRECT_URI_LENGTH} characters or fewer")
+
     app_def = get_app(req.app_id)
     if not app_def:
         raise HTTPException(status_code=404, detail=f"App '{req.app_id}' not found")

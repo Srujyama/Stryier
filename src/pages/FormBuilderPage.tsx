@@ -180,8 +180,14 @@ export default function FormBuilderPage() {
 
   // Load tables and workflows for settings
   useEffect(() => {
-    apiFetch<TableItem[]>('/api/tables').then(setTables).catch(() => setTables([]));
-    apiFetch<WorkflowItem[]>('/api/workflows').then((wfs) => setWorkflows(wfs.map(w => ({ id: w.id, name: w.name })))).catch(() => setWorkflows([]));
+    apiFetch<TableItem[]>('/api/tables').then(setTables).catch((e) => {
+      if (import.meta.env.DEV) console.error('[FormBuilder] tables:', e);
+      setTables([]);
+    });
+    apiFetch<WorkflowItem[]>('/api/workflows').then((wfs) => setWorkflows(wfs.map(w => ({ id: w.id, name: w.name })))).catch((e) => {
+      if (import.meta.env.DEV) console.error('[FormBuilder] workflows:', e);
+      setWorkflows([]);
+    });
   }, []);
 
   // Load submissions when share tab opens
@@ -192,7 +198,10 @@ export default function FormBuilderPage() {
         setSubmissions(res.submissions);
         setSubmissionCount(res.total);
       })
-      .catch(() => setSubmissions([]));
+      .catch((e) => {
+        if (import.meta.env.DEV) console.error('[FormBuilder] submissions:', e);
+        setSubmissions([]);
+      });
   }, [activeTab, id]);
 
   // Save handlers
@@ -285,10 +294,48 @@ export default function FormBuilderPage() {
 
   if (loading || !form) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 size={24} className="animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Loading form...</p>
+      <div className="min-h-screen bg-background">
+        {/* Skeleton header */}
+        <div className="bg-card border-b border-border px-6 py-3 flex items-center gap-4">
+          <div className="w-8 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-4 w-40 bg-muted animate-pulse rounded" />
+            <div className="h-3 w-24 bg-muted animate-pulse rounded" />
+          </div>
+          <div className="h-6 w-16 bg-muted animate-pulse rounded-full" />
+        </div>
+        {/* Skeleton tabs */}
+        <div className="border-b border-border bg-card">
+          <div className="max-w-6xl mx-auto px-6 flex gap-4 py-3">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-5 w-20 bg-muted animate-pulse rounded" />
+            ))}
+          </div>
+        </div>
+        {/* Skeleton content: 2-column layout */}
+        <div className="max-w-6xl mx-auto px-6 py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="space-y-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="rounded-xl border p-4 space-y-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded bg-muted animate-pulse" />
+                    <div className="h-4 w-32 bg-muted animate-pulse rounded" />
+                  </div>
+                  <div className="h-9 w-full bg-muted animate-pulse rounded-lg" />
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl border p-6 space-y-4">
+              <div className="h-6 w-32 bg-muted animate-pulse rounded mx-auto" />
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="h-10 w-full bg-muted animate-pulse rounded-lg" />
+                ))}
+              </div>
+              <div className="h-10 w-full bg-muted animate-pulse rounded-lg" />
+            </div>
+          </div>
         </div>
       </div>
     );
