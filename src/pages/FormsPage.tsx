@@ -101,8 +101,8 @@ export default function FormsPage() {
   const fetchAll = () => {
     setLoading(true);
     setError(null);
-    apiFetch<FormItem[]>('/api/forms')
-      .then(setItems)
+    apiFetch<{ forms: FormItem[]; total: number } | FormItem[]>('/api/forms')
+      .then(res => setItems(Array.isArray(res) ? res : res.forms ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load forms');
         setItems([]);

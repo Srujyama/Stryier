@@ -1,55 +1,70 @@
 #!/bin/bash
 # Deploy Stryda to AWS EC2
 # Usage: ./deploy-aws.sh
+#
+# Override defaults with environment variables:
+#   EC2_HOST=1.2.3.4 ./deploy-aws.sh
 
-set -e
+set -euo pipefail
 
-EC2_HOST="52.52.34.129"
-EC2_USER="ec2-user"
-KEY_PATH="$HOME/.ssh/stryda-key.pem"
+EC2_HOST="${EC2_HOST:-52.52.34.129}"
+EC2_USER="${EC2_USER:-ec2-user}"
+KEY_PATH="${KEY_PATH:-$HOME/.ssh/stryda-key.pem}"
 IMAGE_NAME="stryda-app"
 CONTAINER_NAME="stryda"
+GIT_SHA=$(git rev-parse --short HEAD 2>/dev/null || echo "manual")
+IMAGE_TAG="${IMAGE_NAME}:${GIT_SHA}"
 
-echo "==> Building Docker image..."
-docker build --platform linux/amd64 -t $IMAGE_NAME .
+echo "==> Building Docker image (${IMAGE_TAG})..."
+docker build --platform linux/amd64 -t "$IMAGE_TAG" -t "${IMAGE_NAME}:latest" .
 
 echo "==> Saving image..."
-docker save $IMAGE_NAME | gzip > /tmp/stryda-image.tar.gz
+docker save "$IMAGE_TAG" | gzip > /tmp/stryda-image.tar.gz
 
 echo "==> Uploading to EC2 ($EC2_HOST)..."
-scp -i $KEY_PATH -o StrictHostKeyChecking=no /tmp/stryda-image.tar.gz $EC2_USER@$EC2_HOST:/tmp/
+scp -i "$KEY_PATH" /tmp/stryda-image.tar.gz "$EC2_USER@$EC2_HOST:/tmp/"
 
 echo "==> Deploying on EC2..."
-ssh -i $KEY_PATH -o StrictHostKeyChecking=no $EC2_USER@$EC2_HOST << 'REMOTE_SCRIPT'
+ssh -i "$KEY_PATH" "$EC2_USER@$EC2_HOST" << REMOTE_SCRIPT
   # Load the Docker image
   docker load < /tmp/stryda-image.tar.gz
   rm /tmp/stryda-image.tar.gz
 
   # Stop existing container if running
-  docker stop stryda 2>/dev/null || true
-  docker rm stryda 2>/dev/null || true
+  docker stop $CONTAINER_NAME 2>/dev/null || true
+  docker rm $CONTAINER_NAME 2>/dev/null || true
+
+  # Fetch EC2 instance ID via IMDSv2 (token-based, more secure)
+  IMDS_TOKEN=\$(curl -s -X PUT "http://169.254.169.254/latest/api/token" \
+    -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null || echo "")
+  if [ -n "\$IMDS_TOKEN" ]; then
+    EC2_ID=\$(curl -s -H "X-aws-ec2-metadata-token: \$IMDS_TOKEN" \
+      http://169.254.169.254/latest/meta-data/instance-id 2>/dev/null || echo "ec2")
+  else
+    EC2_ID="ec2"
+  fi
 
   # Run the container
   docker run -d \
-    --name stryda \
+    --name $CONTAINER_NAME \
     --restart unless-stopped \
-    -p 80:8080 \
     -p 8080:8080 \
     -v /data:/data \
     --env-file /home/ec2-user/.env \
     -e DATABASE_URL="sqlite+aiosqlite:////data/stryda.db" \
     -e PORT=8080 \
     -e PRODUCTION=1 \
-    -e EC2_INSTANCE_ID=$(curl -s http://169.254.169.254/latest/meta-data/instance-id 2>/dev/null || echo "ec2") \
-    stryda-app
+    -e EC2_INSTANCE_ID="\$EC2_ID" \
+    -e GIT_SHA="$GIT_SHA" \
+    $IMAGE_TAG
 
   echo "==> Container started:"
-  docker ps --filter name=stryda
+  docker ps --filter name=$CONTAINER_NAME
 
-  # Clean up old images
+  # Clean up old images (keep current + previous for rollback)
   docker image prune -f
 REMOTE_SCRIPT
 
 rm /tmp/stryda-image.tar.gz
 echo ""
-echo "==> Deployed! App available at http://$EC2_HOST"
+echo "==> Deployed ${IMAGE_TAG}! App available at http://$EC2_HOST"
