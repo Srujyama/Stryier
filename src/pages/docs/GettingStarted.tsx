@@ -27,6 +27,7 @@ import {
   Lock,
   Cpu,
   Sparkles,
+  HelpCircle,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -286,27 +287,32 @@ export default function GettingStarted() {
             {
               step: '1',
               title: 'Create an account',
-              desc: 'Sign up at stryda.ai. You will land on the dashboard with sample workflows, chatbots, and agents.',
+              desc: 'Go to stryda.ai and click "Sign Up". Enter your email and password, or use Google SSO. After signing in you will land on the dashboard with sample workflows, chatbots, and agents pre-loaded.',
             },
             {
               step: '2',
-              title: 'Add your AI keys',
-              desc: 'Navigate to Settings > API Keys. Paste your Anthropic, OpenAI, or Google Gemini key. Keys are encrypted at rest with AES-256.',
+              title: 'Add your AI provider key',
+              desc: 'Open Settings (gear icon, bottom-left) > API Keys. Click "Add Key", choose a provider (Anthropic, OpenAI, or Google), paste your key, and click Save. You need at least one key to run AI nodes. Keys are encrypted at rest with AES-256.',
             },
             {
               step: '3',
               title: 'Create a workflow',
-              desc: 'Click "New Workflow" or start from a template. The visual editor opens with a blank canvas. Drag nodes from the toolbar onto the canvas.',
+              desc: 'Click the "+ New Workflow" button on the Workflows page, or pick a template from the Templates gallery. The visual editor opens with a Trigger node on the canvas. Drag additional nodes (AI Action, Condition, Output, etc.) from the left toolbar.',
             },
             {
               step: '4',
               title: 'Configure AI nodes',
-              desc: 'Click any AI node to select a model, write a prompt, and set parameters like temperature and max tokens. Reference upstream data with {{node_id.output}} syntax.',
+              desc: 'Click an AI Action node to open its settings panel. Select a model (e.g. Claude Sonnet 4), write your prompt, and optionally set temperature (0-1) and max tokens. Reference data from earlier nodes using {{node_id.output}} syntax.',
             },
             {
               step: '5',
+              title: 'Test your workflow',
+              desc: 'Click "Run" in the top-right to execute a test run. Watch each node light up as it completes. Check the Run History panel to inspect inputs, outputs, token usage, and cost for every step.',
+            },
+            {
+              step: '6',
               title: 'Publish and integrate',
-              desc: 'Click "Publish" to activate your workflow. Use the Integrate tab to get API endpoints, cURL commands, JavaScript and Python snippets, and webhook URLs.',
+              desc: 'Click "Publish" to activate your workflow. Open the Integrate tab to copy API endpoints, cURL commands, JavaScript and Python snippets, or webhook URLs for triggering runs from external systems.',
             },
           ].map((item) => (
             <li key={item.step} className="flex gap-4">
@@ -341,7 +347,7 @@ curl -X POST https://stryda.ai/api/v1/workflows/YOUR_WORKFLOW_ID/run \\
           <CodeBlock
             language="javascript"
             title="Node.js"
-            code={`const response = await fetch('https://stryda.ai/api/v1/workflows/YOUR_ID/run', {
+            code={`const response = await fetch('https://stryda.ai/api/v1/workflows/YOUR_WORKFLOW_ID/run', {
   method: 'POST',
   headers: {
     'x-api-key': process.env.STRYDA_API_KEY,
@@ -353,8 +359,66 @@ curl -X POST https://stryda.ai/api/v1/workflows/YOUR_WORKFLOW_ID/run \\
 });
 
 const run = await response.json();
-console.log(run.id, run.status); // "run-456" "running"`}
+console.log(run.run_id, run.status); // "run_abc123" "running"`}
           />
+        </div>
+      </section>
+
+      {/* ── Common First Steps ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Common First Steps</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          After signing up, here is the recommended path to get productive quickly:
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {[
+            {
+              icon: Key,
+              step: '1',
+              title: 'Add your API key',
+              desc: 'Go to Settings > API Keys and add at least one AI provider key (Anthropic, OpenAI, or Google). Without a key, AI nodes cannot execute.',
+              color: 'text-violet-400',
+              bg: 'bg-violet-500/10',
+            },
+            {
+              icon: Workflow,
+              step: '2',
+              title: 'Create your first workflow',
+              desc: 'Start from a template or build from scratch. Add a Trigger node, connect an AI Action node, and add an Output node to see results.',
+              color: 'text-blue-400',
+              bg: 'bg-blue-500/10',
+            },
+            {
+              icon: Zap,
+              step: '3',
+              title: 'Run it',
+              desc: 'Click "Run" to execute your workflow. Check the Run History panel to see the full execution trace, node outputs, and any errors.',
+              color: 'text-emerald-400',
+              bg: 'bg-emerald-500/10',
+            },
+            {
+              icon: DollarSign,
+              step: '4',
+              title: 'Check your costs',
+              desc: 'Open the Cost Control page to review per-run spend, set monthly budget caps, and configure spending alerts before going to production.',
+              color: 'text-amber-400',
+              bg: 'bg-amber-500/10',
+            },
+          ].map((item) => (
+            <div key={item.step} className="flex gap-4 p-4 rounded-xl border border-border">
+              <div className={`w-10 h-10 shrink-0 rounded-lg ${item.bg} flex items-center justify-center`}>
+                <item.icon size={18} className={item.color} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-muted-foreground">Step {item.step}</span>
+                </div>
+                <h3 className="text-sm font-semibold text-foreground mt-0.5">{item.title}</h3>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{item.desc}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -555,6 +619,100 @@ console.log(run.id, run.status); // "run-456" "running"`}
             </div>
           ))}
         </div>
+      </section>
+
+      {/* ── Troubleshooting ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground flex items-center gap-2">
+          <HelpCircle size={22} className="text-muted-foreground" />
+          Troubleshooting
+        </h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Running into issues? Here are fixes for the most common problems new users encounter.
+        </p>
+        <div className="space-y-4">
+          {[
+            {
+              problem: 'API key not working',
+              solution: 'Go to Settings > API Keys and verify your key is saved and active. Make sure you are using the correct header: x-api-key (not Authorization). If using an AI provider key, confirm it has not expired or hit its rate limit on the provider\'s dashboard.',
+              type: 'warning' as const,
+            },
+            {
+              problem: 'Workflow won\'t run',
+              solution: 'Check that you have added at least one AI provider API key in Settings. Free plan users without a BYOK (Bring Your Own Key) setup cannot execute AI nodes. Also verify the workflow is published -- draft workflows cannot be triggered via API or webhook.',
+              type: 'warning' as const,
+            },
+            {
+              problem: '"Failed to fetch" errors in the browser',
+              solution: 'This usually means a stale browser cache. Hard-refresh your browser (Cmd+Shift+R on Mac, Ctrl+Shift+R on Windows/Linux) to clear the cache. If the error persists, check your network connection and try opening the app in an incognito window.',
+              type: 'info' as const,
+            },
+            {
+              problem: 'Workflow runs but produces empty output',
+              solution: 'Open Run History and inspect each node\'s output. The most common cause is a missing or malformed prompt in the AI Action node. Make sure your prompt references upstream data correctly using {{node_id.output}} syntax.',
+              type: 'info' as const,
+            },
+          ].map((item) => (
+            <Callout key={item.problem} type={item.type} title={item.problem}>
+              {item.solution}
+            </Callout>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Troubleshooting ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center"><HelpCircle size={16} className="text-amber-400" /></div>
+          Troubleshooting
+        </h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Common issues beta testers encounter and how to fix them.
+        </p>
+
+        <div className="space-y-4">
+          {[
+            {
+              q: '"Failed to fetch" on page load',
+              a: 'This usually means Firebase authentication hasn\'t finished initializing when the page tries to call the API. Refresh the page — the auth token resolves within a second. If the issue persists, check your network connection or try logging out and back in.',
+            },
+            {
+              q: 'AI features say "API key required"',
+              a: 'Free-plan users need to add their own Anthropic, OpenAI, or Google API key in Settings > API Keys before using AI-powered workflow steps, agent runs, or chatbot creation. Stryda doesn\'t provide API keys — you bring your own (BYOK).',
+            },
+            {
+              q: 'Workflow run shows "error" status',
+              a: 'Click the run to expand its details. Common causes: invalid API key (check Settings > API Keys > Test), malformed prompt (check for unclosed template variables like {{input}}), or budget exceeded (increase the per-run budget in the workflow editor).',
+            },
+            {
+              q: 'Pages show old content after an update',
+              a: 'Your browser or Cloudflare may be serving a cached version. Hard-refresh with Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac). If using Cloudflare, cached assets expire within 2 hours.',
+            },
+            {
+              q: 'Form submissions aren\'t appearing in the linked table',
+              a: 'Make sure the form has a linked table configured in the form builder\'s Settings tab. Also verify that the form\'s field names match the table\'s column names exactly.',
+            },
+            {
+              q: 'Chatbot embed script doesn\'t load',
+              a: 'Verify the embed script uses the correct embed_id from the chatbot editor\'s Deploy tab. The chatbot must be in "deployed" status. Check the browser console for CORS errors if embedding on a different domain.',
+            },
+          ].map((faq) => (
+            <div key={faq.q} className="border border-border rounded-xl overflow-hidden">
+              <div className="px-5 py-3.5 bg-muted/20">
+                <h3 className="text-sm font-semibold text-foreground">{faq.q}</h3>
+              </div>
+              <div className="px-5 py-3.5">
+                <p className="text-sm text-muted-foreground leading-relaxed">{faq.a}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <Callout type="info" title="Still stuck?">
+          Join our community on <a href="https://www.reddit.com/r/StrydaAI/" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">Reddit</a> or
+          email <a href="mailto:support@stryda.ai" className="text-blue-400 hover:underline">support@stryda.ai</a> for help.
+          Include your browser console output (F12 &gt; Console) for faster debugging.
+        </Callout>
       </section>
 
       {/* ── Next Steps ── */}

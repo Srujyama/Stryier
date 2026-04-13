@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { guardDemo } from '../lib/demoGuard';
 import AiKeyGate from '../components/common/AiKeyGate';
@@ -13,6 +13,7 @@ import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client'
 import { LogoIcon } from '../components/common/Logo';
 import { WorkflowDeployPanel } from '../components/common/IntegrationSnippets';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
+import { authedFetch as govFetch, waitForAuth } from '../lib/authedFetch';
 import { auth } from '../lib/firebase';
 import clsx from 'clsx';
 
@@ -63,27 +64,9 @@ const COMPLIANCE_OPTIONS = ['GDPR', 'HIPAA', 'SOX', 'PCI-DSS', 'FERPA'];
 const ROLE_OPTIONS = ['admin', 'owner', 'reviewer', 'security', 'compliance'];
 const TIMEOUT_ACTIONS = ['approve', 'reject', 'escalate'];
 
-async function govFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const user = auth.currentUser;
-  const token = user ? await user.getIdToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`Backend error ${res.status}: ${text}`);
-  }
-  return res.json() as Promise<T>;
-}
-
 async function govDownload(path: string, filename: string) {
-  const user = auth.currentUser;
-  const token = user ? await user.getIdToken() : null;
+  await waitForAuth();
+  const token = await auth.currentUser?.getIdToken();
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -147,12 +130,34 @@ export default function WorkflowEditorPage() {
   const [approvalSaving, setApprovalSaving] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [govError, setGovError] = useState<string | null>(null);
+  const [runLoading, setRunLoading] = useState(false);
 
-  // Keyboard: Escape closes panels
+  // Refs for cleanup / race-condition protection
+  const mountedRef = useRef(true);
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const currentRef = useRef(current);
+  currentRef.current = current;
+
+  useEffect(() => {
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  /** Show a toast safely, clearing any previous auto-dismiss timer */
+  const showToast = useCallback((type: 'success' | 'error', message: string, durationMs = 4000) => {
+    if (!mountedRef.current) return;
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToast({ type, message });
+    toastTimeoutRef.current = setTimeout(() => {
+      if (mountedRef.current) setToast(null);
+    }, durationMs);
+  }, []);
+
+  // Keyboard: Escape closes panels (including export menu)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showGovernance) setShowGovernance(false);
+        if (showExportMenu) setShowExportMenu(false);
+        else if (showGovernance) setShowGovernance(false);
         else if (showDeploy) setShowDeploy(false);
         else if (showRuns) setShowRuns(false);
         else if (showSettings) setShowSettings(false);
@@ -161,7 +166,20 @@ export default function WorkflowEditorPage() {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [showGovernance, showDeploy, showRuns, showSettings, selectedRun]);
+  }, [showExportMenu, showGovernance, showDeploy, showRuns, showSettings, selectedRun]);
+
+  // Close export menu on click outside
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!showExportMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showExportMenu]);
 
   const fetchWorkflow = useCallback(() => {
     if (!id) return;
@@ -181,15 +199,16 @@ export default function WorkflowEditorPage() {
     setRunsLoading(true);
     try {
       const items = await api.workflows.listRuns(id);
+      if (!mountedRef.current) return;
       setRuns(items);
     } catch (e) {
+      if (!mountedRef.current) return;
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Run history fetch failed:', e);
-      setToast({ type: 'error', message: 'Failed to load run history' });
-      setTimeout(() => setToast(null), 4000);
+      showToast('error', 'Failed to load run history');
     } finally {
-      setRunsLoading(false);
+      if (mountedRef.current) setRunsLoading(false);
     }
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-refresh runs when panel is open (with backoff for active runs)
   const [pollCount, setPollCount] = useState(0);
@@ -218,12 +237,14 @@ export default function WorkflowEditorPage() {
     setVersionsLoading(true);
     try {
       const items = await govFetch<WorkflowVersion[]>(`/api/workflows/${id}/versions`);
+      if (!mountedRef.current) return;
       setVersions(items);
     } catch (e) {
+      if (!mountedRef.current) return;
       setVersions([]);
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Versions fetch failed:', e);
       setGovError('Failed to load versions');
-    } finally { setVersionsLoading(false); }
+    } finally { if (mountedRef.current) setVersionsLoading(false); }
   }, [id]);
 
   const fetchPolicy = useCallback(async () => {
@@ -231,11 +252,13 @@ export default function WorkflowEditorPage() {
     setPolicyLoading(true);
     try {
       const p = await govFetch<ExecutionPolicy>(`/api/workflows/${id}/policy`);
+      if (!mountedRef.current) return;
       setPolicy(p);
     } catch (e) {
+      if (!mountedRef.current) return;
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Policy fetch failed:', e);
       setGovError('Failed to load execution policy');
-    } finally { setPolicyLoading(false); }
+    } finally { if (mountedRef.current) setPolicyLoading(false); }
   }, [id]);
 
   const fetchApprovalChain = useCallback(async () => {
@@ -243,12 +266,14 @@ export default function WorkflowEditorPage() {
     setApprovalLoading(true);
     try {
       const chain = await govFetch<ApprovalStep[]>(`/api/workflows/${id}/approval-chain`);
+      if (!mountedRef.current) return;
       setApprovalChain(chain);
     } catch (e) {
+      if (!mountedRef.current) return;
       setApprovalChain([]);
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Approval chain fetch failed:', e);
       setGovError('Failed to load approval chain');
-    } finally { setApprovalLoading(false); }
+    } finally { if (mountedRef.current) setApprovalLoading(false); }
   }, [id]);
 
   useEffect(() => {
@@ -264,12 +289,12 @@ export default function WorkflowEditorPage() {
     if (!id) return;
     try {
       await govFetch(`/api/workflows/${id}/versions/${vid}/rollback`, { method: 'POST' });
-      setToast({ type: 'success', message: `Rolled back to version ${vid}` });
-      setTimeout(() => setToast(null), 3000);
+      if (!mountedRef.current) return;
+      showToast('success', `Rolled back to version ${vid}`, 3000);
       fetchVersions();
     } catch (e) {
-      setToast({ type: 'error', message: (e as Error).message });
-      setTimeout(() => setToast(null), 4000);
+      if (!mountedRef.current) return;
+      showToast('error', (e as Error).message);
     }
   };
 
@@ -277,10 +302,11 @@ export default function WorkflowEditorPage() {
     if (!id || diffVersions[0] == null || diffVersions[1] == null) return;
     try {
       const diff = await govFetch<VersionDiff>(`/api/workflows/${id}/versions/${diffVersions[0]}/diff/${diffVersions[1]}`);
+      if (!mountedRef.current) return;
       setDiffResult(diff);
     } catch (e) {
-      setToast({ type: 'error', message: (e as Error).message });
-      setTimeout(() => setToast(null), 4000);
+      if (!mountedRef.current) return;
+      showToast('error', (e as Error).message);
     }
   };
 
@@ -290,12 +316,12 @@ export default function WorkflowEditorPage() {
     setPolicySaving(true);
     try {
       await govFetch(`/api/workflows/${id}/policy`, { method: 'PUT', body: JSON.stringify(policy) });
-      setToast({ type: 'success', message: 'Execution policy saved' });
-      setTimeout(() => setToast(null), 3000);
+      if (!mountedRef.current) return;
+      showToast('success', 'Execution policy saved', 3000);
     } catch (e) {
-      setToast({ type: 'error', message: (e as Error).message });
-      setTimeout(() => setToast(null), 4000);
-    } finally { setPolicySaving(false); }
+      if (!mountedRef.current) return;
+      showToast('error', (e as Error).message);
+    } finally { if (mountedRef.current) setPolicySaving(false); }
   };
 
   const handleSaveApprovalChain = async () => {
@@ -304,22 +330,23 @@ export default function WorkflowEditorPage() {
     setApprovalSaving(true);
     try {
       await govFetch(`/api/workflows/${id}/approval-chain`, { method: 'PUT', body: JSON.stringify(approvalChain) });
-      setToast({ type: 'success', message: 'Approval chain saved' });
-      setTimeout(() => setToast(null), 3000);
+      if (!mountedRef.current) return;
+      showToast('success', 'Approval chain saved', 3000);
     } catch (e) {
-      setToast({ type: 'error', message: (e as Error).message });
-      setTimeout(() => setToast(null), 4000);
-    } finally { setApprovalSaving(false); }
+      if (!mountedRef.current) return;
+      showToast('error', (e as Error).message);
+    } finally { if (mountedRef.current) setApprovalSaving(false); }
   };
 
   const handleExport = async (format: 'stryda' | 'n8n') => {
     if (!id) return;
     try {
       await govDownload(`/api/workflows/${id}/export?format=${format}`, `workflow-${id}.${format === 'stryda' ? 'stryda' : 'n8n'}.json`);
+      if (!mountedRef.current) return;
       setShowExportMenu(false);
     } catch (e) {
-      setToast({ type: 'error', message: (e as Error).message });
-      setTimeout(() => setToast(null), 4000);
+      if (!mountedRef.current) return;
+      showToast('error', (e as Error).message);
     }
   };
 
@@ -349,47 +376,51 @@ export default function WorkflowEditorPage() {
 
   const handleSave = async (nodes: CanvasNode[], edges: CanvasEdge[], budgetLimit: number) => {
     if (!guardDemo('save workflows')) return;
-    if (!id) return;
+    if (!id || saving) return;
     setSaving(true);
     try {
       const updated = await api.workflows.update(id, { canvas_data: { nodes, edges }, budget_limit_per_run: budgetLimit ?? 1.0, name: name || 'Untitled', monthly_budget: monthlyBudget ?? 50 });
+      if (!mountedRef.current) return;
       setCurrent(updated);
     } catch (e) {
-      setToast({ type: 'error', message: `Save failed: ${(e as Error).message}` });
-      setTimeout(() => setToast(null), 4000);
-    } finally { setSaving(false); }
+      if (!mountedRef.current) return;
+      showToast('error', `Save failed: ${(e as Error).message}`);
+    } finally { if (mountedRef.current) setSaving(false); }
   };
 
   const handlePublish = async () => {
     if (!guardDemo('publish workflows')) return;
-    if (!id) return;
+    if (!id || publishing) return;
     setPublishing(true);
     try {
-      // Save first to ensure latest canvas is persisted
-      await api.workflows.update(id, { canvas_data: current?.canvas_data, status: 'published' });
-      if (current) setCurrent({ ...current, status: 'published' });
-      setToast({ type: 'success', message: 'Workflow published' });
-      setTimeout(() => setToast(null), 3000);
+      // Use currentRef to read the latest canvas_data, avoiding stale closure
+      const latestCurrent = currentRef.current;
+      await api.workflows.update(id, { canvas_data: latestCurrent?.canvas_data, status: 'published' });
+      if (!mountedRef.current) return;
+      if (latestCurrent) setCurrent({ ...latestCurrent, status: 'published' });
+      showToast('success', 'Workflow published', 3000);
     } catch (e) {
-      setToast({ type: 'error', message: (e as Error).message });
-      setTimeout(() => setToast(null), 4000);
-    } finally { setPublishing(false); }
+      if (!mountedRef.current) return;
+      showToast('error', (e as Error).message);
+    } finally { if (mountedRef.current) setPublishing(false); }
   };
 
   const handleRun = async () => {
     if (!guardDemo('run workflows')) return;
-    if (!id) return;
+    if (!id || runLoading) return;
+    setRunLoading(true);
     try {
       const run = await api.workflows.run(id);
+      if (!mountedRef.current) return;
       setRunStatus(run.status);
-      setTimeout(() => setRunStatus(null), 3000);
+      setTimeout(() => { if (mountedRef.current) setRunStatus(null); }, 3000);
       // Open runs panel and refresh
       setShowRuns(true);
-      setTimeout(fetchRuns, 500);
+      setTimeout(() => { if (mountedRef.current) fetchRuns(); }, 500);
     } catch (err) {
-      setToast({ type: 'error', message: (err as Error).message });
-      setTimeout(() => setToast(null), 4000);
-    }
+      if (!mountedRef.current) return;
+      showToast('error', (err as Error).message);
+    } finally { if (mountedRef.current) setRunLoading(false); }
   };
 
   const formatDuration = (start: string, end: string | null) => {
@@ -517,7 +548,7 @@ export default function WorkflowEditorPage() {
             <Shield size={13} aria-hidden="true" /> Governance
           </button>
           {/* Export dropdown */}
-          <div className="relative">
+          <div className="relative" ref={exportMenuRef}>
             <button
               onClick={() => setShowExportMenu(!showExportMenu)}
               className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-accent transition-colors"
@@ -556,10 +587,11 @@ export default function WorkflowEditorPage() {
           </button>
           <button
             onClick={handleRun}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-violet-500 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all"
-            aria-label="Run workflow"
+            disabled={runLoading}
+            className="flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-violet-500 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all disabled:opacity-50"
+            aria-label={runLoading ? 'Running workflow' : 'Run workflow'}
           >
-            <Play size={13} aria-hidden="true" /> Run
+            <Play size={13} aria-hidden="true" /> {runLoading ? 'Running...' : 'Run'}
           </button>
         </div>
       </div>
@@ -597,17 +629,17 @@ export default function WorkflowEditorPage() {
               <button
                 onClick={async () => {
                   if (!guardDemo('update settings')) return;
-                  if (!id) return;
+                  if (!id || saving) return;
                   setSaving(true);
                   try {
                     const updated = await api.workflows.update(id, { name, monthly_budget: monthlyBudget });
+                    if (!mountedRef.current) return;
                     setCurrent(updated);
-                    setToast({ type: 'success', message: 'Settings saved' });
-                    setTimeout(() => setToast(null), 2000);
+                    showToast('success', 'Settings saved', 2000);
                   } catch (e) {
-                    setToast({ type: 'error', message: (e as Error).message });
-                    setTimeout(() => setToast(null), 4000);
-                  } finally { setSaving(false); }
+                    if (!mountedRef.current) return;
+                    showToast('error', (e as Error).message);
+                  } finally { if (mountedRef.current) setSaving(false); }
                 }}
                 disabled={saving}
                 className="flex items-center gap-1.5 px-4 py-2 bg-foreground text-background text-xs font-medium rounded-lg hover:opacity-80 transition-colors disabled:opacity-50"

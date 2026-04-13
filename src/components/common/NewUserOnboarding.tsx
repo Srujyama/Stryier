@@ -87,10 +87,10 @@ export default function NewUserOnboarding() {
             </div>
             <h2 className="text-xl font-semibold text-foreground mb-2">welcome to stryda</h2>
             <p className="text-sm text-muted-foreground mb-2 max-w-sm mx-auto">
-              Stryda is a platform for building AI-powered workflows, chatbots, and autonomous agents — no code required.
+              Build AI workflows, chatbots, and autonomous agents — with your own API keys, built-in cost control, and human approval gates.
             </p>
             <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-              let's get you set up in under a minute. first, we'll connect an AI provider so everything can run.
+              let's get you set up in under a minute. first, we'll connect an AI provider so your automations can run.
             </p>
             <Button onClick={() => setStep('apikey')} className="w-full max-w-xs mx-auto">
               set up AI key <ArrowRight size={14} />
@@ -205,6 +205,13 @@ export default function NewUserOnboarding() {
                 </button>
               ))}
             </div>
+
+            <button
+              onClick={() => handleFinish('/dashboard')}
+              className="w-full mt-3 text-xs text-muted-foreground hover:text-foreground text-center py-2 transition-colors"
+            >
+              skip — just take me to the dashboard
+            </button>
           </div>
         )}
 

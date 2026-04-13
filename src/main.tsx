@@ -6,10 +6,11 @@ import App from './App.tsx'
 // Handle chunk load failures from stale cache after deploys
 // When a new version is deployed, old chunk filenames no longer exist
 window.addEventListener('error', (e) => {
+  const msg = e.message || (e.error as Error | undefined)?.message || '';
   if (
-    e.message?.includes('Failed to fetch dynamically imported module') ||
-    e.message?.includes('Loading chunk') ||
-    e.message?.includes('Loading CSS chunk')
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('Loading CSS chunk')
   ) {
     // Only auto-reload once to avoid infinite loops
     const reloaded = sessionStorage.getItem('chunk_reload');

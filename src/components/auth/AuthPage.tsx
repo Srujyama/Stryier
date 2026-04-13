@@ -11,6 +11,14 @@ export default function AuthPage() {
   const [name, setName] = useState('');
   const { loginWithGoogle, loginWithEmail, registerWithEmail, resetPassword, guestLogin, loading, error, clearError, resetSent } = useAuthStore();
 
+  const switchMode = (newMode: typeof mode) => {
+    clearError();
+    setEmail('');
+    setPassword('');
+    setName('');
+    setMode(newMode);
+  };
+
   const handleGoogle = async () => { await loginWithGoogle(); };
   const handleGuest = async () => { await guestLogin(); };
   const handleEmailSubmit = async (e: React.FormEvent) => {
@@ -295,8 +303,8 @@ export default function AuthPage() {
 
         {/* Bottom tag */}
         <div>
-          <p className="text-[11px] mb-1" style={{ color: 'var(--lp-subtle)' }}>From $29/month</p>
-          <p className="text-[11px]" style={{ color: 'var(--lp-subtle)' }}>No credit card required to start</p>
+          <p className="text-[11px] mb-1" style={{ color: 'var(--lp-subtle)' }}>Free forever · 100 tasks/month</p>
+          <p className="text-[11px]" style={{ color: 'var(--lp-subtle)' }}>No credit card required</p>
         </div>
       </div>
 
@@ -319,7 +327,7 @@ export default function AuthPage() {
               <Sparkles size={22} style={{ color: '#8b5cf6' }}/>
             </div>
             <p className="text-[11px] uppercase tracking-[0.15em] font-medium" style={{ color: 'var(--lp-subtle)' }}>
-              {mode === 'choice' ? 'Welcome to Stryda' : mode === 'login' ? 'Welcome back' : 'Join Stryda'}
+              {mode === 'choice' ? 'Welcome to Stryda' : mode === 'login' ? 'Welcome back' : mode === 'forgot' ? 'Reset your password' : 'Join Stryda'}
             </p>
           </div>
 
@@ -327,7 +335,7 @@ export default function AuthPage() {
             {mode === 'forgot' ? (
               <>
                 <button
-                  onClick={() => { clearError(); setMode('login'); }}
+                  onClick={() => switchMode('login')}
                   className="flex items-center gap-1.5 text-xs transition-colors mb-6"
                   style={{ color: 'var(--lp-subtle)' }}
                 >
@@ -355,7 +363,7 @@ export default function AuthPage() {
                       We sent a password reset link to <strong style={{ color: 'var(--lp-text)' }}>{email}</strong>
                     </p>
                     <button
-                      onClick={() => { clearError(); setMode('login'); }}
+                      onClick={() => switchMode('login')}
                       className="auth-btn-secondary"
                     >
                       <ArrowLeft size={13} /> Back to sign in
@@ -364,10 +372,10 @@ export default function AuthPage() {
                 ) : (
                   <form onSubmit={async (e) => { e.preventDefault(); await resetPassword(email); }} className="space-y-4">
                     <div>
-                      <label className="auth-label">Email address</label>
+                      <label htmlFor="auth-reset-email" className="auth-label">Email address</label>
                       <input
-                        type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                        className="auth-input" placeholder="you@company.com" required
+                        id="auth-reset-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                        className="auth-input" placeholder="you@company.com" required autoComplete="email"
                       />
                     </div>
                     <button type="submit" disabled={loading} className="auth-btn-primary">
@@ -413,10 +421,10 @@ export default function AuthPage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => { clearError(); setMode('login'); }} className="auth-btn-secondary">
+                  <button onClick={() => switchMode('login')} className="auth-btn-secondary">
                     <Mail size={13} /> Sign in
                   </button>
-                  <button onClick={() => { clearError(); setMode('register'); }} className="auth-btn-secondary">
+                  <button onClick={() => switchMode('register')} className="auth-btn-secondary">
                     <ArrowRight size={13} /> Sign up
                   </button>
                 </div>
@@ -424,7 +432,7 @@ export default function AuthPage() {
             ) : (
               <>
                 <button
-                  onClick={() => { clearError(); setMode('choice'); }}
+                  onClick={() => switchMode('choice')}
                   className="flex items-center gap-1.5 text-xs transition-colors mb-6"
                   style={{ color: 'var(--lp-subtle)' }}
                 >
@@ -445,32 +453,32 @@ export default function AuthPage() {
                 <form onSubmit={handleEmailSubmit} className="space-y-4">
                   {mode === 'register' && (
                     <div>
-                      <label className="auth-label">Full name</label>
+                      <label htmlFor="auth-name" className="auth-label">Full name</label>
                       <input
-                        type="text" value={name} onChange={(e) => setName(e.target.value)}
-                        className="auth-input" placeholder="Your name"
+                        id="auth-name" type="text" value={name} onChange={(e) => setName(e.target.value)}
+                        className="auth-input" placeholder="Your name" autoComplete="name"
                       />
                     </div>
                   )}
                   <div>
-                    <label className="auth-label">Email address</label>
+                    <label htmlFor="auth-email" className="auth-label">Email address</label>
                     <input
-                      type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                      className="auth-input" placeholder="you@company.com" required
+                      id="auth-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                      className="auth-input" placeholder="you@company.com" required autoComplete="email"
                     />
                   </div>
                   <div>
-                    <label className="auth-label">Password</label>
+                    <label htmlFor="auth-password" className="auth-label">Password</label>
                     <input
-                      type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                      className="auth-input" placeholder="Min 6 characters" required minLength={6}
+                      id="auth-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                      className="auth-input" placeholder="Min 6 characters" required minLength={6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     />
                   </div>
                   {mode === 'login' && (
                     <div className="flex justify-end -mt-1">
                       <button
                         type="button"
-                        onClick={() => { clearError(); setMode('forgot'); }}
+                        onClick={() => switchMode('forgot')}
                         className="text-xs transition-colors"
                         style={{ color: '#8b5cf6' }}
                       >
@@ -486,7 +494,7 @@ export default function AuthPage() {
                 <p className="text-center text-xs mt-5" style={{ color: 'var(--lp-subtle)' }}>
                   {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
                   <button
-                    onClick={() => { clearError(); setMode(mode === 'login' ? 'register' : 'login'); }}
+                    onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
                     className="transition-colors font-medium"
                     style={{ color: '#8b5cf6' }}
                   >

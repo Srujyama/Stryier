@@ -21,8 +21,9 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
         <button
           onClick={() => navigate('/approvals')}
           className="text-xs text-zinc-400 hover:text-zinc-300 flex items-center gap-1"
+          aria-label="View all pending approvals"
         >
-          View all <ArrowRight size={10} />
+          View all <ArrowRight size={10} aria-hidden="true" />
         </button>
       </div>
       <div className="divide-y divide-white/5">
@@ -51,16 +52,18 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
                     {String(a.context_data?.workflow_name || a.run_id?.slice(0, 12) || 'Unknown workflow')}
                   </p>
                 </div>
-                <div className="flex gap-1.5 ml-3 shrink-0">
+                <div className="flex gap-1.5 ml-3 shrink-0" role="group" aria-label="Approval actions">
                   <button
                     onClick={() => onDecision(a.id, 'approve')}
                     className="px-3 py-1.5 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 text-xs rounded-lg hover:bg-zinc-500/20 font-medium"
+                    aria-label={`Approve ${String(a.context_data?.node_label || a.node_id || 'this request')}`}
                   >
                     Approve
                   </button>
                   <button
                     onClick={() => onDecision(a.id, 'reject')}
                     className="px-3 py-1.5 bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 text-xs rounded-lg hover:bg-zinc-500/20 font-medium"
+                    aria-label={`Reject ${String(a.context_data?.node_label || a.node_id || 'this request')}`}
                   >
                     Reject
                   </button>

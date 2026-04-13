@@ -59,16 +59,6 @@ const sidebarSections: SidebarSection[] = [
     ],
   },
   {
-    title: 'Products',
-    items: [
-      { to: '/chatbots', label: 'Chatbots', icon: MessageSquare },
-      { to: '/agents', label: 'Agents', icon: Bot },
-      { to: '/tables', label: 'Tables', icon: Table2 },
-      { to: '/forms', label: 'Forms', icon: FileText },
-      { to: '/memory', label: 'Memory', icon: Database },
-    ],
-  },
-  {
     title: 'Reference',
     items: [
       { to: '/docs/api', label: 'API Reference', icon: Code2 },
@@ -218,6 +208,7 @@ export default function DocsLayout() {
                 placeholder="Search docs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search documentation"
                 className="w-56 lg:w-64 pl-9 pr-12 py-1.5 text-sm border border-border rounded-lg bg-muted/30 text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-violet-500/40 focus:border-violet-500/40 transition-all"
               />
               <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted-foreground/60 bg-muted/50 border border-border rounded px-1.5 py-0.5 font-mono">

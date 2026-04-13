@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bot, Plus, Loader2, Search, Trash2, Clock, Cpu, Plug, Sparkles, ChevronLeft, ChevronRight, ArrowUpDown, Download, Copy } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
-import { auth } from '../lib/firebase';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import AiKeyGate from '../components/common/AiKeyGate';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -10,8 +10,6 @@ import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { cn } from '../lib/utils';
-
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 interface Agent {
   id: string;
@@ -26,24 +24,6 @@ interface Agent {
   cost_limit: number;
   last_run_at: string | null;
   created_at: string;
-}
-
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const user = auth.currentUser;
-  const token = user ? await user.getIdToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`Backend error ${res.status}: ${text}`);
-  }
-  return res.json() as Promise<T>;
 }
 
 function formatRelativeTime(iso: string | null) {

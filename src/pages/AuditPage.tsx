@@ -124,7 +124,8 @@ const DATE_RANGES = [
 /* ── Helpers ── */
 
 /** Parse user-agent into a short summary like "Chrome on macOS" */
-function summarizeUserAgent(ua: string): string {
+function summarizeUserAgent(ua: string | undefined): string {
+  if (!ua) return 'Unknown';
   let browser = 'Unknown Browser';
   let os = 'Unknown OS';
 
@@ -145,9 +146,11 @@ function summarizeUserAgent(ua: string): string {
 }
 
 /** Format a date to a short relative or absolute string */
-function formatRelativeTime(dateStr: string): string {
+function formatRelativeTime(dateStr: string | undefined): string {
+  if (!dateStr) return 'Unknown';
   const now = Date.now();
   const then = new Date(dateStr).getTime();
+  if (Number.isNaN(then)) return 'Invalid date';
   const diffMs = now - then;
   const diffMin = Math.floor(diffMs / 60000);
   const diffHr = Math.floor(diffMs / 3600000);
@@ -279,7 +282,7 @@ export default function AuditPage() {
       ]);
       if (logsRes.ok) {
         const data = await logsRes.json();
-        const newLogs: AuditEntry[] = data.logs || [];
+        const newLogs: AuditEntry[] = Array.isArray(data.logs) ? data.logs : [];
         if (isPolling && lastLogCountRef.current > 0 && newLogs.length > lastLogCountRef.current) {
           setNewEventCount(prev => prev + (newLogs.length - lastLogCountRef.current));
         }
@@ -288,7 +291,15 @@ export default function AuditPage() {
       }
       if (statsRes.ok) {
         const statsData = await statsRes.json();
-        setStats(statsData);
+        setStats({
+          total: statsData.total ?? 0,
+          today: statsData.today ?? 0,
+          this_week: statsData.this_week ?? 0,
+          by_resource_type: statsData.by_resource_type ?? {},
+          by_action: statsData.by_action ?? {},
+          by_user: statsData.by_user,
+          retention_days: statsData.retention_days ?? 30,
+        });
       }
 
       if (!isPolling) {

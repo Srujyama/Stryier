@@ -340,9 +340,12 @@ function ActiveDeployments({
         <CardContent className="p-12 text-center">
           <Rocket size={40} className="mx-auto text-muted-foreground mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No deployments yet</h3>
-          <p className="text-sm text-muted-foreground mb-4 max-w-sm mx-auto">
+          <p className="text-sm text-muted-foreground mb-3 max-w-md mx-auto">
             Deploy workflows, agents, or chatbots to the cloud. Once deployed, they run automatically based on their triggers and schedules.
           </p>
+          <div className="text-xs text-muted-foreground/70 max-w-sm mx-auto space-y-1 mb-4">
+            <p><strong className="text-muted-foreground">Tip:</strong> Create a workflow first, then come back here to deploy it to a staging or production environment.</p>
+          </div>
         </CardContent>
       </Card>
     );
@@ -406,7 +409,7 @@ function ActiveDeployments({
             {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
             Delete Selected
           </Button>
-          <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+          <button onClick={() => setSelectedIds(new Set())} aria-label="Clear selection" className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
         </div>
       )}
       {filteredDeployments.length > 1 && selectedIds.size === 0 && (
@@ -967,6 +970,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               return (
                 <Card
                   key={key}
+                  role="radio"
+                  aria-checked={deployTarget === key}
+                  aria-label={`Deploy to ${info.label}`}
                   className={`cursor-pointer transition-all ${deployTarget === key ? 'border-violet-500 ring-2 ring-violet-500/20' : 'hover:border-muted-foreground/30'}`}
                   onClick={() => setDeployTarget(key)}
                 >
@@ -990,6 +996,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
                 <button
                   key={r.value}
                   onClick={() => setRegion(r.value)}
+                  role="radio"
+                  aria-checked={region === r.value}
+                  aria-label={`Deploy to ${r.label}`}
                   className={`text-left px-3 py-2 rounded-lg text-sm transition-colors flex items-center gap-2 ${
                     region === r.value ? 'bg-violet-500/10 text-violet-400 border border-violet-500/30' : 'hover:bg-muted border border-transparent'
                   }`}
@@ -1024,7 +1033,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               <Input
                 type="number" min={128} max={4096} step={128}
                 value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))}
+                aria-label="Memory in megabytes"
               />
+              <p className="text-[10px] text-muted-foreground/60 mt-1">256MB for simple workflows, 512MB+ for AI-heavy tasks</p>
               <input
                 type="range" min={128} max={4096} step={128}
                 value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))}
@@ -1040,7 +1051,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               <Input
                 type="number" min={5} max={900} step={5}
                 value={timeoutS} onChange={(e) => setTimeoutS(Number(e.target.value))}
+                aria-label="Timeout in seconds"
               />
+              <p className="text-[10px] text-muted-foreground/60 mt-1">Max execution time per run. 30s for fast tasks, 300s for AI-heavy workflows</p>
             </div>
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
@@ -1049,7 +1062,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               <Input
                 type="number" min={0} max={100}
                 value={minInstances} onChange={(e) => setMinInstances(Number(e.target.value))}
+                aria-label="Minimum instances"
               />
+              <p className="text-[10px] text-muted-foreground/60 mt-1">0 = scale to zero when idle (cheapest). 1+ = always-warm for low latency</p>
             </div>
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
@@ -1058,7 +1073,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               <Input
                 type="number" min={1} max={1000}
                 value={maxInstances} onChange={(e) => setMaxInstances(Number(e.target.value))}
+                aria-label="Maximum instances"
               />
+              <p className="text-[10px] text-muted-foreground/60 mt-1">Caps concurrent executions. Higher = more throughput but higher cost</p>
             </div>
           </div>
 
@@ -1205,6 +1222,8 @@ function CostCalculator() {
                 <button
                   key={t}
                   onClick={() => setResourceType(t)}
+                  aria-label={`Resource type: ${t}`}
+                  aria-pressed={resourceType === t}
                   className={`px-3 py-1.5 rounded-lg text-sm capitalize transition-colors ${
                     resourceType === t ? 'bg-violet-500/10 text-violet-400 border border-violet-500/30' : 'hover:bg-muted border border-transparent'
                   }`}
@@ -1223,6 +1242,8 @@ function CostCalculator() {
                 <button
                   key={key}
                   onClick={() => setDeployTarget(key)}
+                  aria-label={`Deploy target: ${info.label}`}
+                  aria-pressed={deployTarget === key}
                   className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
                     deployTarget === key ? 'bg-violet-500/10 text-violet-400 border border-violet-500/30' : 'hover:bg-muted border border-transparent'
                   }`}
@@ -1241,6 +1262,8 @@ function CostCalculator() {
                 <button
                   key={r.value}
                   onClick={() => setRegion(r.value)}
+                  aria-label={`Region: ${r.label}`}
+                  aria-pressed={region === r.value}
                   className={`text-left px-3 py-1.5 rounded-lg text-xs transition-colors ${
                     region === r.value ? 'bg-violet-500/10 text-violet-400 border border-violet-500/30' : 'hover:bg-muted border border-transparent'
                   }`}
@@ -1260,6 +1283,7 @@ function CostCalculator() {
               type="range" min={128} max={4096} step={128}
               value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))}
               className="w-full accent-violet-500"
+              aria-label={`Memory: ${memoryMb} MB`}
             />
           </div>
 
@@ -1271,6 +1295,7 @@ function CostCalculator() {
               type="range" min={100} max={1000000} step={1000}
               value={invocationsPerMonth} onChange={(e) => setInvocationsPerMonth(Number(e.target.value))}
               className="w-full accent-violet-500"
+              aria-label={`Invocations per month: ${invocationsPerMonth.toLocaleString()}`}
             />
           </div>
 
@@ -1282,6 +1307,7 @@ function CostCalculator() {
               type="range" min={50} max={10000} step={50}
               value={avgDurationMs} onChange={(e) => setAvgDurationMs(Number(e.target.value))}
               className="w-full accent-violet-500"
+              aria-label={`Average duration: ${avgDurationMs} milliseconds`}
             />
           </div>
         </div>

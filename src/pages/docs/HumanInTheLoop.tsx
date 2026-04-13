@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -23,12 +24,17 @@ import {
 } from 'lucide-react';
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
-    <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-900 dark:bg-zinc-950">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-muted/30">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{language}</span>
+    <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-950 dark:bg-zinc-950">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.03]">
+        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wide">{language}</span>
+        <button onClick={handleCopy} className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06]">
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-foreground">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -176,6 +182,31 @@ export default function HumanInTheLoop() {
         </div>
       </section>
 
+      {/* Quick Start */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Quick Start: Add an Approval Gate in 60 Seconds</h2>
+        <ol className="space-y-3">
+          {[
+            { step: '1', text: 'Open any workflow in the editor and click an AI Action node.' },
+            { step: '2', text: 'In the right config panel, scroll to "Requires Approval" and toggle it on.' },
+            { step: '3', text: 'Set the notification channel — Slack or email — so reviewers get pinged.' },
+            { step: '4', text: 'Run the workflow. When execution hits the gate, it pauses and a notification is sent.' },
+            { step: '5', text: 'Go to the Approvals page, review the AI output, then click Approve or Reject.' },
+          ].map(s => (
+            <li key={s.step} className="flex gap-3 items-start">
+              <div className="w-7 h-7 shrink-0 rounded-full bg-violet-500/15 text-violet-400 flex items-center justify-center text-xs font-bold">{s.step}</div>
+              <p className="text-sm text-muted-foreground pt-1">{s.text}</p>
+            </li>
+          ))}
+        </ol>
+
+        <CodeBlock language="bash" code={`# Approve a pending request via API
+curl -X POST https://stryda.ai/api/approvals/APPROVAL_ID \\
+  -H "x-api-key: YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"action": "approve"}'`} />
+      </section>
+
       {/* Enabling HITL */}
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold text-foreground">Enabling Approval Gates</h2>
@@ -189,7 +220,7 @@ export default function HumanInTheLoop() {
           </li>
           <li className="flex gap-3">
             <span className="w-6 h-6 shrink-0 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">2</span>
-            <span>Scroll to the <strong>Approval</strong> section and toggle <strong>Require Approval</strong> on.</span>
+            <span>Scroll to the <strong>Approval</strong> section and toggle <strong>Require Human Approval</strong> on.</span>
           </li>
           <li className="flex gap-3">
             <span className="w-6 h-6 shrink-0 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">3</span>
@@ -218,28 +249,38 @@ export default function HumanInTheLoop() {
           {[
             {
               icon: Clock,
-              title: 'Execution pauses',
-              desc: 'The workflow enters a "waiting_for_approval" state. All downstream nodes are held.',
+              title: 'Workflow pauses and saves state',
+              desc: 'The workflow enters a "waiting_for_approval" state. All context -- inputs, outputs, and execution metadata -- is persisted to the database so nothing is lost, even if the reviewer takes hours to respond.',
             },
             {
               icon: Bell,
-              title: 'Notification sent',
-              desc: 'Configured reviewers receive a notification via Slack, email, or both with a direct link to the approval page.',
+              title: 'Notification sent via Slack or email',
+              desc: 'Configured reviewers receive a notification via Slack, email, or both with a direct link to the approval page. Slack notifications include an inline preview of the AI output.',
+            },
+            {
+              icon: Eye,
+              title: 'Appears in Approvals dashboard',
+              desc: 'The pending approval is listed in the Approvals dashboard (accessible from the left sidebar). Reviewers can filter by workflow, priority, and age to triage approvals efficiently.',
             },
             {
               icon: MessageSquare,
-              title: 'Reviewer inspects',
-              desc: 'The reviewer sees the node\'s input data, the AI-generated output, model name, token usage, and cost. They can also view the full execution history up to that point.',
+              title: 'Reviewer sees full AI output and context',
+              desc: 'The reviewer sees the node\'s input data, the AI-generated output, model name, token usage, and cost. They can also view the full execution history up to that point, including outputs from all upstream nodes.',
             },
             {
               icon: CheckCircle2,
-              title: 'Approve',
-              desc: 'The reviewer accepts the output as-is. Execution resumes with the original output.',
+              title: 'Approve -- workflow resumes from next node',
+              desc: 'The reviewer accepts the output as-is (or edits it first). Execution resumes from the next downstream node with the approved output.',
             },
             {
               icon: XCircle,
-              title: 'Reject',
-              desc: 'The reviewer rejects the output. Execution stops, and the workflow status becomes "rejected". You can optionally configure a fallback branch for rejected nodes.',
+              title: 'Reject -- workflow stops, logged in audit trail',
+              desc: 'The reviewer rejects the output. Execution stops, and the workflow status becomes "rejected". The rejection reason and reviewer details are logged in the audit trail. You can optionally configure a fallback branch for rejected nodes.',
+            },
+            {
+              icon: Clock,
+              title: 'Timeout -- auto-reject after configured period',
+              desc: 'If no reviewer acts within the configured timeout window, the approval is automatically rejected (or approved/skipped, depending on your timeout policy). This prevents workflows from stalling indefinitely.',
             },
           ].map((step, i) => (
             <div key={i} className="flex gap-4 items-start">
@@ -313,6 +354,109 @@ export default function HumanInTheLoop() {
             </div>
           ))}
         </div>
+
+        {/* Detailed walkthrough */}
+        <div className="mt-6 space-y-4">
+          <h3 className="text-lg font-semibold text-foreground">Walkthrough: Customer Refund Over $100</h3>
+          <p className="text-muted-foreground leading-relaxed">
+            Here is the full end-to-end flow for the customer refund example, showing exactly
+            how each component interacts:
+          </p>
+          <div className="border border-border rounded-xl p-5 space-y-4 bg-muted/20">
+            <div className="space-y-3">
+              {[
+                {
+                  step: '1',
+                  text: 'A support ticket arrives via Zendesk integration. The AI Agent node reads the ticket, determines the customer is owed a $175 refund, and drafts a response email.',
+                },
+                {
+                  step: '2',
+                  text: 'The approval gate activates because the refund amount ($175) exceeds the $100 threshold. The workflow pauses and saves the AI-drafted email, refund amount, and customer context to the database.',
+                },
+                {
+                  step: '3',
+                  text: 'A Slack notification is sent to the #refund-approvals channel, tagging the finance manager. The notification includes the customer name, refund amount, and a link to the Approvals dashboard.',
+                },
+                {
+                  step: '4',
+                  text: 'The finance manager opens the approval in the dashboard (or clicks the Slack link). They see the full AI-drafted email, the customer\'s purchase history, and the reason for the refund.',
+                },
+                {
+                  step: '5',
+                  text: 'The manager approves the refund. The workflow resumes: the refund API is called, and the AI-drafted email is sent to the customer. The approval is logged in the audit trail with the manager\'s name and timestamp.',
+                },
+              ].map((item) => (
+                <div key={item.step} className="flex gap-3 items-start">
+                  <span className="w-6 h-6 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">{item.step}</span>
+                  <p className="text-sm text-muted-foreground">{item.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Configuration Options */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Configuration Options</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Every approval gate supports the following configuration options. These can be set
+          via the canvas UI or the REST API.
+        </p>
+
+        <div className="space-y-4 mt-4">
+          {[
+            {
+              icon: Bell,
+              title: 'Notification channels',
+              desc: 'Choose how reviewers are alerted: Slack (channel or DM), email, or both. Slack notifications include an inline preview of the AI output and a direct link to the approval page.',
+            },
+            {
+              icon: Clock,
+              title: 'Timeout policy',
+              desc: 'Set a deadline for reviewer response (e.g., auto-reject after 4 hours). Choose the auto-action: approve, reject, or skip. Prevents workflows from stalling when reviewers are unavailable.',
+            },
+            {
+              icon: Users,
+              title: 'Escalation rules',
+              desc: 'Define escalation tiers that activate when the primary reviewer does not respond. For example: escalate to team lead after 30 minutes, then to director after 2 hours. Each tier can use different notification channels.',
+            },
+            {
+              icon: CreditCard,
+              title: 'Budget threshold triggers',
+              desc: 'Automatically activate approval gates based on dynamic conditions like refund amounts, token costs, or transaction values. For example, require approval only when a refund exceeds $100 or when AI token cost exceeds $5.',
+            },
+            {
+              icon: Settings,
+              title: 'Reviewer assignment',
+              desc: 'Assign reviewers by specific users, roles (admin, reviewer, compliance), or round-robin across a team. Role-based assignment ensures the right domain expert reviews each output.',
+            },
+            {
+              icon: Workflow,
+              title: 'Fallback branches',
+              desc: 'Configure what happens on rejection: stop the workflow entirely, route to an alternative branch (e.g., manual processing), or retry the AI node with a different prompt.',
+            },
+          ].map((item) => (
+            <div key={item.title} className="flex gap-4 items-start">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-muted border border-border flex items-center justify-center">
+                <item.icon size={16} className="text-muted-foreground" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                <p className="text-sm text-muted-foreground mt-0.5">{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <Callout type="tip" title="Conditional gates with budget thresholds">
+          You don't need an approval gate on every transaction. Use the <strong>condition</strong> field
+          to activate the gate only when a threshold is exceeded. For example, set{' '}
+          <code className="px-1.5 py-0.5 bg-muted text-foreground rounded text-xs font-mono">
+            {"\"condition\": \"output.refund_amount > 100\""}
+          </code>{' '}
+          to require approval only for refunds over $100. Lower-value refunds flow through automatically.
+        </Callout>
       </section>
 
       {/* Configuration via API */}
@@ -422,7 +566,7 @@ client.approvals.decide(
 // Webhook payload for approval.created
 {
   "event": "approval.created",
-  "timestamp": "2025-01-15T14:30:00Z",
+  "timestamp": "2026-01-15T14:30:00Z",
   "data": {
     "approval_id": "apr_xyz789",
     "execution_id": "exec_abc123",
@@ -475,7 +619,7 @@ client.approvals.decide(
     "email": "sarah@company.com"
   },
   "comment": "Looks good, approved for release.",
-  "created_at": "2025-01-15T14:32:00Z"
+  "created_at": "2026-01-15T14:32:00Z"
 }`}
         />
       </section>

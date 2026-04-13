@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   DollarSign,
   Settings,
@@ -55,8 +55,8 @@ interface AlertConfig {
 
 // ── Helpers ──
 
-const f = (n: number) => `$${n.toFixed(2)}`;
-const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
+const f = (n: number | null | undefined) => `$${(n ?? 0).toFixed(2)}`;
+const pct = (n: number | null | undefined) => { const v = n ?? 0; return `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`; };
 
 function gaugeColor(utilization: number): string {
   if (utilization > 80) return 'stroke-red-500';
@@ -191,7 +191,7 @@ function ForecastingCard({
   daysRemaining: number;
   confidence: number;
 }) {
-  const overBudget = projectedMonthly > budgetLimit;
+  const overBudget = budgetLimit > 0 && projectedMonthly > budgetLimit;
   const ratio = budgetLimit > 0 ? Math.min(projectedMonthly / budgetLimit, 2) : 0;
   const confidenceLow = projectedMonthly * (1 - (1 - confidence) * 0.5);
   const confidenceHigh = projectedMonthly * (1 + (1 - confidence) * 0.5);
@@ -246,11 +246,11 @@ function ForecastingCard({
               <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden relative">
                 <div
                   className={cn('absolute h-full rounded-full opacity-30', overBudget ? 'bg-red-500' : 'bg-emerald-500')}
-                  style={{ left: `${Math.min((confidenceLow / (budgetLimit * 1.5)) * 100, 100)}%`, width: `${Math.min(((confidenceHigh - confidenceLow) / (budgetLimit * 1.5)) * 100, 100)}%` }}
+                  style={{ left: `${budgetLimit > 0 ? Math.min((confidenceLow / (budgetLimit * 1.5)) * 100, 100) : 0}%`, width: `${budgetLimit > 0 ? Math.min(((confidenceHigh - confidenceLow) / (budgetLimit * 1.5)) * 100, 100) : 0}%` }}
                 />
                 <div
                   className={cn('absolute h-full w-0.5', overBudget ? 'bg-red-500' : 'bg-emerald-500')}
-                  style={{ left: `${Math.min((projectedMonthly / (budgetLimit * 1.5)) * 100, 100)}%` }}
+                  style={{ left: `${budgetLimit > 0 ? Math.min((projectedMonthly / (budgetLimit * 1.5)) * 100, 100) : 0}%` }}
                 />
               </div>
               <span>High: {f(confidenceHigh)}</span>
@@ -432,7 +432,7 @@ function TopCostDriversCard({
             })}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground text-center py-6">No workflow data yet</p>
+          <p className="text-sm text-muted-foreground text-center py-6">No workflow cost data yet. Run a workflow to see per-workflow spending here.</p>
         )}
       </CardContent>
     </Card>
@@ -539,7 +539,7 @@ function ModelEfficiencyCard({ models, analyticsModels }: {
             })}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground text-center py-6">No model data yet</p>
+          <p className="text-sm text-muted-foreground text-center py-6">No model usage data yet. Costs by AI model will appear after your first workflow run.</p>
         )}
       </CardContent>
     </Card>
@@ -629,7 +629,8 @@ function DailySpendChart({
                 const pctH = (d.spend / max) * 100;
                 const isHovered = hoveredIdx === idx;
                 const isToday = idx === sliced.length - 1;
-                const dayOfWeek = new Date(d.date).getDay();
+                const parsed = new Date(d.date);
+                const dayOfWeek = Number.isNaN(parsed.getTime()) ? 1 : parsed.getDay();
                 const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
                 return (
                   <div
@@ -644,7 +645,7 @@ function DailySpendChart({
                         <div className="bg-popover text-popover-foreground text-[10px] font-mono px-2.5 py-1.5 rounded-md shadow-lg border border-border whitespace-nowrap">
                           <div className="font-semibold text-xs">{f(d.spend)}</div>
                           <div className="text-muted-foreground">
-                            {new Date(d.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                            {Number.isNaN(new Date(d.date).getTime()) ? d.date : new Date(d.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
                           </div>
                           {avg > 0 && (
                             <div className={cn(
@@ -690,9 +691,11 @@ function DailySpendChart({
                         'text-[9px]',
                         isToday ? 'text-foreground font-medium' : 'text-muted-foreground',
                       )}>
-                        {sliced.length <= 14
-                          ? new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })
-                          : new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                        {Number.isNaN(new Date(d.date).getTime())
+                          ? d.date
+                          : sliced.length <= 14
+                            ? new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' })
+                            : new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                       </span>
                     ) : null}
                   </div>
@@ -769,6 +772,8 @@ export default function CostControlPage() {
   const [pauseConfirm, setPauseConfirm] = useState(false);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const api = useApi();
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -776,22 +781,24 @@ export default function CostControlPage() {
     Promise.all([
       api.budget.spend(),
       api.budget.get(),
-      api.budget.analytics().catch(() => { setHasAddon(false); return null; }),
+      api.budget.analytics().catch(() => { if (mountedRef.current) setHasAddon(false); return null; }),
     ])
       .then(([s, c, a]) => {
+        if (!mountedRef.current) return;
         setSpend(s);
         setConfig(c);
         setNewBudget(c.global_monthly_budget);
         setNewThreshold(c.alert_threshold_pct);
         if (a) { setAnalytics(a); setHasAddon(true); }
       })
-      .catch((e) => setError((e as Error).message || 'Failed to load cost data'))
-      .finally(() => setLoading(false));
+      .catch((e) => { if (mountedRef.current) setError((e as Error).message || 'Failed to load cost data'); })
+      .finally(() => { if (mountedRef.current) setLoading(false); });
   }, [api]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
   const saveBudget = async () => {
+    if (saving) return;
     if (!guardDemo('update budget settings')) return;
     if (newBudget < 0) { setSaveError('Budget cannot be negative'); return; }
     if (newThreshold < 0 || newThreshold > 100) { setSaveError('Threshold must be between 0 and 100'); return; }
@@ -799,18 +806,22 @@ export default function CostControlPage() {
     setSaveError(null);
     try {
       const updated = await api.budget.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
+      if (!mountedRef.current) return;
       setConfig(updated);
       setEditBudget(false);
       const s = await api.budget.spend();
+      if (!mountedRef.current) return;
       setSpend(s);
     } catch (e) {
+      if (!mountedRef.current) return;
       setSaveError((e as Error).message || 'Failed to save budget');
-    } finally { setSaving(false); }
+    } finally { if (mountedRef.current) setSaving(false); }
   };
 
   const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExport = async () => {
+    if (exporting) return;
     if (!guardDemo('export cost data')) return;
     setExporting(true);
     setExportError(null);
@@ -825,10 +836,11 @@ export default function CostControlPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
+      if (!mountedRef.current) return;
       const msg = (e as Error).message || 'Failed to export cost data';
       setExportError(msg);
       if (import.meta.env.DEV) console.error('Cost export failed:', e);
-    } finally { setExporting(false); }
+    } finally { if (mountedRef.current) setExporting(false); }
   };
 
   if (loading) return (
@@ -888,10 +900,13 @@ export default function CostControlPage() {
 
   if (!spend || !config) return null;
 
-  const isNewUser = spend.total_month_spend === 0 && spend.per_workflow.length === 0;
+  // Safely access array fields — API may return null
+  const perWorkflow = Array.isArray(spend.per_workflow) ? spend.per_workflow : [];
+  const perModel = Array.isArray(spend.per_model) ? spend.per_model : [];
+  const isNewUser = spend.total_month_spend === 0 && perWorkflow.length === 0;
 
   // Compute cost trend from daily spend
-  const dailySpend = spend.daily_spend || [];
+  const dailySpend = Array.isArray(spend.daily_spend) ? spend.daily_spend : [];
   const recentDays = dailySpend.slice(-7);
   const prevDays = dailySpend.slice(-14, -7);
   const recentAvg = recentDays.length > 0 ? recentDays.reduce((s, d) => s + d.spend, 0) / recentDays.length : 0;
@@ -1280,7 +1295,7 @@ export default function CostControlPage() {
 
       {/* ── Top Cost Drivers + Budget Alerts side by side ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-        <TopCostDriversCard workflows={spend.per_workflow} budgetLimit={spend.budget_limit} />
+        <TopCostDriversCard workflows={perWorkflow} budgetLimit={spend.budget_limit} />
         <BudgetAlertsSection config={config} spend={spend} />
       </div>
 
@@ -1289,7 +1304,7 @@ export default function CostControlPage() {
       {/* ── Model Efficiency Comparison ── */}
       <div className="mb-8">
         <ModelEfficiencyCard
-          models={spend.per_model}
+          models={perModel}
           analyticsModels={analytics?.model_comparison ?? null}
         />
       </div>
@@ -1304,8 +1319,8 @@ export default function CostControlPage() {
               <BarChart3 size={14} className="text-muted-foreground" aria-hidden="true" />
               <h3 className="text-sm font-semibold">By Workflow</h3>
             </div>
-            {spend.per_workflow.map(w => {
-              const maxWorkflowSpend = Math.max(...spend.per_workflow.map(wf => wf.spend), 1);
+            {perWorkflow.map(w => {
+              const maxWorkflowSpend = Math.max(...perWorkflow.map(wf => wf.spend), 1);
               return (
                 <div key={w.workflow_id} className="mb-3 last:mb-0">
                   <div className="flex items-center justify-between mb-1">
@@ -1324,8 +1339,8 @@ export default function CostControlPage() {
                 </div>
               );
             })}
-            {spend.per_workflow.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">No workflow data yet</p>
+            {perWorkflow.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">No workflow cost data yet. Run a workflow to see spending here.</p>
             )}
           </CardContent>
         </Card>
@@ -1335,8 +1350,8 @@ export default function CostControlPage() {
               <Activity size={14} className="text-muted-foreground" aria-hidden="true" />
               <h3 className="text-sm font-semibold">By Model</h3>
             </div>
-            {spend.per_model.map(m => {
-              const maxModelSpend = Math.max(...spend.per_model.map(md => md.spend), 1);
+            {perModel.map(m => {
+              const maxModelSpend = Math.max(...perModel.map(md => md.spend), 1);
               const totalTokens = m.input_tokens + m.output_tokens;
               return (
                 <div key={m.model} className="mb-3 last:mb-0">
@@ -1356,8 +1371,8 @@ export default function CostControlPage() {
                 </div>
               );
             })}
-            {spend.per_model.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">No model data yet</p>
+            {perModel.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">No model usage data yet. Model costs appear after running workflows.</p>
             )}
           </CardContent>
         </Card>
@@ -1454,7 +1469,7 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
               })}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground text-center py-6">No model comparison data yet</p>
+            <p className="text-sm text-muted-foreground text-center py-6">No model comparison data yet. Use multiple AI models across workflows to compare cost and quality here.</p>
           )}
         </CardContent>
       </Card>
@@ -1549,7 +1564,7 @@ function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
             </table>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground text-center py-6">No workflow ROI data yet</p>
+          <p className="text-sm text-muted-foreground text-center py-6">No workflow ROI data yet. As workflows accumulate runs and costs, return-on-investment metrics will appear here.</p>
         )}
       </CardContent>
     </Card>

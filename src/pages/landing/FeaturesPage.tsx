@@ -81,13 +81,13 @@ export default function FeaturesPage() {
         {FEATURES.map((f, i) => (
           <R key={f.title} d={i * 40}>
             <div className="fp-row">
-              <div className="fp-row-icon"><f.icon size={18} /></div>
+              <div className="fp-row-icon"><f.icon size={18} aria-hidden="true" /></div>
               <div className="fp-row-body">
                 <h3 className="fp-row-t">{f.title}</h3>
                 <p className="fp-row-d">{f.desc}</p>
                 <ul className="fp-bullets">
                   {f.bullets.map(b => (
-                    <li key={b}><Check size={10} className="fp-ck" /><span>{b}</span></li>
+                    <li key={b}><Check size={10} className="fp-ck" aria-hidden="true" /><span>{b}</span></li>
                   ))}
                 </ul>
               </div>
@@ -103,7 +103,7 @@ export default function FeaturesPage() {
           {CAPS.map((c, i) => (
             <R key={c.t} d={i * 25}>
               <div className="fp-cap">
-                <c.icon size={15} className="fp-cap-icon" />
+                <c.icon size={15} className="fp-cap-icon" aria-hidden="true" />
                 <div className="fp-cap-t">{c.t}</div>
                 <div className="fp-cap-d">{c.d}</div>
               </div>
@@ -117,7 +117,7 @@ export default function FeaturesPage() {
         <R>
           <h2 className="sec-h">Every feature included on every plan.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <Link to="/login" className="btn-p">Start Building <ArrowRight size={14} /></Link>
+            <Link to="/login" className="btn-p" aria-label="Start building — sign up or sign in">Start Building <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
         </R>
       </section>

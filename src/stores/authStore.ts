@@ -21,6 +21,35 @@ const log = (tag: string, ...args: unknown[]) => {
   console.log(`%c[AUTH ${ts}] ${tag}`, 'color: #a78bfa; font-weight: bold;', ...args);
 };
 
+// ── Map Firebase error codes to user-friendly messages ──
+function friendlyAuthError(e: unknown): string {
+  const code = (e as { code?: string }).code;
+  switch (code) {
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Invalid email or password.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please try again later.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your connection.';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in popup was closed. Please try again.';
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked. Please allow popups for this site.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled.';
+    default:
+      return (e as Error).message || 'An unexpected error occurred.';
+  }
+}
+
 export interface AppUser {
   uid: string;
   email: string | null;
@@ -126,7 +155,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const result = await signInWithPopup(auth, googleProvider);
       log('loginWithGoogle', 'Success:', result.user.uid);
     } catch (e: unknown) {
-      const msg = (e as Error).message;
+      const msg = friendlyAuthError(e);
       log('loginWithGoogle', 'ERROR:', msg);
       set({ error: msg, loading: false });
     }
@@ -139,7 +168,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const result = await signInWithEmailAndPassword(auth, email, password);
       log('loginWithEmail', 'Success:', result.user.uid);
     } catch (e: unknown) {
-      const msg = (e as Error).message;
+      const msg = friendlyAuthError(e);
       log('loginWithEmail', 'ERROR:', msg);
       set({ error: msg, loading: false });
     }
@@ -153,7 +182,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       await updateProfile(cred.user, { displayName: name });
       log('registerWithEmail', 'Success:', cred.user.uid);
     } catch (e: unknown) {
-      const msg = (e as Error).message;
+      const msg = friendlyAuthError(e);
       log('registerWithEmail', 'ERROR:', msg);
       set({ error: msg, loading: false });
     }
@@ -167,7 +196,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       log('resetPassword', 'Reset email sent to', email);
       set({ resetSent: true, loading: false });
     } catch (e: unknown) {
-      const msg = (e as Error).message;
+      const msg = friendlyAuthError(e);
       log('resetPassword', 'ERROR:', msg);
       set({ error: msg, loading: false });
     }
@@ -190,7 +219,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       log('guestLogin', 'signInAnonymously returned:', result.user.uid, 'isAnonymous:', result.user.isAnonymous);
       // onAuthStateChanged will set user and clear loading
     } catch (e: unknown) {
-      const msg = (e as Error).message;
+      const msg = friendlyAuthError(e);
       log('guestLogin', 'ERROR:', msg, e);
       set({ error: msg, loading: false });
       clearTimeout(safetyTimer);
@@ -200,7 +229,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: async () => {
     log('logout', 'Signing out...');
     await signOut(auth);
-    set({ user: null, firebaseUser: null });
+    set({ user: null, firebaseUser: null, error: null, resetSent: false });
     log('logout', 'Done');
   },
 

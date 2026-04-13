@@ -7,15 +7,13 @@ import {
   ShieldAlert, Lock, X, Plus,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
-import { auth } from '../lib/firebase';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { AgentDeployPanel } from '../components/common/IntegrationSnippets';
-
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 // ── Types ──
 
@@ -82,26 +80,6 @@ interface PermissionsConfig {
 interface AgentSafetyStatus {
   is_killed: boolean;
   sandbox_mode: boolean;
-}
-
-// ── API helper ──
-
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const user = auth.currentUser;
-  const token = user ? await user.getIdToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`Backend error ${res.status}: ${text}`);
-  }
-  return res.json() as Promise<T>;
 }
 
 // ── Constants ──
@@ -175,6 +153,12 @@ export default function AgentEditorPage() {
   const [newScope, setNewScope] = useState('');
   const [newDangerousAction, setNewDangerousAction] = useState('');
 
+  // Mounted ref (guard setState after unmount)
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => { mountedRef.current = false; };
+  }, []);
+
   // Polling ref (cleanup on unmount to prevent memory leak)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
@@ -186,11 +170,23 @@ export default function AgentEditorPage() {
   // UI
   const [activeTab, setActiveTab] = useState<TabId>('configure');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (type: 'success' | 'error', message: string) => {
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    if (!mountedRef.current) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ type, message });
-    setTimeout(() => setToast(null), 3000);
-  };
+    toastTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setToast(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // ── Data fetching ──
 
@@ -220,8 +216,8 @@ export default function AgentEditorPage() {
 
   const fetchCatalog = useCallback(() => {
     setCatalogLoading(true);
-    apiFetch<Integration[]>('/api/integrations/catalog')
-      .then(setCatalog)
+    apiFetch<Integration[] | { items: Integration[] }>('/api/integrations/catalog')
+      .then(data => setCatalog(Array.isArray(data) ? data : (data as { items?: Integration[] }).items ?? []))
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[AgentEditor] catalog:', e);
         setCatalog([]);
@@ -252,25 +248,28 @@ export default function AgentEditorPage() {
 
   const handleSaveConfig = async () => {
     if (!guardDemo('save agent configuration')) return;
-    if (!id) return;
+    if (!id || saving) return;
+    if (!model) { showToast('error', 'Please select a model'); return; }
     setSaving(true);
     try {
       const updated = await apiFetch<Agent>(`/api/agents/${id}`, {
         method: 'PUT',
         body: JSON.stringify({ name, goal, instructions, model, trigger_type: triggerType, cron_expression: cronExpression }),
       });
+      if (!mountedRef.current) return;
       setAgent(updated);
       showToast('success', 'Agent configuration saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
     } finally {
-      setSaving(false);
+      if (mountedRef.current) setSaving(false);
     }
   };
 
   const handleSaveTools = async () => {
     if (!guardDemo('save agent tools')) return;
-    if (!id) return;
+    if (!id || savingTools) return;
     setSavingTools(true);
     try {
       const updated = await apiFetch<Agent>(`/api/agents/${id}`, {
@@ -282,29 +281,38 @@ export default function AgentEditorPage() {
           cost_limit: costLimit,
         }),
       });
+      if (!mountedRef.current) return;
       setAgent(updated);
       showToast('success', 'Tools and guardrails saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
     } finally {
-      setSavingTools(false);
+      if (mountedRef.current) setSavingTools(false);
     }
   };
 
   const handleRunAgent = async () => {
     if (!guardDemo('run agents')) return;
-    if (!id) return;
+    if (!id || running) return;
     setRunning(true);
     try {
       const run = await apiFetch<AgentRun>(`/api/agents/${id}/run`, { method: 'POST' });
+      if (!mountedRef.current) return;
       setRuns(prev => [run, ...prev]);
       setSelectedRun(run);
       showToast('success', 'Agent run started');
       // Poll for updates (stored in ref so unmount can clean up)
       if (pollRef.current) clearInterval(pollRef.current);
       pollRef.current = setInterval(async () => {
+        if (!mountedRef.current) {
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          return;
+        }
         try {
           const updated = await apiFetch<AgentRun>(`/api/agents/${id}/runs/${run.id}`);
+          if (!mountedRef.current) return;
           setRuns(prev => prev.map(r => r.id === updated.id ? updated : r));
           setSelectedRun(prev => prev?.id === updated.id ? updated : prev);
           if (updated.status !== 'running') {
@@ -317,9 +325,10 @@ export default function AgentEditorPage() {
         }
       }, 2000);
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
     } finally {
-      setRunning(false);
+      if (mountedRef.current) setRunning(false);
     }
   };
 
@@ -342,66 +351,79 @@ export default function AgentEditorPage() {
 
   const handleSaveGuardrails = async () => {
     if (!guardDemo('save guardrails')) return;
-    if (!id) return;
+    if (!id || guardrailsSaving) return;
     setGuardrailsSaving(true);
     try {
       await apiFetch(`/api/agents/${id}/guardrails`, {
         method: 'PUT',
         body: JSON.stringify({ guardrails_config: guardrails }),
       });
+      if (!mountedRef.current) return;
       showToast('success', 'Guardrails saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
-    } finally { setGuardrailsSaving(false); }
+    } finally { if (mountedRef.current) setGuardrailsSaving(false); }
   };
 
   const handleSavePermissions = async () => {
     if (!guardDemo('save permissions')) return;
-    if (!id) return;
+    if (!id || permissionsSaving) return;
     setPermissionsSaving(true);
     try {
       await apiFetch(`/api/agents/${id}/permissions`, {
         method: 'PUT',
         body: JSON.stringify(permissions),
       });
+      if (!mountedRef.current) return;
       showToast('success', 'Permissions saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
-    } finally { setPermissionsSaving(false); }
+    } finally { if (mountedRef.current) setPermissionsSaving(false); }
   };
 
   const handleKillSwitch = async () => {
     if (!guardDemo('activate kill switch')) return;
-    if (!id) return;
+    if (!id || killLoading) return;
+    const wasKilled = safetyStatus.is_killed;
     setKillLoading(true);
     try {
-      const endpoint = safetyStatus.is_killed ? 'resume' : 'kill';
+      const endpoint = wasKilled ? 'resume' : 'kill';
       await apiFetch(`/api/agents/${id}/${endpoint}`, { method: 'POST' });
+      if (!mountedRef.current) return;
       setSafetyStatus(prev => ({ ...prev, is_killed: !prev.is_killed }));
-      showToast('success', safetyStatus.is_killed ? 'Agent resumed' : 'Agent killed');
+      showToast('success', wasKilled ? 'Agent resumed' : 'Agent killed');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
-    } finally { setKillLoading(false); }
+    } finally { if (mountedRef.current) setKillLoading(false); }
   };
 
   const handleToggleSandbox = async () => {
     if (!guardDemo('toggle sandbox mode')) return;
-    if (!id) return;
+    if (!id || sandboxLoading) return;
+    const wasSandboxed = safetyStatus.sandbox_mode;
     setSandboxLoading(true);
     try {
       await apiFetch(`/api/agents/${id}/sandbox`, {
         method: 'PUT',
-        body: JSON.stringify({ sandbox_mode: !safetyStatus.sandbox_mode }),
+        body: JSON.stringify({ sandbox_mode: !wasSandboxed }),
       });
+      if (!mountedRef.current) return;
       setSafetyStatus(prev => ({ ...prev, sandbox_mode: !prev.sandbox_mode }));
-      showToast('success', safetyStatus.sandbox_mode ? 'Sandbox mode disabled' : 'Sandbox mode enabled');
+      showToast('success', wasSandboxed ? 'Sandbox mode disabled' : 'Sandbox mode enabled');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
-    } finally { setSandboxLoading(false); }
+    } finally { if (mountedRef.current) setSandboxLoading(false); }
   };
 
+  const [exporting, setExporting] = useState(false);
+
   const handleExportAgent = async () => {
-    if (!id) return;
+    if (!id || exporting) return;
+    setExporting(true);
     try {
       const user = auth.currentUser;
       const token = user ? await user.getIdToken() : null;
@@ -417,7 +439,10 @@ export default function AgentEditorPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', (e as Error).message);
+    } finally {
+      if (mountedRef.current) setExporting(false);
     }
   };
 
@@ -757,7 +782,7 @@ export default function AgentEditorPage() {
 
   const renderStepTimeline = (run: AgentRun) => (
     <div className="space-y-0">
-      {run.steps.map((step, idx) => {
+      {(run.steps ?? []).map((step, idx) => {
         const isExpanded = expandedSteps.has(step.step_number);
         const isLast = idx === run.steps.length - 1;
         const bgClass = idx % 2 === 0 ? 'bg-card' : 'bg-muted/30';
@@ -873,10 +898,10 @@ export default function AgentEditorPage() {
           <DollarSign size={11} aria-hidden="true" /> Total: <span className="font-mono text-foreground">${(run.total_cost ?? 0).toFixed(4)}</span>
         </span>
         <span className="flex items-center gap-1">
-          <Clock size={11} aria-hidden="true" /> Duration: <span className="font-mono text-foreground">{formatDuration(run.total_duration_ms)}</span>
+          <Clock size={11} aria-hidden="true" /> Duration: <span className="font-mono text-foreground">{formatDuration(run.total_duration_ms ?? 0)}</span>
         </span>
         <span className="flex items-center gap-1">
-          <Activity size={11} aria-hidden="true" /> Steps: <span className="font-mono text-foreground">{run.steps.length}</span>
+          <Activity size={11} aria-hidden="true" /> Steps: <span className="font-mono text-foreground">{(run.steps ?? []).length}</span>
         </span>
       </div>
     </div>
@@ -918,7 +943,7 @@ export default function AgentEditorPage() {
             </button>
           </div>
 
-          {selectedRun.steps.length > 0 ? (
+          {(selectedRun.steps ?? []).length > 0 ? (
             renderStepTimeline(selectedRun)
           ) : (
             <div className="p-8 text-center">
@@ -940,7 +965,7 @@ export default function AgentEditorPage() {
           <div className="text-center py-12 bg-muted/20 rounded-xl border border-border">
             <Activity size={24} className="text-muted-foreground/30 mx-auto mb-3" aria-hidden="true" />
             <p className="text-sm text-muted-foreground">No runs yet</p>
-            <p className="text-xs text-muted-foreground mt-1">Click Run Agent to start</p>
+            <p className="text-xs text-muted-foreground mt-1">Click Run Agent above to execute. You'll see each step, tool call, cost, and the final answer here.</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -966,13 +991,13 @@ export default function AgentEditorPage() {
                   </div>
                   <div className="flex items-center gap-4 text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1">
-                      <Clock size={10} aria-hidden="true" /> {formatDuration(run.total_duration_ms)}
+                      <Clock size={10} aria-hidden="true" /> {formatDuration(run.total_duration_ms ?? 0)}
                     </span>
                     <span className="flex items-center gap-1">
                       <DollarSign size={10} aria-hidden="true" /> ${(run.total_cost ?? 0).toFixed(4)}
                     </span>
                     <span className="flex items-center gap-1">
-                      <Activity size={10} aria-hidden="true" /> {run.steps.length} steps
+                      <Activity size={10} aria-hidden="true" /> {(run.steps ?? []).length} steps
                     </span>
                   </div>
                   <p className="text-[10px] text-muted-foreground mt-1.5">{formatTime(run.started_at)}</p>
@@ -1019,10 +1044,15 @@ export default function AgentEditorPage() {
                 aria-label="PII detection action"
                 className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none"
               >
-                <option value="warn">Warn</option>
-                <option value="redact">Redact</option>
-                <option value="block">Block</option>
+                <option value="warn">Warn — log PII but continue execution</option>
+                <option value="redact">Redact — replace PII with [REDACTED] before processing</option>
+                <option value="block">Block — halt the agent run if PII is detected</option>
               </select>
+              <p className="text-[11px] text-muted-foreground/60 mt-1.5">
+                {guardrails.pii_action === 'warn' && 'The agent will continue but PII occurrences are logged in the audit trail for review.'}
+                {guardrails.pii_action === 'redact' && 'PII (emails, phone numbers, SSNs) is automatically replaced before being sent to the AI model.'}
+                {guardrails.pii_action === 'block' && 'The agent run will stop immediately and flag the run for manual review.'}
+              </p>
             </div>
           )}
 
@@ -1155,7 +1185,7 @@ export default function AgentEditorPage() {
                   <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/20 text-[10px] uppercase">Active</Badge>
                 )}
               </p>
-              <p className="text-xs text-muted-foreground">Run agent in isolated sandbox without side effects</p>
+              <p className="text-xs text-muted-foreground">Run agent in dry-run mode — actions are simulated but no external APIs are called, no emails sent, no data modified</p>
             </div>
             <button
               onClick={handleToggleSandbox}
@@ -1176,8 +1206,9 @@ export default function AgentEditorPage() {
           <h3 className="text-sm font-semibold">Export</h3>
         </div>
         <p className="text-xs text-muted-foreground mb-4">Download this agent configuration as a JSON file for backup or migration.</p>
-        <Button onClick={handleExportAgent} variant="outline" className="gap-1.5" aria-label="Export agent configuration as JSON">
-          <FileDown size={14} aria-hidden="true" /> Export Agent JSON
+        <Button onClick={handleExportAgent} disabled={exporting} variant="outline" className="gap-1.5" aria-label="Export agent configuration as JSON">
+          {exporting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <FileDown size={14} aria-hidden="true" />}
+          {exporting ? 'Exporting...' : 'Export Agent JSON'}
         </Button>
       </Card>
     </div>

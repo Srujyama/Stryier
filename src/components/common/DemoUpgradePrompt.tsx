@@ -31,7 +31,7 @@ export default function DemoUpgradePrompt() {
   if (!visible || !user?.isGuest) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-[9998] max-w-sm animate-fade-in" role="dialog" aria-modal="false" aria-labelledby="upgrade-prompt-title">
+    <div className="fixed bottom-6 right-6 z-[100000] max-w-sm animate-fade-in" role="dialog" aria-modal="false" aria-labelledby="upgrade-prompt-title">
       <div className="bg-card border border-border rounded-xl shadow-2xl p-5">
         <div className="flex items-start justify-between mb-2">
           <h3 id="upgrade-prompt-title" className="text-sm font-semibold text-foreground">ready to build for real?</h3>

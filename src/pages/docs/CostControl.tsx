@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,15 +16,21 @@ import {
   Settings,
   Bell,
   Activity,
+  Key,
 } from 'lucide-react';
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
-    <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-900 dark:bg-zinc-950">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-muted/30">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{language}</span>
+    <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-950 dark:bg-zinc-950">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.03]">
+        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wide">{language}</span>
+        <button onClick={handleCopy} className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06]">
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-foreground">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -102,6 +109,36 @@ export default function CostControl() {
         </div>
       </section>
 
+      {/* How Costs Are Calculated */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">How Costs Are Calculated</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Each AI call in a workflow tracks two values: <strong>input tokens</strong> (your
+          prompt, system instructions, and any context sent to the model) and{' '}
+          <strong>output tokens</strong> (the model's response). The cost of a single call
+          is calculated using the model's per-token pricing:
+        </p>
+
+        <div className="border border-border rounded-xl p-5 bg-muted/30 space-y-3">
+          <div className="flex items-center gap-2">
+            <Calculator size={16} className="text-muted-foreground" />
+            <h3 className="text-sm font-semibold text-foreground">Cost Formula</h3>
+          </div>
+          <code className="block text-sm font-mono text-foreground bg-zinc-900 dark:bg-zinc-950 rounded-lg px-4 py-3">
+            cost = (input_tokens x model_input_price / 1,000,000) + (output_tokens x model_output_price / 1,000,000)
+          </code>
+        </div>
+
+        <Callout type="info" title="Worked example">
+          <strong>Claude Sonnet 4</strong> charges $3.00 per 1M input tokens and $15.00 per 1M
+          output tokens. A call with 500 input tokens and 200 output tokens costs:
+          <br />
+          <code className="text-xs font-mono mt-1 inline-block">
+            (500 x $3.00 / 1,000,000) + (200 x $15.00 / 1,000,000) = $0.0015 + $0.0030 = $0.0045
+          </code>
+        </Callout>
+      </section>
+
       {/* Visual Cost Breakdown */}
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold text-foreground">Cost Breakdown Diagram</h2>
@@ -149,14 +186,14 @@ export default function CostControl() {
   "nodes": [
     {
       "node_id": "classify",
-      "model": "gpt-3.5-turbo",
+      "model": "gpt-4o-mini",
       "input_tokens": 850,
       "output_tokens": 120,
-      "cost": 0.0006
+      "cost": 0.0002
     },
     {
       "node_id": "analyze",
-      "model": "claude-3.5-sonnet",
+      "model": "claude-sonnet-4",
       "input_tokens": 8200,
       "output_tokens": 2400,
       "cost": 0.0606
@@ -192,6 +229,18 @@ export default function CostControl() {
             </thead>
             <tbody className="divide-y divide-border">
               <tr>
+                <td className="py-3 pr-4 font-medium text-foreground">Claude Sonnet 4</td>
+                <td className="py-3 pr-4 font-mono text-muted-foreground">$3.00</td>
+                <td className="py-3 pr-4 font-mono text-muted-foreground">$15.00</td>
+                <td className="py-3 text-muted-foreground">Complex analysis, code</td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-medium text-foreground">Claude Haiku</td>
+                <td className="py-3 pr-4 font-mono text-muted-foreground">$1.00</td>
+                <td className="py-3 pr-4 font-mono text-muted-foreground">$5.00</td>
+                <td className="py-3 text-muted-foreground">Routing, extraction, high volume</td>
+              </tr>
+              <tr>
                 <td className="py-3 pr-4 font-medium text-foreground">GPT-4o</td>
                 <td className="py-3 pr-4 font-mono text-muted-foreground">$2.50</td>
                 <td className="py-3 pr-4 font-mono text-muted-foreground">$10.00</td>
@@ -202,30 +251,6 @@ export default function CostControl() {
                 <td className="py-3 pr-4 font-mono text-muted-foreground">$0.15</td>
                 <td className="py-3 pr-4 font-mono text-muted-foreground">$0.60</td>
                 <td className="py-3 text-muted-foreground">Fast tasks, classification</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-4 font-medium text-foreground">Claude 3.5 Sonnet</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$3.00</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$15.00</td>
-                <td className="py-3 text-muted-foreground">Complex analysis, code</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-4 font-medium text-foreground">Claude 3.5 Haiku</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$0.80</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$4.00</td>
-                <td className="py-3 text-muted-foreground">Routing, extraction</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-4 font-medium text-foreground">GPT-3.5 Turbo</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$0.50</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$1.50</td>
-                <td className="py-3 text-muted-foreground">Simple tasks, high volume</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-4 font-medium text-foreground">Gemini 1.5 Pro</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$1.25</td>
-                <td className="py-3 pr-4 font-mono text-muted-foreground">$5.00</td>
-                <td className="py-3 text-muted-foreground">Long context, multimodal</td>
               </tr>
             </tbody>
           </table>
@@ -280,6 +305,59 @@ export default function CostControl() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Budget Configuration */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Budget Configuration</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Stryda provides four budget controls that work together to prevent unexpected
+          spending. Configure them per-workflow or globally across your account.
+        </p>
+
+        <div className="space-y-3">
+          {[
+            {
+              icon: Zap,
+              title: 'Per-run budget',
+              desc: 'Caps the maximum cost of a single workflow execution. Useful for catching runaway prompts or unexpectedly large inputs. Example: set to $0.50 so no single run can exceed that amount.',
+            },
+            {
+              icon: Activity,
+              title: 'Daily budget',
+              desc: 'Limits the total AI spend across all runs in a 24-hour window (UTC). Prevents high-frequency triggers from accumulating costs unchecked. Example: $10/day for a support classification workflow.',
+            },
+            {
+              icon: DollarSign,
+              title: 'Monthly budget',
+              desc: 'Sets an overall monthly spending cap that resets on the 1st of each month. Ideal for aligning AI costs with your billing cycle. Example: $200/month for a department.',
+            },
+            {
+              icon: Bell,
+              title: 'Alert threshold',
+              desc: 'Sends a notification when spending reaches a configured percentage of any budget cap. Set thresholds at multiple levels (e.g. 80% warning, 95% critical) to give your team time to react.',
+            },
+          ].map((item, i) => (
+            <div key={i} className="flex gap-4 items-start">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-muted border border-border flex items-center justify-center">
+                <item.icon size={16} className="text-muted-foreground" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                <p className="text-sm text-muted-foreground mt-0.5">{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <Callout type="warning" title="What happens when a budget is exceeded">
+          When any budget cap is reached, the current AI node finishes processing but the
+          run is immediately <strong>paused</strong>. No further AI calls are made, and the
+          execution receives a <code className="px-1.5 py-0.5 bg-muted text-foreground rounded text-xs font-mono">budget_exceeded</code> status.
+          A notification is sent to all configured alert channels (email, Slack, webhook)
+          with details of the workflow, current spend, and cap that was hit. You can
+          increase the budget and resume the run manually, or let it remain paused.
+        </Callout>
       </section>
 
       {/* Setting budgets */}
@@ -383,7 +461,7 @@ client.budget.update(
   "estimated_cost": 0.042,
   "breakdown": [
     {"node": "classify", "model": "gpt-4o-mini", "est_tokens": 500, "est_cost": 0.001},
-    {"node": "analyze", "model": "claude-3.5-sonnet", "est_tokens": 6000, "est_cost": 0.033},
+    {"node": "analyze", "model": "claude-sonnet-4", "est_tokens": 6000, "est_cost": 0.033},
     {"node": "respond", "model": "gpt-4o", "est_tokens": 1200, "est_cost": 0.008}
   ],
   "confidence": "medium",
@@ -445,7 +523,7 @@ client.budget.update(
           code={`// Webhook payload for budget.warning
 {
   "event": "budget.warning",
-  "timestamp": "2025-01-15T10:00:00Z",
+  "timestamp": "2026-04-13T10:00:00Z",
   "data": {
     "workflow_id": "wf_abc123",
     "workflow_name": "Customer Support",
@@ -497,10 +575,10 @@ client.budget.update(
 
         <CodeBlock
           language="json"
-          code={`GET /api/v1/budget/spend?group_by=team&period=2025-01
+          code={`GET /api/v1/budget/spend?group_by=team&period=2026-04
 
 {
-  "period": "2025-01",
+  "period": "2026-04",
   "total_spend": 847.32,
   "by_team": [
     {"team": "Engineering", "spend": 412.50, "budget": 500.00},
@@ -556,6 +634,75 @@ client.budget.update(
           routing nodes from GPT-4o to GPT-4o mini. Most teams see 70-80% cost reduction
           with no quality loss on simple tasks.
         </Callout>
+      </section>
+
+      {/* Model Pricing Reference */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Model Pricing Reference</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Quick reference for commonly used models. Prices are per 1 million tokens (provider list prices, approximate).
+        </p>
+
+        <div className="overflow-hidden rounded-xl border border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/20">
+                <th className="text-left px-4 py-3 font-semibold text-foreground">Model</th>
+                <th className="text-right px-4 py-3 font-semibold text-foreground">Input / 1M</th>
+                <th className="text-right px-4 py-3 font-semibold text-foreground">Output / 1M</th>
+                <th className="text-left px-4 py-3 font-semibold text-foreground">Best For</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {[
+                { model: 'Claude Sonnet 4', input: '$3.00', output: '$15.00', use: 'General reasoning, complex tasks' },
+                { model: 'Claude Haiku 3.5', input: '$0.80', output: '$4.00', use: 'Classification, routing, simple tasks' },
+                { model: 'GPT-4.1', input: '$2.00', output: '$8.00', use: 'Versatile, good cost/quality ratio' },
+                { model: 'GPT-4o mini', input: '$0.15', output: '$0.60', use: 'High-volume, low-cost tasks' },
+                { model: 'Gemini 2.5 Pro', input: '$1.25', output: '$10.00', use: 'Long context, multimodal' },
+                { model: 'Gemini 2.5 Flash', input: '$0.15', output: '$0.60', use: 'Fastest, cheapest option' },
+              ].map(m => (
+                <tr key={m.model}>
+                  <td className="px-4 py-2.5 font-medium text-foreground">{m.model}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-muted-foreground">{m.input}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-muted-foreground">{m.output}</td>
+                  <td className="px-4 py-2.5 text-muted-foreground">{m.use}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <Callout type="info" title="Prices may vary">
+          These are approximate list prices. Check your provider dashboard for actual rates, which may differ with volume discounts or enterprise agreements.
+        </Callout>
+      </section>
+
+      {/* BYOK Cost Savings */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">BYOK Cost Savings</h2>
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Key size={18} className="text-emerald-500" />
+            <h3 className="text-base font-semibold text-foreground">Bring Your Own Key (BYOK)</h3>
+          </div>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            With BYOK, you connect your own API keys from OpenAI, Anthropic, or other
+            providers. AI calls are billed directly to your provider account at their
+            published list price with <strong>no markup from Stryda</strong>. This gives
+            you full control over billing, lets you take advantage of any volume discounts
+            or committed-use agreements you have with your provider, and eliminates the
+            per-token margin that managed-key plans include.
+          </p>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Stryda still tracks token usage and enforces all budget caps regardless of
+            whether you use managed keys or BYOK -- you get the same cost visibility
+            and protection either way.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Configure BYOK in <strong>Settings &rarr; API Keys</strong>. Add your Anthropic, OpenAI, or Google API key — each key is encrypted at rest and tested before saving.
+          </p>
+        </div>
       </section>
 
       {/* Navigation */}

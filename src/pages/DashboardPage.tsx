@@ -122,8 +122,9 @@ export default function DashboardPage() {
   useEffect(() => { fetchDashboard(); }, []);
 
   const handleExportRuns = () => {
-    if (!data.recent_runs.length) return;
-    const runs = data.recent_runs.filter(r => activityFilter === 'all' || r.status === activityFilter);
+    const recentRuns = stats?.recent_runs ?? [];
+    if (!recentRuns.length) return;
+    const runs = recentRuns.filter(r => activityFilter === 'all' || r.status === activityFilter);
     const headers = ['Workflow', 'Status', 'Started At', 'Cost'];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = runs.map(r => [
@@ -194,17 +195,17 @@ export default function DashboardPage() {
   }
 
   const isNewAccount = !stats;
-  const data = stats || {
-    total_workflows: 0,
-    active_workflows: 0,
-    total_runs: 0,
-    runs_today: 0,
-    pending_approvals: 0,
-    total_spend_this_month: 0,
-    budget_remaining: 0,
-    budget_utilization_pct: 0,
-    recent_runs: [],
-    pending_approval_items: [],
+  const data = {
+    total_workflows: stats?.total_workflows ?? 0,
+    active_workflows: stats?.active_workflows ?? 0,
+    total_runs: stats?.total_runs ?? 0,
+    runs_today: stats?.runs_today ?? 0,
+    pending_approvals: stats?.pending_approvals ?? 0,
+    total_spend_this_month: stats?.total_spend_this_month ?? 0,
+    budget_remaining: stats?.budget_remaining ?? 0,
+    budget_utilization_pct: stats?.budget_utilization_pct ?? 0,
+    recent_runs: Array.isArray(stats?.recent_runs) ? stats.recent_runs : [],
+    pending_approval_items: Array.isArray(stats?.pending_approval_items) ? stats.pending_approval_items : [],
   };
 
   /* ── Derived values ── */

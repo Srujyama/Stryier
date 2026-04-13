@@ -1,14 +1,12 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { guardDemo } from '../lib/demoGuard';
-import { auth } from '../lib/firebase';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import {
   ArrowLeft, Plus, Loader2, Table2, Trash2, Check, X,
   ChevronDown, ChevronUp, GripVertical, AlertCircle, Download, Search, ArrowUpDown,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 // ── Types ──
 
@@ -36,26 +34,6 @@ interface TableData {
   record_count: number;
   created_at: string;
   updated_at: string;
-}
-
-// ── API helper ──
-
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const user = auth.currentUser;
-  const token = user ? await user.getIdToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`Backend error ${res.status}: ${text}`);
-  }
-  return res.json() as Promise<T>;
 }
 
 const FIELD_TYPES: { value: Field['type']; label: string }[] = [
@@ -250,8 +228,8 @@ export default function TableEditorPage() {
   const fetchRecords = useCallback(async () => {
     if (!id) return;
     try {
-      const res = await apiFetch<{ records: TableRecord[] }>(`/api/tables/${id}/records?limit=500`);
-      setRecords(res.records);
+      const res = await apiFetch<TableRecord[] | { records: TableRecord[] }>(`/api/tables/${id}/records?limit=500`);
+      setRecords(Array.isArray(res) ? res : Array.isArray((res as { records?: TableRecord[] }).records) ? (res as { records: TableRecord[] }).records : []);
     } catch (e) {
       if (import.meta.env.DEV) console.error('Failed to load records:', e);
       setActionError('Failed to load records. Please try refreshing.');
@@ -454,7 +432,7 @@ export default function TableEditorPage() {
           <h2 className="text-lg font-semibold mb-2">Failed to load table</h2>
           <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
           <div className="flex justify-center gap-3">
-            <Button onClick={fetchTable}>Try again</Button>
+            <Button onClick={() => { setLoading(true); Promise.all([fetchTable(), fetchRecords()]).finally(() => setLoading(false)); }}>Try again</Button>
             <Button variant="outline" onClick={() => navigate('/tables')}>
               <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back to Tables
             </Button>

@@ -211,7 +211,7 @@ export default function CrmPage() {
   const winRate = deals.length > 0 ? Math.round((deals.filter(d => d.stage === 'won').length / deals.length) * 100) : 0;
 
   const handleAddContact = async () => {
-    if (!newContact.name.trim()) return;
+    if (!newContact.name.trim()) { setAddError('Name is required'); return; }
     setAddError(null);
     try {
       const c = await apiFetch<Contact>('/api/crm/contacts', { method: 'POST', body: JSON.stringify(newContact) });
@@ -336,11 +336,11 @@ export default function CrmPage() {
             <Card className="p-5 space-y-4 border-dashed border-2 rounded-xl">
               <h3 className="text-sm font-semibold text-foreground">New Contact</h3>
               <div className="grid grid-cols-2 gap-3">
-                <Input placeholder="Name *" value={newContact.name} onChange={e => setNewContact(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
-                <Input placeholder="Email" value={newContact.email} onChange={e => setNewContact(p => ({ ...p, email: e.target.value }))} className="h-9 rounded-lg" />
-                <Input placeholder="Phone" value={newContact.phone} onChange={e => setNewContact(p => ({ ...p, phone: e.target.value }))} className="h-9 rounded-lg" />
-                <Input placeholder="Company" value={newContact.company_name} onChange={e => setNewContact(p => ({ ...p, company_name: e.target.value }))} className="h-9 rounded-lg" />
-                <Input placeholder="Title" value={newContact.title} onChange={e => setNewContact(p => ({ ...p, title: e.target.value }))} className="h-9 rounded-lg" />
+                <Input placeholder="Name *" value={newContact.name} onChange={e => setNewContact(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" aria-label="Contact name (required)" />
+                <Input placeholder="Email" value={newContact.email} onChange={e => setNewContact(p => ({ ...p, email: e.target.value }))} className="h-9 rounded-lg" aria-label="Contact email" />
+                <Input placeholder="Phone" value={newContact.phone} onChange={e => setNewContact(p => ({ ...p, phone: e.target.value }))} className="h-9 rounded-lg" aria-label="Contact phone" />
+                <Input placeholder="Company" value={newContact.company_name} onChange={e => setNewContact(p => ({ ...p, company_name: e.target.value }))} className="h-9 rounded-lg" aria-label="Company name" />
+                <Input placeholder="Title" value={newContact.title} onChange={e => setNewContact(p => ({ ...p, title: e.target.value }))} className="h-9 rounded-lg" aria-label="Contact title" />
               </div>
               {addError && <p role="alert" className="text-xs text-destructive">{addError}</p>}
               <div className="flex gap-2">
@@ -366,7 +366,7 @@ export default function CrmPage() {
                 {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
                 Delete Selected
               </Button>
-              <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+              <button onClick={() => setSelectedIds(new Set())} aria-label="Clear selection" className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
             </div>
           )}
           {filteredContacts.length > 1 && selectedIds.size === 0 && (
@@ -416,7 +416,7 @@ export default function CrmPage() {
                 </thead>
                 <tbody>
                   {paginatedContacts.map(c => (
-                    <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20 cursor-pointer transition-colors" onClick={() => setExpandedId(expandedId === c.id ? null : c.id)} aria-expanded={expandedId === c.id} role="row">
+                    <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20 cursor-pointer transition-colors focus-within:bg-muted/20" onClick={() => setExpandedId(expandedId === c.id ? null : c.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedId(expandedId === c.id ? null : c.id); } }} tabIndex={0} aria-expanded={expandedId === c.id} role="row">
                       <td className="w-10 p-3 pl-4">
                         <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => {}} onClick={e => toggleSelect(c.id, e)} aria-label={`Select contact ${c.name}`} className="w-4 h-4 rounded border-border accent-primary cursor-pointer" />
                       </td>
@@ -516,7 +516,7 @@ export default function CrmPage() {
                 <Building2 size={32} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No companies yet</p>
-              <p className="text-xs mt-1">Companies are created automatically from contacts</p>
+              <p className="text-xs mt-1 max-w-xs mx-auto text-center">Companies are created automatically when you add contacts with a company name. You can also import contacts via CSV from the Import page.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -555,7 +555,7 @@ export default function CrmPage() {
                 <div className={`rounded-t-xl border border-b-0 px-4 py-3 ${STAGE_HEADER_BG[stage]}`}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className={`w-2.5 h-2.5 rounded-full ${STAGE_COLORS[stage]}`} />
+                      <div className={`w-2.5 h-2.5 rounded-full ${STAGE_COLORS[stage]}`} aria-hidden="true" />
                       <span className="text-sm font-semibold capitalize text-foreground">{stage}</span>
                     </div>
                     <Badge className={`text-[10px] border px-2 py-0.5 font-medium ${STAGE_BADGE_STYLE[stage]}`}>
@@ -570,8 +570,8 @@ export default function CrmPage() {
                       <h4 className="font-medium text-sm text-foreground mb-2">{deal.name}</h4>
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">${(deal.value ?? 0).toLocaleString()}</span>
-                        <div className="flex items-center gap-1">
-                          <div className="w-8 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div className="flex items-center gap-1" aria-label={`Probability: ${deal.probability}%`}>
+                          <div className="w-8 h-1.5 rounded-full bg-muted overflow-hidden" aria-hidden="true">
                             <div className="h-full rounded-full bg-primary/60" style={{ width: `${deal.probability}%` }} />
                           </div>
                           <span className="text-[10px] text-muted-foreground">{deal.probability}%</span>
@@ -646,7 +646,7 @@ export default function CrmPage() {
             <p className="text-xs text-muted-foreground mb-5">Deal distribution across stages</p>
 
             {/* Horizontal stage bar */}
-            <div className="flex rounded-full overflow-hidden h-3 mb-6 bg-muted">
+            <div className="flex rounded-full overflow-hidden h-3 mb-6 bg-muted" role="img" aria-label={`Pipeline distribution: ${STAGES.filter(s => (dealsByStage[s]?.length || 0) > 0).map(s => `${s} ${dealsByStage[s]?.length || 0} deals`).join(', ')}`}>
               {STAGES.filter(s => (dealsByStage[s]?.length || 0) > 0).map(stage => {
                 const count = dealsByStage[stage]?.length || 0;
                 const total = deals.length || 1;
@@ -656,6 +656,7 @@ export default function CrmPage() {
                     className={`${STAGE_COLORS[stage]} transition-all duration-500 first:rounded-l-full last:rounded-r-full`}
                     style={{ width: `${(count / total) * 100}%` }}
                     title={`${stage}: ${count} deals`}
+                    aria-hidden="true"
                   />
                 );
               })}
@@ -669,7 +670,7 @@ export default function CrmPage() {
                 return (
                   <div key={stage} className="flex items-center gap-3">
                     <div className="flex items-center gap-2 w-28">
-                      <div className={`w-2 h-2 rounded-full ${STAGE_COLORS[stage]}`} />
+                      <div className={`w-2 h-2 rounded-full ${STAGE_COLORS[stage]}`} aria-hidden="true" />
                       <span className="text-sm capitalize text-foreground">{stage}</span>
                     </div>
                     <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">

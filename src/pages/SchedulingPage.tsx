@@ -399,10 +399,12 @@ export default function SchedulingPage() {
                           <div className="flex items-center gap-2">
                             <Input type="time" value={availability[day].start}
                               onChange={e => setAvailability(p => ({ ...p, [day]: { ...p[day], start: e.target.value } }))}
+                              aria-label={`${day} start time`}
                               className="h-8 w-28 text-xs rounded-lg" />
                             <span className="text-xs text-muted-foreground">to</span>
                             <Input type="time" value={availability[day].end}
                               onChange={e => setAvailability(p => ({ ...p, [day]: { ...p[day], end: e.target.value } }))}
+                              aria-label={`${day} end time`}
                               className="h-8 w-28 text-xs rounded-lg" />
                           </div>
                         ) : (
@@ -469,7 +471,7 @@ export default function SchedulingPage() {
               <Search size={24} className="mx-auto mb-3 text-muted-foreground/40" aria-hidden="true" />
               <p className="text-sm font-medium text-muted-foreground">No matching pages</p>
               <button onClick={() => { setSearchQuery(''); setPageStatusFilter('all'); }}
-                className="text-xs text-primary hover:underline mt-2">Clear filters</button>
+                className="text-xs text-primary hover:underline mt-2" aria-label="Clear search and status filters">Clear filters</button>
             </div>
           )}
 
@@ -480,7 +482,7 @@ export default function SchedulingPage() {
                 {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
                 Delete Selected
               </Button>
-              <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear</button>
+              <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors" aria-label="Clear selection">Clear</button>
             </div>
           )}
           {filteredPages.length > 1 && selectedIds.size === 0 && (
@@ -537,12 +539,13 @@ export default function SchedulingPage() {
 
         <TabsContent value="bookings" className="space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1" role="tablist" aria-label="Filter bookings by status">
               {(['all', 'confirmed', 'pending', 'cancelled'] as const).map(f => {
                 const count = f === 'all' ? bookings.length : f === 'confirmed' ? confirmedCount : f === 'pending' ? pendingCount : cancelledCount;
                 if (f !== 'all' && count === 0) return null;
                 return (
                   <button key={f} onClick={() => setBookingStatusFilter(f)}
+                    role="tab" aria-selected={bookingStatusFilter === f}
                     className={cn('px-3 py-1.5 text-xs rounded-lg font-medium transition-colors capitalize',
                       bookingStatusFilter === f ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                     )}>
@@ -608,12 +611,12 @@ export default function SchedulingPage() {
               </div>
               {/* Pagination */}
               {totalBookingPages > 1 && (
-                <div className="flex items-center justify-between pt-4">
+                <nav aria-label="Bookings pagination" className="flex items-center justify-between pt-4">
                   <p className="text-xs text-muted-foreground">
                     Showing {(safeCurrentPage - 1) * BOOKINGS_PAGE_SIZE + 1}–{Math.min(safeCurrentPage * BOOKINGS_PAGE_SIZE, filteredBookings.length)} of {filteredBookings.length}
                   </p>
                   <div className="flex items-center gap-1">
-                    <Button size="sm" variant="outline" className="h-7 w-7 p-0" disabled={safeCurrentPage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))}>
+                    <Button size="sm" variant="outline" className="h-7 w-7 p-0" disabled={safeCurrentPage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))} aria-label="Previous page">
                       <ChevronLeft size={14} aria-hidden="true" />
                     </Button>
                     {Array.from({ length: totalBookingPages }, (_, i) => i + 1)
@@ -621,16 +624,16 @@ export default function SchedulingPage() {
                       .map((p, i, arr) => (
                         <span key={p} className="flex items-center">
                           {i > 0 && arr[i - 1] !== p - 1 && <span className="px-1 text-xs text-muted-foreground">…</span>}
-                          <Button size="sm" variant={p === safeCurrentPage ? 'default' : 'outline'} className="h-7 w-7 p-0 text-xs" onClick={() => setCurrentPage(p)}>
+                          <Button size="sm" variant={p === safeCurrentPage ? 'default' : 'outline'} className="h-7 w-7 p-0 text-xs" onClick={() => setCurrentPage(p)} aria-label={`Page ${p}`} aria-current={p === safeCurrentPage ? 'page' : undefined}>
                             {p}
                           </Button>
                         </span>
                       ))}
-                    <Button size="sm" variant="outline" className="h-7 w-7 p-0" disabled={safeCurrentPage >= totalBookingPages} onClick={() => setCurrentPage(p => Math.min(totalBookingPages, p + 1))}>
+                    <Button size="sm" variant="outline" className="h-7 w-7 p-0" disabled={safeCurrentPage >= totalBookingPages} onClick={() => setCurrentPage(p => Math.min(totalBookingPages, p + 1))} aria-label="Next page">
                       <ChevronRight size={14} aria-hidden="true" />
                     </Button>
                   </div>
-                </div>
+                </nav>
               )}
               </>
             )
@@ -656,7 +659,10 @@ export default function SchedulingPage() {
                         : 'opacity-20'}`}>
                       {day >= 0 && day < 31 && <span className={isToday ? 'text-primary' : ''}>{day + 1}</span>}
                       {booking && (
-                        <div className={`w-1.5 h-1.5 rounded-full mt-0.5 ${booking.status === 'confirmed' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                        <>
+                          <div className={`w-1.5 h-1.5 rounded-full mt-0.5 ${booking.status === 'confirmed' ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                          <span className="sr-only">{booking.status === 'confirmed' ? 'Confirmed booking' : 'Pending booking'}</span>
+                        </>
                       )}
                     </div>
                   );

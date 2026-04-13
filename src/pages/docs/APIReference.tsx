@@ -223,8 +223,8 @@ export default function APIReference() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[
-            { icon: Key, title: 'API Keys', desc: 'Created in Settings > API Keys. The full key is shown once -- copy immediately. Keys are stored as SHA-256 hashes.' },
-            { icon: Shield, title: 'Rate Limits', desc: 'Chatbot embed endpoints: 30 req/min per IP. API endpoints: no hard limit. All responses include X-RateLimit-* headers.' },
+            { icon: Key, title: 'API Keys', desc: 'Created in Settings > API Keys tab. Keys are scoped to your account and grant access to all resources owned by that account. The full key is shown once -- copy immediately. Keys are stored as SHA-256 hashes.' },
+            { icon: Shield, title: 'Rate Limits', desc: 'API endpoints: 60 requests per minute per API key. Chatbot embed endpoints: 30 req/min per IP. All responses include X-RateLimit-* headers.' },
           ].map((item) => (
             <div key={item.title} className="border border-border rounded-xl p-4 space-y-2">
               <div className="w-9 h-9 rounded-lg bg-muted/50 flex items-center justify-center">
@@ -242,17 +242,17 @@ export default function APIReference() {
         </Callout>
 
         <Endpoint
-          method="POST"
-          path="/api/auth/sync"
-          description="Sync user session after authentication. Called automatically by the frontend."
-          requestBody={`{
-  "clerk_id": "user_abc123",
-  "email": "user@example.com"
-}`}
+          method="GET"
+          path="/api/auth/me"
+          description="Get the currently authenticated user's profile and plan details."
+          curlExample={`curl ${BASE}/api/auth/me \\
+  -H "Authorization: Bearer YOUR_FIREBASE_TOKEN"`}
           responseBody={`{
   "id": "user_abc123",
   "email": "user@example.com",
-  "synced": true
+  "name": "Jane Smith",
+  "plan": "free",
+  "has_ai_access": true
 }`}
         />
 
@@ -313,7 +313,7 @@ export default function APIReference() {
 
         <Endpoint
           method="PATCH"
-          path="/api/v1/workflows/{id}"
+          path="/api/v1/workflows/{workflow_id}"
           description="Update a workflow's name, description, or status."
           requestBody={`{
   "name": "Lead Scoring v2",
@@ -329,7 +329,7 @@ export default function APIReference() {
 
         <Endpoint
           method="DELETE"
-          path="/api/v1/workflows/{id}"
+          path="/api/v1/workflows/{workflow_id}"
           description="Delete a workflow and all its execution history."
           curlExample={`curl -X DELETE ${BASE}/api/v1/workflows/wf_def456 \\
   -H "x-api-key: YOUR_KEY"`}
@@ -340,7 +340,7 @@ export default function APIReference() {
 
         <Endpoint
           method="POST"
-          path="/api/v1/workflows/{id}/run"
+          path="/api/v1/workflows/{workflow_id}/run"
           description="Trigger a workflow run. Pass optional input data that the Trigger node receives."
           requestBody={`{
   "input_data": {
@@ -352,7 +352,7 @@ export default function APIReference() {
   -H "Content-Type: application/json" \\
   -d '{"input_data": {"prompt": "Analyze this email..."}}'`}
           responseBody={`{
-  "id": "run_789",
+  "run_id": "run_789",
   "workflow_id": "wf_abc123",
   "status": "running",
   "started_at": "2026-01-15T12:00:00Z"
@@ -375,7 +375,7 @@ export default function APIReference() {
   {
     "id": "cb_abc123",
     "name": "Support Bot",
-    "model": "claude-sonnet-4-5",
+    "model": "claude-sonnet-4-20250514",
     "embed_id": "emb_xyz",
     "status": "deployed",
     "created_at": "2026-01-10T09:00:00Z"
@@ -389,7 +389,7 @@ export default function APIReference() {
           description="Create a new chatbot."
           requestBody={`{
   "name": "Sales Assistant",
-  "model": "gpt-4o",
+  "model": "gpt-4.1",
   "system_prompt": "You are a helpful sales assistant.",
   "knowledge_base": ["kb_doc1", "kb_doc2"]
 }`}
@@ -462,7 +462,7 @@ export default function APIReference() {
           description="Create a new agent with tool access."
           requestBody={`{
   "name": "Data Analyst",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-sonnet-4-20250514",
   "system_prompt": "You are a data analyst with access to company databases.",
   "tools": ["sql_query", "chart_create", "slack_post"],
   "max_iterations": 10,
@@ -478,7 +478,7 @@ export default function APIReference() {
 
         <Endpoint
           method="POST"
-          path="/api/v1/agents/{id}/run"
+          path="/api/v1/agents/{agent_id}/run"
           description="Trigger an agent run. The agent executes autonomously using configured tools."
           requestBody={`{
   "input_data": {
@@ -490,7 +490,7 @@ export default function APIReference() {
   -H "Content-Type: application/json" \\
   -d '{"input_data": {"task": "Analyze Q4 revenue trends"}}'`}
           responseBody={`{
-  "id": "run_012",
+  "run_id": "run_012",
   "agent_id": "agent_abc123",
   "status": "running",
   "started_at": "2026-01-15T12:00:00Z"
@@ -499,7 +499,7 @@ export default function APIReference() {
 
         <Endpoint
           method="DELETE"
-          path="/api/v1/agents/{id}"
+          path="/api/v1/agents/{agent_id}"
           description="Delete an agent."
           responseBody={`{
   "deleted": true
@@ -760,7 +760,7 @@ export default function APIReference() {
   -H "x-api-key: YOUR_KEY"`}
           responseBody={`[
   {
-    "id": "run_789",
+    "run_id": "run_789",
     "workflow_id": "wf_abc123",
     "status": "completed",
     "total_cost": 0.0847,
@@ -772,17 +772,17 @@ export default function APIReference() {
 
         <Endpoint
           method="GET"
-          path="/api/v1/runs/{id}"
+          path="/api/v1/workflows/{workflow_id}/runs/{run_id}"
           description="Get detailed information about a specific run, including per-node cost breakdown."
           responseBody={`{
-  "id": "run_789",
+  "run_id": "run_789",
   "workflow_id": "wf_abc123",
   "status": "completed",
   "total_cost": 0.0847,
   "total_tokens": 15650,
   "nodes": [
-    { "node_id": "classify", "model": "gpt-4o-mini", "status": "completed", "cost": 0.0006 },
-    { "node_id": "analyze", "model": "claude-sonnet-4-5", "status": "completed", "cost": 0.0606 },
+    { "node_id": "classify", "model": "gpt-4.1-mini", "status": "completed", "cost": 0.0006 },
+    { "node_id": "analyze", "model": "claude-sonnet-4-20250514", "status": "completed", "cost": 0.0606 },
     { "node_id": "output", "status": "completed", "cost": 0 }
   ],
   "output": { "summary": "Customer reported login issue...", "priority": "high" },
@@ -947,7 +947,7 @@ export default function APIReference() {
   "overrides": {
     "nodes": {
       "draft_reply": {
-        "config": { "model": "claude-sonnet-4-5", "temperature": 0.7 }
+        "config": { "model": "claude-sonnet-4-20250514", "temperature": 0.7 }
       }
     },
     "budget": { "per_run_cap": 0.25, "daily_cap": 15.00 }
@@ -1046,17 +1046,17 @@ export default function APIReference() {
           description="Direct AI model access with automatic memory injection. Uses your configured API keys."
           requestBody={`{
   "message": "Summarize our Q4 results",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-sonnet-4-20250514",
   "system_prompt": "You are a business analyst.",
   "inject_memories": true
 }`}
           curlExample={`curl -X POST ${BASE}/api/v1/chat \\
   -H "x-api-key: YOUR_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"message": "Summarize Q4", "model": "claude-sonnet-4-5"}'`}
+  -d '{"message": "Summarize Q4", "model": "claude-sonnet-4-20250514"}'`}
           responseBody={`{
   "response": "Based on the Q4 data and your stored context...",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-sonnet-4-20250514",
   "tokens": { "input": 1245, "output": 342 },
   "cost": 0.0058
 }`}
@@ -1099,7 +1099,7 @@ export default function APIReference() {
                 ['404', 'not_found', 'Resource does not exist'],
                 ['409', 'conflict', 'Resource already exists or state conflict'],
                 ['422', 'validation_error', 'Request body failed schema validation'],
-                ['429', 'rate_limited', 'Too many requests (chatbot embed only)'],
+                ['429', 'rate_limited', 'Too many requests -- exceeds 60 req/min (API) or 30 req/min (embed)'],
                 ['500', 'internal_error', 'Unexpected server error'],
                 ['503', 'budget_exceeded', 'Budget cap reached, execution halted'],
               ].map(([status, code, desc]) => (
@@ -1134,7 +1134,7 @@ response = requests.post(
 )
 
 run = response.json()
-print(f"Run {run['id']} is {run['status']}")`} />
+print(f"Run {run['run_id']} is {run['status']}")`} />
 
         <CodeBlock language="javascript" title="JavaScript / TypeScript" code={`const API_KEY = process.env.STRYDA_API_KEY;
 const BASE = 'https://stryda.ai/api/v1';
@@ -1151,13 +1151,80 @@ const run = await fetch(\`\${BASE}/workflows/wf_abc123/run\`, {
   }),
 }).then(r => r.json());
 
-console.log(\`Run \${run.id} is \${run.status}\`);`} />
+console.log(\`Run \${run.run_id} is \${run.status}\`);`} />
+      </section>
+
+      {/* ── Error Responses ── */}
+      <section id="errors" className="space-y-6 scroll-mt-20">
+        <h2 className="text-2xl font-semibold text-foreground flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-red-500/10 flex items-center justify-center"><AlertTriangle size={16} className="text-red-400" /></div>
+          Error Responses
+        </h2>
+        <p className="text-muted-foreground leading-relaxed">
+          All errors return a consistent JSON shape with a <code className="px-1.5 py-0.5 bg-muted/50 text-foreground rounded text-xs font-mono">detail</code> field.
+          Use the HTTP status code to determine the error category.
+        </p>
+
+        <div className="overflow-hidden rounded-xl border border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/20">
+                <th className="text-left px-4 py-3 font-semibold text-foreground">Status</th>
+                <th className="text-left px-4 py-3 font-semibold text-foreground">Meaning</th>
+                <th className="text-left px-4 py-3 font-semibold text-foreground">Common Cause</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              <tr><td className="px-4 py-2.5 font-mono text-red-400">401</td><td className="px-4 py-2.5 text-muted-foreground">Unauthorized</td><td className="px-4 py-2.5 text-muted-foreground">Missing or invalid API key / token</td></tr>
+              <tr><td className="px-4 py-2.5 font-mono text-red-400">403</td><td className="px-4 py-2.5 text-muted-foreground">Forbidden</td><td className="px-4 py-2.5 text-muted-foreground">Free plan without AI access, or key lacks required scope</td></tr>
+              <tr><td className="px-4 py-2.5 font-mono text-amber-400">404</td><td className="px-4 py-2.5 text-muted-foreground">Not Found</td><td className="px-4 py-2.5 text-muted-foreground">Resource ID does not exist or belongs to another user</td></tr>
+              <tr><td className="px-4 py-2.5 font-mono text-amber-400">422</td><td className="px-4 py-2.5 text-muted-foreground">Validation Error</td><td className="px-4 py-2.5 text-muted-foreground">Missing required fields or invalid field values</td></tr>
+              <tr><td className="px-4 py-2.5 font-mono text-amber-400">429</td><td className="px-4 py-2.5 text-muted-foreground">Rate Limited</td><td className="px-4 py-2.5 text-muted-foreground">Too many requests — check X-RateLimit-* headers</td></tr>
+              <tr><td className="px-4 py-2.5 font-mono text-red-400">500</td><td className="px-4 py-2.5 text-muted-foreground">Server Error</td><td className="px-4 py-2.5 text-muted-foreground">Internal error — retry with exponential backoff</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <CodeBlock language="json" title="Example Error Response (422)" code={`{
+  "detail": "Validation error: 'name' is required and must be a non-empty string."
+}`} />
+      </section>
+
+      {/* ── Common Mistakes ── */}
+      <section id="mistakes" className="space-y-6 scroll-mt-20">
+        <h2 className="text-2xl font-semibold text-foreground flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center"><AlertTriangle size={16} className="text-amber-400" /></div>
+          Common Mistakes
+        </h2>
+
+        <div className="space-y-4">
+          <Callout type="warning" title="Missing Content-Type header">
+            All POST/PATCH/PUT requests must include <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">Content-Type: application/json</code>.
+            Without it, the server returns 422 or ignores the body entirely.
+          </Callout>
+
+          <Callout type="warning" title="Paginated vs array responses">
+            Some list endpoints return paginated objects like <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{`{ "items": [...], "total": 42 }`}</code> instead of
+            plain arrays. Always check if the response has an <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">items</code> key before iterating.
+          </Callout>
+
+          <Callout type="tip" title="Use x-api-key, not Authorization">
+            External API requests use the <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">x-api-key</code> header.
+            The <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">Authorization: Bearer</code> header is only for
+            the frontend&apos;s Firebase session tokens.
+          </Callout>
+
+          <Callout type="info" title="AI features require an API key">
+            Free-plan users without a configured Anthropic or OpenAI key will receive a 403 when triggering
+            AI-powered workflow or agent runs. Add your key in Settings &gt; API Keys before calling run endpoints.
+          </Callout>
+        </div>
       </section>
 
       {/* ── Navigation ── */}
       <div className="flex items-center justify-between pt-8 border-t border-border">
-        <Link to="/docs/cost-control" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft size={14} /> Cost Control
+        <Link to="/docs/memory" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft size={14} /> Memory
         </Link>
         <Link to="/docs/integrations" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors group">
           Integrations <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />

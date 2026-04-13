@@ -76,7 +76,7 @@ export default function HowItWorksPage() {
           {USE_CASES.map((u, i) => (
             <R key={u.title} d={i * 30}>
               <div className="hw-uc-card">
-                <u.Icon size={15} className="hw-uc-icon" />
+                <u.Icon size={15} className="hw-uc-icon" aria-hidden="true" />
                 <div className="hw-uc-t">{u.title}</div>
                 <div className="hw-uc-d">{u.desc}</div>
               </div>
@@ -90,7 +90,7 @@ export default function HowItWorksPage() {
         <R>
           <h2 className="sec-h">See it for yourself.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <button onClick={() => guestLogin()} disabled={loading} className="btn-p">{loading ? 'Loading...' : 'Try the live demo'} <ArrowRight size={14} /></button>
+            <button onClick={() => guestLogin()} disabled={loading} className="btn-p" aria-label={loading ? 'Loading demo' : 'Try the live demo'}>{loading ? 'Loading...' : 'Try the live demo'} <ArrowRight size={14} aria-hidden="true" /></button>
           </div>
         </R>
       </section>

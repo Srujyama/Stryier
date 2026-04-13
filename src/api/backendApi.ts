@@ -7,11 +7,13 @@
  */
 
 import { auth } from '../lib/firebase';
+import { waitForAuth } from '../lib/authedFetch';
 import type { RunOut, WorkflowOut } from './types';
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 async function getIdToken(): Promise<string> {
+  await waitForAuth();
   const user = auth.currentUser;
   if (!user) throw new Error('Not authenticated');
   return user.getIdToken();

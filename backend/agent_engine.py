@@ -98,7 +98,13 @@ async def execute_agent(run_id: str, db: AsyncSession):
         return
 
     # ── Check AI access (free plan gate) and get user key ──
-    user_api_key = await check_ai_access(agent.user_id, agent.model, db)
+    try:
+        user_api_key = await check_ai_access(agent.user_id, agent.model, db)
+    except ValueError as e:
+        await _fail_run(run, db, str(e))
+        return
+    except Exception:
+        user_api_key = None  # Fallback to platform key on DB errors
 
     # ── Build tool definitions ──
     tool_descriptions = _build_tool_descriptions(agent)
@@ -124,13 +130,20 @@ async def execute_agent(run_id: str, db: AsyncSession):
 
             # Call AI and measure duration
             ai_start = time.time()
-            ai_result = await call_ai(
-                system_prompt=system_prompt,
-                user_message=user_message,
-                model=agent.model,
-                max_tokens=2048,
-                user_api_key=user_api_key,
-            )
+            try:
+                ai_result = await call_ai(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    model=agent.model,
+                    max_tokens=2048,
+                    user_api_key=user_api_key,
+                )
+            except Exception as ai_err:
+                err_cat = _categorize_error(ai_err)
+                err_msg = f"AI call failed: {err_cat}. {str(ai_err)[:200]}"
+                logger.error(f"Agent {agent.id} AI call failed: {err_cat}")
+                await _fail_run(run, db, err_msg)
+                return
             ai_duration_ms = int((time.time() - ai_start) * 1000)
 
             step_cost = ai_result.get("cost", 0.0)
@@ -412,13 +425,17 @@ async def execute_agent(run_id: str, db: AsyncSession):
 
         # Max iterations reached without final answer
         run.status = "completed"
+        run.output = {"warning": f"Agent reached the maximum of {max_iterations} iterations without producing a final answer. Consider increasing the limit or simplifying the task."}
         run.steps = steps
         run.total_steps = max_iterations
         run.total_tokens = total_tokens
         run.total_cost = total_cost
         run.completed_at = datetime.now(timezone.utc)
         await db.commit()
-        await _save_run_memory(run, agent, db)
+        try:
+            await _save_run_memory(run, agent, db)
+        except Exception:
+            logger.warning(f"Agent {agent.id} memory save failed after max iterations (non-fatal)")
 
     except Exception as e:
         logger.exception(f"Agent run {run_id} failed: {e}")

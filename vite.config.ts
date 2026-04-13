@@ -12,4 +12,14 @@ export default defineConfig({
       '/api': 'http://localhost:8000',
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          // Bundle all lucide-react icons into a single chunk
+          if (id.includes('lucide-react')) return 'icons';
+        },
+      },
+    },
+  },
 })

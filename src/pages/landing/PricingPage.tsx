@@ -67,8 +67,8 @@ export default function PricingPage() {
         <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>Simple, honest pricing</h1></R>
         <R d={80}>
           <div className="pp-toggle">
-            <button className={`pp-tbtn ${!annual ? 'pp-tact' : ''}`} onClick={() => setAnnual(false)}>Monthly</button>
-            <button className={`pp-tbtn ${annual ? 'pp-tact' : ''}`} onClick={() => setAnnual(true)}>Annual <span className="pp-tsave">-20%</span></button>
+            <button className={`pp-tbtn ${!annual ? 'pp-tact' : ''}`} onClick={() => setAnnual(false)} aria-pressed={!annual}>Monthly</button>
+            <button className={`pp-tbtn ${annual ? 'pp-tact' : ''}`} onClick={() => setAnnual(true)} aria-pressed={annual}>Annual <span className="pp-tsave">-20%</span></button>
           </div>
         </R>
       </section>
@@ -102,15 +102,15 @@ export default function PricingPage() {
         <R><h2 className="sec-h">Stryda vs. the rest</h2></R>
         <R d={60}>
           <div className="c-wrap">
-            <table className="c-tbl">
-              <thead><tr><th className="c-th">Capability</th><th className="c-th c-thc">Zapier</th><th className="c-th c-thc">n8n</th><th className="c-th c-thc c-ths">Stryda</th></tr></thead>
+            <table className="c-tbl" role="table" aria-label="Feature comparison">
+              <thead><tr><th scope="col" className="c-th">Capability</th><th scope="col" className="c-th c-thc">Zapier</th><th scope="col" className="c-th c-thc">n8n</th><th scope="col" className="c-th c-thc c-ths">Stryda</th></tr></thead>
               <tbody>
                 {COMPARE.map(r => (
                   <tr key={r.cap} className="c-tr">
-                    <td className="c-td">{r.cap}</td>
-                    <td className="c-td c-tdc">{r.zapier ? <Check size={14} className="c-ck" /> : <X size={14} className="c-x" />}</td>
-                    <td className="c-td c-tdc">{r.n8n ? <Check size={14} className="c-ck" /> : <X size={14} className="c-x" />}</td>
-                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck" /></td>
+                    <th scope="row" className="c-td">{r.cap}</th>
+                    <td className="c-td c-tdc">{r.zapier ? <><Check size={14} className="c-ck" aria-hidden="true" /><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true" /><span className="sr-only">No</span></>}</td>
+                    <td className="c-td c-tdc">{r.n8n ? <><Check size={14} className="c-ck" aria-hidden="true" /><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true" /><span className="sr-only">No</span></>}</td>
+                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck" aria-hidden="true" /><span className="sr-only">Yes</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -144,12 +144,18 @@ export default function PricingPage() {
         <div className="pp-faq-list">
           {FAQ.map((f, i) => (
             <R key={f.q} d={i * 30}>
-              <div className={`pp-fq ${openFaq === i ? 'pp-fq-open' : ''}`} onClick={() => setOpenFaq(openFaq === i ? null : i)}>
-                <div className="pp-fq-q">
+              <div className={`pp-fq ${openFaq === i ? 'pp-fq-open' : ''}`}>
+                <button
+                  className="pp-fq-q"
+                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                  aria-expanded={openFaq === i}
+                  aria-controls={`faq-answer-${i}`}
+                  style={{ background: 'none', border: 'none', width: '100%', cursor: 'pointer', textAlign: 'left', padding: 'inherit', font: 'inherit', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                >
                   <span>{f.q}</span>
-                  <ChevronDown size={14} className={`pp-fq-chev ${openFaq === i ? 'pp-fq-chev-open' : ''}`} />
-                </div>
-                <div className={`pp-fq-a ${openFaq === i ? 'pp-fq-a-open' : ''}`}>
+                  <ChevronDown size={14} className={`pp-fq-chev ${openFaq === i ? 'pp-fq-chev-open' : ''}`} aria-hidden="true" />
+                </button>
+                <div id={`faq-answer-${i}`} role="region" className={`pp-fq-a ${openFaq === i ? 'pp-fq-a-open' : ''}`}>
                   <p>{f.a}</p>
                 </div>
               </div>

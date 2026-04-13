@@ -18,6 +18,7 @@ import {
 } from '../ui/dropdown-menu';
 import { cn } from '../../lib/utils';
 import { useThemeStore } from '../../stores/themeStore';
+import { resetAllTours } from '../common/DemoTour';
 
 // --- Section definitions ---
 
@@ -121,8 +122,8 @@ interface SidebarProps {
 function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   const { theme, toggleTheme } = useThemeStore();
   const btn = (
-    <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={toggleTheme}>
-      {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+    <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={toggleTheme} aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}>
+      {theme === 'light' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
     </Button>
   );
   if (collapsed) {
@@ -154,12 +155,14 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: NavItem
         )
       }
     >
-      <Icon size={16} className="shrink-0" />
-      {!collapsed && (
+      <Icon size={16} className="shrink-0" aria-hidden="true" />
+      {!collapsed ? (
         <>
           <span className="flex-1 truncate">{label}</span>
           {badgeText && <Badge variant="info" className="text-[10px] px-1.5 py-0">{badgeText}</Badge>}
         </>
+      ) : (
+        <span className="sr-only">{label}</span>
       )}
     </NavLink>
   );
@@ -202,11 +205,17 @@ function CollapsibleSection({
       const h = contentRef.current.scrollHeight;
       setMaxHeight(`${h}px`);
       // Force reflow before collapsing
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
+      let rafOuter = 0;
+      let rafInner = 0;
+      rafOuter = requestAnimationFrame(() => {
+        rafInner = requestAnimationFrame(() => {
           setMaxHeight('0px');
         });
       });
+      return () => {
+        cancelAnimationFrame(rafOuter);
+        cancelAnimationFrame(rafInner);
+      };
     }
   }, [isOpen]);
 
@@ -382,7 +391,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <DropdownMenuItem onClick={() => navigate('/docs')}>
                 <HelpCircle size={14} /> Documentation
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { import('../common/DemoTour').then(m => m.resetAllTours()); window.location.reload(); }}>
+              <DropdownMenuItem onClick={() => { resetAllTours(); window.location.reload(); }}>
                 <PlayCircle size={14} /> Replay tour
               </DropdownMenuItem>
               <DropdownMenuSeparator />

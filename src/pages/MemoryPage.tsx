@@ -79,13 +79,13 @@ function formatBytes(bytes: number) {
 function computeMemoryHealth(insights: MemoryInsights): { label: string; color: string; pct: number } {
   let score = 0;
   // Diversity of types
-  const types = insights.total_by_type;
-  const nonZeroTypes = [types.user, types.agent, types.system].filter(v => v > 0).length;
+  const types = insights.total_by_type ?? { user: 0, agent: 0, system: 0 };
+  const nonZeroTypes = [types.user ?? 0, types.agent ?? 0, types.system ?? 0].filter(v => v > 0).length;
   score += nonZeroTypes * 15; // max 45
   // Recency — memories created in last 7 days
-  if (insights.recent_activity.created_last_7d > 0) score += 25;
+  if ((insights.recent_activity?.created_last_7d ?? 0) > 0) score += 25;
   // Has tags
-  if (insights.most_common_tags.length > 0) score += 15;
+  if ((insights.most_common_tags ?? []).length > 0) score += 15;
   // Relevance
   if (insights.avg_relevance_score > 0.5) score += 15;
 
@@ -200,7 +200,7 @@ export default function MemoryPage() {
 
   const handleAdd = async () => {
     if (!guardDemo('create memories')) return;
-    if (!newContent.trim()) return;
+    if (!newContent.trim()) { setAddError('Memory content cannot be empty'); return; }
     setAdding(true);
     setAddError(null);
     try {
@@ -477,9 +477,9 @@ export default function MemoryPage() {
                 <Button variant="outline" size="sm" className="transition-colors" disabled={exporting}>
                   <Download size={14} aria-hidden="true" /> Export <ChevronDown size={12} aria-hidden="true" />
                 </Button>
-                <div className="absolute right-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[120px]">
-                  <button onClick={() => handleExport('json')} className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">JSON</button>
-                  <button onClick={() => handleExport('csv')} className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">CSV</button>
+                <div className="absolute right-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[120px]" role="menu" aria-label="Export format options">
+                  <button onClick={() => handleExport('json')} role="menuitem" className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">JSON</button>
+                  <button onClick={() => handleExport('csv')} role="menuitem" className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">CSV</button>
                 </div>
               </div>
             </>
@@ -531,22 +531,23 @@ export default function MemoryPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">Health</span>
                   <span className={cn('text-xs font-semibold', health.color)}>{health.label}</span>
-                  <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+                  <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden" role="progressbar" aria-valuenow={health.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Memory health: ${health.label}, ${health.pct}%`}>
                     <div
                       className={cn(
                         'h-full rounded-full transition-all duration-700',
                         health.pct >= 70 ? 'bg-emerald-500' : health.pct >= 40 ? 'bg-amber-500' : 'bg-red-500',
                       )}
                       style={{ width: `${health.pct}%` }}
+                      aria-hidden="true"
                     />
                   </div>
                 </div>
               )}
             </div>
-            <div className="flex h-3 rounded-full overflow-hidden bg-muted mb-3">
-              {stats.user > 0 && <div className="bg-blue-500 transition-all duration-500" style={{ width: `${(stats.user / totalMem) * 100}%` }} />}
-              {stats.agent > 0 && <div className="bg-violet-500 transition-all duration-500" style={{ width: `${(stats.agent / totalMem) * 100}%` }} />}
-              {stats.system > 0 && <div className="bg-amber-500 transition-all duration-500" style={{ width: `${(stats.system / totalMem) * 100}%` }} />}
+            <div className="flex h-3 rounded-full overflow-hidden bg-muted mb-3" role="img" aria-label={`Memory distribution: ${stats.user} user, ${stats.agent} agent, ${stats.system} system`}>
+              {stats.user > 0 && <div className="bg-blue-500 transition-all duration-500" style={{ width: `${(stats.user / totalMem) * 100}%` }} aria-hidden="true" />}
+              {stats.agent > 0 && <div className="bg-violet-500 transition-all duration-500" style={{ width: `${(stats.agent / totalMem) * 100}%` }} aria-hidden="true" />}
+              {stats.system > 0 && <div className="bg-amber-500 transition-all duration-500" style={{ width: `${(stats.system / totalMem) * 100}%` }} aria-hidden="true" />}
             </div>
             <div className="flex items-center gap-4 text-xs">
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> User ({stats.user})</span>
@@ -571,12 +572,12 @@ export default function MemoryPage() {
               <div>
                 <p className="text-xs text-muted-foreground mb-2 font-medium">Top Tags</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {insights.most_common_tags.slice(0, 6).map((t, i) => (
+                  {(insights.most_common_tags ?? []).slice(0, 6).map((t, i) => (
                     <Badge key={t.tag} variant="secondary" className={cn('text-[10px]', tagColors[i % tagColors.length])}>
                       <Tag size={8} className="mr-1" aria-hidden="true" />{t.tag} ({t.count})
                     </Badge>
                   ))}
-                  {insights.most_common_tags.length === 0 && <span className="text-xs text-muted-foreground">No tags yet</span>}
+                  {(insights.most_common_tags ?? []).length === 0 && <span className="text-xs text-muted-foreground">No tags yet</span>}
                 </div>
               </div>
 
@@ -584,7 +585,7 @@ export default function MemoryPage() {
               <div>
                 <p className="text-xs text-muted-foreground mb-2 font-medium">By Workflow</p>
                 <div className="space-y-1.5">
-                  {insights.memories_by_workflow.slice(0, 4).map(w => {
+                  {(insights.memories_by_workflow ?? []).slice(0, 4).map(w => {
                     const pct = insights.total_memories > 0 ? (w.count / insights.total_memories) * 100 : 0;
                     return (
                       <div key={w.workflow_name} className="flex items-center gap-2">
@@ -596,14 +597,14 @@ export default function MemoryPage() {
                       </div>
                     );
                   })}
-                  {insights.memories_by_workflow.length === 0 && <span className="text-xs text-muted-foreground">No workflow data</span>}
+                  {(insights.memories_by_workflow ?? []).length === 0 && <span className="text-xs text-muted-foreground">No workflow data</span>}
                 </div>
               </div>
 
               {/* Age distribution */}
               <div>
                 <p className="text-xs text-muted-foreground mb-2 font-medium">Age Distribution</p>
-                <div className="flex h-6 rounded-md overflow-hidden bg-muted">
+                <div className="flex h-6 rounded-md overflow-hidden bg-muted" role="img" aria-label={`Age distribution: ${insights.memory_age_distribution.last_24h} in last 24h, ${insights.memory_age_distribution.last_7d} in last 7d, ${insights.memory_age_distribution.last_30d} in last 30d, ${insights.memory_age_distribution.older} older`}>
                   {[
                     { key: 'last_24h', label: '24h', color: 'bg-emerald-500', count: insights.memory_age_distribution.last_24h },
                     { key: 'last_7d', label: '7d', color: 'bg-blue-500', count: insights.memory_age_distribution.last_7d },
@@ -718,6 +719,7 @@ export default function MemoryPage() {
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
               <button
                 onClick={() => setSearchMode(searchMode === 'keyword' ? 'semantic' : 'keyword')}
+                aria-label={`Switch to ${searchMode === 'keyword' ? 'semantic' : 'keyword'} search`}
                 className={cn(
                   'text-[10px] font-medium px-2 py-1 rounded-md transition-colors',
                   searchMode === 'semantic'
@@ -840,6 +842,8 @@ export default function MemoryPage() {
                       <button
                         key={t}
                         onClick={() => setNewType(t)}
+                        aria-pressed={newType === t}
+                        aria-label={`Memory type: ${cfg.label} - ${cfg.desc}`}
                         className={cn(
                           'flex flex-col items-center gap-1.5 px-3 py-3 rounded-lg border text-center transition-all',
                           newType === t
@@ -861,10 +865,11 @@ export default function MemoryPage() {
               {/* Content */}
               <div className="mb-3">
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">Content</label>
+                  <label htmlFor="memory-content" className="text-xs font-medium text-muted-foreground">Content</label>
                   <span className="text-[10px] text-muted-foreground">{newContent.length} / 2000</span>
                 </div>
                 <Textarea
+                  id="memory-content"
                   value={newContent}
                   onChange={e => setNewContent(e.target.value.slice(0, 2000))}
                   rows={4}
@@ -874,8 +879,9 @@ export default function MemoryPage() {
 
               {/* Tags with autocomplete */}
               <div className="mb-3 relative">
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Tags (comma-separated)</label>
+                <label htmlFor="memory-tags" className="text-xs font-medium text-muted-foreground mb-1.5 block">Tags (comma-separated)</label>
                 <Input
+                  id="memory-tags"
                   value={newTags}
                   onChange={e => setNewTags(e.target.value)}
                   placeholder="e.g. customer, preference, important"
@@ -886,6 +892,7 @@ export default function MemoryPage() {
                       <button
                         key={t}
                         onClick={() => acceptTagSuggestion(t)}
+                        aria-label={`Add tag: ${t}`}
                         className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors flex items-center gap-2"
                       >
                         <Tag size={10} className="text-muted-foreground" aria-hidden="true" /> {t}
@@ -897,8 +904,9 @@ export default function MemoryPage() {
 
               {/* Workflow name */}
               <div className="mb-4">
-                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Source workflow (optional)</label>
+                <label htmlFor="memory-workflow" className="text-xs font-medium text-muted-foreground mb-1.5 block">Source workflow (optional)</label>
                 <Input
+                  id="memory-workflow"
                   value={newWorkflow}
                   onChange={e => setNewWorkflow(e.target.value)}
                   placeholder="e.g. Customer Support, Lead Scoring"
@@ -965,6 +973,7 @@ export default function MemoryPage() {
                   accept=".json,.csv"
                   onChange={handleFileImport}
                   className="hidden"
+                  aria-label="Choose file to import"
                 />
                 <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} className="mb-2">
                   <FileText size={14} aria-hidden="true" /> Choose file
@@ -977,6 +986,7 @@ export default function MemoryPage() {
                 rows={8}
                 placeholder='[{"content": "Customer prefers email", "type": "user", "tags": ["customer", "preference"]}]'
                 className="font-mono text-xs"
+                aria-label="JSON data to import"
               />
 
               <div className="flex gap-2 mt-4">
@@ -1240,7 +1250,7 @@ export default function MemoryPage() {
           <p className="text-xs text-muted-foreground">
             Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, displayMemories.length)} of {displayMemories.length}
           </p>
-          <div className="flex items-center gap-1">
+          <nav className="flex items-center gap-1" aria-label="Memory pagination">
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
               <ChevronLeft size={14} aria-hidden="true" />
             </Button>
@@ -1255,7 +1265,7 @@ export default function MemoryPage() {
                 item === 'ellipsis' ? (
                   <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
                 ) : (
-                  <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                  <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)} aria-label={`Page ${item}`} aria-current={item === safePage ? 'page' : undefined}>
                     {item}
                   </Button>
                 )
@@ -1263,7 +1273,7 @@ export default function MemoryPage() {
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
               <ChevronRight size={14} aria-hidden="true" />
             </Button>
-          </div>
+          </nav>
         </div>
       )}
     </div>
