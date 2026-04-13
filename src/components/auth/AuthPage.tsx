@@ -5,11 +5,11 @@ import { ArrowLeft, Play, Mail, ArrowRight, GitBranch, Shield, DollarSign, Datab
 import { LogoIcon } from '../common/Logo';
 
 export default function AuthPage() {
-  const [mode, setMode] = useState<'choice' | 'login' | 'register'>('choice');
+  const [mode, setMode] = useState<'choice' | 'login' | 'register' | 'forgot'>('choice');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const { loginWithGoogle, loginWithEmail, registerWithEmail, guestLogin, loading, error, clearError } = useAuthStore();
+  const { loginWithGoogle, loginWithEmail, registerWithEmail, resetPassword, guestLogin, loading, error, clearError, resetSent } = useAuthStore();
 
   const handleGoogle = async () => { await loginWithGoogle(); };
   const handleGuest = async () => { await guestLogin(); };
@@ -324,7 +324,59 @@ export default function AuthPage() {
           </div>
 
           <div className="auth-card">
-            {mode === 'choice' ? (
+            {mode === 'forgot' ? (
+              <>
+                <button
+                  onClick={() => { clearError(); setMode('login'); }}
+                  className="flex items-center gap-1.5 text-xs transition-colors mb-6"
+                  style={{ color: 'var(--lp-subtle)' }}
+                >
+                  <ArrowLeft size={11} /> Back to sign in
+                </button>
+
+                <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--lp-heading)' }}>
+                  Reset password
+                </h1>
+                <p className="text-sm mb-7" style={{ color: 'var(--lp-subtle)' }}>
+                  Enter your email and we'll send you a reset link
+                </p>
+
+                {error && (
+                  <div className="px-4 py-3 rounded-xl mb-5 text-sm" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>{error}</div>
+                )}
+
+                {resetSent ? (
+                  <div className="text-center py-6">
+                    <div className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)' }}>
+                      <Mail size={20} style={{ color: '#22c55e' }} />
+                    </div>
+                    <h2 className="text-lg font-semibold mb-2" style={{ color: 'var(--lp-heading)' }}>Check your email</h2>
+                    <p className="text-sm mb-6" style={{ color: 'var(--lp-subtle)' }}>
+                      We sent a password reset link to <strong style={{ color: 'var(--lp-text)' }}>{email}</strong>
+                    </p>
+                    <button
+                      onClick={() => { clearError(); setMode('login'); }}
+                      className="auth-btn-secondary"
+                    >
+                      <ArrowLeft size={13} /> Back to sign in
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={async (e) => { e.preventDefault(); await resetPassword(email); }} className="space-y-4">
+                    <div>
+                      <label className="auth-label">Email address</label>
+                      <input
+                        type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                        className="auth-input" placeholder="you@company.com" required
+                      />
+                    </div>
+                    <button type="submit" disabled={loading} className="auth-btn-primary">
+                      {loading ? 'Sending...' : 'Send Reset Link'}
+                    </button>
+                  </form>
+                )}
+              </>
+            ) : mode === 'choice' ? (
               <>
                 <h1 className="text-2xl font-bold mb-1 text-center" style={{ color: 'var(--lp-heading)' }}>Get started</h1>
                 <p className="text-sm mb-8 text-center" style={{ color: 'var(--lp-subtle)' }}>Choose how you want to sign in</p>
@@ -414,6 +466,18 @@ export default function AuthPage() {
                       className="auth-input" placeholder="Min 6 characters" required minLength={6}
                     />
                   </div>
+                  {mode === 'login' && (
+                    <div className="flex justify-end -mt-1">
+                      <button
+                        type="button"
+                        onClick={() => { clearError(); setMode('forgot'); }}
+                        className="text-xs transition-colors"
+                        style={{ color: '#8b5cf6' }}
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
                   <button type="submit" disabled={loading} className="auth-btn-primary mt-2">
                     {loading ? 'Loading...' : mode === 'login' ? 'Sign In' : 'Create Account'}
                   </button>
