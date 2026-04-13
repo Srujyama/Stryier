@@ -1,9 +1,9 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Save, Loader2, Plus, X, GripVertical, Copy, Check, Download,
   Settings, Hammer, Share2, Eye, ChevronDown, ChevronRight, ToggleLeft, ToggleRight,
-  AlertCircle,
+  AlertCircle, FileText,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { guardDemo } from '../lib/demoGuard';
@@ -131,9 +131,12 @@ export default function FormBuilderPage() {
   // Drag state
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
-    setTimeout(() => setToast(null), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
   }, []);
 
   // Load form
@@ -175,7 +178,7 @@ export default function FormBuilderPage() {
       setWorkflows([]);
       showToast('error', 'Failed to load workflows for connection');
     });
-  }, []);
+  }, [showToast]);
 
   // Load submissions when share tab opens
   useEffect(() => {
@@ -190,12 +193,12 @@ export default function FormBuilderPage() {
         setSubmissions([]);
         showToast('error', 'Failed to load submissions');
       });
-  }, [activeTab, id]);
+  }, [activeTab, id, showToast]);
 
   // Save handlers
   const handleSaveBuild = async () => {
     if (!guardDemo('save forms')) return;
-    if (!id) return;
+    if (!id || saving) return;
     setSaving(true);
     try {
       const updated = await apiFetch<FormData>(`/api/forms/${id}`, {
@@ -213,7 +216,7 @@ export default function FormBuilderPage() {
 
   const handleSaveSettings = async () => {
     if (!guardDemo('save forms')) return;
-    if (!id) return;
+    if (!id || saving) return;
     setSaving(true);
     try {
       const updated = await apiFetch<FormData>(`/api/forms/${id}`, {
@@ -261,8 +264,10 @@ export default function FormBuilderPage() {
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
     if (dragIndex === null || dragIndex === idx) return;
+    if (dragIndex < 0 || dragIndex >= fields.length) { setDragIndex(null); return; }
     const newFields = [...fields];
     const [moved] = newFields.splice(dragIndex, 1);
+    if (!moved) { setDragIndex(null); return; }
     newFields.splice(idx, 0, moved);
     setFields(newFields);
     setDragIndex(idx);
@@ -270,12 +275,14 @@ export default function FormBuilderPage() {
   const handleDragEnd = () => setDragIndex(null);
 
   // Copy helpers
-  const publicUrl = form ? `${backendUrl}/api/f/${form.slug}` : '';
-  const formPageUrl = form ? `https://stryda.ai/api/f/${form.slug}` : '';
+  const formPageUrl = form ? `${backendUrl}/api/f/${form.slug}` : '';
   const embedCode = form ? `<iframe src="${formPageUrl}" width="100%" height="600" frameborder="0"></iframe>` : '';
 
   const copyToClipboard = (text: string, type: 'url' | 'embed') => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(text).catch(() => {
+      showToast('error', 'Failed to copy to clipboard');
+      return;
+    });
     if (type === 'url') { setCopiedUrl(true); setTimeout(() => setCopiedUrl(false), 2000); }
     else { setCopiedEmbed(true); setTimeout(() => setCopiedEmbed(false), 2000); }
   };
@@ -432,7 +439,7 @@ export default function FormBuilderPage() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Form Name</label>
-                  <Input value={name} onChange={e => setName(e.target.value)} placeholder="Form name" />
+                  <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Customer Feedback, Bug Report, Contact Us" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Description</label>
@@ -757,7 +764,7 @@ export default function FormBuilderPage() {
               <h3 className="text-sm font-semibold mb-3">QR Code</h3>
               <div className="w-44 h-44 bg-muted border border-border rounded-lg flex items-center justify-center p-3">
                 <QRCodeSVG
-                  value={`https://stryda.ai/api/f/${form.slug}`}
+                  value={formPageUrl}
                   size={160}
                   bgColor="transparent"
                   fgColor="currentColor"
@@ -819,7 +826,13 @@ export default function FormBuilderPage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">No submissions yet</p>
+                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+                  <div className="w-12 h-12 rounded-xl bg-muted/50 flex items-center justify-center mb-3">
+                    <FileText size={22} className="opacity-40" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-medium">No submissions yet</p>
+                  <p className="text-xs mt-1 max-w-xs text-center">Share this form&apos;s public link to start collecting responses. Submissions will appear here in real time.</p>
+                </div>
               )}
             </div>
           </div>

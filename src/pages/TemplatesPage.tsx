@@ -420,9 +420,16 @@ export default function TemplatesPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-20">
-          <BookTemplate size={28} className="text-muted-foreground/30 mx-auto mb-4" aria-hidden="true" />
-          <p className="text-muted-foreground">{searchQuery ? 'No templates match your search' : 'No templates in this category'}</p>
+        <div className="text-center py-20 max-w-sm mx-auto">
+          <div className="w-14 h-14 bg-muted/50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+            <BookTemplate size={24} className="text-muted-foreground/40" aria-hidden="true" />
+          </div>
+          <p className="text-sm font-medium text-muted-foreground mb-1">{searchQuery ? 'No templates match your search' : 'No templates in this category'}</p>
+          <p className="text-xs text-muted-foreground/60">
+            {searchQuery
+              ? 'Try a broader search term or browse a different category.'
+              : 'Browse "All" to see every available template, or try a different category.'}
+          </p>
         </div>
       ) : (
         <>

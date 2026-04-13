@@ -44,12 +44,15 @@ export default function ConnectionsPage() {
   const [apiKeyModal, setApiKeyModal] = useState<CatalogApp | null>(null);
   const [apiKeyValue, setApiKeyValue] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const [sortBy, setSortBy] = useState<'name' | 'category' | 'actions' | 'triggers'>('name');
 
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ type, msg });
-    setTimeout(() => setToast(null), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
   };
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
 
   const connectedIds = new Set(connections.map(c => c.provider));
 
@@ -121,7 +124,7 @@ export default function ConnectionsPage() {
       showToast('success', 'Token refreshed');
       fetchData();
     } catch (e) {
-      showToast('error', (e as Error).message);
+      showToast('error', (e as Error).message || 'Failed to refresh token. Please try again.');
     } finally {
       setRefreshingId(null);
     }
@@ -144,7 +147,7 @@ export default function ConnectionsPage() {
         const { authorize_url } = await integrationsApi.getOAuthUrl(app.id, redirectUri);
         window.location.href = authorize_url;
       } catch (e) {
-        showToast('error', (e as Error).message);
+        showToast('error', (e as Error).message || 'Failed to start OAuth flow. Please try again.');
         setConnectingId(null);
       }
       return;
@@ -157,7 +160,7 @@ export default function ConnectionsPage() {
       showToast('success', `${app.name} connected`);
       fetchData();
     } catch (e) {
-      showToast('error', (e as Error).message);
+      showToast('error', (e as Error).message || `Failed to connect ${app.name}. Please try again.`);
     } finally {
       setConnectingId(null);
     }
@@ -174,7 +177,7 @@ export default function ConnectionsPage() {
       setApiKeyValue('');
       fetchData();
     } catch (e) {
-      showToast('error', (e as Error).message);
+      showToast('error', (e as Error).message || 'Failed to connect with API key. Please check your key and try again.');
     } finally {
       setConnectingId(null);
     }
@@ -188,7 +191,7 @@ export default function ConnectionsPage() {
       showToast('success', 'Disconnected');
       fetchData();
     } catch (e) {
-      showToast('error', (e as Error).message);
+      showToast('error', (e as Error).message || 'Failed to disconnect. Please try again.');
     } finally {
       setDisconnectingId(null);
     }
@@ -295,7 +298,7 @@ export default function ConnectionsPage() {
                 <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground"><X size={16} aria-hidden="true" /></button>
               </div>
               <Input type="password" value={apiKeyValue} onChange={e => setApiKeyValue(e.target.value)}
-                placeholder="Paste your API key" autoFocus className="mb-3 font-mono" />
+                placeholder="Paste your API key" autoFocus className="mb-3 font-mono" aria-label={`API key for ${apiKeyModal.name}`} />
               {apiKeyModal.api_key_url && (
                 <a href={apiKeyModal.api_key_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-4">
                   Get your {apiKeyModal.name} API key <ExternalLink size={10} aria-hidden="true" />
@@ -414,12 +417,12 @@ export default function ConnectionsPage() {
                     {bulkDisconnecting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Unplug size={12} aria-hidden="true" />}
                     Disconnect Selected
                   </Button>
-                  <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear</button>
+                  <button onClick={() => setSelectedIds(new Set())} aria-label="Clear selection" className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear</button>
                 </div>
               )}
               {connectedApps.length > 1 && selectedIds.size === 0 && (
                 <div className="flex items-center mb-3">
-                  <button onClick={() => setSelectedIds(new Set(connectedApps.map(a => a.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+                  <button onClick={() => setSelectedIds(new Set(connectedApps.map(a => a.id)))} aria-label={`Select all ${connectedApps.length} connected integrations`} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                     Select all ({connectedApps.length})
                   </button>
                 </div>
@@ -449,17 +452,17 @@ export default function ConnectionsPage() {
                       </div>
                       {isExpired ? (
                         <Badge variant="destructive" className="text-[10px] shrink-0 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-red-400" aria-hidden="true" />
                           Expired
                         </Badge>
                       ) : expiresSoon ? (
                         <Badge variant="warning" className="text-[10px] shrink-0 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" aria-hidden="true" />
                           Expiring
                         </Badge>
                       ) : (
                         <Badge variant="success" className="text-[10px] shrink-0 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                           Connected
                         </Badge>
                       )}
@@ -570,7 +573,7 @@ export default function ConnectionsPage() {
                       item === 'ellipsis' ? (
                         <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
                       ) : (
-                        <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                        <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)} aria-label={`Page ${item}`} aria-current={item === safePage ? 'page' : undefined}>
                           {item}
                         </Button>
                       )

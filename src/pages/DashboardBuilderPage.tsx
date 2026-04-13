@@ -124,6 +124,7 @@ function renderWidget(widget: Widget) {
     case 'line_chart': return <LineChartWidget widget={widget} />;
     case 'table': return <TableWidget widget={widget} />;
     case 'counter': return <CounterWidget widget={widget} />;
+    default: return <div className="p-4 text-sm text-muted-foreground">Unsupported widget type</div>;
   }
 }
 
@@ -132,10 +133,13 @@ export default function DashboardBuilderPage() {
   const [showAddWidget, setShowAddWidget] = useState(false);
   const [editingWidget, setEditingWidget] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
-    setTimeout(() => setToast(null), 3000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
   }, []);
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
 
   const addWidget = (type: WidgetType) => {
     const sources = Object.keys(SAMPLE_DATA);
@@ -311,7 +315,7 @@ export default function DashboardBuilderPage() {
             <BarChart3 size={32} className="opacity-40" aria-hidden="true" />
           </div>
           <p className="text-sm font-medium">No widgets yet</p>
-          <p className="text-xs mt-1">Click "Add Widget" to get started</p>
+          <p className="text-xs mt-1 max-w-xs mx-auto">Build custom dashboards with charts, stats, and tables. Add widgets to visualize workflow runs, costs, approval rates, and more.</p>
         </div>
       )}
     </div>

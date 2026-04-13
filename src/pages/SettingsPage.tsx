@@ -229,17 +229,22 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
 
   useEffect(() => {
     api.settings.getTeamInvites?.()
-      .then((emails: string[]) => setInvitedMembers(emails.map(e => ({ email: e, role: 'editor' as TeamRole }))))
+      .then((raw: unknown) => {
+        const emails = Array.isArray(raw) ? raw as string[] : [];
+        setInvitedMembers(emails.map(e => ({ email: e, role: 'editor' as TeamRole })));
+      })
       .catch(() => { showToast('error', 'Failed to load data'); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleInvite = async () => {
     if (!guardDemo('send team invites')) return;
-    if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!inviteEmail.trim() || !emailRegex.test(inviteEmail.trim())) {
       showToast('error', 'Please enter a valid email address');
       return;
     }
-    if (invitedMembers.some(m => m.email === inviteEmail)) {
+    const normalizedEmail = inviteEmail.trim().toLowerCase();
+    if (invitedMembers.some(m => m.email.toLowerCase() === normalizedEmail)) {
       showToast('error', 'This email has already been invited');
       return;
     }
@@ -602,7 +607,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   }, [confirmRevokeId]);
 
   useEffect(() => {
-    api.platformKeys.list().then(setKeys).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] platform keys:', e); showToast('error', 'Failed to load API keys'); }).finally(() => setLoading(false));
+    api.platformKeys.list().then((raw: unknown) => setKeys(Array.isArray(raw) ? raw : [])).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] platform keys:', e); showToast('error', 'Failed to load API keys'); }).finally(() => setLoading(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreate = async () => {
@@ -771,10 +776,11 @@ export default function SettingsPage() {
   const [googleTesting, setGoogleTesting] = useState(false);
 
   useEffect(() => {
-    api.settings.getProviderKeys?.().then(keys => {
-      const anthKey = keys?.find((k: { provider: string }) => k.provider === 'anthropic');
-      const oaiKey = keys?.find((k: { provider: string }) => k.provider === 'openai');
-      const gKey = keys?.find((k: { provider: string }) => k.provider === 'google');
+    api.settings.getProviderKeys?.().then((raw: unknown) => {
+      const keys = Array.isArray(raw) ? raw : [];
+      const anthKey = keys.find((k: { provider: string }) => k.provider === 'anthropic');
+      const oaiKey = keys.find((k: { provider: string }) => k.provider === 'openai');
+      const gKey = keys.find((k: { provider: string }) => k.provider === 'google');
       if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
       if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
       if (gKey) { setGoogleKey(gKey.key_prefix); setGoogleSaved(true); }
@@ -788,6 +794,10 @@ export default function SettingsPage() {
 
   const handleProfileSave = async () => {
     if (!guardDemo('update settings')) return;
+    if (profileSaving) return;
+    const trimmedName = profileName.trim();
+    if (!trimmedName) { showToast('error', 'Display name cannot be empty'); return; }
+    if (trimmedName.length > 100) { showToast('error', 'Display name must be 100 characters or fewer'); return; }
     setProfileSaving(true);
     try {
       if (firebaseUser && profileName !== firebaseUser.displayName) await firebaseUpdateProfile(firebaseUser, { displayName: profileName });
@@ -799,6 +809,7 @@ export default function SettingsPage() {
 
   const handlePasswordChange = async () => {
     if (!guardDemo('update settings')) return;
+    if (passwordSaving) return;
     if (!newPassword || newPassword.length < 8) { showToast('error', 'Password must be at least 8 characters'); return; }
     if (newPassword !== confirmPassword) { showToast('error', 'Passwords do not match'); return; }
     if (!firebaseUser?.email) { showToast('error', 'Password change requires an email account'); return; }
@@ -815,13 +826,19 @@ export default function SettingsPage() {
     } finally { setPasswordSaving(false); }
   };
 
+  const [keySaving, setKeySaving] = useState<string | null>(null);
+
   const handleKeySave = async (provider: 'anthropic' | 'openai' | 'google') => {
     if (!guardDemo('save API keys')) return;
+    if (keySaving) return;
+    const isTesting = provider === 'anthropic' ? anthropicTesting : provider === 'openai' ? openaiTesting : googleTesting;
+    if (isTesting) return;
     const key = provider === 'anthropic' ? anthropicKey : provider === 'openai' ? openaiKey : googleKey;
     if (!key) return;
     if (provider === 'anthropic' && anthropicSaved && key.includes('...')) return;
     if (provider === 'openai' && openaiSaved && key.includes('...')) return;
     if (provider === 'google' && googleSaved && key.includes('...')) return;
+    setKeySaving(provider);
     try {
       await api.settings.setProviderKey(provider, key);
       if (provider === 'anthropic') setAnthropicSaved(true);
@@ -830,9 +847,11 @@ export default function SettingsPage() {
       showToast('success', `${provider} key saved`);
     }
     catch (e) { showToast('error', (e as Error).message); }
+    finally { setKeySaving(null); }
   };
 
   const handleKeyTest = async (provider: 'anthropic' | 'openai' | 'google') => {
+    if (keySaving === provider) return;
     const setTesting = provider === 'anthropic' ? setAnthropicTesting : provider === 'openai' ? setOpenaiTesting : setGoogleTesting;
     setTesting(true);
     try {
@@ -843,6 +862,7 @@ export default function SettingsPage() {
   };
 
   const handleExportData = async () => {
+    if (exportingData) return;
     setExportingData(true);
     try {
       const data = await api.settings.exportData();
@@ -858,6 +878,7 @@ export default function SettingsPage() {
   const handleDeleteAccount = async () => {
     if (!guardDemo('delete account')) return;
     if (confirmDelete !== 'delete my account') return;
+    if (deletingAccount) return;
     setDeletingAccount(true);
     try {
       await api.settings.deleteAccount();
@@ -922,7 +943,7 @@ export default function SettingsPage() {
 
       {/* -- Profile -- */}
       {activeTab === 'profile' && (
-        <div className="space-y-6">
+        <div role="tabpanel" aria-label="Profile settings" className="space-y-6">
           <Card>
             <CardHeader><CardTitle>Profile Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -948,12 +969,12 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-muted-foreground mb-1 block">Display Name</label>
-                  <Input value={profileName} onChange={e => setProfileName(e.target.value)} />
+                  <label htmlFor="settings-display-name" className="text-xs text-muted-foreground mb-1 block">Display Name</label>
+                  <Input id="settings-display-name" value={profileName} onChange={e => setProfileName(e.target.value)} aria-label="Display name" />
                 </div>
                 <div>
-                  <label className="text-xs text-muted-foreground mb-1 block">Email Address</label>
-                  <Input type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} />
+                  <label htmlFor="settings-email" className="text-xs text-muted-foreground mb-1 block">Email Address</label>
+                  <Input id="settings-email" type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} aria-label="Email address" />
                 </div>
               </div>
               <Button onClick={handleProfileSave} disabled={profileSaving} className="transition-colors">
@@ -1064,10 +1085,10 @@ export default function SettingsPage() {
               changingPassword ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
             )}>
               <CardContent className="space-y-3 pt-0">
-                <Input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" />
+                <Input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" aria-label="Current password" />
                 <div className="grid grid-cols-2 gap-3">
-                  <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (min 8)" />
-                  <Input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" />
+                  <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (min 8)" aria-label="New password" />
+                  <Input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" aria-label="Confirm new password" />
                 </div>
                 <Button onClick={handlePasswordChange} disabled={passwordSaving} className="transition-colors">
                   {passwordSaving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Updating...</> : <><Save size={14} aria-hidden="true" /> Update Password</>}
@@ -1080,7 +1101,7 @@ export default function SettingsPage() {
 
       {/* -- API Keys -- */}
       {activeTab === 'apikeys' && (
-        <div className="space-y-6">
+        <div role="tabpanel" aria-label="API Keys settings" className="space-y-6">
           <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 px-4 py-3 text-sm text-muted-foreground">
             <p className="font-medium text-foreground mb-1">Which provider should I use?</p>
             <p>Anthropic Claude is recommended for most use cases — best reasoning and instruction following. OpenAI GPT is a solid alternative. Google Gemini offers the lowest cost.</p>
@@ -1102,6 +1123,7 @@ export default function SettingsPage() {
                     value={cfg.key}
                     onChange={e => { cfg.setKey(e.target.value); cfg.setSaved(false); }}
                     placeholder={cfg.placeholder}
+                    aria-label={`${cfg.title}`}
                     className="pr-10 font-mono bg-muted/30 border-border focus:ring-primary/20"
                   />
                   {cfg.saved && <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1"><Check size={10} aria-hidden="true" /> Key saved and encrypted on server</p>}
@@ -1110,8 +1132,8 @@ export default function SettingsPage() {
                   </button>
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={() => handleKeySave(cfg.provider)} disabled={!cfg.key} className="transition-colors"><Save size={14} aria-hidden="true" /> Save</Button>
-                  <Button variant="outline" onClick={() => handleKeyTest(cfg.provider)} disabled={!cfg.key || cfg.testing} className="transition-colors">
+                  <Button onClick={() => handleKeySave(cfg.provider)} disabled={!cfg.key || keySaving === cfg.provider || cfg.testing} className="transition-colors">{keySaving === cfg.provider ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save</>}</Button>
+                  <Button variant="outline" onClick={() => handleKeyTest(cfg.provider)} disabled={!cfg.key || cfg.testing || keySaving === cfg.provider} className="transition-colors">
                     {cfg.testing ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Testing...</> : <><TestTube size={14} aria-hidden="true" /> Test</>}
                   </Button>
                 </div>
@@ -1140,7 +1162,7 @@ export default function SettingsPage() {
 
       {/* -- Danger -- */}
       {activeTab === 'danger' && (
-        <div className="space-y-6">
+        <div role="tabpanel" aria-label="Danger zone settings" className="space-y-6">
           <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-2">
             <div className="flex items-center gap-2 text-destructive mb-1">
               <AlertTriangle size={16} aria-hidden="true" />

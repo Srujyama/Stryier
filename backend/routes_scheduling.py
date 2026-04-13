@@ -74,8 +74,11 @@ def _compute_slots(
     for window in day_windows:
         start_parts = window.get("start", "09:00").split(":")
         end_parts = window.get("end", "17:00").split(":")
-        window_start = datetime.combine(target_date, time(int(start_parts[0]), int(start_parts[1])))
-        window_end = datetime.combine(target_date, time(int(end_parts[0]), int(end_parts[1])))
+        try:
+            window_start = datetime.combine(target_date, time(int(start_parts[0]), int(start_parts[1])), tzinfo=timezone.utc)
+            window_end = datetime.combine(target_date, time(int(end_parts[0]), int(end_parts[1])), tzinfo=timezone.utc)
+        except (ValueError, IndexError):
+            continue  # Skip malformed availability windows
 
         cursor = window_start
         while cursor + duration <= window_end:
@@ -83,7 +86,7 @@ def _compute_slots(
             slot_end = cursor + duration
 
             # Check if slot is in the past
-            if slot_start.replace(tzinfo=timezone.utc) < now_utc:
+            if slot_start < now_utc:
                 cursor = cursor + duration + buffer
                 continue
 
@@ -702,8 +705,8 @@ async def get_public_slots(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.")
 
-    # Check max_days_ahead
-    today = date.today()
+    # Check max_days_ahead (use UTC date for consistency)
+    today = datetime.now(timezone.utc).date()
     if target_date < today:
         raise HTTPException(status_code=400, detail="Cannot book in the past")
     if (target_date - today).days > page.max_days_ahead:

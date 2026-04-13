@@ -42,14 +42,11 @@ export default class ErrorBoundary extends Component<Props, State> {
               {this.state.error?.message || 'An unexpected error occurred'}
             </p>
             <button
-              onClick={() => {
-                this.setState({ hasError: false, error: null });
-                window.location.reload();
-              }}
+              onClick={() => window.location.reload()}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-secondary text-sm font-medium hover:bg-secondary/80 transition-colors"
               aria-label="Reload page to recover from error"
             >
-              <RefreshCcw size={14} /> Reload Page
+              <RefreshCcw size={14} aria-hidden="true" /> Reload Page
             </button>
           </div>
         </div>

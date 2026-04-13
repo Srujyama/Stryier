@@ -95,14 +95,14 @@ export default function EmailPage() {
     if (inboxFilter === 'starred' && !e.is_starred) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return e.subject.toLowerCase().includes(q) || e.from.toLowerCase().includes(q);
+      return (e.subject ?? '').toLowerCase().includes(q) || (e.from ?? '').toLowerCase().includes(q);
     }
     return true;
   }).sort((a, b) => {
     switch (inboxSortBy) {
       case 'oldest': return (a.sent_at || '').localeCompare(b.sent_at || '');
-      case 'subject': return a.subject.localeCompare(b.subject);
-      case 'sender': return a.from.localeCompare(b.from);
+      case 'subject': return (a.subject ?? '').localeCompare(b.subject ?? '');
+      case 'sender': return (a.from ?? '').localeCompare(b.from ?? '');
       default: return (b.sent_at || '').localeCompare(a.sent_at || '');
     }
   });
@@ -250,6 +250,8 @@ export default function EmailPage() {
                 <button
                   key={tab.key}
                   onClick={() => setInboxFilter(tab.key)}
+                  aria-label={`Filter: ${tab.label} (${tab.count})`}
+                  aria-pressed={inboxFilter === tab.key}
                   className={cn(
                     'px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5',
                     inboxFilter === tab.key
@@ -280,12 +282,12 @@ export default function EmailPage() {
               <Button size="sm" variant="destructive" onClick={handleBulkDelete} className="gap-1.5 h-7 text-xs">
                 <Trash2 size={12} aria-hidden="true" /> Delete
               </Button>
-              <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+              <button onClick={() => setSelectedIds(new Set())} aria-label="Clear email selection" className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
             </div>
           )}
           {filteredInbox.length > 1 && selectedIds.size === 0 && (
             <div className="flex items-center">
-              <button onClick={() => setSelectedIds(new Set(filteredInbox.map(e => e.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+              <button onClick={() => setSelectedIds(new Set(filteredInbox.map(e => e.id)))} aria-label={`Select all ${filteredInbox.length} emails`} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                 Select all ({filteredInbox.length})
               </button>
             </div>
@@ -299,7 +301,15 @@ export default function EmailPage() {
                   <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
                     <Inbox size={24} className="opacity-40" aria-hidden="true" />
                   </div>
-                  <p className="text-sm font-medium">No emails found</p>
+                  <p className="text-sm font-medium">
+                    {searchQuery.trim()
+                      ? `No emails matching "${searchQuery.trim()}"`
+                      : inboxFilter === 'unread'
+                        ? 'No unread emails'
+                        : inboxFilter === 'starred'
+                          ? 'No starred emails'
+                          : 'Your inbox is empty'}
+                  </p>
                 </div>
               ) : (
                 <div className="divide-y">
@@ -316,6 +326,7 @@ export default function EmailPage() {
 
                       {/* Star */}
                       <button onClick={e => { e.stopPropagation(); setInbox(prev => prev.map(m => m.id === email.id ? { ...m, is_starred: !m.is_starred } : m)); }}
+                        aria-label={email.is_starred ? `Unstar email from ${email.from}` : `Star email from ${email.from}`}
                         className={`shrink-0 ${email.is_starred ? 'text-amber-400' : 'text-muted-foreground/20 hover:text-muted-foreground/50'} transition-colors`}>
                         <Star size={14} fill={email.is_starred ? 'currentColor' : 'none'} aria-hidden="true" />
                       </button>
@@ -338,7 +349,7 @@ export default function EmailPage() {
                         <p className={`text-sm truncate ${!email.is_read ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
                           {email.subject}
                         </p>
-                        <p className="text-xs text-muted-foreground/70 truncate mt-0.5">{email.body.slice(0, 80)}</p>
+                        <p className="text-xs text-muted-foreground/70 truncate mt-0.5">{(email.body ?? '').slice(0, 80)}</p>
                       </div>
                     </button>
                   ))}
@@ -368,7 +379,7 @@ export default function EmailPage() {
                 <div className="p-4 border-b bg-muted/20">
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="font-semibold text-sm text-foreground">{selectedEmail.subject}</h3>
-                    <button onClick={() => setSelectedEmail(null)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
+                    <button onClick={() => setSelectedEmail(null)} aria-label="Close email detail" className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
                       <X size={14} aria-hidden="true" />
                     </button>
                   </div>
@@ -410,12 +421,13 @@ export default function EmailPage() {
           {showNewTemplate && (
             <Card className="p-5 space-y-4 border-dashed border-2 rounded-xl">
               <h3 className="text-sm font-semibold text-foreground">Create Template</h3>
-              <Input placeholder="Template name" value={newTemplate.name} onChange={e => setNewTemplate(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
-              <Input placeholder="Subject (use {{variable}} for placeholders)" value={newTemplate.subject} onChange={e => setNewTemplate(p => ({ ...p, subject: e.target.value }))} className="h-9 rounded-lg" />
+              <Input placeholder="Template name" aria-label="Template name" value={newTemplate.name} onChange={e => setNewTemplate(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
+              <Input placeholder="Subject (use {{variable}} for placeholders)" aria-label="Template subject" value={newTemplate.subject} onChange={e => setNewTemplate(p => ({ ...p, subject: e.target.value }))} className="h-9 rounded-lg" />
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs text-muted-foreground mb-1.5 block font-medium">Body</label>
                   <textarea value={newTemplate.body} onChange={e => setNewTemplate(p => ({ ...p, body: e.target.value }))}
+                    aria-label="Template body"
                     className="w-full h-40 bg-muted/20 border rounded-xl p-4 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
                     placeholder="Email body (use {{variable}} for placeholders)..." />
                 </div>
@@ -499,20 +511,21 @@ export default function EmailPage() {
               </div>
 
               {campaignStep === 0 && (
-                <Input placeholder="Campaign name" value={newCampaign.name} onChange={e => setNewCampaign(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
+                <Input placeholder="Campaign name" aria-label="Campaign name" value={newCampaign.name} onChange={e => setNewCampaign(p => ({ ...p, name: e.target.value }))} className="h-9 rounded-lg" />
               )}
               {campaignStep === 1 && (
                 <select value={newCampaign.template_id} onChange={e => setNewCampaign(p => ({ ...p, template_id: e.target.value }))}
+                  aria-label="Select campaign template"
                   className="w-full h-9 rounded-lg border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30">
                   <option value="">Select template...</option>
                   {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               )}
               {campaignStep === 2 && (
-                <Input placeholder="Audience filter (e.g. tag:customer)" value={newCampaign.audience_filter} onChange={e => setNewCampaign(p => ({ ...p, audience_filter: e.target.value }))} className="h-9 rounded-lg" />
+                <Input placeholder="Audience filter (e.g. tag:customer)" aria-label="Audience filter" value={newCampaign.audience_filter} onChange={e => setNewCampaign(p => ({ ...p, audience_filter: e.target.value }))} className="h-9 rounded-lg" />
               )}
               {campaignStep === 3 && (
-                <Input type="datetime-local" value={newCampaign.schedule} onChange={e => setNewCampaign(p => ({ ...p, schedule: e.target.value }))} className="h-9 rounded-lg" />
+                <Input type="datetime-local" aria-label="Campaign schedule date and time" value={newCampaign.schedule} onChange={e => setNewCampaign(p => ({ ...p, schedule: e.target.value }))} className="h-9 rounded-lg" />
               )}
 
               <div className="flex gap-2">
@@ -593,7 +606,7 @@ export default function EmailPage() {
 
       {/* Delete template confirmation */}
       {confirmDeleteTemplate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteTemplate(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteTemplate(null)} onKeyDown={e => { if (e.key === 'Escape') setConfirmDeleteTemplate(null); }} role="presentation">
           <div role="alertdialog" aria-modal="true" aria-labelledby="delete-template-title" className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
@@ -617,7 +630,7 @@ export default function EmailPage() {
 
       {/* Delete campaign confirmation */}
       {confirmDeleteCampaign && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteCampaign(null)}>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteCampaign(null)} onKeyDown={e => { if (e.key === 'Escape') setConfirmDeleteCampaign(null); }} role="presentation">
           <div role="alertdialog" aria-modal="true" aria-labelledby="delete-campaign-title" className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">

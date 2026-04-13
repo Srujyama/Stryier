@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
-import { authedFetch as apiFetch } from '../lib/authedFetch';
+import { authedFetch as apiFetch, waitForAuth } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -90,6 +90,7 @@ interface EscalationConfig {
 const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 async function apiBlobFetch(path: string): Promise<Blob> {
+  await waitForAuth();
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Not authenticated');
   const res = await fetch(`${backendUrl}${path}`, {
@@ -222,6 +223,12 @@ export default function ChatbotEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
+  // Mounted ref (guard setState after unmount)
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const [chatbot, setChatbot] = useState<Chatbot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -284,10 +291,23 @@ export default function ChatbotEditorPage() {
   const [exporting, setExporting] = useState(false);
   const [governanceError, setGovernanceError] = useState('');
 
-  const showToast = (type: 'success' | 'error', message: string) => {
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    if (!mountedRef.current) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ type, message });
-    setTimeout(() => setToast(null), 3000);
-  };
+    toastTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setToast(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // ── Load chatbot ──
   const fetchChatbot = useCallback(() => {
@@ -384,7 +404,8 @@ export default function ChatbotEditorPage() {
   // ── Save handlers ──
   const handleSave = async () => {
     if (!guardDemo('save chatbots')) return;
-    if (!id) return;
+    if (!id || saving) return;
+    if (!model) { showToast('error', 'Please select a model'); return; }
     setSaving(true);
     try {
       const updated = await apiFetch<Chatbot>(`/api/chatbots/${id}`, {
@@ -396,18 +417,20 @@ export default function ChatbotEditorPage() {
           avatar_url: avatarUrl, is_active: isActive,
         }),
       });
+      if (!mountedRef.current) return;
       setChatbot(updated);
       showToast('success', 'Chatbot saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', `Save failed: ${(e as Error).message}`);
     } finally {
-      setSaving(false);
+      if (mountedRef.current) setSaving(false);
     }
   };
 
   const handleFetchUrl = async () => {
     const url = fetchUrl.trim();
-    if (!url) return;
+    if (!url || fetchingUrl) return;
     if (!/^https?:\/\/.+/i.test(url)) {
       showToast('error', 'Please enter a valid URL starting with http:// or https://');
       return;
@@ -418,6 +441,7 @@ export default function ChatbotEditorPage() {
         method: 'POST',
         body: JSON.stringify({ url }),
       });
+      if (!mountedRef.current) return;
       const text = (result.text || '').trim();
       if (!text) {
         showToast('error', 'No text content found at that URL');
@@ -428,15 +452,16 @@ export default function ChatbotEditorPage() {
         showToast('success', `Added ${text.length.toLocaleString()} characters from ${result.title || url}`);
       }
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', `Failed to fetch URL: ${(e as Error).message}`);
     } finally {
-      setFetchingUrl(false);
+      if (mountedRef.current) setFetchingUrl(false);
     }
   };
 
   const handleSaveModeration = async () => {
     if (!guardDemo('save moderation settings')) return;
-    if (!id) return;
+    if (!id || moderationSaving) return;
     setModerationSaving(true);
     try {
       await apiFetch(`/api/chatbots/${id}/moderation`, {
@@ -446,36 +471,41 @@ export default function ChatbotEditorPage() {
           moderation_config: moderationConfig,
         }),
       });
+      if (!mountedRef.current) return;
       showToast('success', 'Moderation settings saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', `Failed: ${(e as Error).message}`);
     } finally {
-      setModerationSaving(false);
+      if (mountedRef.current) setModerationSaving(false);
     }
   };
 
   const handleSaveEscalation = async () => {
     if (!guardDemo('save escalation settings')) return;
-    if (!id) return;
+    if (!id || escalationSaving) return;
     setEscalationSaving(true);
     try {
       await apiFetch(`/api/chatbots/${id}/escalation`, {
         method: 'PUT',
         body: JSON.stringify({ escalation_config: escalationConfig }),
       });
+      if (!mountedRef.current) return;
       showToast('success', 'Escalation settings saved');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', `Failed: ${(e as Error).message}`);
     } finally {
-      setEscalationSaving(false);
+      if (mountedRef.current) setEscalationSaving(false);
     }
   };
 
   const handleExport = async () => {
-    if (!id) return;
+    if (!id || exporting) return;
     setExporting(true);
     try {
       const blob = await apiBlobFetch(`/api/chatbots/${id}/export`);
+      if (!mountedRef.current) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -486,15 +516,17 @@ export default function ChatbotEditorPage() {
       URL.revokeObjectURL(url);
       showToast('success', 'Export downloaded');
     } catch (e) {
+      if (!mountedRef.current) return;
       showToast('error', `Export failed: ${(e as Error).message}`);
     } finally {
-      setExporting(false);
+      if (mountedRef.current) setExporting(false);
     }
   };
 
   const handleTestSend = async () => {
     if (!guardDemo('test chatbots')) return;
     if (!chatInput.trim() || chatSending || !id) return;
+    if (!model) { showToast('error', 'Please select a model before testing'); return; }
     const userMsg: ChatMessage = { role: 'user', content: chatInput.trim() };
     setChatMessages(prev => [...prev, userMsg]);
     setChatInput('');
@@ -504,20 +536,32 @@ export default function ChatbotEditorPage() {
         method: 'POST',
         body: JSON.stringify({ message: userMsg.content }),
       });
-      setChatMessages(prev => [...prev, { role: 'assistant', content: res.response }]);
+      if (!mountedRef.current) return;
+      setChatMessages(prev => [...prev, { role: 'assistant', content: res.response ?? '' }]);
     } catch (e) {
+      if (!mountedRef.current) return;
       setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${(e as Error).message}` }]);
     } finally {
-      setChatSending(false);
+      if (mountedRef.current) setChatSending(false);
     }
   };
 
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleCopyEmbed = () => {
     const embedCode = `<script src="https://stryda.ai/embed.js" data-chatbot-id="${chatbot?.embed_id || id}"></script>`;
     navigator.clipboard.writeText(embedCode);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setCopied(false);
+      copiedTimerRef.current = null;
+    }, 2000);
   };
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   const widgetTextColor = shouldUseWhiteText(primaryColor) ? '#ffffff' : '#1a1a1a';
   const widgetSubTextColor = shouldUseWhiteText(primaryColor) ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)';
@@ -639,7 +683,7 @@ export default function ChatbotEditorPage() {
       <div className="flex-1 overflow-y-auto bg-background max-h-[calc(100vh-120px)]">
         {/* -- Setup Tab -- */}
         {activeTab === 'setup' && (
-          <div className="max-w-2xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-fade-in">
+          <div role="tabpanel" aria-label="Setup" className="max-w-2xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-fade-in">
             <div>
               <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Name</label>
               <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Support Bot, Sales Assistant" aria-label="Chatbot name" />
@@ -690,7 +734,7 @@ export default function ChatbotEditorPage() {
 
         {/* -- Knowledge Tab -- */}
         {activeTab === 'knowledge' && (
-          <div className="max-w-2xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-fade-in">
+          <div role="tabpanel" aria-label="Knowledge" className="max-w-2xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-fade-in">
             <div>
               <h2 className="text-lg font-semibold text-foreground mb-1">Knowledge Base</h2>
               <p className="text-sm text-muted-foreground mb-4">
@@ -739,7 +783,7 @@ export default function ChatbotEditorPage() {
 
         {/* -- Appearance Tab -- */}
         {activeTab === 'appearance' && (
-          <div className="max-w-5xl mx-auto p-8 animate-fade-in">
+          <div role="tabpanel" aria-label="Appearance" className="max-w-5xl mx-auto p-8 animate-fade-in">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Settings */}
               <div className="space-y-6">
@@ -892,7 +936,7 @@ export default function ChatbotEditorPage() {
 
         {/* -- Deploy Tab -- */}
         {activeTab === 'deploy' && (
-          <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 animate-fade-in">
+          <div role="tabpanel" aria-label="Deploy" className="max-w-5xl mx-auto px-4 sm:px-8 py-8 animate-fade-in">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Left: settings + embed */}
               <div className="space-y-6">
@@ -984,24 +1028,28 @@ export default function ChatbotEditorPage() {
                         </p>
                       </div>
                     )}
-                    {chatMessages.map((msg, i) => (
-                      <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'gap-2'}`}>
-                        {msg.role === 'assistant' && (
-                          <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                            <Bot size={10} className="text-primary" aria-hidden="true" />
+                    {chatMessages.map((msg, i) => {
+                      const role = msg.role ?? 'assistant';
+                      const content = msg.content ?? '';
+                      return (
+                        <div key={i} className={`flex ${role === 'user' ? 'justify-end' : 'gap-2'}`}>
+                          {role === 'assistant' && (
+                            <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                              <Bot size={10} className="text-primary" aria-hidden="true" />
+                            </div>
+                          )}
+                          <div
+                            className={`rounded-lg px-3 py-2 text-sm max-w-[85%] sm:max-w-[80%] ${
+                              role === 'user'
+                                ? 'bg-primary/15 text-foreground rounded-tr-none'
+                                : 'bg-muted text-foreground rounded-tl-none'
+                            }`}
+                          >
+                            <p className="whitespace-pre-wrap break-words">{content}</p>
                           </div>
-                        )}
-                        <div
-                          className={`rounded-lg px-3 py-2 text-sm max-w-[85%] sm:max-w-[80%] ${
-                            msg.role === 'user'
-                              ? 'bg-primary/15 text-foreground rounded-tr-none'
-                              : 'bg-muted text-foreground rounded-tl-none'
-                          }`}
-                        >
-                          <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                     {chatSending && (
                       <div className="flex gap-2">
                         <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -1043,7 +1091,7 @@ export default function ChatbotEditorPage() {
 
         {/* ═══════════════════ Governance Tab ═══════════════════ */}
         {activeTab === 'governance' && (
-          <div className="max-w-3xl mx-auto px-4 sm:px-8 py-8 space-y-5 animate-fade-in">
+          <div role="tabpanel" aria-label="Governance" className="max-w-3xl mx-auto px-4 sm:px-8 py-8 space-y-5 animate-fade-in">
 
             {/* ── Governance error banner ── */}
             {governanceError && (
@@ -1105,7 +1153,7 @@ export default function ChatbotEditorPage() {
                     {feedbackLoading ? (
                       <p className="text-xs text-muted-foreground py-3">Loading...</p>
                     ) : feedback.length === 0 ? (
-                      <p className="text-xs text-muted-foreground py-3">No feedback yet.</p>
+                      <p className="text-xs text-muted-foreground py-3">No feedback yet. Users can rate chatbot responses with thumbs up/down when feedback is enabled.</p>
                     ) : (
                       <div className="space-y-2 max-h-[200px] overflow-y-auto">
                         {feedback.slice(0, 10).map((fb, i) => (
@@ -1150,6 +1198,7 @@ export default function ChatbotEditorPage() {
                         type="checkbox"
                         checked={moderationConfig.block_profanity}
                         onChange={e => setModerationConfig(c => ({ ...c, block_profanity: e.target.checked }))}
+                        aria-label="Block profanity"
                         className="rounded border-border text-primary focus:ring-primary"
                       />
                       <span className="text-sm text-foreground">Block Profanity</span>
@@ -1324,20 +1373,24 @@ export default function ChatbotEditorPage() {
                         </button>
                         {expandedConv === conv.session_id && conv.messages && (
                           <div className="border-t border-border px-4 py-3 space-y-2 max-h-[250px] overflow-y-auto bg-card/50">
-                            {conv.messages.map((msg, mi) => (
-                              <div key={mi} className={`flex ${msg.role === 'user' ? 'justify-end' : 'gap-2'}`}>
-                                {msg.role !== 'user' && (
-                                  <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                                    <Bot size={8} className="text-primary" aria-hidden="true" />
+                            {conv.messages.map((msg, mi) => {
+                              const role = msg.role ?? 'assistant';
+                              const content = msg.content ?? '';
+                              return (
+                                <div key={mi} className={`flex ${role === 'user' ? 'justify-end' : 'gap-2'}`}>
+                                  {role !== 'user' && (
+                                    <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                                      <Bot size={8} className="text-primary" aria-hidden="true" />
+                                    </div>
+                                  )}
+                                  <div className={`rounded-lg px-2.5 py-1.5 text-xs max-w-[80%] ${
+                                    role === 'user' ? 'bg-primary/15 text-foreground' : 'bg-muted text-foreground'
+                                  }`}>
+                                    {content}
                                   </div>
-                                )}
-                                <div className={`rounded-lg px-2.5 py-1.5 text-xs max-w-[80%] ${
-                                  msg.role === 'user' ? 'bg-primary/15 text-foreground' : 'bg-muted text-foreground'
-                                }`}>
-                                  {msg.content}
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>

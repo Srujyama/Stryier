@@ -128,7 +128,8 @@ export default function ApiGatewayPage() {
     setSelectedEndpoint(ep);
     setLogsLoading(true);
     try {
-      const l = await apiFetch<GatewayLog[]>(`/api/gateway/endpoints/${ep.id}/logs`);
+      const raw = await apiFetch<GatewayLog[] | { items: GatewayLog[]; logs: GatewayLog[] }>(`/api/gateway/endpoints/${ep.id}/logs`);
+      const l = Array.isArray(raw) ? raw : (raw as { items?: GatewayLog[]; logs?: GatewayLog[] }).items ?? (raw as { logs?: GatewayLog[] }).logs ?? [];
       setLogs(l);
     } catch (e) {
       setLogs([]);

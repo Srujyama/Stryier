@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -8,15 +9,30 @@ import {
   Globe,
   Settings,
   CheckCircle2,
+  KeyRound,
+  ShieldCheck,
+  Link2,
+  FileSpreadsheet,
+  GitBranch,
+  Users,
+  BookOpen,
+  AlertTriangle,
+  RefreshCw,
+  Zap,
 } from 'lucide-react';
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
     <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-950 dark:bg-zinc-950">
       <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.03]">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{language}</span>
+        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wide">{language}</span>
+        <button onClick={handleCopy} className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06]">
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-foreground">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -56,6 +72,71 @@ export default function Integrations() {
           external services. Use built-in connectors or make HTTP requests to any API.
         </p>
       </div>
+
+      {/* Connection Methods */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Connection Methods</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Stryda supports three ways to connect external apps. The method depends on what the
+          target service supports.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* OAuth2 */}
+          <div className="border border-border rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <ShieldCheck size={20} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-base font-semibold text-foreground">OAuth2</h3>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Used by Slack, Google, GitHub, and most SaaS apps. Click <strong>Connect</strong> in
+              Settings, authorize in the popup window, and Stryda securely stores the
+              refresh token. Tokens are automatically refreshed before they expire.
+            </p>
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">Supported services</p>
+              <p>Slack, Gmail, Google Sheets, GitHub, HubSpot, Notion, Salesforce, and more</p>
+            </div>
+          </div>
+          {/* API Key */}
+          <div className="border border-border rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <KeyRound size={20} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-base font-semibold text-foreground">API Key</h3>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Used by Anthropic, OpenAI, and custom APIs. Paste your key into the connection
+              form and it is saved encrypted in the secrets vault. Keys are injected into
+              requests at runtime and never logged.
+            </p>
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">Supported services</p>
+              <p>Anthropic, OpenAI, SendGrid, Twilio, Stripe, and any REST API</p>
+            </div>
+          </div>
+          {/* Webhook */}
+          <div className="border border-border rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <Link2 size={20} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-base font-semibold text-foreground">Webhook</h3>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Works with any app that can send HTTP requests. Copy the unique webhook URL
+              from your workflow, paste it into the external app's webhook settings, and
+              incoming payloads trigger your workflow automatically.
+            </p>
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">Supported services</p>
+              <p>Any app with outgoing webhooks -- Shopify, Jira, Linear, custom backends</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Categories */}
       <section className="space-y-4">
@@ -177,7 +258,7 @@ export default function Integrations() {
         {
           "type": "button",
           "text": { "type": "plain_text", "text": "Review & Approve" },
-          "url": "https://app.stryda.io/approvals/exec_m4k8n2p1",
+          "url": "https://app.stryda.ai/approvals/exec_m4k8n2p1",
           "style": "primary"
         }
       ]
@@ -197,7 +278,7 @@ export default function Integrations() {
         </div>
 
         <p className="text-muted-foreground leading-relaxed">
-          Stryda supports two email delivery methods: custom SMTP and SendGrid. Configure
+          Stryda supports two email delivery methods: custom SMTP and Resend (recommended). Configure
           your provider under <strong>Settings &gt; Integrations &gt; Email</strong>.
         </p>
 
@@ -215,10 +296,10 @@ export default function Integrations() {
   "from_email": "workflows@company.com"
 }
 
-// SendGrid configuration
+// Resend configuration
 {
-  "provider": "sendgrid",
-  "api_key": "SG.xxxxxxxxxxxx",
+  "provider": "resend",
+  "api_key": "re_xxxxxxxxxxxx",
   "from_name": "Stryda Workflows",
   "from_email": "workflows@company.com"
 }`}
@@ -256,7 +337,7 @@ export default function Integrations() {
         <CodeBlock
           language="bash"
           code={`# Trigger a workflow via webhook
-curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
+curl -X POST https://hooks.stryda.ai/wf_q8k2m1n4 \\
   -H "Content-Type: application/json" \\
   -d '{
     "ticket_id": "T-4521",
@@ -387,7 +468,7 @@ curl -X POST https://hooks.stryda.io/wf_q8k2m1n4 \\
         <CodeBlock
           language="bash"
           code={`# Create a secret via API
-curl -X POST https://api.stryda.io/v1/secrets \\
+curl -X POST https://api.stryda.ai/v1/secrets \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -402,6 +483,238 @@ curl -X POST https://api.stryda.io/v1/secrets \\
   "updated_at": "2025-01-15T14:00:00Z"
 }`}
         />
+      </section>
+
+      {/* Popular Integrations */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Popular Integrations</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          The most commonly used integrations and what they can do inside Stryda workflows.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="border border-border rounded-xl p-5 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <MessageSquare size={18} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">Slack</h3>
+            </div>
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Send messages to channels and users</li>
+              <li>Create channels programmatically</li>
+              <li>Receive notifications and approval prompts</li>
+            </ul>
+          </div>
+          <div className="border border-border rounded-xl p-5 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <Mail size={18} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">Gmail</h3>
+            </div>
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Send emails with dynamic templates</li>
+              <li>Read inbox messages and attachments</li>
+              <li>Trigger workflows on new email</li>
+            </ul>
+          </div>
+          <div className="border border-border rounded-xl p-5 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <FileSpreadsheet size={18} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">Google Sheets</h3>
+            </div>
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Read and write rows to spreadsheets</li>
+              <li>Create new spreadsheets from workflows</li>
+              <li>Use sheet data as workflow input</li>
+            </ul>
+          </div>
+          <div className="border border-border rounded-xl p-5 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <GitBranch size={18} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">GitHub</h3>
+            </div>
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Create issues and pull requests</li>
+              <li>Trigger workflows on PR events</li>
+              <li>Read repository files and metadata</li>
+            </ul>
+          </div>
+          <div className="border border-border rounded-xl p-5 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <Users size={18} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">HubSpot</h3>
+            </div>
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Create and update contacts</li>
+              <li>Manage deals and pipeline stages</li>
+              <li>Trigger workflows on CRM events</li>
+            </ul>
+          </div>
+          <div className="border border-border rounded-xl p-5 space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+                <BookOpen size={18} className="text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold text-foreground">Notion</h3>
+            </div>
+            <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
+              <li>Create and update pages</li>
+              <li>Query and modify databases</li>
+              <li>Sync workflow outputs to Notion</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {/* Using Integrations in Workflows */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+            <Zap size={18} className="text-muted-foreground" />
+          </div>
+          <h2 className="text-2xl font-semibold text-foreground">Using Integrations in Workflows</h2>
+        </div>
+        <p className="text-muted-foreground leading-relaxed">
+          Once a connection is set up, you reference it inside workflow nodes. Each node that
+          interacts with an external service has a <strong>Connection</strong> dropdown where you
+          select the account you authenticated.
+        </p>
+
+        <h3 className="text-lg font-semibold text-foreground">Step-by-step</h3>
+        <ol className="space-y-2 text-sm text-muted-foreground">
+          <li className="flex gap-3">
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">1</span>
+            <span>Add a node to your workflow (e.g., <strong>Send Email</strong>, <strong>Send Slack Message</strong>, or <strong>Create GitHub Issue</strong>).</span>
+          </li>
+          <li className="flex gap-3">
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">2</span>
+            <span>Open the node settings and select your connection from the <strong>Connection</strong> dropdown. If you have multiple accounts (e.g., two Gmail accounts), choose the one you want.</span>
+          </li>
+          <li className="flex gap-3">
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">3</span>
+            <span>Configure the node fields. Use template expressions like <code className="px-1 py-0.5 bg-white/[0.06] rounded text-xs font-mono">{'{{trigger.output.email}}'}</code> to pass data from upstream nodes.</span>
+          </li>
+          <li className="flex gap-3">
+            <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">4</span>
+            <span>Test the node with sample data. Stryda makes a real API call so you can verify the result before going live.</span>
+          </li>
+        </ol>
+
+        <CodeBlock
+          language="json"
+          code={`// Example: Send Email node using a Gmail connection
+{
+  "type": "send_email",
+  "connection": "gmail_main",
+  "config": {
+    "to": ["{{trigger.output.customer_email}}"],
+    "subject": "Your order has shipped",
+    "body_html": "<p>Hi {{trigger.output.name}},</p><p>Your order #{{trigger.output.order_id}} is on its way.</p>"
+  }
+}
+
+// Example: Create GitHub Issue node
+{
+  "type": "create_github_issue",
+  "connection": "github_org",
+  "config": {
+    "repo": "acme/backend",
+    "title": "Bug: {{classify.output.title}}",
+    "body": "{{summarize.output}}",
+    "labels": ["bug", "auto-triaged"]
+  }
+}`}
+        />
+      </section>
+
+      {/* Troubleshooting Connections */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-zinc-500/10 flex items-center justify-center">
+            <AlertTriangle size={18} className="text-muted-foreground" />
+          </div>
+          <h2 className="text-2xl font-semibold text-foreground">Troubleshooting Connections</h2>
+        </div>
+        <p className="text-muted-foreground leading-relaxed">
+          Common connection issues and how to resolve them.
+        </p>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="text-left py-3 pr-4 font-semibold text-foreground">Error</th>
+                <th className="text-left py-3 pr-4 font-semibold text-foreground">Cause</th>
+                <th className="text-left py-3 font-semibold text-foreground">Fix</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.06]">
+              <tr>
+                <td className="py-3 pr-4 font-medium text-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <RefreshCw size={14} className="text-muted-foreground" />
+                    Connection expired
+                  </div>
+                </td>
+                <td className="py-3 pr-4 text-muted-foreground">
+                  The OAuth2 refresh token was revoked or has expired after a long period of inactivity.
+                </td>
+                <td className="py-3 text-muted-foreground">
+                  Go to <strong>Settings &gt; Integrations</strong>, find the connection, and click <strong>Reconnect</strong> to re-authorize via OAuth.
+                </td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-medium text-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <KeyRound size={14} className="text-muted-foreground" />
+                    API key invalid
+                  </div>
+                </td>
+                <td className="py-3 pr-4 text-muted-foreground">
+                  The API key was rotated, deleted, or had its permissions changed in the provider's dashboard.
+                </td>
+                <td className="py-3 text-muted-foreground">
+                  Generate a new key in the provider's dashboard (e.g., OpenAI, Anthropic) and update the secret in <strong>Settings &gt; Secrets</strong>.
+                </td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-medium text-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle size={14} className="text-muted-foreground" />
+                    Rate limited
+                  </div>
+                </td>
+                <td className="py-3 pr-4 text-muted-foreground">
+                  The external API returned a 429 status because too many requests were sent in a short period.
+                </td>
+                <td className="py-3 text-muted-foreground">
+                  Reduce workflow trigger frequency, add delays between nodes, or upgrade your API plan with the provider for higher rate limits.
+                </td>
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 font-medium text-foreground whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <Globe size={14} className="text-muted-foreground" />
+                    Webhook not received
+                  </div>
+                </td>
+                <td className="py-3 pr-4 text-muted-foreground">
+                  The external app is not sending to the correct URL, or a firewall is blocking outbound requests.
+                </td>
+                <td className="py-3 text-muted-foreground">
+                  Verify the webhook URL in the external app matches the one shown in your workflow trigger. Check that the external app's firewall allows outbound HTTPS requests.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* Navigation */}

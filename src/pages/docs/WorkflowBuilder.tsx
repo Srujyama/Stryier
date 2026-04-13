@@ -25,6 +25,19 @@ import {
   Layers,
   Sparkles,
   CheckCircle2,
+  Mail,
+  FileText,
+  CalendarClock,
+  Repeat,
+  Globe,
+  Bell,
+  Table2,
+  Image,
+  MessageSquare,
+  Tag,
+  Search,
+  BarChart3,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 /* ── Shared components ── */
@@ -118,17 +131,18 @@ const nodeTypes = [
     bgColor: 'bg-violet-500/10',
     borderColor: 'border-violet-500/20',
     description: 'Sends a prompt to an LLM and returns the raw response text.',
-    details: 'Configure the model (Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro, and 16 more), system prompt, temperature (0.0-2.0), and max tokens. The prompt can reference outputs from upstream nodes via {{node_id.output}} template syntax.',
-    example: `// AI Action node configuration
+    details: 'Configure the model (Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro, and 16 more), system prompt, temperature (0.0-2.0), and max tokens. The prompt can reference outputs from upstream nodes via {{node_id.output}} template syntax. Common uses: drafting replies, scoring leads, generating summaries, and any freeform LLM task.',
+    example: `// AI Action: score a lead 1-10
 {
   "type": "ai_action",
   "config": {
     "model": "claude-sonnet-4-5",
-    "system_prompt": "You are a customer support agent.",
-    "prompt": "Draft a reply to: {{trigger.output.message}}",
-    "temperature": 0.7,
-    "max_tokens": 500
+    "system_prompt": "You are a lead-scoring expert. Return only a JSON object with score (1-10) and reason.",
+    "prompt": "Score this lead 1-10 based on: {{trigger.data}}",
+    "temperature": 0.3,
+    "max_tokens": 200
   }
+  // Output: { "score": 8, "reason": "Enterprise buyer, high intent signals" }
 }`,
   },
   {
@@ -184,20 +198,21 @@ const nodeTypes = [
     borderColor: 'border-orange-500/20',
     description: 'Deterministic if/else branching without calling an LLM. Zero cost.',
     details: 'Evaluate expressions against upstream data. Supports operators: equals, not equals, contains, greater than, less than, regex match, is empty, and is not empty. Conditions are free -- they do not consume any AI tokens.',
-    example: `// Condition node configuration
+    example: `// Condition: route high-score leads to sales
 {
   "type": "condition",
   "config": {
     "rules": [
       {
-        "field": "{{classify.output.priority}}",
+        "field": "{{ai-1.output.score}}",
         "operator": "greater_than",
-        "value": 3
+        "value": 7
       }
     ],
-    "true_branch": "escalate_node",
-    "false_branch": "auto_reply_node"
+    "true_branch": "send_to_sales",
+    "false_branch": "add_to_nurture"
   }
+  // If ai-1.score > 7 then continue to sales, else nurture
 }`,
   },
   {
@@ -266,6 +281,326 @@ const nodeTypes = [
   }
 }`,
   },
+  {
+    name: 'Schedule',
+    icon: CalendarClock,
+    color: 'text-indigo-400',
+    bgColor: 'bg-indigo-500/10',
+    borderColor: 'border-indigo-500/20',
+    description: 'Triggers the workflow on a recurring cron schedule.',
+    details: 'Define a cron expression to run the workflow automatically. Supports standard 5-field cron syntax with timezone awareness. The schedule trigger injects a timestamp and run count into downstream nodes.',
+    example: `// Schedule trigger: every weekday at 9am
+{
+  "type": "schedule",
+  "config": {
+    "cron": "0 9 * * 1-5",
+    "timezone": "America/New_York"
+  }
+}`,
+  },
+  {
+    name: 'Email Trigger',
+    icon: Mail,
+    color: 'text-sky-400',
+    bgColor: 'bg-sky-500/10',
+    borderColor: 'border-sky-500/20',
+    description: 'Starts the workflow when an email arrives at a designated inbox.',
+    details: 'Stryda provisions a unique inbound email address for the workflow. Incoming emails are parsed into structured fields: from, to, subject, body (text and HTML), and attachments. Filter by sender, subject pattern, or header values.',
+    example: `// Email Trigger configuration
+{
+  "type": "email_trigger",
+  "config": {
+    "address": "wf-support@inbound.stryda.ai",
+    "filters": {
+      "subject_contains": "urgent"
+    }
+  }
+  // Output: { from, to, subject, body, attachments[] }
+}`,
+  },
+  {
+    name: 'Form Submit',
+    icon: FileText,
+    color: 'text-teal-400',
+    bgColor: 'bg-teal-500/10',
+    borderColor: 'border-teal-500/20',
+    description: 'Triggers the workflow when a Stryda-hosted form is submitted.',
+    details: 'Build a form in the Stryda form editor with typed fields (text, email, number, select, file upload). Each submission triggers the workflow with all field values available as structured data to downstream nodes.',
+    example: `// Form Submit trigger
+{
+  "type": "form_submit",
+  "config": {
+    "form_id": "form_contact_us",
+    "fields": ["name", "email", "message", "priority"]
+  }
+  // Output: { name, email, message, priority }
+}`,
+  },
+  {
+    name: 'AI Summarize',
+    icon: FileText,
+    color: 'text-purple-400',
+    bgColor: 'bg-purple-500/10',
+    borderColor: 'border-purple-500/20',
+    description: 'Condenses long text into a concise summary using an LLM.',
+    details: 'Configure summary length (short, medium, long), style (bullet points, paragraph, executive brief), and focus areas. Handles inputs up to 128k tokens by automatic chunking and hierarchical summarization.',
+    example: `// AI Summarize configuration
+{
+  "type": "ai_summarize",
+  "config": {
+    "model": "claude-sonnet-4-5",
+    "input": "{{trigger.output.body}}",
+    "style": "bullet_points",
+    "max_length": "short"
+  }
+}`,
+  },
+  {
+    name: 'AI Classify',
+    icon: Tag,
+    color: 'text-pink-400',
+    bgColor: 'bg-pink-500/10',
+    borderColor: 'border-pink-500/20',
+    description: 'Categorizes input data into predefined labels using an LLM.',
+    details: 'Define your categories with optional descriptions. The model returns a label, confidence score, and reasoning. Supports multi-label classification and hierarchical categories. Ideal for ticket routing, content tagging, and intent detection.',
+    example: `// AI Classify: categorize support tickets
+{
+  "type": "ai_classify",
+  "config": {
+    "model": "gpt-4o-mini",
+    "input": "{{trigger.output.message}}",
+    "categories": ["billing", "technical", "feature_request", "general"],
+    "multi_label": false
+  }
+  // Output: { label: "technical", confidence: 0.92 }
+}`,
+  },
+  {
+    name: 'AI Extract',
+    icon: Search,
+    color: 'text-lime-400',
+    bgColor: 'bg-lime-500/10',
+    borderColor: 'border-lime-500/20',
+    description: 'Pulls structured fields out of unstructured text using an LLM.',
+    details: 'Define an output schema specifying the fields to extract (names, dates, amounts, addresses, etc.). The model parses freeform input and returns validated structured data. Supports extraction from emails, documents, and chat transcripts.',
+    example: `// AI Extract: pull order details from an email
+{
+  "type": "ai_extract",
+  "config": {
+    "model": "claude-sonnet-4-5",
+    "input": "{{email-trigger.output.body}}",
+    "output_schema": {
+      "order_id": "string",
+      "customer_name": "string",
+      "total_amount": "number",
+      "items": "string[]"
+    }
+  }
+}`,
+  },
+  {
+    name: 'AI Sentiment',
+    icon: BarChart3,
+    color: 'text-amber-400',
+    bgColor: 'bg-amber-500/10',
+    borderColor: 'border-amber-500/20',
+    description: 'Analyzes the emotional tone of text and returns a sentiment score.',
+    details: 'Returns sentiment (positive, negative, neutral, mixed), a numeric score from -1.0 to 1.0, and optionally a breakdown by aspect (e.g., product quality: positive, shipping: negative). Useful for monitoring customer feedback and social mentions.',
+    example: `// AI Sentiment: analyze customer feedback
+{
+  "type": "ai_sentiment",
+  "config": {
+    "model": "gpt-4o-mini",
+    "input": "{{trigger.output.review_text}}",
+    "aspect_analysis": true
+  }
+  // Output: { sentiment: "negative", score: -0.7, aspects: {...} }
+}`,
+  },
+  {
+    name: 'AI Image Gen',
+    icon: Image,
+    color: 'text-fuchsia-400',
+    bgColor: 'bg-fuchsia-500/10',
+    borderColor: 'border-fuchsia-500/20',
+    description: 'Generates images from text prompts using AI image models.',
+    details: 'Supports DALL-E 3, Stable Diffusion XL, and Flux models. Configure size, quality, and style. Output is a URL to the generated image that can be passed to downstream nodes for embedding in emails, Slack messages, or stored in your asset library.',
+    example: `// AI Image Gen: create a product thumbnail
+{
+  "type": "ai_image_gen",
+  "config": {
+    "model": "dall-e-3",
+    "prompt": "Professional product photo of: {{trigger.output.product_name}}",
+    "size": "1024x1024",
+    "quality": "hd"
+  }
+  // Output: { url: "https://...", revised_prompt: "..." }
+}`,
+  },
+  {
+    name: 'Switch',
+    icon: SlidersHorizontal,
+    color: 'text-cyan-400',
+    bgColor: 'bg-cyan-500/10',
+    borderColor: 'border-cyan-500/20',
+    description: 'Multi-way branching based on a value -- like a switch/case statement.',
+    details: 'Unlike Condition (binary if/else), Switch supports many branches. Define cases that match against a field value. Includes a default fallback branch. Useful for routing by category, status, region, or any discrete value.',
+    example: `// Switch: route by ticket category
+{
+  "type": "switch",
+  "config": {
+    "field": "{{classify.output.label}}",
+    "cases": {
+      "billing": "billing_team_node",
+      "technical": "engineering_node",
+      "feature_request": "product_node"
+    },
+    "default": "general_support_node"
+  }
+}`,
+  },
+  {
+    name: 'Loop',
+    icon: Repeat,
+    color: 'text-green-400',
+    bgColor: 'bg-green-500/10',
+    borderColor: 'border-green-500/20',
+    description: 'Iterates over an array and runs a sub-workflow for each item.',
+    details: 'Pass an array from an upstream node and Loop executes its child nodes once per item. Supports concurrency limits, error handling per iteration (continue or abort), and aggregates results into an output array.',
+    example: `// Loop: process each line item in an order
+{
+  "type": "loop",
+  "config": {
+    "items": "{{extract.output.items}}",
+    "concurrency": 3,
+    "on_error": "continue"
+  }
+  // Each iteration receives {{loop.current_item}}
+}`,
+  },
+  {
+    name: 'HTTP Request',
+    icon: Globe,
+    color: 'text-blue-400',
+    bgColor: 'bg-blue-500/10',
+    borderColor: 'border-blue-500/20',
+    description: 'Makes an HTTP request to any external API or service.',
+    details: 'Full control over method, URL, headers, query params, and body. Supports authentication helpers (Bearer, Basic, API key, OAuth2). Responses are auto-parsed as JSON when possible. Includes configurable retries with exponential backoff.',
+    example: `// HTTP Request: enrich lead data from Clearbit
+{
+  "type": "http_request",
+  "config": {
+    "method": "GET",
+    "url": "https://person.clearbit.com/v2/people/find",
+    "params": { "email": "{{trigger.output.email}}" },
+    "headers": {
+      "Authorization": "Bearer {{$secrets.CLEARBIT_KEY}}"
+    },
+    "retry": { "max_attempts": 3, "backoff": "exponential" }
+  }
+}`,
+  },
+  {
+    name: 'Send Email',
+    icon: Mail,
+    color: 'text-red-400',
+    bgColor: 'bg-red-500/10',
+    borderColor: 'border-red-500/20',
+    description: 'Sends an email to one or more recipients from your verified domain.',
+    details: 'Configure to, cc, bcc, subject, and body (HTML or plain text). Supports template syntax in all fields. Attachments can be passed from upstream nodes. Emails are sent via your connected email provider (SMTP, SendGrid, or Amazon SES).',
+    example: `// Send Email: weekly report to the team
+{
+  "type": "send_email",
+  "config": {
+    "to": ["team@company.com"],
+    "subject": "Weekly AI Report - {{$run.started_at}}",
+    "body_html": "<h2>Summary</h2>{{summarize.output.html}}",
+    "from": "reports@company.com"
+  }
+}`,
+  },
+  {
+    name: 'Send Notification',
+    icon: Bell,
+    color: 'text-yellow-400',
+    bgColor: 'bg-yellow-500/10',
+    borderColor: 'border-yellow-500/20',
+    description: 'Pushes a notification to Slack, Teams, Discord, or the Stryda dashboard.',
+    details: 'Choose the channel type and configure the message. Supports rich formatting, mentions, and threading. Dashboard notifications appear in the Stryda inbox with configurable priority levels.',
+    example: `// Send Notification: alert Slack on high-priority leads
+{
+  "type": "send_notification",
+  "config": {
+    "channel_type": "slack",
+    "channel": "#sales-alerts",
+    "message": "New high-score lead: {{trigger.output.name}} (Score: {{ai-1.output.score}})"
+  }
+}`,
+  },
+  {
+    name: 'CRM Action',
+    icon: Database,
+    color: 'text-emerald-400',
+    bgColor: 'bg-emerald-500/10',
+    borderColor: 'border-emerald-500/20',
+    description: 'Creates, updates, or queries records in your connected CRM.',
+    details: 'Supports HubSpot, Salesforce, Pipedrive, and Stryda CRM. Operations include create contact, update deal, add note, and search records. Field mapping uses template syntax to inject upstream data.',
+    example: `// CRM Action: create a contact in HubSpot
+{
+  "type": "crm_action",
+  "config": {
+    "provider": "hubspot",
+    "operation": "create_contact",
+    "fields": {
+      "email": "{{trigger.output.email}}",
+      "lead_score": "{{ai-1.output.score}}"
+    }
+  }
+}`,
+  },
+  {
+    name: 'Table Action',
+    icon: Table2,
+    color: 'text-sky-400',
+    bgColor: 'bg-sky-500/10',
+    borderColor: 'border-sky-500/20',
+    description: 'Reads from or writes to a Stryda Table (built-in database).',
+    details: 'Stryda Tables are schemaless key-value stores with query support. Use Table Action to insert rows, update by ID, query with filters, or delete records. Tables are ideal for storing workflow state, lookup data, and form submissions.',
+    example: `// Table Action: save form submission
+{
+  "type": "table_action",
+  "config": {
+    "table": "contact_submissions",
+    "operation": "insert",
+    "data": {
+      "name": "{{trigger.output.name}}",
+      "email": "{{trigger.output.email}}",
+      "submitted_at": "{{$run.started_at}}"
+    }
+  }
+}`,
+  },
+  {
+    name: 'Approval (HITL)',
+    icon: UserCheck,
+    color: 'text-amber-400',
+    bgColor: 'bg-amber-500/10',
+    borderColor: 'border-amber-500/20',
+    description: 'Pauses the workflow until a human approves, rejects, or edits the pending output.',
+    details: 'Blocks execution until a designated reviewer acts. Reviewers are notified via the Stryda dashboard, email, or Slack. Supports configurable timeouts (auto-approve or auto-reject), edit-before-approve, and escalation chains. Critical for high-stakes outputs like customer emails, financial decisions, and content publishing.',
+    example: `// Approval: require human sign-off before sending
+{
+  "type": "approval",
+  "config": {
+    "prompt": "Review this AI-drafted email before sending",
+    "data": "{{ai-1.output}}",
+    "reviewers": ["sales-managers"],
+    "notify_via": ["dashboard", "slack"],
+    "timeout": { "hours": 4, "action": "escalate" }
+  }
+  // Blocks until a human approves in the dashboard or via Slack
+}`,
+  },
 ];
 
 /* ── Page ── */
@@ -324,7 +659,8 @@ export default function WorkflowBuilder() {
       <section className="space-y-6">
         <h2 className="text-2xl font-semibold text-foreground">Node Types</h2>
         <p className="text-muted-foreground leading-relaxed">
-          Stryda provides 8 node types. Every workflow starts with a <strong className="text-foreground">Trigger</strong> and
+          Stryda provides 25 node types across triggers, AI actions, logic, integrations, and outputs.
+          Every workflow starts with a <strong className="text-foreground">Trigger</strong> and
           ends with one or more <strong className="text-foreground">Output</strong> nodes. The nodes in between define your logic.
         </p>
 
@@ -490,6 +826,157 @@ API Key: {{$secrets.HUBSPOT_KEY}}`}
           to <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">null</code>.
           Use Condition nodes to guard against null values in branched workflows.
         </Callout>
+      </section>
+
+      {/* ── Variable Reference ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Variable Reference</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Every node in a workflow produces an output object. Downstream nodes reference these outputs
+          using the <code className="px-1.5 py-0.5 bg-muted/50 rounded text-xs font-mono text-foreground">{'{{nodeId.output}}'}</code> syntax.
+          Here is how data flows through a real workflow:
+        </p>
+
+        <CodeBlock
+          language="text"
+          title="Data flow example: Lead scoring pipeline"
+          code={`Step 1: Webhook Trigger (id: "trigger")
+  Output: { "name": "Jane Smith", "email": "jane@acme.co", "company": "Acme Inc", "message": "Interested in enterprise plan" }
+
+Step 2: AI Action (id: "ai-1")
+  Prompt:  "Score this lead 1-10 based on: {{trigger.data}}"
+  Output:  { "score": 8, "reason": "Enterprise buyer, high intent" }
+
+Step 3: Condition (id: "cond-1")
+  Rule:    {{ai-1.output.score}} > 7   →  true branch
+
+Step 4: Send Notification (id: "notify-1")
+  Message: "Hot lead: {{trigger.data.name}} ({{trigger.data.email}}) — Score: {{ai-1.output.score}}/10"
+  Result:  "Hot lead: Jane Smith (jane@acme.co) — Score: 8/10"`}
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-4 rounded-xl border border-border space-y-2">
+            <h4 className="text-sm font-semibold text-foreground">Referencing node outputs</h4>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Use <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{'{{nodeId.output}}'}</code> for
+              the full output or <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{'{{nodeId.output.field}}'}</code> for
+              a specific field. Node IDs are shown in the canvas (e.g., "ai-1", "cond-2", "trigger").
+            </p>
+          </div>
+          <div className="p-4 rounded-xl border border-border space-y-2">
+            <h4 className="text-sm font-semibold text-foreground">Special variables</h4>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{'{{$run.id}}'}</code> -- execution
+              ID. <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{'{{$run.started_at}}'}</code> -- timestamp.{' '}
+              <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{'{{$secrets.KEY}}'}</code> -- secret
+              value (never logged). <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">{'{{loop.current_item}}'}</code> -- current
+              item inside a Loop node.
+            </p>
+          </div>
+        </div>
+
+        <Callout type="warning" title="Null safety">
+          If a referenced node has not executed (e.g., it was on a different branch), the variable
+          resolves to <code className="px-1 py-0.5 bg-muted/50 rounded text-xs font-mono">null</code>. Always
+          use a Condition node to check for null before using values from branched paths.
+        </Callout>
+      </section>
+
+      {/* ── Common Patterns ── */}
+      <section className="space-y-5">
+        <h2 className="text-2xl font-semibold text-foreground">Common Patterns</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          These battle-tested patterns cover the most frequent automation scenarios. Use them as
+          starting points and customize to your needs.
+        </p>
+
+        <div className="space-y-4">
+          {/* Pattern 1: Approval Pipeline */}
+          <div className="rounded-xl border border-amber-500/20 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-foreground">The Approval Pipeline</h3>
+              <span className="text-xs font-medium text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                Most popular
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Receive data via webhook, process it with AI, require human approval before taking action.
+              Ideal for customer-facing emails, content publishing, and financial decisions.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {['Webhook', 'AI Action', 'Approval (HITL)', 'Send Email'].map((node, i, arr) => (
+                <span key={i} className="flex items-center gap-1">
+                  <span className="inline-flex px-2.5 py-1 text-xs font-medium bg-muted/50 text-foreground rounded-md border border-border">
+                    {node}
+                  </span>
+                  {i < arr.length - 1 && <ArrowRight size={12} className="text-muted-foreground/40" />}
+                </span>
+              ))}
+            </div>
+            <CodeBlock
+              language="text"
+              title="Flow"
+              code={`Webhook receives support ticket
+  → AI Action drafts a response
+  → Approval node blocks until a human reviews in dashboard or Slack
+  → On approve: Send Email delivers the response to the customer`}
+            />
+          </div>
+
+          {/* Pattern 2: Report Generator */}
+          <div className="rounded-xl border border-border p-5 space-y-3">
+            <h3 className="text-base font-semibold text-foreground">The Report Generator</h3>
+            <p className="text-sm text-muted-foreground">
+              Run on a schedule, use AI to analyze or summarize data, and email the results. Perfect for
+              daily standups, weekly metrics, and executive briefs.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {['Schedule', 'HTTP Request', 'AI Summarize', 'Send Email'].map((node, i, arr) => (
+                <span key={i} className="flex items-center gap-1">
+                  <span className="inline-flex px-2.5 py-1 text-xs font-medium bg-muted/50 text-foreground rounded-md border border-border">
+                    {node}
+                  </span>
+                  {i < arr.length - 1 && <ArrowRight size={12} className="text-muted-foreground/40" />}
+                </span>
+              ))}
+            </div>
+            <CodeBlock
+              language="text"
+              title="Flow"
+              code={`Schedule fires every weekday at 9am
+  → HTTP Request pulls metrics from your analytics API
+  → AI Summarize creates an executive brief with key trends
+  → Send Email delivers the report to team@company.com`}
+            />
+          </div>
+
+          {/* Pattern 3: Data Collection Pipeline */}
+          <div className="rounded-xl border border-border p-5 space-y-3">
+            <h3 className="text-base font-semibold text-foreground">The Data Collection Pipeline</h3>
+            <p className="text-sm text-muted-foreground">
+              Capture form submissions, store them in a table, and notify the team. The simplest
+              automation pattern -- no AI required.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {['Form Submit', 'Table Action', 'Send Notification'].map((node, i, arr) => (
+                <span key={i} className="flex items-center gap-1">
+                  <span className="inline-flex px-2.5 py-1 text-xs font-medium bg-muted/50 text-foreground rounded-md border border-border">
+                    {node}
+                  </span>
+                  {i < arr.length - 1 && <ArrowRight size={12} className="text-muted-foreground/40" />}
+                </span>
+              ))}
+            </div>
+            <CodeBlock
+              language="text"
+              title="Flow"
+              code={`Form Submit captures contact info (name, email, message)
+  → Table Action inserts the record into the "submissions" table
+  → Send Notification posts to #new-leads in Slack`}
+            />
+          </div>
+        </div>
       </section>
 
       {/* ── Scheduling ── */}
