@@ -353,8 +353,8 @@ export default function ChatbotEditorPage() {
 
     // Feedback
     setFeedbackLoading(true);
-    apiFetch<FeedbackItem[]>(`/api/chatbots/${id}/feedback`)
-      .then(setFeedback)
+    apiFetch<FeedbackItem[] | { feedback: FeedbackItem[] }>(`/api/chatbots/${id}/feedback`)
+      .then(data => setFeedback(Array.isArray(data) ? data : data.feedback ?? []))
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[ChatbotEditor] feedback:', e);
         setFeedback([]);
@@ -364,8 +364,8 @@ export default function ChatbotEditorPage() {
 
     // Moderation logs
     setModLogsLoading(true);
-    apiFetch<ModerationLog[]>(`/api/chatbots/${id}/moderation-logs`)
-      .then(setModerationLogs)
+    apiFetch<ModerationLog[] | { logs: ModerationLog[] }>(`/api/chatbots/${id}/moderation-logs`)
+      .then(data => setModerationLogs(Array.isArray(data) ? data : data.logs ?? []))
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[ChatbotEditor] moderation-logs:', e);
         setModerationLogs([]);
@@ -388,8 +388,8 @@ export default function ChatbotEditorPage() {
     const params = new URLSearchParams({ limit: '20', offset: String(convOffset) });
     if (convSearch) params.set('search', convSearch);
     if (convStatus) params.set('status', convStatus);
-    apiFetch<ConversationItem[]>(`/api/chatbots/${id}/conversations?${params}`)
-      .then(setConversations)
+    apiFetch<ConversationItem[] | { conversations: ConversationItem[] }>(`/api/chatbots/${id}/conversations?${params}`)
+      .then(data => setConversations(Array.isArray(data) ? data : data.conversations ?? []))
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[ChatbotEditor] conversations:', e);
         setConversations([]);

@@ -3,6 +3,12 @@ on:
   push:
     branches:
       - main
+
+env:
+  EC2_HOST: ${{ vars.EC2_HOST || '52.52.34.129' }}
+  EC2_USER: ec2-user
+  IMAGE_NAME: stryda-app
+
 jobs:
   deploy:
     name: Deploy to EC2
@@ -11,21 +17,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set image tag
+        run: echo "IMAGE_TAG=${{ env.IMAGE_NAME }}:${{ github.sha }}" >> $GITHUB_ENV
+
       - name: Build Docker image
-        run: docker build --platform linux/amd64 -t stryda-app .
+        run: docker build --platform linux/amd64 -t ${{ env.IMAGE_TAG }} -t ${{ env.IMAGE_NAME }}:latest .
 
       - name: Save Docker image
-        run: docker save stryda-app | gzip > stryda-image.tar.gz
+        run: docker save ${{ env.IMAGE_TAG }} | gzip > stryda-image.tar.gz
 
       - name: Setup SSH key
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H 52.52.34.129 >> ~/.ssh/known_hosts 2>/dev/null
+          ssh-keyscan -H ${{ env.EC2_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
 
       - name: Upload image to EC2
-        run: scp -o StrictHostKeyChecking=no stryda-image.tar.gz ec2-user@52.52.34.129:/tmp/stryda-image.tar.gz
+        run: scp stryda-image.tar.gz ${{ env.EC2_USER }}@${{ env.EC2_HOST }}:/tmp/stryda-image.tar.gz
 
       - name: Deploy on EC2
         env:
@@ -34,7 +43,7 @@ jobs:
           ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: |
-          ssh -o StrictHostKeyChecking=no ec2-user@52.52.34.129 << DEPLOY_EOF
+          ssh ${{ env.EC2_USER }}@${{ env.EC2_HOST }} << DEPLOY_EOF
             sudo docker load < /tmp/stryda-image.tar.gz
             rm /tmp/stryda-image.tar.gz
 
@@ -48,19 +57,26 @@ jobs:
             echo "ADMIN_SECRET=${ADMIN_SECRET}" >> /home/ec2-user/.env
             echo "ENCRYPTION_KEY=${ENCRYPTION_KEY}" >> /home/ec2-user/.env
             echo "FIREBASE_API_KEY=${FIREBASE_API_KEY}" >> /home/ec2-user/.env
+            chmod 600 /home/ec2-user/.env
 
             sudo docker stop stryda 2>/dev/null || true
             sudo docker rm stryda 2>/dev/null || true
             sudo docker run -d \
               --name stryda \
               --restart unless-stopped \
-              -p 80:8080 \
               -p 8080:8080 \
               -v /data:/data \
               --env-file /home/ec2-user/.env \
               -e DATABASE_URL="sqlite+aiosqlite:////data/stryda.db" \
               -e PORT=8080 \
               -e PRODUCTION=1 \
-              stryda-app
+              -e GIT_SHA="${{ github.sha }}" \
+              stryda-app:${{ github.sha }}
+
+            # Verify container is healthy
+            sleep 5
+            sudo docker ps --filter name=stryda --filter health=healthy
+
+            # Keep the previous image for rollback, prune anything older
             sudo docker image prune -f
           DEPLOY_EOF

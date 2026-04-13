@@ -4,16 +4,36 @@ import logging
 import os
 import shutil
 import uuid
+import time
+import collections
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 from fastapi.responses import FileResponse
 from sqlalchemy import select, func, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, StoredFile, new_id
 from auth import get_current_user
+
+# Simple in-memory rate limiter for public file downloads (per IP, 30 req/min)
+_public_file_requests: dict[str, collections.deque] = {}
+_PUBLIC_FILE_RATE_LIMIT = 30
+_PUBLIC_FILE_RATE_WINDOW = 60  # seconds
+
+
+def _check_public_rate_limit(ip: str):
+    now = time.time()
+    if ip not in _public_file_requests:
+        _public_file_requests[ip] = collections.deque()
+    dq = _public_file_requests[ip]
+    # Evict expired entries
+    while dq and dq[0] < now - _PUBLIC_FILE_RATE_WINDOW:
+        dq.popleft()
+    if len(dq) >= _PUBLIC_FILE_RATE_LIMIT:
+        raise HTTPException(429, "Too many requests")
+    dq.append(now)
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
@@ -353,9 +373,12 @@ async def publish_file(
 @router.get("/public/{file_id}")
 async def get_public_file(
     file_id: str,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Serve a public file — no auth required."""
+    """Serve a public file — no auth required, rate-limited."""
+    client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown").split(",")[0].strip()
+    _check_public_rate_limit(client_ip)
     result = await db.execute(
         select(StoredFile).where(StoredFile.id == file_id, StoredFile.is_public == True)
     )

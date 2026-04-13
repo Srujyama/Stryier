@@ -174,7 +174,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-from config import ALLOWED_ORIGINS, IS_PRODUCTION
+from config import ALLOWED_ORIGINS, IS_PRODUCTION, FRONTEND_URL
 import time
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -207,17 +207,21 @@ class EmbedCORSMiddleware(BaseHTTPMiddleware):
         return response
 app.add_middleware(EmbedCORSMiddleware)
 
-# CORS — allow stryda.ai + AWS + localhost
+# CORS — production domains + localhost for dev
 _cors_origins = [
     "https://stryda.ai",
     "https://www.stryda.ai",
-    "http://52.52.34.129",
-    "http://52.52.34.129:8080",
-    "http://localhost:5173",
-    "http://localhost:8000",
-    "http://localhost:5050",
-    "http://localhost:3000",
-] + ALLOWED_ORIGINS
+]
+if not IS_PRODUCTION:
+    _cors_origins += [
+        "http://localhost:5173",
+        "http://localhost:8000",
+        "http://localhost:5050",
+        "http://localhost:3000",
+    ]
+if FRONTEND_URL and FRONTEND_URL not in _cors_origins:
+    _cors_origins.append(FRONTEND_URL)
+_cors_origins += [o for o in ALLOWED_ORIGINS if o not in _cors_origins]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
@@ -266,12 +270,27 @@ app.include_router(marketplace_router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "service": "stryda"}
+    from database import async_session
+    from sqlalchemy import text
+    db_status = "ok"
+    try:
+        async with async_session() as session:
+            await session.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "error"
+    status = "ok" if db_status == "ok" else "degraded"
+    return {
+        "status": status,
+        "service": "stryda",
+        "database": db_status,
+        "version": os.environ.get("GIT_SHA", "dev"),
+        "production": IS_PRODUCTION,
+    }
 
 
 # ── In-memory ring buffer for recent logs (viewable at /api/logs) ──
 import collections
-_log_buffer: collections.deque = collections.deque(maxlen=500)
+_log_buffer: collections.deque = collections.deque(maxlen=5000)
 
 class BufferLogHandler(logging.Handler):
     def emit(self, record):
@@ -377,4 +396,10 @@ if STATIC_DIR.exists():
 if __name__ == "__main__":
     import uvicorn
     port = int(os.environ.get("PORT", 8000))
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=os.environ.get("FLY_APP_NAME") is None)
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=port,
+        reload=not IS_PRODUCTION,
+        workers=int(os.environ.get("WEB_WORKERS", 1)) if IS_PRODUCTION else 1,
+    )
