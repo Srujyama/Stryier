@@ -163,17 +163,17 @@ export default function CrmPage() {
     setLoading(true);
     setLoadError('');
     Promise.all([
-      apiFetch<{ items: Contact[]; total: number }>('/api/crm/contacts').then(r => r.items).catch((e) => {
+      apiFetch<Contact[] | { items: Contact[]; total: number }>('/api/crm/contacts').then(r => Array.isArray(r) ? r : r.items ?? []).catch((e) => {
         if (import.meta.env.DEV) console.error('[CRM] contacts:', e);
         setLoadError('Failed to load contacts');
         return [] as Contact[];
       }),
-      apiFetch<{ items: Company[]; total: number }>('/api/crm/companies').then(r => r.items).catch((e) => {
+      apiFetch<Company[] | { items: Company[]; total: number }>('/api/crm/companies').then(r => Array.isArray(r) ? r : r.items ?? []).catch((e) => {
         if (import.meta.env.DEV) console.error('[CRM] companies:', e);
         setLoadError(prev => prev || 'Failed to load companies');
         return [] as Company[];
       }),
-      apiFetch<{ items: Deal[]; total: number }>('/api/crm/deals').then(r => r.items).catch((e) => {
+      apiFetch<Deal[] | { items: Deal[]; total: number }>('/api/crm/deals').then(r => Array.isArray(r) ? r : r.items ?? []).catch((e) => {
         if (import.meta.env.DEV) console.error('[CRM] deals:', e);
         setLoadError(prev => prev || 'Failed to load deals');
         return [] as Deal[];

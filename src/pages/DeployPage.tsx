@@ -114,8 +114,8 @@ export default function DeployPage() {
     setLoading(true);
     setLoadError('');
     try {
-      const data = await apiFetch<Deployment[]>('/api/deploy');
-      setDeployments(data);
+      const data = await apiFetch<Deployment[] | { deployments: Deployment[] }>('/api/deploy');
+      setDeployments(Array.isArray(data) ? data : data.deployments ?? []);
     } catch (e) {
       if (import.meta.env.DEV) console.error('[Deploy] fetch deployments:', e);
       setDeployments([]);
@@ -597,7 +597,7 @@ function DeploymentDetail({ deployment, onBack }: { deployment: Deployment; onBa
     setLoadingLogs(true);
     setDetailError('');
     Promise.all([
-      apiFetch<DeployLog[]>(`/api/deploy/${deployment.id}/logs`).catch((e) => {
+      apiFetch<DeployLog[] | { logs: DeployLog[] }>(`/api/deploy/${deployment.id}/logs`).then(data => Array.isArray(data) ? data : data.logs ?? []).catch((e) => {
         if (import.meta.env.DEV) console.error('[Deploy] logs:', e);
         setDetailError(prev => prev || 'Failed to load deployment logs');
         return [] as DeployLog[];
@@ -784,19 +784,19 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
           const wfs = await api.workflows.list();
           items = wfs.map((w: { id: string; name: string }) => ({ id: w.id, name: w.name }));
         } else if (resourceType === 'agent') {
-          const agents = await apiFetch<{ id: string; name: string }[]>('/api/agents').catch((e) => {
+          const agentsRaw = await apiFetch<{ id: string; name: string }[] | { agents: { id: string; name: string }[] }>('/api/agents').catch((e) => {
             if (import.meta.env.DEV) console.error('[Deploy] agents list:', e);
             setDeployError('Failed to load agents. Please try again.');
             return [] as { id: string; name: string }[];
           });
-          items = agents;
+          items = Array.isArray(agentsRaw) ? agentsRaw : (agentsRaw as { agents: { id: string; name: string }[] }).agents ?? [];
         } else {
-          const bots = await apiFetch<{ id: string; name: string }[]>('/api/chatbots').catch((e) => {
+          const botsRaw = await apiFetch<{ id: string; name: string }[] | { items: { id: string; name: string }[] }>('/api/chatbots').catch((e) => {
             if (import.meta.env.DEV) console.error('[Deploy] chatbots list:', e);
             setDeployError('Failed to load chatbots. Please try again.');
             return [] as { id: string; name: string }[];
           });
-          items = bots;
+          items = Array.isArray(botsRaw) ? botsRaw : (botsRaw as { items: { id: string; name: string }[] }).items ?? [];
         }
         setResources(items);
       } catch (e) {

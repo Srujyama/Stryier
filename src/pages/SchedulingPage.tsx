@@ -119,14 +119,14 @@ export default function SchedulingPage() {
     setLoading(true);
     setError(null);
     Promise.all([
-      apiFetch<SchedulingPageItem[]>('/api/scheduling/pages'),
-      apiFetch<Booking[]>('/api/scheduling/bookings').catch((e: Error) => {
+      apiFetch<SchedulingPageItem[] | { pages: SchedulingPageItem[] }>('/api/scheduling/pages'),
+      apiFetch<Booking[] | { bookings: Booking[] }>('/api/scheduling/bookings').catch((e: Error) => {
         if (import.meta.env.DEV) console.error('[SchedulingPage] Failed to load bookings:', e);
         setError(prev => prev || 'Failed to load bookings');
         return [] as Booking[];
       }),
     ])
-      .then(([p, b]) => { setPages(p); setBookings(b); })
+      .then(([p, b]) => { setPages(Array.isArray(p) ? p : p.pages ?? []); setBookings(Array.isArray(b) ? b : b.bookings ?? []); })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load scheduling pages');
         if (import.meta.env.DEV) console.error('[SchedulingPage] Fetch error:', e);

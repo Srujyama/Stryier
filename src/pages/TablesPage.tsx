@@ -100,7 +100,7 @@ export default function TablesPage() {
     setLoading(true);
     setError(null);
     apiFetch<{ tables: TableItem[]; total: number } | TableItem[]>('/api/tables')
-      .then(res => setTables(Array.isArray(res) ? res : res.tables))
+      .then(res => setTables(Array.isArray(res) ? res : res.tables ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load tables');
         setTables([]);
