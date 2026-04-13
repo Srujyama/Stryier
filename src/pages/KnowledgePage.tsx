@@ -1,28 +1,16 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, Edit, Upload, Trash2, Copy, FolderOpen, Folder, File, Home, Loader2, AlertCircle, Download } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
-import { auth } from '../lib/firebase';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
 
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-
 interface KPage {
   id: string; title: string; slug: string; content: string; icon: string;
   parent_id: string | null; is_published: boolean; children?: KPage[];
   sort_order: number; created_at: string; updated_at: string;
-}
-
-async function apiFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers ?? {}) },
-  });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
-  return res.json();
 }
 
 function buildTree(pages: KPage[]): KPage[] {

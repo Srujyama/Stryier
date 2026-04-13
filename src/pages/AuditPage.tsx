@@ -11,6 +11,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { auth } from '../lib/firebase';
+import { waitForAuth } from '../lib/authedFetch';
 import { cn } from '../lib/utils';
 
 /* ── Types ── */
@@ -263,6 +264,7 @@ export default function AuditPage() {
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
   const getHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    await waitForAuth();
     const token = await auth.currentUser?.getIdToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, []);
