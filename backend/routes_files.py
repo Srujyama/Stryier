@@ -1,12 +1,15 @@
 """File Storage — upload, manage, and serve user files."""
 
+import logging
 import os
 import shutil
 import uuid
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, StoredFile, new_id
@@ -209,6 +212,37 @@ async def create_folder(
     return {"path": folder_path, "created": True}
 
 
+@router.post("/bulk-delete")
+async def bulk_delete_files(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple files by ID, including disk cleanup."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(400, "ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(400, "Maximum 100 files per request")
+    str_ids = [str(i) for i in ids]
+    # Fetch files to delete from disk
+    result = await db.execute(
+        select(StoredFile).where(StoredFile.id.in_(str_ids), StoredFile.user_id == user.id)
+    )
+    files = result.scalars().all()
+    deleted_count = 0
+    for f in files:
+        if f.disk_path:
+            try:
+                Path(f.disk_path).unlink(missing_ok=True)
+            except Exception as e:
+                logger.warning("Failed to delete file from disk %s: %s", f.disk_path, e)
+        await db.delete(f)
+        deleted_count += 1
+    await db.commit()
+    return {"deleted": deleted_count}
+
+
 @router.get("/{file_id}")
 async def get_file_metadata(
     file_id: str,
@@ -286,10 +320,13 @@ async def delete_file(
     db: AsyncSession = Depends(get_db),
 ):
     stored_file = await _get_file(file_id, user.id, db)
-    # Delete from disk
+    # Delete from disk (non-fatal — still remove DB record)
     path = Path(stored_file.storage_path)
     if path.exists():
-        path.unlink()
+        try:
+            path.unlink()
+        except Exception as e:
+            logger.warning("Failed to delete file from disk %s: %s", stored_file.storage_path, e)
     # Delete from DB
     await db.delete(stored_file)
     await db.commit()

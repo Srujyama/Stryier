@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Users, Plus, Search, Building2, DollarSign, Activity, TrendingUp, ChevronDown, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Phone, Mail, MoreHorizontal, Trash2, UserCircle, Briefcase, Download, AlertTriangle, ArrowUpDown } from 'lucide-react';
+import { Users, Plus, Search, Building2, DollarSign, Activity, TrendingUp, ChevronDown, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Phone, Mail, MoreHorizontal, Trash2, UserCircle, Briefcase, Download, AlertTriangle, ArrowUpDown, Loader2, X } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -112,10 +113,51 @@ export default function CrmPage() {
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showAddContact, setShowAddContact] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [newContact, setNewContact] = useState({ name: '', email: '', phone: '', company_name: '', title: '' });
   const [contactsPage, setContactsPage] = useState(1);
   const [contactSortBy, setContactSortBy] = useState<'newest' | 'name' | 'company' | 'status'>('newest');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const CONTACTS_PAGE_SIZE = 25;
+
+  // Escape key to dismiss confirmation dialog
+  useEffect(() => {
+    if (!confirmBulkDelete) return;
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setConfirmBulkDelete(false); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [confirmBulkDelete]);
+
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (!guardDemo('delete contacts')) return;
+    if (selectedIds.size === 0) return;
+    setConfirmBulkDelete(false);
+    setBulkDeleting(true);
+    try {
+      await apiFetch('/api/crm/contacts/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ contact_ids: [...selectedIds] }),
+      });
+      setSelectedIds(new Set());
+      loadData();
+    } catch (e) {
+      setActionError(`Bulk delete failed: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   const loadData = () => {
     setLoading(true);
@@ -123,14 +165,17 @@ export default function CrmPage() {
     Promise.all([
       apiFetch<{ items: Contact[]; total: number }>('/api/crm/contacts').then(r => r.items).catch((e) => {
         if (import.meta.env.DEV) console.error('[CRM] contacts:', e);
+        setLoadError('Failed to load contacts');
         return [] as Contact[];
       }),
       apiFetch<{ items: Company[]; total: number }>('/api/crm/companies').then(r => r.items).catch((e) => {
         if (import.meta.env.DEV) console.error('[CRM] companies:', e);
+        setLoadError(prev => prev || 'Failed to load companies');
         return [] as Company[];
       }),
       apiFetch<{ items: Deal[]; total: number }>('/api/crm/deals').then(r => r.items).catch((e) => {
         if (import.meta.env.DEV) console.error('[CRM] deals:', e);
+        setLoadError(prev => prev || 'Failed to load deals');
         return [] as Deal[];
       }),
     ]).then(([c, co, d]) => { setContacts(c); setCompanies(co); setDeals(d); })
@@ -177,6 +222,7 @@ export default function CrmPage() {
 
   const handleAddContact = async () => {
     if (!newContact.name.trim()) return;
+    setAddError(null);
     try {
       const c = await apiFetch<Contact>('/api/crm/contacts', { method: 'POST', body: JSON.stringify(newContact) });
       setContacts(prev => [c, ...prev]);
@@ -184,6 +230,7 @@ export default function CrmPage() {
       setShowAddContact(false);
     } catch (e) {
       if (import.meta.env.DEV) console.error('[CRM] add contact:', e);
+      setAddError((e as Error).message || 'Failed to add contact');
     }
   };
 
@@ -227,7 +274,7 @@ export default function CrmPage() {
     return (
       <div className="p-6 max-w-[1400px] mx-auto">
         <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-          <p className="text-sm text-destructive">{loadError}</p>
+          <p role="alert" className="text-sm text-destructive">{loadError}</p>
           <Button size="sm" onClick={loadData}>Retry</Button>
         </div>
       </div>
@@ -240,15 +287,15 @@ export default function CrmPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Users size={20} className="text-primary" />
+            <Users size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">CRM</h1>
             <p className="text-sm text-muted-foreground">Manage contacts, companies, deals, and pipeline</p>
           </div>
         </div>
-        <Button size="sm" onClick={() => setShowAddContact(!showAddContact)} className="rounded-lg">
-          <Plus size={14} className="mr-1.5" /> Add Contact
+        <Button size="sm" onClick={() => setShowAddContact(!showAddContact)} className="rounded-lg" aria-expanded={showAddContact} aria-label="Add contact">
+          <Plus size={14} className="mr-1.5" aria-hidden="true" /> Add Contact
         </Button>
       </div>
 
@@ -263,16 +310,16 @@ export default function CrmPage() {
         {/* Contacts Tab */}
         <TabsContent value="contacts" className="space-y-4">
           {exportError && (
-            <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-destructive/30 bg-destructive/5 text-sm text-destructive">
-              <AlertTriangle size={14} className="shrink-0" />
+            <div role="alert" className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-destructive/30 bg-destructive/5 text-sm text-destructive">
+              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
               <span className="flex-1">{exportError}</span>
-              <button onClick={() => setExportError(null)} className="text-xs underline underline-offset-2">Dismiss</button>
+              <button onClick={() => setExportError(null)} className="text-xs underline underline-offset-2" aria-label="Dismiss export error">Dismiss</button>
             </div>
           )}
           <div className="flex items-center gap-3">
             <div className="relative flex-1 max-w-sm">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Search contacts..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 rounded-lg" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input placeholder="Search contacts..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-9 rounded-lg" aria-label="Search contacts" />
             </div>
             <div className="relative">
               <select
@@ -286,11 +333,11 @@ export default function CrmPage() {
                 <option value="company">Company</option>
                 <option value="status">Status</option>
               </select>
-              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
             </div>
             {filteredContacts.length > 0 && (
-              <Button size="sm" variant="outline" onClick={handleExportContacts} disabled={exporting} className="rounded-lg h-9">
-                <Download size={14} className="mr-1.5" /> {exporting ? 'Exporting...' : `Export CSV (${filteredContacts.length})`}
+              <Button size="sm" variant="outline" onClick={handleExportContacts} disabled={exporting} className="rounded-lg h-9" aria-label="Export contacts as CSV">
+                <Download size={14} className="mr-1.5" aria-hidden="true" /> {exporting ? 'Exporting...' : `Export CSV (${filteredContacts.length})`}
               </Button>
             )}
           </div>
@@ -305,36 +352,84 @@ export default function CrmPage() {
                 <Input placeholder="Company" value={newContact.company_name} onChange={e => setNewContact(p => ({ ...p, company_name: e.target.value }))} className="h-9 rounded-lg" />
                 <Input placeholder="Title" value={newContact.title} onChange={e => setNewContact(p => ({ ...p, title: e.target.value }))} className="h-9 rounded-lg" />
               </div>
+              {addError && <p role="alert" className="text-xs text-destructive">{addError}</p>}
               <div className="flex gap-2">
                 <Button size="sm" onClick={handleAddContact} className="rounded-lg">Save Contact</Button>
-                <Button size="sm" variant="ghost" onClick={() => setShowAddContact(false)} className="rounded-lg">Cancel</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setShowAddContact(false); setAddError(null); }} className="rounded-lg">Cancel</Button>
               </div>
             </Card>
+          )}
+
+          {/* Action error banner */}
+          {actionError && (
+            <div role="alert" className="flex items-center justify-between px-4 py-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive mb-4">
+              <span>{actionError}</span>
+              <button onClick={() => setActionError(null)} aria-label="Dismiss error" className="p-1 hover:bg-destructive/10 rounded transition-colors"><X size={14} aria-hidden="true" /></button>
+            </div>
+          )}
+
+          {/* Bulk action bar */}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-3 mb-4 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+              <span className="text-sm font-medium">{selectedIds.size} selected</span>
+              <Button size="sm" variant="destructive" onClick={() => setConfirmBulkDelete(true)} disabled={bulkDeleting} className="gap-1.5 h-7 text-xs">
+                {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+                Delete Selected
+              </Button>
+              <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+            </div>
+          )}
+          {filteredContacts.length > 1 && selectedIds.size === 0 && (
+            <div className="flex items-center mb-3">
+              <button onClick={() => setSelectedIds(new Set(filteredContacts.map(c => c.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+                Select all ({filteredContacts.length})
+              </button>
+            </div>
           )}
 
           {paginatedContacts.length === 0 && filteredContacts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-                <UserCircle size={32} className="opacity-40" />
+                <UserCircle size={32} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No contacts yet</p>
               <p className="text-xs mt-1">Add your first contact to get started</p>
             </div>
           ) : (
             <div className="border rounded-xl overflow-hidden bg-card">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm" role="table">
                 <thead>
                   <tr className="border-b bg-muted/30">
-                    <th className="text-left p-3 pl-4 font-medium text-muted-foreground text-xs uppercase tracking-wider">Contact</th>
-                    <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Email</th>
-                    <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Company</th>
-                    <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Status</th>
-                    <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Created</th>
+                    <th scope="col" className="w-10 p-3 pl-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.size > 0 && paginatedContacts.every(c => selectedIds.has(c.id))}
+                        onChange={() => {
+                          const allOnPage = paginatedContacts.map(c => c.id);
+                          const allSelected = allOnPage.every(id => selectedIds.has(id));
+                          setSelectedIds(prev => {
+                            const next = new Set(prev);
+                            allOnPage.forEach(id => allSelected ? next.delete(id) : next.add(id));
+                            return next;
+                          });
+                        }}
+                        aria-label="Select all contacts on this page"
+                        className="w-4 h-4 rounded border-border accent-primary cursor-pointer"
+                      />
+                    </th>
+                    <th scope="col" className="text-left p-3 pl-4 font-medium text-muted-foreground text-xs uppercase tracking-wider">Contact</th>
+                    <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Email</th>
+                    <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Company</th>
+                    <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Status</th>
+                    <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Created</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedContacts.map(c => (
-                    <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20 cursor-pointer transition-colors" onClick={() => setExpandedId(expandedId === c.id ? null : c.id)}>
+                    <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20 cursor-pointer transition-colors" onClick={() => setExpandedId(expandedId === c.id ? null : c.id)} aria-expanded={expandedId === c.id} role="row">
+                      <td className="w-10 p-3 pl-4">
+                        <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => {}} onClick={e => toggleSelect(c.id, e)} aria-label={`Select contact ${c.name}`} className="w-4 h-4 rounded border-border accent-primary cursor-pointer" />
+                      </td>
                       <td className="p-3 pl-4">
                         <div className="flex items-center gap-3">
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${getAvatarColor(c.name)}`}>
@@ -365,23 +460,23 @@ export default function CrmPage() {
               <p className="text-xs text-muted-foreground">
                 Showing {(safeContactsPage - 1) * CONTACTS_PAGE_SIZE + 1}–{Math.min(safeContactsPage * CONTACTS_PAGE_SIZE, filteredContacts.length)} of {filteredContacts.length} contacts
               </p>
-              <div className="flex items-center gap-1">
+              <nav className="flex items-center gap-1" aria-label="Contacts pagination">
                 <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage <= 1} onClick={() => setContactsPage(1)} aria-label="First page">
-                  <ChevronsLeft size={12} />
+                  <ChevronsLeft size={12} aria-hidden="true" />
                 </Button>
                 <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage <= 1} onClick={() => setContactsPage(p => p - 1)} aria-label="Previous page">
-                  <ChevronLeft size={12} />
+                  <ChevronLeft size={12} aria-hidden="true" />
                 </Button>
                 <span className="text-xs text-muted-foreground px-2">
                   {safeContactsPage} / {totalContactPages}
                 </span>
                 <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage >= totalContactPages} onClick={() => setContactsPage(p => p + 1)} aria-label="Next page">
-                  <ChevronRight size={12} />
+                  <ChevronRight size={12} aria-hidden="true" />
                 </Button>
                 <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeContactsPage >= totalContactPages} onClick={() => setContactsPage(totalContactPages)} aria-label="Last page">
-                  <ChevronsRight size={12} />
+                  <ChevronsRight size={12} aria-hidden="true" />
                 </Button>
-              </div>
+              </nav>
             </div>
           )}
 
@@ -401,15 +496,15 @@ export default function CrmPage() {
                 </div>
                 <div className="grid grid-cols-3 gap-4 text-sm">
                   <div className="flex items-center gap-2 p-2.5 rounded-lg bg-muted/30">
-                    <Mail size={14} className="text-muted-foreground shrink-0" />
+                    <Mail size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />
                     <span className="text-muted-foreground truncate">{c.email || 'No email'}</span>
                   </div>
                   <div className="flex items-center gap-2 p-2.5 rounded-lg bg-muted/30">
-                    <Phone size={14} className="text-muted-foreground shrink-0" />
+                    <Phone size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />
                     <span className="text-muted-foreground truncate">{c.phone || 'No phone'}</span>
                   </div>
                   <div className="flex items-center gap-2 p-2.5 rounded-lg bg-muted/30">
-                    <Building2 size={14} className="text-muted-foreground shrink-0" />
+                    <Building2 size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />
                     <span className="text-muted-foreground truncate">{c.company_name || 'No company'}</span>
                   </div>
                 </div>
@@ -428,7 +523,7 @@ export default function CrmPage() {
           {companies.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-                <Building2 size={32} className="opacity-40" />
+                <Building2 size={32} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No companies yet</p>
               <p className="text-xs mt-1">Companies are created automatically from contacts</p>
@@ -448,7 +543,7 @@ export default function CrmPage() {
                   </div>
                   <div className="flex items-center justify-between pt-3 border-t border-border/50">
                     <div className="flex items-center gap-1.5">
-                      <Users size={12} className="text-muted-foreground" />
+                      <Users size={12} className="text-muted-foreground" aria-hidden="true" />
                       <span className="text-xs text-muted-foreground">{co.contact_count || 0} contacts</span>
                     </div>
                     <Badge variant="outline" className="text-xs font-semibold rounded-full">
@@ -503,7 +598,7 @@ export default function CrmPage() {
                             </div>
                           )}
                           {deal.company_name && !deal.contact_name && (
-                            <span className="flex items-center gap-1"><Building2 size={10} /> {deal.company_name}</span>
+                            <span className="flex items-center gap-1"><Building2 size={10} aria-hidden="true" /> {deal.company_name}</span>
                           )}
                         </div>
                       )}
@@ -529,7 +624,7 @@ export default function CrmPage() {
             <Card className="p-5 rounded-xl hover:shadow-md transition-shadow">
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                  <DollarSign size={16} className="text-blue-500" />
+                  <DollarSign size={16} className="text-blue-500" aria-hidden="true" />
                 </div>
                 <p className="text-sm text-muted-foreground">Total Pipeline</p>
               </div>
@@ -538,7 +633,7 @@ export default function CrmPage() {
             <Card className="p-5 rounded-xl hover:shadow-md transition-shadow">
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                  <TrendingUp size={16} className="text-emerald-500" />
+                  <TrendingUp size={16} className="text-emerald-500" aria-hidden="true" />
                 </div>
                 <p className="text-sm text-muted-foreground">Won Deals</p>
               </div>
@@ -547,7 +642,7 @@ export default function CrmPage() {
             <Card className="p-5 rounded-xl hover:shadow-md transition-shadow">
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                  <Activity size={16} className="text-violet-500" />
+                  <Activity size={16} className="text-violet-500" aria-hidden="true" />
                 </div>
                 <p className="text-sm text-muted-foreground">Win Rate</p>
               </div>
@@ -601,6 +696,29 @@ export default function CrmPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Bulk delete confirmation dialog */}
+      {confirmBulkDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" role="alertdialog" aria-modal="true" aria-label="Confirm bulk delete contacts" onClick={() => setConfirmBulkDelete(false)}>
+          <Card className="w-full max-w-sm mx-4 p-6 space-y-4 shadow-xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                <Trash2 size={18} className="text-destructive" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">Delete {selectedIds.size} contact{selectedIds.size > 1 ? 's' : ''}?</p>
+                <p className="text-xs text-muted-foreground">This action cannot be undone.</p>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setConfirmBulkDelete(false)}>Cancel</Button>
+              <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
+                <Trash2 size={14} className="mr-1.5" aria-hidden="true" /> Delete {selectedIds.size}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

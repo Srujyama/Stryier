@@ -111,6 +111,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   const [timeoutAction, setTimeoutAction] = useState<'approve' | 'reject' | 'skip'>(data.timeoutAction || 'reject');
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
   const api = useApi();
 
   // ── Integration catalog lookup ──
@@ -137,7 +138,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       api.integrations.catalog({ search: nodeType }).then(apps => {
         const match = apps.find(a => a.id === nodeType);
         if (match) setCatalogApp(match);
-      }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] catalog lookup failed:', e); });
+      }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] catalog lookup failed:', e); setConfigError('Failed to load integration catalog'); });
     }
   }, [nodeType, isKnownNodeType]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -146,7 +147,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
     if (nodeType === 'trigger' && triggerType === 'webhook') {
       api.webhooks.list().then(endpoints => {
         if (endpoints.length > 0) setWebhookEndpoint(endpoints[0]);
-      }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] webhook list failed:', e); });
+      }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] webhook list failed:', e); setConfigError('Failed to load webhook endpoints'); });
     }
   }, [triggerType, nodeType]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -163,6 +164,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
       setWebhookEndpoint(endpoint);
     } catch (e) {
       if (import.meta.env.DEV) console.error('Failed to create webhook:', e);
+      setConfigError('Failed to create webhook endpoint');
     } finally {
       setCreatingWebhook(false);
     }
@@ -293,12 +295,18 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
           <h3 className="font-semibold text-foreground text-sm">Configure Node</h3>
           <p className="text-[10px] text-zinc-600 mt-0.5">{NODE_TYPE_LABELS[nodeType] || nodeType}</p>
         </div>
-        <button onClick={onClose} className="p-1 hover:bg-accent/50 rounded-lg text-zinc-500 hover:text-foreground transition-colors">
-          <X size={14} />
+        <button onClick={onClose} className="p-1 hover:bg-accent/50 rounded-lg text-zinc-500 hover:text-foreground transition-colors" aria-label="Close config panel">
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
 
       <div className="flex-1 p-4 space-y-4">
+        {configError && (
+          <div role="alert" className="flex items-center justify-between px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
+            <span>{configError}</span>
+            <button onClick={() => setConfigError(null)} aria-label="Dismiss error" className="p-0.5 hover:bg-destructive/20 rounded"><X size={10} aria-hidden="true" /></button>
+          </div>
+        )}
         {/* Common: Label + Description */}
         <div>
           <label className="block text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Label</label>
@@ -317,7 +325,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'trigger' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
-              <Zap size={12} /> Trigger Type
+              <Zap size={12} aria-hidden="true" /> Trigger Type
             </div>
 
             {/* Trigger type selector */}
@@ -332,7 +340,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                     triggerType === t.value
                       ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30'
                       : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>
-                  <t.icon size={10} /> {t.label}
+                  <t.icon size={10} aria-hidden="true" /> {t.label}
                 </button>
               ))}
             </div>
@@ -365,7 +373,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                           className="p-1.5 hover:bg-zinc-500/10 rounded-lg text-zinc-400 transition-colors shrink-0"
                           title="Copy URL"
                         >
-                          {copiedField === 'url' ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedField === 'url' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                         </button>
                       </div>
                     </div>
@@ -380,12 +388,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                           className="p-1.5 hover:bg-zinc-500/10 rounded-lg text-zinc-400 transition-colors shrink-0"
                           title="Copy secret"
                         >
-                          {copiedField === 'secret' ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedField === 'secret' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                         </button>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 text-[10px] text-zinc-500/50">
-                      <Link2 size={9} />
+                      <Link2 size={9} aria-hidden="true" />
                       {webhookEndpoint.events_count} events received
                       {webhookEndpoint.last_triggered_at && <> &middot; Last: {new Date(webhookEndpoint.last_triggered_at).toLocaleDateString()}</>}
                     </div>
@@ -401,7 +409,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                       disabled={creatingWebhook}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-500/20 text-zinc-400 border border-zinc-500/30 rounded-lg text-[11px] font-medium hover:bg-zinc-500/30 transition-colors disabled:opacity-50"
                     >
-                      {creatingWebhook ? <><Loader2 size={10} className="animate-spin" /> Creating...</> : <><Globe size={10} /> Generate Webhook URL</>}
+                      {creatingWebhook ? <><Loader2 size={10} className="animate-spin" aria-hidden="true" /> Creating...</> : <><Globe size={10} aria-hidden="true" /> Generate Webhook URL</>}
                     </button>
                   </div>
                 )}
@@ -425,7 +433,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                       className="p-1.5 hover:bg-zinc-500/10 rounded-lg text-zinc-400 transition-colors shrink-0"
                       title="Copy"
                     >
-                      {copiedField === 'api' ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedField === 'api' ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                     </button>
                   </div>
                 </div>
@@ -454,7 +462,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
           <>
             <div>
               <label className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">
-                <Bot size={11} /> AI Model
+                <Bot size={11} aria-hidden="true" /> AI Model
               </label>
               <select value={model} onChange={(e) => setModel(e.target.value)}
                 className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none">
@@ -479,7 +487,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
 
             <div>
               <label className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">
-                <DollarSign size={11} /> Max Tokens
+                <DollarSign size={11} aria-hidden="true" /> Max Tokens
               </label>
               <input type="number" value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} min={100} max={4096}
                 className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
@@ -508,7 +516,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'condition' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
-              <GitBranch size={12} /> Condition Logic
+              <GitBranch size={12} aria-hidden="true" /> Condition Logic
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field / Variable</label>
@@ -537,7 +545,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'webhook' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
-              <Globe size={12} /> HTTP Request
+              <Globe size={12} aria-hidden="true" /> HTTP Request
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">URL</label>
@@ -565,7 +573,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'delay' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
-              <Clock size={12} /> Wait Duration
+              <Clock size={12} aria-hidden="true" /> Wait Duration
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Seconds</label>
@@ -589,7 +597,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'output' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400">
-              <ArrowRight size={12} /> Output Configuration
+              <ArrowRight size={12} aria-hidden="true" /> Output Configuration
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Completion Message</label>
@@ -604,7 +612,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Schedule Fields ── */}
         {nodeType === 'schedule' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><CalendarClock size={12} /> Schedule</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><CalendarClock size={12} aria-hidden="true" /> Schedule</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cron Expression</label>
               <input value={cronExpression} onChange={(e) => setCronExpression(e.target.value)}
@@ -623,7 +631,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Switch Fields ── */}
         {nodeType === 'switch' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Split size={12} /> Switch Logic</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Split size={12} aria-hidden="true" /> Switch Logic</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field to switch on</label>
               <input value={switchField} onChange={(e) => setSwitchField(e.target.value)}
@@ -642,7 +650,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Loop Fields ── */}
         {nodeType === 'loop' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Repeat size={12} /> Loop</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Repeat size={12} aria-hidden="true" /> Loop</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Source array / field</label>
               <input value={loopSource} onChange={(e) => setLoopSource(e.target.value)}
@@ -656,7 +664,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Filter Fields ── */}
         {nodeType === 'filter' && (
           <div className="bg-lime-500/5 border border-lime-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-lime-400"><Filter size={12} /> Filter</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-lime-400"><Filter size={12} aria-hidden="true" /> Filter</div>
             <div>
               <label className="block text-[10px] font-medium text-lime-400/70 mb-1">Field</label>
               <input value={filterField} onChange={(e) => setFilterField(e.target.value)}
@@ -681,7 +689,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Error Handler Fields ── */}
         {nodeType === 'error_handler' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ShieldAlert size={12} /> Error Handler</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ShieldAlert size={12} aria-hidden="true" /> Error Handler</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">On error</label>
               <div className="flex gap-1">
@@ -705,7 +713,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Email Send Fields ── */}
         {nodeType === 'email_send' && (
           <div className="bg-sky-500/5 border border-sky-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400"><Send size={12} /> Email</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400"><Send size={12} aria-hidden="true" /> Email</div>
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">To</label>
               <input value={emailTo} onChange={(e) => setEmailTo(e.target.value)}
@@ -727,7 +735,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Slack Fields ── */}
         {nodeType === 'slack' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Hash size={12} /> Slack</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Hash size={12} aria-hidden="true" /> Slack</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Channel</label>
               <input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)}
@@ -744,7 +752,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Database Fields ── */}
         {nodeType === 'database' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Database size={12} /> Database</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Database size={12} aria-hidden="true" /> Database</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Operation</label>
               <div className="flex gap-1">
@@ -771,7 +779,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Google Sheets Fields ── */}
         {nodeType === 'google_sheets' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Table2 size={12} /> Google Sheets</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Table2 size={12} aria-hidden="true" /> Google Sheets</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Action</label>
               <select value={sheetAction} onChange={(e) => setSheetAction(e.target.value)}
@@ -796,7 +804,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── API Response Fields ── */}
         {nodeType === 'api_response' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Reply size={12} /> API Response</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Reply size={12} aria-hidden="true" /> API Response</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Status Code</label>
               <input type="number" value={statusCode} onChange={(e) => setStatusCode(Number(e.target.value))} min={100} max={599}
@@ -813,7 +821,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Set Variable Fields ── */}
         {nodeType === 'set_variable' && (
           <div className="bg-sky-500/5 border border-sky-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400"><Variable size={12} /> Variable</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-sky-400"><Variable size={12} aria-hidden="true" /> Variable</div>
             <div>
               <label className="block text-[10px] font-medium text-sky-400/70 mb-1">Name</label>
               <input value={variableName} onChange={(e) => setVariableName(e.target.value)}
@@ -831,7 +839,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'code' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Code2 size={12} /> Code</div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Code2 size={12} aria-hidden="true" /> Code</div>
               <select value={codeLanguage} onChange={(e) => setCodeLanguage(e.target.value)}
                 className="text-[10px] bg-muted/50 border border-border rounded-lg px-2 py-1 text-foreground outline-none">
                 <option value="javascript">JavaScript</option>
@@ -851,7 +859,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── JSON Parse Fields ── */}
         {nodeType === 'json_parse' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Braces size={12} /> JSON</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Braces size={12} aria-hidden="true" /> JSON</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">JSONPath or Expression</label>
               <textarea value={jsonExpression} onChange={(e) => setJsonExpression(e.target.value)} rows={3}
@@ -864,7 +872,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Text Template Fields ── */}
         {nodeType === 'text_template' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Type size={12} /> Template</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Type size={12} aria-hidden="true" /> Template</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Template Body</label>
               <textarea value={templateBody} onChange={(e) => setTemplateBody(e.target.value)} rows={4}
@@ -878,7 +886,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Math Fields ── */}
         {nodeType === 'math' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Calculator size={12} /> Math</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Calculator size={12} aria-hidden="true" /> Math</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Expression</label>
               <input value={mathExpression} onChange={(e) => setMathExpression(e.target.value)}
@@ -892,7 +900,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── SMS Fields ── */}
         {nodeType === 'sms' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Smartphone size={12} /> SMS</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Smartphone size={12} aria-hidden="true" /> SMS</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">To (phone number)</label>
               <input value={smsTo} onChange={(e) => setSmsTo(e.target.value)}
@@ -909,7 +917,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Discord Fields ── */}
         {nodeType === 'discord' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><MessageCircle size={12} /> Discord</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><MessageCircle size={12} aria-hidden="true" /> Discord</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Webhook URL</label>
               <input value={discordWebhookUrl} onChange={(e) => setDiscordWebhookUrl(e.target.value)}
@@ -926,7 +934,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Push Notification Fields ── */}
         {nodeType === 'push_notification' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Bell size={12} /> Push Notification</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Bell size={12} aria-hidden="true" /> Push Notification</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Title</label>
               <input value={pushTitle} onChange={(e) => setPushTitle(e.target.value)}
@@ -943,7 +951,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── File Upload Fields ── */}
         {nodeType === 'file_upload' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Upload size={12} /> File Upload</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Upload size={12} aria-hidden="true" /> File Upload</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Destination Path</label>
               <input value={uploadPath} onChange={(e) => setUploadPath(e.target.value)}
@@ -955,7 +963,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── PDF Generate Fields ── */}
         {nodeType === 'pdf_generate' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><FileDown size={12} /> PDF Generator</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><FileDown size={12} aria-hidden="true" /> PDF Generator</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">HTML Template</label>
               <textarea value={pdfTemplate} onChange={(e) => setPdfTemplate(e.target.value)} rows={4}
@@ -968,7 +976,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── CSV Parse Fields ── */}
         {nodeType === 'csv_parse' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><FileSpreadsheet size={12} /> CSV Parse</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><FileSpreadsheet size={12} aria-hidden="true" /> CSV Parse</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Delimiter</label>
               <div className="flex gap-1">
@@ -985,7 +993,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Logger Fields ── */}
         {nodeType === 'logger' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ScrollText size={12} /> Logger</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ScrollText size={12} aria-hidden="true" /> Logger</div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Level</label>
               <div className="flex gap-1">
@@ -1007,7 +1015,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {/* ── Cache Fields ── */}
         {nodeType === 'cache' && (
           <div className="bg-slate-500/5 border border-slate-500/20 rounded-xl p-3 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><Archive size={12} /> Cache</div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><Archive size={12} aria-hidden="true" /> Cache</div>
             <div>
               <label className="block text-[10px] font-medium text-slate-400/70 mb-1">Action</label>
               <div className="flex gap-1">
@@ -1045,7 +1053,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={requiresApproval} onChange={(e) => setRequiresApproval(e.target.checked)}
                 className="rounded border-zinc-500/30 text-zinc-500 focus:ring-zinc-500 bg-muted" />
-              <Shield size={13} className="text-zinc-400" />
+              <Shield size={13} className="text-zinc-400" aria-hidden="true" />
               <span className="text-xs font-semibold text-zinc-400">Require Human Approval</span>
             </label>
             <p className="text-[10px] text-zinc-500/60 mt-1.5 ml-7">
@@ -1110,7 +1118,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               ? 'bg-zinc-500 text-foreground'
               : 'text-zinc-600 hover:text-zinc-400 hover:bg-zinc-500/10',
           )}>
-          <Trash2 size={12} />
+          <Trash2 size={12} aria-hidden="true" />
           {confirmDelete ? 'Click again to confirm delete' : 'Delete Node'}
         </button>
       </div>

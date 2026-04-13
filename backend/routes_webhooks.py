@@ -11,8 +11,8 @@ import hashlib
 import hmac
 import logging
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db, async_session
 from models import User, Workflow, WorkflowRun, WebhookEndpoint, PlatformApiKey
@@ -158,21 +158,65 @@ class WebhookCreate(BaseModel):
 
 @router.get("/api/webhooks")
 async def list_webhooks(
+    search: str | None = Query(None, description="Search by name or slug"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(WebhookEndpoint).where(WebhookEndpoint.user_id == user.id).order_by(WebhookEndpoint.created_at.desc())
-    )
+    q = select(WebhookEndpoint).where(WebhookEndpoint.user_id == user.id)
+    count_q = select(func.count(WebhookEndpoint.id)).where(WebhookEndpoint.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        search_filter = WebhookEndpoint.name.ilike(pattern) | WebhookEndpoint.slug.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+    if is_active is not None:
+        q = q.where(WebhookEndpoint.is_active == is_active)
+        count_q = count_q.where(WebhookEndpoint.is_active == is_active)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(WebhookEndpoint.created_at.desc()).limit(limit).offset(offset))
     endpoints = result.scalars().all()
-    return [{
-        "id": e.id, "name": e.name, "slug": e.slug,
-        "url": f"/hooks/{e.slug}",
-        "secret": e.secret, "is_active": e.is_active,
-        "events_count": e.events_count,
-        "last_triggered_at": e.last_triggered_at.isoformat() if e.last_triggered_at else None,
-        "created_at": e.created_at.isoformat(),
-    } for e in endpoints]
+    return {
+        "webhooks": [{
+            "id": e.id, "name": e.name, "slug": e.slug,
+            "url": f"/hooks/{e.slug}",
+            "secret": e.secret, "is_active": e.is_active,
+            "events_count": e.events_count,
+            "last_triggered_at": e.last_triggered_at.isoformat() if e.last_triggered_at else None,
+            "created_at": e.created_at.isoformat(),
+        } for e in endpoints],
+        "total": total,
+    }
+
+
+@router.post("/api/webhooks/bulk-delete")
+async def bulk_delete_webhooks(
+    payload: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple webhook endpoints by ID."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 webhooks per request")
+    str_ids = [str(i) for i in ids]
+    result = await db.execute(
+        delete(WebhookEndpoint).where(
+            WebhookEndpoint.id.in_(str_ids),
+            WebhookEndpoint.user_id == user.id,
+        )
+    )
+    await db.commit()
+    await audit_log(db, user.id, "webhook_bulk_delete", "webhook", None, {"count": result.rowcount, "ids": str_ids}, request)
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.post("/api/webhooks")
@@ -263,14 +307,17 @@ async def list_api_keys(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    total = (await db.execute(
+        select(func.count(PlatformApiKey.id)).where(PlatformApiKey.user_id == user.id)
+    )).scalar() or 0
     result = await db.execute(
         select(PlatformApiKey).where(PlatformApiKey.user_id == user.id).order_by(PlatformApiKey.created_at.desc())
     )
-    return [{
+    return {"keys": [{
         "id": k.id, "name": k.name, "key_prefix": k.key_prefix,
         "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
         "created_at": k.created_at.isoformat(),
-    } for k in result.scalars().all()]
+    } for k in result.scalars().all()], "total": total}
 
 
 class ApiKeyCreate(BaseModel):

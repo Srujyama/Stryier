@@ -62,35 +62,50 @@ Return ONLY valid JSON."""
 
 @router.get("")
 async def list_forms(
+    search: str | None = Query(None, description="Search by form name or description"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    q = (
-        select(Form)
-        .where(Form.user_id == user.id)
-        .order_by(Form.updated_at.desc())
-    )
-    result = await db.execute(q)
+    q = select(Form).where(Form.user_id == user.id)
+    count_q = select(func.count(Form.id)).where(Form.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        search_filter = Form.name.ilike(pattern) | Form.description.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+    if is_active is not None:
+        q = q.where(Form.is_active == is_active)
+        count_q = count_q.where(Form.is_active == is_active)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(Form.updated_at.desc()).limit(limit).offset(offset))
     forms = result.scalars().all()
-    return [
-        {
-            "id": f.id,
-            "name": f.name,
-            "description": f.description,
-            "slug": f.slug,
-            "is_active": f.is_active,
-            "submission_count": f.submission_count,
-            "fields": f.fields,
-            "primary_color": f.primary_color,
-            "submit_text": f.submit_text,
-            "success_message": f.success_message,
-            "connected_table_id": f.connected_table_id,
-            "connected_workflow_id": f.connected_workflow_id,
-            "created_at": f.created_at.isoformat() if f.created_at else None,
-            "updated_at": f.updated_at.isoformat() if f.updated_at else None,
-        }
-        for f in forms
-    ]
+    return {
+        "forms": [
+            {
+                "id": f.id,
+                "name": f.name,
+                "description": f.description,
+                "slug": f.slug,
+                "is_active": f.is_active,
+                "submission_count": f.submission_count,
+                "fields": f.fields,
+                "primary_color": f.primary_color,
+                "submit_text": f.submit_text,
+                "success_message": f.success_message,
+                "connected_table_id": f.connected_table_id,
+                "connected_workflow_id": f.connected_workflow_id,
+                "created_at": f.created_at.isoformat() if f.created_at else None,
+                "updated_at": f.updated_at.isoformat() if f.updated_at else None,
+            }
+            for f in forms
+        ],
+        "total": total,
+    }
 
 
 @router.post("")
@@ -154,6 +169,40 @@ async def create_form(
         "created_at": form.created_at.isoformat() if form.created_at else None,
         "updated_at": form.updated_at.isoformat() if form.updated_at else None,
     }
+
+
+# ── Bulk delete forms (must be before /{form_id} routes) ──
+@router.post("/bulk-delete")
+async def bulk_delete_forms(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ids = payload.get("ids")
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(400, "ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(400, "Maximum 100 forms per bulk delete")
+    if not all(isinstance(i, str) for i in ids):
+        raise HTTPException(400, "All ids must be strings")
+
+    result = await db.execute(
+        select(Form).where(Form.id.in_(ids), Form.user_id == user.id)
+    )
+    forms = result.scalars().all()
+    deleted = []
+    for form in forms:
+        # Delete associated submissions first
+        subs = (await db.execute(
+            select(FormSubmission).where(FormSubmission.form_id == form.id)
+        )).scalars().all()
+        for sub in subs:
+            await db.delete(sub)
+        await db.delete(form)
+        deleted.append(form.id)
+    await db.commit()
+    logging.getLogger(__name__).info("User %s bulk-deleted %d forms", user.id, len(deleted))
+    return {"deleted": deleted, "count": len(deleted)}
 
 
 @router.get("/{form_id}")
@@ -261,6 +310,64 @@ async def update_form(
         "slug": form.slug,
         "is_active": form.is_active,
         "submission_count": form.submission_count,
+        "fields": form.fields,
+        "primary_color": form.primary_color,
+        "submit_text": form.submit_text,
+        "success_message": form.success_message,
+        "connected_table_id": form.connected_table_id,
+        "connected_workflow_id": form.connected_workflow_id,
+        "created_at": form.created_at.isoformat() if form.created_at else None,
+        "updated_at": form.updated_at.isoformat() if form.updated_at else None,
+    }
+
+
+@router.post("/{form_id}/duplicate")
+async def duplicate_form(
+    form_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Form).where(Form.id == form_id, Form.user_id == user.id)
+    )
+    original = result.scalar_one_or_none()
+    if not original:
+        raise HTTPException(status_code=404, detail="Form not found")
+
+    form = Form(
+        user_id=user.id,
+        name=f"{original.name} (Copy)",
+        description=original.description,
+        fields=original.fields,
+        primary_color=original.primary_color,
+        submit_text=original.submit_text,
+        success_message=original.success_message,
+        connected_table_id=original.connected_table_id,
+        connected_workflow_id=original.connected_workflow_id,
+        is_active=False,
+    )
+    db.add(form)
+    await db.commit()
+    await db.refresh(form)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="duplicated",
+            resource_type="form", resource_id=form.id,
+            resource_name=form.name, details={"source_form_id": original.id},
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for form duplicate: {e}")
+
+    return {
+        "id": form.id,
+        "name": form.name,
+        "description": form.description,
+        "slug": form.slug,
+        "is_active": form.is_active,
+        "submission_count": 0,
         "fields": form.fields,
         "primary_color": form.primary_color,
         "submit_text": form.submit_text,
@@ -390,6 +497,40 @@ async def submit_form(
         raise HTTPException(status_code=400, detail="This form is not currently accepting responses")
 
     submission_data = req.get("data", {})
+    if not isinstance(submission_data, dict):
+        raise HTTPException(status_code=400, detail="'data' must be an object")
+
+    # Validate required fields
+    fields = form.fields or []
+    missing = []
+    for field in fields:
+        if not isinstance(field, dict):
+            continue
+        if field.get("required"):
+            field_id = field.get("id", "")
+            field_label = field.get("label", field_id)
+            value = submission_data.get(field_id)
+            if value is None or (isinstance(value, str) and not value.strip()):
+                missing.append(field_label)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Missing required fields: {', '.join(missing)}",
+        )
+
+    # Validate email fields have valid format
+    for field in fields:
+        if not isinstance(field, dict):
+            continue
+        if field.get("type") == "email":
+            field_id = field.get("id", "")
+            value = submission_data.get(field_id, "")
+            if value and isinstance(value, str) and "@" not in value:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{field.get('label', field_id)}' must be a valid email address",
+                )
+
     visitor_info = {
         "ip": request.client.host if request.client else "unknown",
         "user_agent": request.headers.get("user-agent", ""),

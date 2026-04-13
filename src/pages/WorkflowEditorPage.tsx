@@ -112,6 +112,7 @@ export default function WorkflowEditorPage() {
   const navigate = useNavigate();
   const api = useApi();
   const [current, setCurrent] = useState<WorkflowOut | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showRuns, setShowRuns] = useState(false);
@@ -161,17 +162,17 @@ export default function WorkflowEditorPage() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [showGovernance, showDeploy, showRuns, showSettings, selectedRun]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (id) {
-      api.workflows.get(id)
-        .then(setCurrent)
-        .catch((e) => {
-          setToast({ type: 'error', message: `Failed to load workflow: ${(e as Error).message}` });
-          setTimeout(() => navigate('/workflows'), 2000);
-        });
-    }
-  }, [id]);
+  const fetchWorkflow = useCallback(() => {
+    if (!id) return;
+    setLoadError(null);
+    api.workflows.get(id)
+      .then(setCurrent)
+      .catch((e) => {
+        setLoadError((e as Error).message || 'Failed to load workflow');
+      });
+  }, [id, api.workflows]);
+
+  useEffect(() => { fetchWorkflow(); }, [fetchWorkflow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (current) { setName(current.name || ''); setMonthlyBudget(current.monthly_budget ?? 50); } }, [current]);
 
   const fetchRuns = useCallback(async () => {
@@ -182,6 +183,8 @@ export default function WorkflowEditorPage() {
       setRuns(items);
     } catch (e) {
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Run history fetch failed:', e);
+      setToast({ type: 'error', message: 'Failed to load run history' });
+      setTimeout(() => setToast(null), 4000);
     } finally {
       setRunsLoading(false);
     }
@@ -218,6 +221,7 @@ export default function WorkflowEditorPage() {
     } catch (e) {
       setVersions([]);
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Versions fetch failed:', e);
+      setGovError('Failed to load versions');
     } finally { setVersionsLoading(false); }
   }, [id]);
 
@@ -229,6 +233,7 @@ export default function WorkflowEditorPage() {
       setPolicy(p);
     } catch (e) {
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Policy fetch failed:', e);
+      setGovError('Failed to load execution policy');
     } finally { setPolicyLoading(false); }
   }, [id]);
 
@@ -241,11 +246,13 @@ export default function WorkflowEditorPage() {
     } catch (e) {
       setApprovalChain([]);
       if (import.meta.env.DEV) console.warn('[WorkflowEditor] Approval chain fetch failed:', e);
+      setGovError('Failed to load approval chain');
     } finally { setApprovalLoading(false); }
   }, [id]);
 
   useEffect(() => {
     if (!showGovernance) return;
+    setGovError(null);
     if (govTab === 'versions') fetchVersions();
     if (govTab === 'policy') fetchPolicy();
     if (govTab === 'approvals') fetchApprovalChain();
@@ -393,6 +400,24 @@ export default function WorkflowEditorPage() {
     return `${Math.round(diff / 60000)}m ${Math.round((diff % 60000) / 1000)}s`;
   };
 
+  if (loadError) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-[#0f0f17]">
+        <div className="text-center max-w-sm mx-4">
+          <AlertCircle size={32} className="text-red-400 mx-auto mb-4" aria-hidden="true" />
+          <h2 className="text-lg font-semibold text-white mb-2">Failed to load workflow</h2>
+          <p className="text-sm text-zinc-400 mb-6">{loadError}</p>
+          <div className="flex justify-center gap-3">
+            <Button onClick={fetchWorkflow} className="bg-violet-600 hover:bg-violet-700 text-white">Try again</Button>
+            <Button variant="outline" onClick={() => navigate('/workflows')} className="border-zinc-700 text-zinc-300 hover:bg-zinc-800">
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!current) {
     return (
       <div className="flex items-center justify-center h-screen bg-[#0f0f17]">
@@ -408,8 +433,8 @@ export default function WorkflowEditorPage() {
     <div className="h-screen flex flex-col bg-[#0d0d14]">
       {/* Header bar */}
       <div className="bg-card border-b border-border px-4 py-3 flex items-center gap-4 shrink-0">
-        <button onClick={() => navigate('/workflows')} className="p-1.5 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
-          <ArrowLeft size={18} />
+        <button onClick={() => navigate('/workflows')} className="p-1.5 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors" aria-label="Back to workflows">
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>
 
         <div className="flex items-center gap-2">
@@ -421,6 +446,7 @@ export default function WorkflowEditorPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="text-base font-semibold text-foreground bg-transparent border-none outline-none w-full"
+            aria-label="Workflow name"
           />
           <p className="text-[11px] text-zinc-600">{current.description || 'Visual workflow editor'}</p>
         </div>
@@ -439,20 +465,22 @@ export default function WorkflowEditorPage() {
             'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-slide-in-right',
             toast.type === 'error' ? 'bg-red-500/10 border border-red-500/20 text-red-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400',
           )}>
-            {toast.type === 'error' ? <AlertCircle size={12} /> : <Check size={12} />}
+            {toast.type === 'error' ? <AlertCircle size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
             {toast.message}
           </div>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" role="toolbar" aria-label="Workflow editor actions">
           <button
             onClick={() => { setShowRuns(!showRuns); if (!showRuns) fetchRuns(); }}
             className={clsx(
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
               showRuns ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
             )}
+            aria-label="Toggle run history panel"
+            aria-pressed={showRuns}
           >
-            <List size={13} /> Runs
+            <List size={13} aria-hidden="true" /> Runs
           </button>
           <button
             onClick={() => setShowSettings(!showSettings)}
@@ -460,8 +488,10 @@ export default function WorkflowEditorPage() {
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
               showSettings ? 'text-zinc-400 bg-zinc-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
             )}
+            aria-label="Toggle workflow settings"
+            aria-pressed={showSettings}
           >
-            <Settings size={13} /> Settings
+            <Settings size={13} aria-hidden="true" /> Settings
           </button>
           <button
             onClick={() => { setShowDeploy(!showDeploy); setShowRuns(false); setShowGovernance(false); }}
@@ -469,8 +499,10 @@ export default function WorkflowEditorPage() {
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
               showDeploy ? 'text-violet-400 bg-violet-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
             )}
+            aria-label="Toggle integration panel"
+            aria-pressed={showDeploy}
           >
-            <Code2 size={13} /> Integrate
+            <Code2 size={13} aria-hidden="true" /> Integrate
           </button>
           <button
             onClick={() => { setShowGovernance(!showGovernance); setShowRuns(false); setShowDeploy(false); }}
@@ -478,17 +510,21 @@ export default function WorkflowEditorPage() {
               'flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg transition-colors',
               showGovernance ? 'text-amber-400 bg-amber-500/10' : 'text-zinc-500 hover:text-zinc-200 hover:bg-accent',
             )}
+            aria-label="Toggle governance panel"
+            aria-pressed={showGovernance}
           >
-            <Shield size={13} /> Governance
+            <Shield size={13} aria-hidden="true" /> Governance
           </button>
           {/* Export dropdown */}
           <div className="relative">
             <button
               onClick={() => setShowExportMenu(!showExportMenu)}
               className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-accent transition-colors"
+              aria-label="Export workflow"
+              aria-expanded={showExportMenu}
             >
-              <FileDown size={13} /> Export
-              <ChevronDown size={10} />
+              <FileDown size={13} aria-hidden="true" /> Export
+              <ChevronDown size={10} aria-hidden="true" />
             </button>
             {showExportMenu && (
               <div className="absolute right-0 top-full mt-1 w-52 bg-card border border-border rounded-lg shadow-xl z-50 py-1">
@@ -513,14 +549,16 @@ export default function WorkflowEditorPage() {
             onClick={handlePublish}
             disabled={publishing}
             className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-emerald-600/25 transition-all disabled:opacity-50"
+            aria-label={publishing ? 'Publishing workflow' : 'Publish workflow'}
           >
-            <Upload size={13} /> {publishing ? 'Publishing...' : 'Publish'}
+            <Upload size={13} aria-hidden="true" /> {publishing ? 'Publishing...' : 'Publish'}
           </button>
           <button
             onClick={handleRun}
             className="flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-violet-500 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:shadow-lg hover:shadow-violet-600/25 transition-all"
+            aria-label="Run workflow"
           >
-            <Play size={13} /> Run
+            <Play size={13} aria-hidden="true" /> Run
           </button>
         </div>
       </div>
@@ -598,8 +636,8 @@ export default function WorkflowEditorPage() {
           <div className="w-96 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-y-auto" role="complementary" aria-label="Deploy workflow">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="text-sm font-semibold text-foreground">Integrate This Workflow</h3>
-              <button onClick={() => setShowDeploy(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
-                <X size={14} />
+              <button onClick={() => setShowDeploy(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors" aria-label="Close deploy panel">
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
             <div className="p-4">
@@ -613,9 +651,9 @@ export default function WorkflowEditorPage() {
         {showGovernance && (
           <div className="w-[420px] bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden" role="complementary" aria-label="Workflow governance">
             <div className="flex items-center justify-between p-4 border-b border-border">
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2"><Shield size={14} className="text-amber-400" /> Governance</h3>
-              <button onClick={() => setShowGovernance(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
-                <X size={14} />
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2"><Shield size={14} className="text-amber-400" aria-hidden="true" /> Governance</h3>
+              <button onClick={() => setShowGovernance(false)} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors" aria-label="Close governance panel">
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
 
@@ -630,12 +668,18 @@ export default function WorkflowEditorPage() {
                     govTab === tabId ? 'border-amber-400 text-amber-400' : 'border-transparent text-zinc-500 hover:text-zinc-300',
                   )}
                 >
-                  <Icon size={12} /> {label}
+                  <Icon size={12} aria-hidden="true" /> {label}
                 </button>
               ))}
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {govError && (
+                <div role="alert" className="flex items-center justify-between px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
+                  <span>{govError}</span>
+                  <button onClick={() => setGovError(null)} aria-label="Dismiss error" className="p-0.5 hover:bg-destructive/20 rounded"><X size={12} aria-hidden="true" /></button>
+                </div>
+              )}
               {/* Version History */}
               {govTab === 'versions' && (
                 <>
@@ -645,7 +689,7 @@ export default function WorkflowEditorPage() {
                     </div>
                   ) : versions.length === 0 ? (
                     <div className="text-center py-8">
-                      <History size={20} className="text-zinc-700 mx-auto mb-2" />
+                      <History size={20} className="text-zinc-700 mx-auto mb-2" aria-hidden="true" />
                       <p className="text-xs text-zinc-500">No versions yet</p>
                     </div>
                   ) : (
@@ -662,7 +706,7 @@ export default function WorkflowEditorPage() {
                             <option value="">Version A</option>
                             {versions.map(v => <option key={v.version} value={v.version}>v{v.version}</option>)}
                           </select>
-                          <GitCompare size={14} className="text-zinc-500" />
+                          <GitCompare size={14} className="text-zinc-500" aria-hidden="true" />
                           <select
                             value={diffVersions[1] ?? ''}
                             onChange={e => setDiffVersions([diffVersions[0], e.target.value ? Number(e.target.value) : null])}
@@ -703,7 +747,7 @@ export default function WorkflowEditorPage() {
                                 onClick={() => handleRollback(v.version)}
                                 className="flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-amber-400 hover:bg-amber-500/10 rounded transition-colors"
                               >
-                                <RotateCcw size={10} /> Rollback
+                                <RotateCcw size={10} aria-hidden="true" /> Rollback
                               </button>
                             </div>
                             <p className="text-[10px] text-zinc-400">{v.published_by}</p>
@@ -819,7 +863,7 @@ export default function WorkflowEditorPage() {
                     <div className="space-y-3">
                       {approvalChain.length === 0 && (
                         <div className="text-center py-6">
-                          <Check size={20} className="text-zinc-700 mx-auto mb-2" />
+                          <Check size={20} className="text-zinc-700 mx-auto mb-2" aria-hidden="true" />
                           <p className="text-xs text-zinc-500">No approval steps configured</p>
                         </div>
                       )}
@@ -828,7 +872,7 @@ export default function WorkflowEditorPage() {
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-semibold text-zinc-400 uppercase">Step {step.step_order}</span>
                             <button onClick={() => removeApprovalStep(idx)} className="p-1 text-zinc-600 hover:text-red-400 transition-colors">
-                              <Trash2 size={12} />
+                              <Trash2 size={12} aria-hidden="true" />
                             </button>
                           </div>
                           <div>
@@ -895,7 +939,7 @@ export default function WorkflowEditorPage() {
                         onClick={addApprovalStep}
                         className="w-full flex items-center justify-center gap-1.5 px-3 py-2 border border-dashed border-zinc-700 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 hover:border-zinc-500 transition-colors"
                       >
-                        <Plus size={12} /> Add Approval Step
+                        <Plus size={12} aria-hidden="true" /> Add Approval Step
                       </button>
                       {approvalChain.length > 0 && (
                         <button
@@ -918,8 +962,8 @@ export default function WorkflowEditorPage() {
           <div className="w-80 bg-card border-l border-border flex flex-col animate-slide-in-right overflow-hidden" role="complementary" aria-label="Run history">
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="text-sm font-semibold text-foreground">Run History</h3>
-              <button onClick={() => { setShowRuns(false); setSelectedRun(null); }} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors">
-                <X size={14} />
+              <button onClick={() => { setShowRuns(false); setSelectedRun(null); }} className="p-1 hover:bg-accent rounded-lg text-zinc-500 hover:text-foreground transition-colors" aria-label="Close run history">
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
 
@@ -927,7 +971,7 @@ export default function WorkflowEditorPage() {
             {selectedRun ? (
               <div className="flex-1 overflow-y-auto">
                 <button onClick={() => setSelectedRun(null)} className="flex items-center gap-1 px-4 py-2 text-xs text-zinc-400 hover:text-zinc-400">
-                  <ArrowLeft size={10} /> Back to list
+                  <ArrowLeft size={10} aria-hidden="true" /> Back to list
                 </button>
                 <div className="px-4 pb-4 space-y-4">
                   {/* Status */}
@@ -936,7 +980,7 @@ export default function WorkflowEditorPage() {
                     const StatusIcon = cfg.icon;
                     return (
                       <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium ${cfg.color}`}>
-                        <StatusIcon size={14} />
+                        <StatusIcon size={14} aria-hidden="true" />
                         {cfg.label}
                       </div>
                     );
@@ -1022,7 +1066,7 @@ export default function WorkflowEditorPage() {
                                     }}
                                     className="flex items-center gap-1.5 text-[11px] font-medium text-violet-400 hover:text-violet-300 transition-colors"
                                   >
-                                    <ArrowDown size={12} /> Download {pdfFilename}
+                                    <ArrowDown size={12} aria-hidden="true" /> Download {pdfFilename}
                                   </button>
                                 </div>
                               )}
@@ -1044,7 +1088,7 @@ export default function WorkflowEditorPage() {
                 )}
                 {!runsLoading && runs.length === 0 && (
                   <div className="text-center py-12 px-4">
-                    <Activity size={24} className="text-zinc-700 mx-auto mb-3" />
+                    <Activity size={24} className="text-zinc-700 mx-auto mb-3" aria-hidden="true" />
                     <p className="text-xs text-zinc-500">No runs yet</p>
                     <p className="text-[10px] text-zinc-600 mt-1">Click Run to execute this workflow</p>
                   </div>
@@ -1060,14 +1104,14 @@ export default function WorkflowEditorPage() {
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <div className={`flex items-center gap-1.5 text-[11px] font-medium border px-2 py-0.5 rounded-full ${cfg.color}`}>
-                          <StatusIcon size={10} />
+                          <StatusIcon size={10} aria-hidden="true" />
                           {cfg.label}
                         </div>
-                        <ChevronRight size={12} className="text-zinc-700 group-hover:text-zinc-500" />
+                        <ChevronRight size={12} className="text-zinc-700 group-hover:text-zinc-500" aria-hidden="true" />
                       </div>
                       <div className="flex items-center gap-3 text-[10px] text-zinc-600">
-                        <span className="flex items-center gap-1"><Clock size={9} /> {formatDuration(run.started_at, run.completed_at)}</span>
-                        <span className="flex items-center gap-1"><DollarSign size={9} /> ${run.total_cost.toFixed(4)}</span>
+                        <span className="flex items-center gap-1"><Clock size={9} aria-hidden="true" /> {formatDuration(run.started_at, run.completed_at)}</span>
+                        <span className="flex items-center gap-1"><DollarSign size={9} aria-hidden="true" /> ${run.total_cost.toFixed(4)}</span>
                       </div>
                       <p className="text-[10px] text-zinc-700 mt-1">{new Date(run.started_at).toLocaleString()}</p>
                     </button>

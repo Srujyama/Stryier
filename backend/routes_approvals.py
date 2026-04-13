@@ -26,48 +26,81 @@ DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
 
 
-@router.get("", response_model=list[ApprovalOut])
+@router.get("")
 async def list_pending_approvals(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    search: str | None = Query(default=None, description="Search by node label"),
     limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(default=0, ge=0),
 ):
     """Get all pending approvals for the current user's workflows."""
-    result = await db.execute(
+    base_filter = [Workflow.user_id == user.id, Approval.status == "pending"]
+    q = (
         select(Approval)
         .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
         .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
-        .where(Workflow.user_id == user.id, Approval.status == "pending")
-        .order_by(Approval.created_at.desc())
-        .limit(limit).offset(offset)
+        .where(*base_filter)
     )
-    return [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
+    count_q = (
+        select(func.count(Approval.id))
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(*base_filter)
+    )
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(Approval.node_label.ilike(pattern))
+        count_q = count_q.where(Approval.node_label.ilike(pattern))
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(
+        q.order_by(Approval.created_at.desc()).limit(limit).offset(offset)
+    )
+    items = [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
+    return {"items": items, "total": total}
 
 
-@router.get("/all", response_model=list[ApprovalOut])
+@router.get("/all")
 async def list_all_approvals(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    search: str | None = Query(default=None, description="Search by node label"),
     limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     offset: int = Query(default=0, ge=0),
     status: str | None = Query(default=None, description="Filter by status: pending, approved, rejected"),
 ):
     """Get all approvals (any status) for the current user's workflows."""
+    base_filter = [Workflow.user_id == user.id]
     q = (
         select(Approval)
         .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
         .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
-        .where(Workflow.user_id == user.id)
+        .where(*base_filter)
+    )
+    count_q = (
+        select(func.count(Approval.id))
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(*base_filter)
     )
     if status:
         valid_statuses = {"pending", "approved", "rejected"}
         if status not in valid_statuses:
             raise HTTPException(status_code=400, detail=f"Invalid status '{status}'. Valid: {sorted(valid_statuses)}")
         q = q.where(Approval.status == status)
-    q = q.order_by(Approval.created_at.desc()).limit(limit).offset(offset)
-    result = await db.execute(q)
-    return [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
+        count_q = count_q.where(Approval.status == status)
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(Approval.node_label.ilike(pattern))
+        count_q = count_q.where(Approval.node_label.ilike(pattern))
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(
+        q.order_by(Approval.created_at.desc()).limit(limit).offset(offset)
+    )
+    items = [ApprovalOut.model_validate(a, from_attributes=True) for a in result.scalars().all()]
+    return {"items": items, "total": total}
 
 
 @router.get("/overdue")
@@ -167,6 +200,65 @@ async def approval_stats(
         "approval_rate_percent": approval_rate,
         "overdue_count": overdue_count,
     }
+
+
+@router.post("/bulk-decide")
+async def bulk_decide_approvals(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Approve or reject multiple pending approvals at once."""
+    ids = payload.get("ids", [])
+    action = payload.get("action", "")
+    reason = (payload.get("reason") or "").strip()
+
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 approvals per request")
+    if action not in VALID_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"action must be one of: {sorted(VALID_ACTIONS)}")
+    if action == "reject" and not reason:
+        raise HTTPException(status_code=400, detail="reason is required when rejecting")
+
+    str_ids = [str(i) for i in ids]
+    now = datetime.now(timezone.utc)
+    new_status = "approved" if action == "approve" else "rejected"
+
+    update_values: dict = {
+        "status": new_status,
+        "decided_by": user.email,
+        "decided_at": now,
+    }
+    if action == "reject":
+        update_values["reject_reason"] = reason
+
+    # Only update approvals belonging to user's workflows that are still pending
+    result = await db.execute(
+        update(Approval)
+        .where(
+            Approval.id.in_(str_ids),
+            Approval.status == "pending",
+            Approval.run_id.in_(
+                select(WorkflowRun.id)
+                .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+                .where(Workflow.user_id == user.id)
+            ),
+        )
+        .values(**update_values)
+    )
+    await db.commit()
+
+    # Resume approved runs
+    if action == "approve" and result.rowcount > 0:
+        approved = await db.execute(
+            select(Approval.run_id).where(Approval.id.in_(str_ids), Approval.status == "approved")
+        )
+        for (run_id,) in approved.all():
+            asyncio.create_task(_resume_run(run_id))
+
+    return {"decided": result.rowcount, "action": new_status}
 
 
 @router.post("/{approval_id}", response_model=ApprovalOut)

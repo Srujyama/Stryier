@@ -31,12 +31,12 @@ export default function DemoUpgradePrompt() {
   if (!visible || !user?.isGuest) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-[9998] max-w-sm animate-fade-in">
+    <div className="fixed bottom-6 right-6 z-[9998] max-w-sm animate-fade-in" role="dialog" aria-modal="false" aria-labelledby="upgrade-prompt-title">
       <div className="bg-card border border-border rounded-xl shadow-2xl p-5">
         <div className="flex items-start justify-between mb-2">
-          <h3 className="text-sm font-semibold text-foreground">ready to build for real?</h3>
-          <button onClick={() => { setVisible(false); setDismissed(true); }} className="p-1 text-muted-foreground hover:text-foreground rounded-md">
-            <X size={14} />
+          <h3 id="upgrade-prompt-title" className="text-sm font-semibold text-foreground">ready to build for real?</h3>
+          <button onClick={() => { setVisible(false); setDismissed(true); }} aria-label="Dismiss upgrade prompt" className="p-1 text-muted-foreground hover:text-foreground rounded-md">
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
         <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
@@ -44,9 +44,9 @@ export default function DemoUpgradePrompt() {
         </p>
         <div className="flex gap-2">
           <Button asChild size="sm" className="flex-1">
-            <Link to="/login">create free account <ArrowRight size={12} /></Link>
+            <Link to="/login" aria-label="Create free account">create free account <ArrowRight size={12} aria-hidden="true" /></Link>
           </Button>
-          <Button variant="outline" size="sm" onClick={() => { setVisible(false); setDismissed(true); }}>
+          <Button variant="outline" size="sm" onClick={() => { setVisible(false); setDismissed(true); }} aria-label="Dismiss, remind me later">
             later
           </Button>
         </div>

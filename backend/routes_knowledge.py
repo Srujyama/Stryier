@@ -97,6 +97,14 @@ async def create_page(
     if not isinstance(sort_order, (int, float)):
         raise HTTPException(status_code=400, detail="sort_order must be a number")
 
+    parent_id = req.get("parent_id")
+    if parent_id is not None:
+        parent_result = await db.execute(
+            select(KnowledgePage).where(KnowledgePage.id == parent_id, KnowledgePage.user_id == user.id)
+        )
+        if not parent_result.scalar_one_or_none():
+            raise HTTPException(status_code=400, detail="Parent page not found")
+
     # Generate unique slug
     base_slug = _slugify(title)
     slug = base_slug
@@ -198,6 +206,44 @@ async def search_pages(
     return [_page_dict(p) for p in pages]
 
 
+# ── Bulk delete knowledge pages (must be before /pages/{page_id}) ──
+@router.post("/pages/bulk-delete")
+async def bulk_delete_pages(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ids = payload.get("ids")
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(400, "ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(400, "Maximum 100 pages per bulk delete")
+    if not all(isinstance(i, str) for i in ids):
+        raise HTTPException(400, "All ids must be strings")
+
+    result = await db.execute(
+        select(KnowledgePage)
+        .where(KnowledgePage.id.in_(ids), KnowledgePage.user_id == user.id)
+    )
+    pages = result.scalars().all()
+    deleted = []
+    for page in pages:
+        # Delete associated files from disk and DB
+        files_result = await db.execute(
+            select(KnowledgeFile).where(KnowledgeFile.page_id == page.id)
+        )
+        for f in files_result.scalars().all():
+            file_path = FILES_DIR / f.stored_filename
+            if file_path.exists():
+                file_path.unlink()
+            await db.delete(f)
+        await db.delete(page)
+        deleted.append(page.id)
+    await db.commit()
+    logger.info("User %s bulk-deleted %d knowledge pages", user.id, len(deleted))
+    return {"deleted": deleted, "count": len(deleted)}
+
+
 @router.get("/pages/{page_id}")
 async def get_page(
     page_id: str,
@@ -239,6 +285,16 @@ async def update_page(
         raise HTTPException(status_code=400, detail="tags must be a list")
     if "sort_order" in req and not isinstance(req["sort_order"], (int, float)):
         raise HTTPException(status_code=400, detail="sort_order must be a number")
+    if "parent_id" in req:
+        new_parent = req["parent_id"]
+        if new_parent == page_id:
+            raise HTTPException(status_code=400, detail="A page cannot be its own parent")
+        if new_parent is not None:
+            parent_result = await db.execute(
+                select(KnowledgePage).where(KnowledgePage.id == new_parent, KnowledgePage.user_id == user.id)
+            )
+            if not parent_result.scalar_one_or_none():
+                raise HTTPException(status_code=400, detail="Parent page not found")
 
     updatable = ["title", "content", "icon", "is_published", "sort_order", "tags", "parent_id"]
     for field in updatable:
@@ -296,6 +352,48 @@ async def delete_page(
     return {"ok": True}
 
 
+@router.post("/pages/{page_id}/duplicate")
+async def duplicate_page(
+    page_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Duplicate a knowledge page with all fields (files are not copied)."""
+    result = await db.execute(
+        select(KnowledgePage).where(KnowledgePage.id == page_id, KnowledgePage.user_id == user.id)
+    )
+    original = result.scalar_one_or_none()
+    if not original:
+        raise HTTPException(status_code=404, detail="Page not found")
+
+    base_slug = _slugify(f"{original.title} copy")
+    slug = base_slug
+    suffix = 1
+    while True:
+        existing = await db.execute(select(KnowledgePage).where(KnowledgePage.slug == slug))
+        if not existing.scalar_one_or_none():
+            break
+        slug = f"{base_slug}-{suffix}"
+        suffix += 1
+
+    new_page = KnowledgePage(
+        id=new_id(),
+        user_id=user.id,
+        parent_id=original.parent_id,
+        title=f"{original.title} (Copy)",
+        slug=slug,
+        content=original.content,
+        icon=original.icon,
+        is_published=False,
+        sort_order=original.sort_order,
+        tags=original.tags or [],
+    )
+    db.add(new_page)
+    await db.commit()
+    await db.refresh(new_page)
+    return _page_dict(new_page)
+
+
 @router.put("/pages/{page_id}/reorder")
 async def reorder_page(
     page_id: str,
@@ -316,7 +414,16 @@ async def reorder_page(
             raise HTTPException(status_code=400, detail="sort_order must be a number")
         page.sort_order = int(req["sort_order"])
     if "parent_id" in req:
-        page.parent_id = req["parent_id"]
+        new_parent = req["parent_id"]
+        if new_parent == page_id:
+            raise HTTPException(status_code=400, detail="A page cannot be its own parent")
+        if new_parent is not None:
+            parent_result = await db.execute(
+                select(KnowledgePage).where(KnowledgePage.id == new_parent, KnowledgePage.user_id == user.id)
+            )
+            if not parent_result.scalar_one_or_none():
+                raise HTTPException(status_code=400, detail="Parent page not found")
+        page.parent_id = new_parent
     page.updated_at = utcnow()
     await db.commit()
     await db.refresh(page)

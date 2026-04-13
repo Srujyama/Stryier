@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import (
@@ -152,26 +152,47 @@ async def list_messages(
     direction: str | None = None,
     status: str | None = None,
     contact_id: str | None = None,
+    search: str | None = Query(None, description="Search by subject, recipient, or sender"),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List sent/received emails with optional filters."""
+    """List sent/received emails with optional filters.
+
+    Returns { "messages": [...], "total": N } for pagination support.
+    """
     if direction and direction not in VALID_DIRECTIONS:
         raise HTTPException(status_code=400, detail=f"Invalid direction. Must be one of: {', '.join(sorted(VALID_DIRECTIONS))}")
     if status and status not in VALID_MESSAGE_STATUSES:
         raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_MESSAGE_STATUSES))}")
+    if search and len(search) > 200:
+        raise HTTPException(status_code=400, detail="Search query too long (max 200 characters)")
+
     q = select(EmailMessage).where(EmailMessage.user_id == user.id)
+    count_q = select(func.count(EmailMessage.id)).where(EmailMessage.user_id == user.id)
     if direction:
         q = q.where(EmailMessage.direction == direction)
+        count_q = count_q.where(EmailMessage.direction == direction)
     if status:
         q = q.where(EmailMessage.status == status)
+        count_q = count_q.where(EmailMessage.status == status)
     if contact_id:
         q = q.where(EmailMessage.contact_id == contact_id)
+        count_q = count_q.where(EmailMessage.contact_id == contact_id)
+    if search:
+        pattern = f"%{search}%"
+        search_filter = (
+            EmailMessage.subject.ilike(pattern)
+            | EmailMessage.from_email.ilike(pattern)
+        )
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(EmailMessage.created_at.desc()).offset(offset).limit(limit)
     result = await db.execute(q)
-    return [_msg_to_dict(m) for m in result.scalars().all()]
+    return {"messages": [_msg_to_dict(m) for m in result.scalars().all()], "total": total}
 
 
 @router.get("/messages/{message_id}")
@@ -271,17 +292,52 @@ async def create_template(
 
 @router.get("/templates")
 async def list_templates(
-    category: str | None = None,
+    category: str | None = Query(None, description="Filter by category"),
+    search: str | None = Query(None, description="Search by name or subject"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List email templates."""
+    """List email templates with search, filter, and pagination."""
     q = select(EmailTemplate).where(EmailTemplate.user_id == user.id)
+    count_q = select(func.count(EmailTemplate.id)).where(EmailTemplate.user_id == user.id)
+
     if category:
         q = q.where(EmailTemplate.category == category)
-    q = q.order_by(EmailTemplate.updated_at.desc())
-    result = await db.execute(q)
-    return [_tpl_to_dict(t) for t in result.scalars().all()]
+        count_q = count_q.where(EmailTemplate.category == category)
+    if search:
+        pattern = f"%{search}%"
+        search_filter = EmailTemplate.name.ilike(pattern) | EmailTemplate.subject.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(EmailTemplate.updated_at.desc()).limit(limit).offset(offset))
+    return {"templates": [_tpl_to_dict(t) for t in result.scalars().all()], "total": total}
+
+
+@router.post("/templates/bulk-delete")
+async def bulk_delete_templates(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple email templates by ID."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(status_code=400, detail="Maximum 100 templates per request")
+    str_ids = [str(i) for i in ids]
+    result = await db.execute(
+        delete(EmailTemplate).where(
+            EmailTemplate.id.in_(str_ids),
+            EmailTemplate.user_id == user.id,
+        )
+    )
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.get("/templates/{template_id}")
@@ -436,18 +492,29 @@ async def create_campaign(
 @router.get("/campaigns")
 async def list_campaigns(
     status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(None, description="Search by campaign name"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List email campaigns."""
+    """List email campaigns with search, filter, and pagination."""
     if status_filter and status_filter not in VALID_CAMPAIGN_STATUSES:
         raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {', '.join(sorted(VALID_CAMPAIGN_STATUSES))}")
     q = select(EmailCampaign).where(EmailCampaign.user_id == user.id)
+    count_q = select(func.count(EmailCampaign.id)).where(EmailCampaign.user_id == user.id)
+
     if status_filter:
         q = q.where(EmailCampaign.status == status_filter)
-    q = q.order_by(EmailCampaign.created_at.desc())
-    result = await db.execute(q)
-    return [_campaign_to_dict(c) for c in result.scalars().all()]
+        count_q = count_q.where(EmailCampaign.status == status_filter)
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(EmailCampaign.name.ilike(pattern))
+        count_q = count_q.where(EmailCampaign.name.ilike(pattern))
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(EmailCampaign.created_at.desc()).limit(limit).offset(offset))
+    return {"campaigns": [_campaign_to_dict(c) for c in result.scalars().all()], "total": total}
 
 
 @router.get("/campaigns/{campaign_id}")

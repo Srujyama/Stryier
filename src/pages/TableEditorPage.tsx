@@ -4,7 +4,7 @@ import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import {
   ArrowLeft, Plus, Loader2, Table2, Trash2, Check, X,
-  ChevronDown, GripVertical, AlertCircle,
+  ChevronDown, ChevronUp, GripVertical, AlertCircle, Download, Search, ArrowUpDown,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 
@@ -206,6 +206,7 @@ export default function TableEditorPage() {
   const [table, setTable] = useState<TableData | null>(null);
   const [records, setRecords] = useState<TableRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Field editing
@@ -223,6 +224,11 @@ export default function TableEditorPage() {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
 
+  // Search + sort + export
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortFieldId, setSortFieldId] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
   // Error + delete confirmation
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -230,15 +236,16 @@ export default function TableEditorPage() {
 
   const fetchTable = useCallback(async () => {
     if (!id) return;
+    setLoadError(null);
     try {
       const t = await apiFetch<TableData>(`/api/tables/${id}`);
       setTable(t);
       setDraftName(t.name);
     } catch (e) {
       if (import.meta.env.DEV) console.error('Failed to load table:', e);
-      navigate('/tables');
+      setLoadError((e as Error).message || 'Failed to load table');
     }
-  }, [id, navigate]);
+  }, [id]);
 
   const fetchRecords = useCallback(async () => {
     if (!id) return;
@@ -247,6 +254,7 @@ export default function TableEditorPage() {
       setRecords(res.records);
     } catch (e) {
       if (import.meta.env.DEV) console.error('Failed to load records:', e);
+      setActionError('Failed to load records. Please try refreshing.');
     }
   }, [id]);
 
@@ -383,6 +391,79 @@ export default function TableEditorPage() {
 
   const fields = table?.fields || [];
 
+  // Filter records by search query across all field values
+  const filteredRecords = searchQuery.trim()
+    ? records.filter(r => {
+        const q = searchQuery.toLowerCase();
+        return fields.some(f => {
+          const val = r.data[f.id];
+          return val != null && String(val).toLowerCase().includes(q);
+        });
+      })
+    : records;
+
+  const sortedRecords = sortFieldId
+    ? [...filteredRecords].sort((a, b) => {
+        const valA = a.data[sortFieldId] ?? '';
+        const valB = b.data[sortFieldId] ?? '';
+        const strA = String(valA).toLowerCase();
+        const strB = String(valB).toLowerCase();
+        const numA = Number(valA);
+        const numB = Number(valB);
+        let cmp: number;
+        if (!isNaN(numA) && !isNaN(numB) && String(valA) !== '' && String(valB) !== '') {
+          cmp = numA - numB;
+        } else {
+          cmp = strA.localeCompare(strB);
+        }
+        return sortDir === 'asc' ? cmp : -cmp;
+      })
+    : filteredRecords;
+
+  const handleColumnSort = (fieldId: string) => {
+    if (sortFieldId === fieldId) {
+      setSortDir(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortFieldId(fieldId);
+      setSortDir('asc');
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (sortedRecords.length === 0 || fields.length === 0) return;
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = fields.map(f => esc(f.name)).join(',');
+    const rows = sortedRecords.map(r =>
+      fields.map(f => esc(r.data[f.id] ?? '')).join(',')
+    );
+    const csv = [headers, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${table?.name || 'table'}-records-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-sm mx-4">
+          <AlertCircle size={32} className="text-destructive mx-auto mb-4" aria-hidden="true" />
+          <h2 className="text-lg font-semibold mb-2">Failed to load table</h2>
+          <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
+          <div className="flex justify-center gap-3">
+            <Button onClick={fetchTable}>Try again</Button>
+            <Button variant="outline" onClick={() => navigate('/tables')}>
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back to Tables
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (loading || !table) {
     return (
       <div className="h-screen flex flex-col bg-background">
@@ -435,12 +516,13 @@ export default function TableEditorPage() {
         <button
           onClick={() => navigate('/tables')}
           className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Back to tables"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>
 
         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-          <Table2 size={16} className="text-primary" />
+          <Table2 size={16} className="text-primary" aria-hidden="true" />
         </div>
 
         <div className="flex-1 min-w-0">
@@ -453,6 +535,7 @@ export default function TableEditorPage() {
                 onKeyDown={e => { if (e.key === 'Enter') handleSaveName(); if (e.key === 'Escape') setEditingName(false); }}
                 className="text-base font-semibold text-foreground bg-transparent border-b border-primary outline-none w-64"
                 autoFocus
+                aria-label="Table name"
               />
             </div>
           ) : (
@@ -467,35 +550,52 @@ export default function TableEditorPage() {
           <span>{fields.length} fields</span>
           <span className="text-border">|</span>
           <span>{records.length} records</span>
-          {saving && <Loader2 size={12} className="animate-spin text-primary" />}
+          {saving && <Loader2 size={12} className="animate-spin text-primary" aria-hidden="true" />}
         </div>
 
         {/* Toolbar */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0" role="toolbar" aria-label="Table actions">
+          <div className="relative">
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
+            <input
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search records..."
+              aria-label="Search records"
+              className="h-8 w-44 pl-7 pr-2 rounded-lg border bg-background text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring transition-all"
+            />
+          </div>
+          {sortedRecords.length > 0 && fields.length > 0 && (
+            <Button variant="outline" size="sm" onClick={handleExportCSV} className="text-xs gap-1" aria-label="Export records as CSV">
+              <Download size={12} aria-hidden="true" /> CSV
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
             onClick={() => setShowAddField(true)}
             className="text-xs gap-1"
+            aria-label="Add field"
           >
-            <Plus size={12} /> Field
+            <Plus size={12} aria-hidden="true" /> Field
           </Button>
           <Button
             size="sm"
             onClick={handleAddRecord}
             className="text-xs gap-1 bg-primary hover:bg-primary/90"
+            aria-label="Add record"
           >
-            <Plus size={12} /> Record
+            <Plus size={12} aria-hidden="true" /> Record
           </Button>
         </div>
       </div>
 
       {/* Error banner */}
       {actionError && (
-        <div className="px-4 py-2 bg-destructive/10 border-b border-destructive/20 flex items-center gap-2 text-sm text-destructive shrink-0">
-          <AlertCircle size={14} />
+        <div role="alert" className="px-4 py-2 bg-destructive/10 border-b border-destructive/20 flex items-center gap-2 text-sm text-destructive shrink-0">
+          <AlertCircle size={14} aria-hidden="true" />
           <span className="flex-1">{actionError}</span>
-          <button onClick={() => setActionError(null)} className="p-0.5 hover:bg-destructive/20 rounded"><X size={14} /></button>
+          <button onClick={() => setActionError(null)} className="p-0.5 hover:bg-destructive/20 rounded" aria-label="Dismiss error"><X size={14} aria-hidden="true" /></button>
         </div>
       )}
 
@@ -513,7 +613,7 @@ export default function TableEditorPage() {
                 onClick={() => handleDeleteRecord(confirmDeleteId)}
                 disabled={deletingId === confirmDeleteId}
               >
-                {deletingId === confirmDeleteId ? <><Loader2 size={12} className="animate-spin" /> Deleting...</> : <><Trash2 size={12} /> Delete</>}
+                {deletingId === confirmDeleteId ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Deleting...</> : <><Trash2 size={12} aria-hidden="true" /> Delete</>}
               </Button>
               <Button variant="outline" size="sm" className="flex-1" onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
             </div>
@@ -607,28 +707,41 @@ export default function TableEditorPage() {
                           <option key={ft.value} value={ft.value}>{ft.label}</option>
                         ))}
                       </select>
-                      <button onClick={() => handleUpdateField(field.id)} className="p-0.5 hover:bg-primary/20 rounded text-primary">
-                        <Check size={12} />
+                      <button onClick={() => handleUpdateField(field.id)} className="p-0.5 hover:bg-primary/20 rounded text-primary" aria-label="Save field changes">
+                        <Check size={12} aria-hidden="true" />
                       </button>
-                      <button onClick={() => handleDeleteField(field.id)} className="p-0.5 hover:bg-destructive/20 rounded text-destructive">
-                        <Trash2 size={10} />
+                      <button onClick={() => handleDeleteField(field.id)} className="p-0.5 hover:bg-destructive/20 rounded text-destructive" aria-label={`Delete field ${field.name}`}>
+                        <Trash2 size={10} aria-hidden="true" />
                       </button>
-                      <button onClick={() => setEditingFieldId(null)} className="p-0.5 hover:bg-accent rounded text-muted-foreground">
-                        <X size={12} />
+                      <button onClick={() => setEditingFieldId(null)} className="p-0.5 hover:bg-accent rounded text-muted-foreground" aria-label="Cancel editing field">
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </div>
                   ) : (
-                    <div
-                      className="flex items-center gap-1.5 px-3 py-2 cursor-pointer hover:bg-accent/50 transition-colors group"
-                      onClick={() => {
-                        setEditingFieldId(field.id);
-                        setEditFieldName(field.name);
-                        setEditFieldType(field.type);
-                      }}
-                    >
-                      <span className="text-xs font-medium text-foreground truncate">{field.name}</span>
-                      <span className="text-[10px] text-muted-foreground/60 shrink-0">{fieldTypeLabel(field.type)}</span>
-                      <ChevronDown size={10} className="text-muted-foreground/40 opacity-0 group-hover:opacity-100 ml-auto shrink-0" />
+                    <div className="flex items-center gap-0">
+                      <div
+                        className="flex-1 flex items-center gap-1.5 px-3 py-2 cursor-pointer hover:bg-accent/50 transition-colors group min-w-0"
+                        onClick={() => {
+                          setEditingFieldId(field.id);
+                          setEditFieldName(field.name);
+                          setEditFieldType(field.type);
+                        }}
+                      >
+                        <span className="text-xs font-medium text-foreground truncate">{field.name}</span>
+                        <span className="text-[10px] text-muted-foreground/60 shrink-0">{fieldTypeLabel(field.type)}</span>
+                      </div>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleColumnSort(field.id); }}
+                        className="p-1 mr-1 rounded hover:bg-accent/80 text-muted-foreground/40 hover:text-foreground transition-colors shrink-0"
+                        aria-label={`Sort by ${field.name}`}
+                        title={`Sort by ${field.name}`}
+                      >
+                        {sortFieldId === field.id ? (
+                          sortDir === 'asc' ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />
+                        ) : (
+                          <ArrowUpDown size={10} className="opacity-0 group-hover:opacity-100" aria-hidden="true" />
+                        )}
+                      </button>
                     </div>
                   )}
                 </th>
@@ -639,25 +752,27 @@ export default function TableEditorPage() {
           </thead>
 
           <tbody>
-            {records.length === 0 ? (
+            {sortedRecords.length === 0 ? (
               <tr>
                 <td colSpan={fields.length + 2} className="text-center py-16 text-sm text-muted-foreground">
                   <div className="flex flex-col items-center gap-2">
-                    <GripVertical size={20} className="text-muted-foreground/30" />
-                    <p>No records yet</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleAddRecord}
-                      className="mt-2 text-xs gap-1"
-                    >
-                      <Plus size={12} /> Add first record
-                    </Button>
+                    <GripVertical size={20} className="text-muted-foreground/30" aria-hidden="true" />
+                    <p>{searchQuery ? `No records match "${searchQuery}"` : 'No records yet'}</p>
+                    {!searchQuery && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handleAddRecord}
+                        className="mt-2 text-xs gap-1"
+                      >
+                        <Plus size={12} aria-hidden="true" /> Add first record
+                      </Button>
+                    )}
                   </div>
                 </td>
               </tr>
             ) : (
-              records.map((record, rowIdx) => (
+              sortedRecords.map((record, rowIdx) => (
                 <tr
                   key={record.id}
                   className={`border-b border-border hover:bg-accent/30 transition-colors ${
@@ -690,8 +805,9 @@ export default function TableEditorPage() {
                       onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
                       onMouseLeave={e => (e.currentTarget.style.opacity = '0.3')}
                       title="Delete record"
+                      aria-label={`Delete record ${rowIdx + 1}`}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={12} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>

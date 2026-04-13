@@ -10,8 +10,8 @@ import logging
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Integration
@@ -83,11 +83,27 @@ async def list_categories():
 
 @router.get("/connections")
 async def list_connections(
+    search: str | None = Query(None, description="Search by provider name"),
+    status: str | None = Query(None, description="Filter by status (connected, expired, revoked)"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    q = select(Integration).where(Integration.user_id == user.id)
+    count_q = select(func.count(Integration.id)).where(Integration.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(Integration.provider.ilike(pattern))
+        count_q = count_q.where(Integration.provider.ilike(pattern))
+    if status:
+        q = q.where(Integration.status == status)
+        count_q = count_q.where(Integration.status == status)
+
+    total = (await db.execute(count_q)).scalar() or 0
     result = await db.execute(
-        select(Integration).where(Integration.user_id == user.id).order_by(Integration.connected_at.desc())
+        q.order_by(Integration.connected_at.desc()).limit(limit).offset(offset)
     )
     now = datetime.now(timezone.utc)
     connections_list = []
@@ -107,7 +123,35 @@ async def list_connections(
             "is_expired": bool(is_expired),
             "expires_soon": bool(expires_soon),
         })
-    return connections_list
+    return {"items": connections_list, "total": total}
+
+
+# ── Bulk disconnect ──
+
+@router.post("/connections/bulk-delete")
+async def bulk_disconnect(
+    payload: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Disconnect multiple integrations by provider ID."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 connections per request")
+    str_ids = [str(i) for i in ids]
+    result = await db.execute(
+        delete(Integration).where(
+            Integration.provider.in_(str_ids),
+            Integration.user_id == user.id,
+        )
+    )
+    await db.commit()
+    await audit_log(db, user.id, "integration_bulk_disconnect", "integration", None, {"count": result.rowcount, "providers": str_ids}, request)
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 # ── Connect with API key ──

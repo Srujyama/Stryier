@@ -22,7 +22,7 @@ const inputClasses = 'w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 r
 function FieldInput({ field, value, onChange }: { field: ActionField; value: string; onChange: (v: string) => void }) {
   if (field.type === 'select' && field.options.length > 0) {
     return (
-      <select value={value} onChange={e => onChange(e.target.value)} className={inputClasses}>
+      <select value={value} onChange={e => onChange(e.target.value)} className={inputClasses} aria-label={field.label}>
         <option value="">Select...</option>
         {field.options.map(opt => {
           // Options may be "value:label" format
@@ -35,7 +35,7 @@ function FieldInput({ field, value, onChange }: { field: ActionField; value: str
 
   if (field.type === 'boolean') {
     return (
-      <select value={value || field.default || 'false'} onChange={e => onChange(e.target.value)} className={inputClasses}>
+      <select value={value || field.default || 'false'} onChange={e => onChange(e.target.value)} className={inputClasses} aria-label={field.label}>
         <option value="true">Yes</option>
         <option value="false">No</option>
       </select>
@@ -50,6 +50,7 @@ function FieldInput({ field, value, onChange }: { field: ActionField; value: str
         rows={3}
         className={`${inputClasses} resize-none`}
         placeholder={field.description || field.label}
+        aria-label={field.label}
       />
     );
   }
@@ -61,6 +62,7 @@ function FieldInput({ field, value, onChange }: { field: ActionField; value: str
       onChange={e => onChange(e.target.value)}
       className={inputClasses}
       placeholder={field.description || field.label}
+      aria-label={field.label}
     />
   );
 }
@@ -92,13 +94,14 @@ export default function IntegrationActionConfig({ app, selectedAction, actionDat
             value={selectedAction}
             onChange={e => onActionChange(e.target.value)}
             className={`${inputClasses} appearance-none pr-7`}
+            aria-label="Choose an action"
           >
             <option value="">Choose an action...</option>
             {actions.map(a => (
               <option key={a.key} value={a.key}>{a.label}</option>
             ))}
           </select>
-          <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
+          <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" aria-hidden="true" />
         </div>
         {currentAction && (
           <p className="text-[10px] text-zinc-500 mt-1">{currentAction.description}</p>
@@ -111,9 +114,9 @@ export default function IntegrationActionConfig({ app, selectedAction, actionDat
           <div className="text-[11px] text-zinc-500 font-medium">Parameters</div>
           {currentAction.fields.map(field => (
             <div key={field.key}>
-              <label className="flex items-center gap-1 text-[11px] text-zinc-400 mb-1">
+              <label htmlFor={`field-${field.key}`} className="flex items-center gap-1 text-[11px] text-zinc-400 mb-1">
                 {field.label}
-                {field.required && <span className="text-red-400">*</span>}
+                {field.required && <span className="text-red-400" aria-label="required">*</span>}
               </label>
               <FieldInput
                 field={field}
@@ -130,8 +133,8 @@ export default function IntegrationActionConfig({ app, selectedAction, actionDat
 
       {/* No fields message */}
       {currentAction && currentAction.fields.length === 0 && (
-        <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 py-2">
-          <AlertCircle size={10} />
+        <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 py-2" role="status">
+          <AlertCircle size={10} aria-hidden="true" />
           This action has no configurable fields. Data can be passed via context variables.
         </div>
       )}

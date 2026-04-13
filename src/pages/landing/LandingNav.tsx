@@ -34,6 +34,7 @@ export default function LandingNav() {
   return (
     <>
       <nav
+        aria-label="Main navigation"
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
         style={{
           background: scrolled || mobileOpen ? 'var(--lp-nav-bg)' : 'transparent',
@@ -41,7 +42,7 @@ export default function LandingNav() {
         }}
       >
         <div className="max-w-[1080px] mx-auto px-6 h-14 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2" aria-label="Stryda home">
             <LogoIcon size={22} />
             <span className="text-[14px] font-medium tracking-tight" style={{ fontFamily: "'JetBrains Mono','Fira Code',monospace", color: 'var(--lp-heading)' }}>stryda</span>
           </Link>
@@ -51,6 +52,7 @@ export default function LandingNav() {
               <Link
                 key={l.to} to={l.to}
                 className="text-[12px] transition-colors duration-200"
+                aria-current={location.pathname === l.to ? 'page' : undefined}
                 style={{
                   fontFamily: "'JetBrains Mono','Fira Code',monospace",
                   color: location.pathname === l.to ? 'var(--lp-heading)' : 'var(--lp-text)',
@@ -91,6 +93,8 @@ export default function LandingNav() {
             onClick={() => setMobileOpen(!mobileOpen)}
             className="md:hidden p-2 transition-colors"
             style={{ color: 'var(--lp-text)' }}
+            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -107,6 +111,7 @@ export default function LandingNav() {
                   color: location.pathname === l.to ? 'var(--lp-heading)' : 'var(--lp-text)',
                   background: location.pathname === l.to ? 'var(--lp-border)' : 'transparent',
                 }}
+                aria-current={location.pathname === l.to ? 'page' : undefined}
               >
                 {l.label}
               </Link>

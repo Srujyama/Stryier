@@ -5,8 +5,8 @@ Billing API routes — Stripe checkout, portal, webhooks, subscription managemen
 import os
 import logging
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db, async_session
 from models import User, Subscription, Invoice, UserAddon, new_id
@@ -261,37 +261,48 @@ async def cancel_subscription(
 
 @router.get("/invoices")
 async def list_invoices(
+    status: str | None = Query(None, description="Filter by status (paid, failed, refunded)"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List recent invoices for the current user."""
-    # Try Stripe first if customer exists
-    if user.stripe_customer_id:
+    """List invoices for the current user with optional status filter and pagination."""
+    # Try Stripe first if customer exists and no filters applied
+    if user.stripe_customer_id and not status and offset == 0:
         try:
-            invoices = stripe_service.get_invoices(user.stripe_customer_id, limit=10)
-            return invoices
+            invoices = stripe_service.get_invoices(user.stripe_customer_id, limit=limit)
+            return {"items": invoices, "total": len(invoices)}
         except Exception as e:
             logger.warning(f"Failed to fetch invoices from Stripe: {e}")
 
-    # Fallback to local DB
+    # Fallback to local DB with filtering + pagination
+    q = select(Invoice).where(Invoice.user_id == user.id)
+    count_q = select(func.count(Invoice.id)).where(Invoice.user_id == user.id)
+
+    if status:
+        q = q.where(Invoice.status == status)
+        count_q = count_q.where(Invoice.status == status)
+
+    total = (await db.execute(count_q)).scalar() or 0
     result = await db.execute(
-        select(Invoice)
-        .where(Invoice.user_id == user.id)
-        .order_by(Invoice.created_at.desc())
-        .limit(10)
+        q.order_by(Invoice.created_at.desc()).limit(limit).offset(offset)
     )
     invoices = result.scalars().all()
-    return [
-        {
-            "id": inv.stripe_invoice_id or inv.id,
-            "amount": inv.amount_cents,
-            "currency": inv.currency,
-            "status": inv.status,
-            "date": int(inv.created_at.timestamp()) if inv.created_at else None,
-            "url": inv.invoice_url,
-        }
-        for inv in invoices
-    ]
+    return {
+        "items": [
+            {
+                "id": inv.stripe_invoice_id or inv.id,
+                "amount": inv.amount_cents,
+                "currency": inv.currency,
+                "status": inv.status,
+                "date": int(inv.created_at.timestamp()) if inv.created_at else None,
+                "url": inv.invoice_url,
+            }
+            for inv in invoices
+        ],
+        "total": total,
+    }
 
 
 # ── Add-on routes ──
@@ -303,11 +314,13 @@ async def list_active_addons(
     db: AsyncSession = Depends(get_db),
 ):
     """List user's active add-on subscriptions."""
+    addon_filter = UserAddon.user_id == user.id, UserAddon.status.in_(["active", "trialing"])
+    total = (await db.execute(select(func.count(UserAddon.id)).where(*addon_filter))).scalar() or 0
     result = await db.execute(
-        select(UserAddon).where(UserAddon.user_id == user.id, UserAddon.status.in_(["active", "trialing"]))
+        select(UserAddon).where(*addon_filter)
     )
     addons = result.scalars().all()
-    return [
+    return {"addons": [
         {
             "addon_key": a.addon_key,
             "status": a.status,
@@ -316,7 +329,7 @@ async def list_active_addons(
             "stripe_subscription_id": a.stripe_subscription_id,
         }
         for a in addons
-    ]
+    ], "total": total}
 
 
 @router.post("/addons/checkout")

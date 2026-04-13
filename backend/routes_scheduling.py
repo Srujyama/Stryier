@@ -247,24 +247,82 @@ async def create_scheduling_page(
 
 @router.get("/pages")
 async def list_scheduling_pages(
+    search: str | None = Query(None, description="Search by page name or description"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(SchedulingPage)
-        .where(SchedulingPage.user_id == user.id)
-        .order_by(SchedulingPage.updated_at.desc())
-    )
+    q = select(SchedulingPage).where(SchedulingPage.user_id == user.id)
+    count_q = select(func.count(SchedulingPage.id)).where(SchedulingPage.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        search_filter = SchedulingPage.name.ilike(pattern) | SchedulingPage.description.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+    if is_active is not None:
+        q = q.where(SchedulingPage.is_active == is_active)
+        count_q = count_q.where(SchedulingPage.is_active == is_active)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(SchedulingPage.updated_at.desc()).limit(limit).offset(offset))
     pages = result.scalars().all()
+
+    # Batch booking counts in a single query instead of N+1
+    page_ids = [p.id for p in pages]
+    booking_counts: dict[str, int] = {}
+    if page_ids:
+        bc_result = await db.execute(
+            select(Booking.scheduling_page_id, func.count(Booking.id))
+            .where(Booking.scheduling_page_id.in_(page_ids))
+            .group_by(Booking.scheduling_page_id)
+        )
+        booking_counts = dict(bc_result.all())
 
     out = []
     for page in pages:
-        count_result = await db.execute(
-            select(func.count()).select_from(Booking).where(Booking.scheduling_page_id == page.id)
+        out.append(_serialize_page(page, booking_counts.get(page.id, 0)))
+    return {"pages": out, "total": total}
+
+
+# ── Bulk delete scheduling pages (must be before /pages/{page_id}) ──
+@router.post("/pages/bulk-delete")
+async def bulk_delete_scheduling_pages(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ids = payload.get("ids")
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(400, "ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(400, "Maximum 100 pages per bulk delete")
+    if not all(isinstance(i, str) for i in ids):
+        raise HTTPException(400, "All ids must be strings")
+
+    result = await db.execute(
+        select(SchedulingPage)
+        .where(SchedulingPage.id.in_(ids), SchedulingPage.user_id == user.id)
+    )
+    pages = result.scalars().all()
+    deleted = []
+    for page in pages:
+        # Delete associated bookings first
+        await db.execute(
+            select(Booking).where(Booking.scheduling_page_id == page.id)
         )
-        count = count_result.scalar() or 0
-        out.append(_serialize_page(page, count))
-    return out
+        bookings = (await db.execute(
+            select(Booking).where(Booking.scheduling_page_id == page.id)
+        )).scalars().all()
+        for b in bookings:
+            await db.delete(b)
+        await db.delete(page)
+        deleted.append(page.id)
+    await db.commit()
+    logger.info("User %s bulk-deleted %d scheduling pages", user.id, len(deleted))
+    return {"deleted": deleted, "count": len(deleted)}
 
 
 @router.get("/pages/{page_id}")
@@ -398,6 +456,105 @@ async def delete_scheduling_page(
     return {"message": "Deleted"}
 
 
+@router.post("/pages/{page_id}/duplicate")
+async def duplicate_scheduling_page(
+    page_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Duplicate a scheduling page with all settings (bookings are not copied)."""
+    result = await db.execute(
+        select(SchedulingPage).where(SchedulingPage.id == page_id, SchedulingPage.user_id == user.id)
+    )
+    original = result.scalar_one_or_none()
+    if not original:
+        raise HTTPException(status_code=404, detail="Scheduling page not found")
+
+    new_page = SchedulingPage(
+        id=new_id(),
+        user_id=user.id,
+        name=f"{original.name} (Copy)",
+        slug=f"{original.slug}-copy-{new_id()[:6]}",
+        description=original.description,
+        duration_minutes=original.duration_minutes,
+        available_hours=original.available_hours,
+        timezone=original.timezone,
+        buffer_minutes=original.buffer_minutes,
+        max_days_ahead=original.max_days_ahead,
+        primary_color=original.primary_color,
+        welcome_message=original.welcome_message,
+        confirmation_message=original.confirmation_message,
+        is_active=False,
+        connected_workflow_id=original.connected_workflow_id,
+        connected_calendar_integration_id=original.connected_calendar_integration_id,
+        custom_fields=original.custom_fields,
+    )
+    db.add(new_page)
+    await db.commit()
+    await db.refresh(new_page)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="duplicated", resource_type="scheduling_page", resource_id=new_page.id, resource_name=new_page.name)
+        await db.commit()
+    except Exception:
+        logger.warning("Failed to log audit for scheduling page duplication %s", new_page.id, exc_info=True)
+
+    return _serialize_page(new_page)
+
+
+@router.get("/bookings")
+async def list_all_bookings(
+    search: str | None = Query(None, description="Search by guest name or email"),
+    status: str | None = Query(None, description="Filter by status: confirmed, pending, cancelled"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all bookings across all scheduling pages owned by the user.
+
+    Returns { "bookings": [...], "total": N } for pagination support.
+    """
+    # Validate status filter
+    VALID_BOOKING_STATUSES = {"confirmed", "pending", "cancelled"}
+    if status and status not in VALID_BOOKING_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status '{status}'. Must be one of: {', '.join(sorted(VALID_BOOKING_STATUSES))}",
+        )
+
+    # Validate search length
+    if search and len(search) > 200:
+        raise HTTPException(status_code=400, detail="Search query too long (max 200 characters)")
+
+    # Get user's page IDs
+    pages_result = await db.execute(
+        select(SchedulingPage.id).where(SchedulingPage.user_id == user.id)
+    )
+    page_ids = [r[0] for r in pages_result.all()]
+    if not page_ids:
+        return {"bookings": [], "total": 0}
+
+    base_filter = Booking.scheduling_page_id.in_(page_ids)
+    q = select(Booking).where(base_filter)
+    count_q = select(func.count(Booking.id)).where(base_filter)
+
+    if status:
+        q = q.where(Booking.status == status)
+        count_q = count_q.where(Booking.status == status)
+    if search:
+        pattern = f"%{search}%"
+        search_filter = Booking.guest_name.ilike(pattern) | Booking.guest_email.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    q = q.order_by(Booking.start_time.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
+    return {"bookings": [_serialize_booking(b) for b in result.scalars().all()], "total": total}
+
+
 @router.get("/pages/{page_id}/bookings")
 async def list_page_bookings(
     page_id: str,
@@ -416,26 +573,32 @@ async def list_page_bookings(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Scheduling page not found")
 
-    q = select(Booking).where(Booking.scheduling_page_id == page_id)
+    base_filter = Booking.scheduling_page_id == page_id
+    q = select(Booking).where(base_filter)
+    count_q = select(func.count(Booking.id)).where(base_filter)
     if status:
         q = q.where(Booking.status == status)
+        count_q = count_q.where(Booking.status == status)
     if start_date:
         try:
             sd = datetime.fromisoformat(start_date)
             q = q.where(Booking.start_time >= sd)
+            count_q = count_q.where(Booking.start_time >= sd)
         except ValueError:
-            pass
+            raise HTTPException(status_code=400, detail=f"Invalid start_date format: '{start_date}'. Use ISO 8601 format (e.g. 2024-01-15 or 2024-01-15T09:00:00).")
     if end_date:
         try:
             ed = datetime.fromisoformat(end_date)
             q = q.where(Booking.start_time <= ed)
+            count_q = count_q.where(Booking.start_time <= ed)
         except ValueError:
-            pass
+            raise HTTPException(status_code=400, detail=f"Invalid end_date format: '{end_date}'. Use ISO 8601 format (e.g. 2024-01-15 or 2024-01-15T17:00:00).")
 
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(Booking.start_time.desc()).offset(offset).limit(limit)
     bookings_result = await db.execute(q)
     bookings = bookings_result.scalars().all()
-    return [_serialize_booking(b) for b in bookings]
+    return {"bookings": [_serialize_booking(b) for b in bookings], "total": total}
 
 
 @router.get("/pages/{page_id}/availability")
