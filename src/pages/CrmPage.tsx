@@ -63,7 +63,8 @@ const STAGE_BADGE_STYLE: Record<string, string> = {
 };
 
 function getInitials(name: string) {
-  return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  if (!name) return '??';
+  return name.split(' ').filter(Boolean).map(n => n[0]).join('').toUpperCase().slice(0, 2) || '??';
 }
 
 function getAvatarColor(name: string) {
@@ -75,6 +76,7 @@ function getAvatarColor(name: string) {
     'bg-rose-500/15 text-rose-600 dark:text-rose-400',
     'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400',
   ];
+  if (!name) return colors[0];
   const idx = name.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length;
   return colors[idx];
 }
@@ -579,7 +581,7 @@ export default function CrmPage() {
                     <Card key={deal.id} className="p-3.5 rounded-xl cursor-grab active:cursor-grabbing hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 border bg-card">
                       <h4 className="font-medium text-sm text-foreground mb-2">{deal.name}</h4>
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">${deal.value.toLocaleString()}</span>
+                        <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">${(deal.value ?? 0).toLocaleString()}</span>
                         <div className="flex items-center gap-1">
                           <div className="w-8 h-1.5 rounded-full bg-muted overflow-hidden">
                             <div className="h-full rounded-full bg-primary/60" style={{ width: `${deal.probability}%` }} />

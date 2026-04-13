@@ -305,10 +305,10 @@ export default function FormBuilderPage() {
       return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
     };
     // Collect all unique keys across submissions
-    const allKeys = Array.from(new Set(submissions.flatMap(s => Object.keys(s.data))));
+    const allKeys = Array.from(new Set(submissions.flatMap(s => Object.keys(s.data || {}))));
     const headers = ['submitted_at', ...allKeys];
     const rows = submissions.map(s =>
-      [esc(new Date(s.created_at).toLocaleString()), ...allKeys.map(k => esc(s.data[k]))].join(',')
+      [esc(new Date(s.created_at).toLocaleString()), ...allKeys.map(k => esc((s.data || {})[k]))].join(',')
     );
     const csv = [headers.map(esc).join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -824,7 +824,7 @@ export default function FormBuilderPage() {
                       {expandedSubmission === sub.id && (
                         <div className="px-4 pb-4 border-t border-border bg-muted/30">
                           <div className="pt-3 space-y-2">
-                            {Object.entries(sub.data).map(([key, value]) => (
+                            {Object.entries(sub.data || {}).map(([key, value]) => (
                               <div key={key} className="flex items-start gap-2">
                                 <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider min-w-[80px] pt-0.5">{key}</span>
                                 <span className="text-xs text-foreground">{String(value)}</span>

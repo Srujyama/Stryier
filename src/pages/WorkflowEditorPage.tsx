@@ -579,7 +579,7 @@ export default function WorkflowEditorPage() {
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Per-Run Limit</label>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-zinc-400">$</span>
-                <span className="text-sm text-zinc-300 font-mono">{current.budget_limit_per_run.toFixed(2)}</span>
+                <span className="text-sm text-zinc-300 font-mono">{(current.budget_limit_per_run ?? 0).toFixed(2)}</span>
               </div>
             </div>
             <div>
@@ -990,7 +990,7 @@ export default function WorkflowEditorPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Cost</p>
-                      <p className="text-sm font-mono text-foreground">${selectedRun.total_cost.toFixed(4)}</p>
+                      <p className="text-sm font-mono text-foreground">${(selectedRun.total_cost ?? 0).toFixed(4)}</p>
                     </div>
                     <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Duration</p>
@@ -998,11 +998,11 @@ export default function WorkflowEditorPage() {
                     </div>
                     <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Input Tokens</p>
-                      <p className="text-sm font-mono text-foreground">{selectedRun.total_input_tokens.toLocaleString()}</p>
+                      <p className="text-sm font-mono text-foreground">{(selectedRun.total_input_tokens ?? 0).toLocaleString()}</p>
                     </div>
                     <div className="bg-muted/50 rounded-lg p-3">
                       <p className="text-[10px] text-zinc-600">Output Tokens</p>
-                      <p className="text-sm font-mono text-foreground">{selectedRun.total_output_tokens.toLocaleString()}</p>
+                      <p className="text-sm font-mono text-foreground">{(selectedRun.total_output_tokens ?? 0).toLocaleString()}</p>
                     </div>
                   </div>
 
@@ -1047,7 +1047,7 @@ export default function WorkflowEditorPage() {
                                 <p className="text-[10px] text-zinc-400 leading-relaxed whitespace-pre-wrap mt-1">{text}</p>
                               )}
                               {cost != null && (
-                                <p className="text-[10px] text-zinc-600 mt-1 font-mono">${Number(cost).toFixed(4)}</p>
+                                <p className="text-[10px] text-zinc-600 mt-1 font-mono">${(Number(cost) || 0).toFixed(4)}</p>
                               )}
                               {/* PDF download */}
                               {pdfBase64 && (
@@ -1111,7 +1111,7 @@ export default function WorkflowEditorPage() {
                       </div>
                       <div className="flex items-center gap-3 text-[10px] text-zinc-600">
                         <span className="flex items-center gap-1"><Clock size={9} aria-hidden="true" /> {formatDuration(run.started_at, run.completed_at)}</span>
-                        <span className="flex items-center gap-1"><DollarSign size={9} aria-hidden="true" /> ${run.total_cost.toFixed(4)}</span>
+                        <span className="flex items-center gap-1"><DollarSign size={9} aria-hidden="true" /> ${(run.total_cost ?? 0).toFixed(4)}</span>
                       </div>
                       <p className="text-[10px] text-zinc-700 mt-1">{new Date(run.started_at).toLocaleString()}</p>
                     </button>

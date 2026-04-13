@@ -182,7 +182,15 @@ export default function ImportPage() {
     if (!guardDemo('run workflows')) return;
     setImporting(true);
     try {
-      const parsed = JSON.parse(jsonData);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(jsonData);
+      } catch {
+        setImportResult({ success: false, message: 'Invalid JSON. Please check your data and try again.' });
+        setStep(3);
+        setImporting(false);
+        return;
+      }
       const result = await apiFetch<ImportResult>(`/api/import/${source}`, {
         method: 'POST',
         body: JSON.stringify({ data: parsed }),

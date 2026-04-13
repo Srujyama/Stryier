@@ -339,7 +339,14 @@ export default function MemoryPage() {
     if (!importText.trim()) return;
     setImporting(true);
     try {
-      const parsed = JSON.parse(importText);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(importText);
+      } catch {
+        setError('Invalid JSON. Please check the format and try again.');
+        setImporting(false);
+        return;
+      }
       const items = Array.isArray(parsed) ? parsed : [parsed];
       const memoryItems = items.map((item: Record<string, unknown>) => ({
         content: String(item.content || ''),
