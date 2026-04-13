@@ -105,8 +105,34 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
 
 
 @router.get("/me", response_model=UserOut)
-async def get_me(user: User = Depends(get_current_user)):
-    return UserOut(id=user.id, email=user.email, name=user.name)
+async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    # Check if user has AI access (paid plan, trial, or has their own API key)
+    has_ai = False
+    paid_plans = {"cloud", "self-hosted", "enterprise", "pro", "team", "business"}
+    if user.plan in paid_plans:
+        has_ai = True
+    elif user.trial_ends_at:
+        from datetime import datetime, timezone
+        trial_dt = user.trial_ends_at if user.trial_ends_at.tzinfo else user.trial_ends_at.replace(tzinfo=timezone.utc)
+        if trial_dt > datetime.now(timezone.utc):
+            has_ai = True
+    if not has_ai:
+        # Check if user has their own API key
+        result = await db.execute(
+            select(UserProviderKey).where(UserProviderKey.user_id == user.id, UserProviderKey.is_valid == True)
+        )
+        if result.scalar_one_or_none():
+            has_ai = True
+    # Guest/anon users get AI access for demo
+    if user.email and user.email.endswith("@stryda.app"):
+        has_ai = True
+
+    return UserOut(
+        id=user.id, email=user.email, name=user.name,
+        avatar_url=getattr(user, 'avatar_url', '') or '',
+        plan=user.plan or 'free',
+        has_ai_access=has_ai,
+    )
 
 
 @router.put("/me", response_model=UserOut)

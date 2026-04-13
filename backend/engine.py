@@ -1016,8 +1016,9 @@ async def _execute_ai_node(
     else:
         user_message = prompt_template
 
-    # Check for user's own API key (BYOK)
-    user_api_key = await _get_user_provider_key(workflow.user_id, model, db)
+    # Check AI access (free plan gate) and get user's own API key if available
+    from ai_service import check_ai_access
+    user_api_key = await check_ai_access(workflow.user_id, model, db)
 
     result = await call_ai(
         system_prompt=system_prompt,

@@ -80,6 +80,78 @@ MODEL_INFO = [
 ]
 
 
+# ── Free plan API key gate ──
+
+async def check_ai_access(user_id: str, model: str, db) -> str | None:
+    """Check if a user can access AI features. Returns the user's API key if they have one.
+
+    Rules:
+    - Paid plan users (cloud, self-hosted, enterprise) or trialing users: allowed, use platform key as fallback
+    - Free plan users: MUST have their own API key (BYOK), otherwise blocked
+    - Guest/anonymous users: allowed (demo data, platform key)
+
+    Returns the user's own key if available, or None (meaning use platform key).
+    Raises ValueError if the user is on a free plan and has no key.
+    """
+    from models import User, UserProviderKey
+    from sqlalchemy import select
+
+    # Look up user plan
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+
+    if not user:
+        return None  # Unknown user — let it proceed (will fail on auth anyway)
+
+    # Guest/anonymous users get platform key (for demo)
+    if user.email and user.email.endswith("@stryda.app"):
+        return None
+
+    # Check for user's own API key
+    from encryption import decrypt_value
+    if model.startswith("claude") or model.startswith("anthropic"):
+        provider = "anthropic"
+    elif model.startswith("gpt") or model.startswith("o1") or model.startswith("o3") or model.startswith("o4"):
+        provider = "openai"
+    elif model.startswith("gemini"):
+        provider = "google"
+    else:
+        provider = "anthropic"
+
+    key_result = await db.execute(
+        select(UserProviderKey).where(
+            UserProviderKey.user_id == user_id,
+            UserProviderKey.provider == provider,
+            UserProviderKey.is_valid == True,
+        )
+    )
+    key_record = key_result.scalar_one_or_none()
+
+    if key_record:
+        try:
+            return decrypt_value(key_record.encrypted_key)
+        except Exception:
+            pass  # Fall through to plan check
+
+    # Paid users can use platform key
+    paid_plans = {"cloud", "self-hosted", "enterprise", "pro", "team", "business"}
+    if user.plan in paid_plans:
+        return None
+
+    # Check if user is on a trial
+    if user.trial_ends_at:
+        from datetime import datetime, timezone
+        trial_dt = user.trial_ends_at if user.trial_ends_at.tzinfo else user.trial_ends_at.replace(tzinfo=timezone.utc)
+        if trial_dt > datetime.now(timezone.utc):
+            return None  # Trial active — allow platform key
+
+    # Free plan, no key — block
+    raise ValueError(
+        "API key required. Add your AI provider key in Settings → API Keys to use AI features, "
+        "or upgrade to a paid plan."
+    )
+
+
 # ── Singleton clients ──
 
 @lru_cache(maxsize=8)
