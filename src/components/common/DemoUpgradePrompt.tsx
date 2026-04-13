@@ -39,9 +39,15 @@ export default function DemoUpgradePrompt() {
             <X size={14} aria-hidden="true" />
           </button>
         </div>
-        <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
-          you're in demo mode — everything is view-only. create a free account to build workflows, deploy chatbots, and run agents with your own AI keys.
+        <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
+          You're exploring in demo mode — nothing you see here actually runs. Create a free account to unlock the full platform.
         </p>
+        <ul className="text-xs text-muted-foreground mb-4 space-y-1.5 leading-relaxed">
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Build and run AI workflows end-to-end</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Deploy chatbots to your own website</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Launch autonomous agents that act on your behalf</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Connect your own AI keys — your data stays yours</li>
+        </ul>
         <div className="flex gap-2">
           <Button asChild size="sm" className="flex-1">
             <Link to="/login" aria-label="Create free account">create free account <ArrowRight size={12} aria-hidden="true" /></Link>

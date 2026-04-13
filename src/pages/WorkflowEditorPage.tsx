@@ -407,7 +407,7 @@ export default function WorkflowEditorPage() {
         <div className="text-center max-w-sm mx-4">
           <AlertCircle size={32} className="text-red-400 mx-auto mb-4" aria-hidden="true" />
           <h2 className="text-lg font-semibold text-white mb-2">Failed to load workflow</h2>
-          <p className="text-sm text-zinc-400 mb-6">{loadError}</p>
+          <p role="alert" className="text-sm text-zinc-400 mb-6">{loadError}</p>
           <div className="flex justify-center gap-3">
             <button onClick={fetchWorkflow} className="px-4 py-2 rounded-lg text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white transition-colors">Try again</button>
             <button onClick={() => navigate('/workflows')} className="px-4 py-2 rounded-lg text-sm font-medium border border-zinc-700 text-zinc-300 hover:bg-zinc-800 transition-colors flex items-center gap-1.5">

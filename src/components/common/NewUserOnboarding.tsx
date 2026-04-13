@@ -86,8 +86,11 @@ export default function NewUserOnboarding() {
               <Sparkles size={24} className="text-violet-400" />
             </div>
             <h2 className="text-xl font-semibold text-foreground mb-2">welcome to stryda</h2>
+            <p className="text-sm text-muted-foreground mb-2 max-w-sm mx-auto">
+              Stryda is a platform for building AI-powered workflows, chatbots, and autonomous agents — no code required.
+            </p>
             <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-              let's get you set up. first, we need an AI provider key so your workflows, chatbots, and agents can call language models.
+              let's get you set up in under a minute. first, we'll connect an AI provider so everything can run.
             </p>
             <Button onClick={() => setStep('apikey')} className="w-full max-w-xs mx-auto">
               set up AI key <ArrowRight size={14} />
@@ -107,6 +110,13 @@ export default function NewUserOnboarding() {
                 <p className="text-xs text-muted-foreground">add at least one key to power your automations</p>
               </div>
             </div>
+
+            <p className="text-xs text-muted-foreground mb-2 leading-relaxed">
+              Stryda uses AI models from Anthropic, OpenAI, or Google to power your workflows, agents, and chatbots. You bring your own key — we never see your data.
+            </p>
+            <p className="text-[11px] text-muted-foreground/70 mb-4">
+              On a paid plan? You can skip this — the platform key covers you.
+            </p>
 
             {/* Provider selector */}
             <div className="flex gap-2 mb-4" role="group" aria-label="AI provider selection">
@@ -175,12 +185,12 @@ export default function NewUserOnboarding() {
 
             <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: GitBranch, label: 'workflow', desc: 'automate a process with AI', route: '/workflows', color: 'text-violet-400' },
-                { icon: MessageSquare, label: 'chatbot', desc: 'deploy an AI chat widget', route: '/chatbots', color: 'text-cyan-400' },
-                { icon: Cpu, label: 'agent', desc: 'autonomous AI assistant', route: '/agents', color: 'text-amber-400' },
-                { icon: Table2, label: 'table', desc: 'structured data store', route: '/tables', color: 'text-emerald-400' },
-                { icon: FileText, label: 'form', desc: 'collect data from users', route: '/forms', color: 'text-blue-400' },
-                { icon: Sparkles, label: 'AI copilot', desc: 'describe it, AI builds it', route: '/workflows', color: 'text-pink-400' },
+                { icon: GitBranch, label: 'workflow', desc: 'Chain AI steps, API calls, and logic into an automated pipeline that runs on a trigger or schedule.', route: '/workflows', color: 'text-violet-400' },
+                { icon: MessageSquare, label: 'chatbot', desc: 'Create a conversational AI widget you can embed on your site to answer questions or help users.', route: '/chatbots', color: 'text-cyan-400' },
+                { icon: Cpu, label: 'agent', desc: 'Build an autonomous AI that monitors events, makes decisions, and takes actions on its own.', route: '/agents', color: 'text-amber-400' },
+                { icon: Table2, label: 'table', desc: 'Store and manage structured data that your workflows and agents can read and write to.', route: '/tables', color: 'text-emerald-400' },
+                { icon: FileText, label: 'form', desc: 'Build a form to collect input from users, then feed it into a workflow or table automatically.', route: '/forms', color: 'text-blue-400' },
+                { icon: Sparkles, label: 'AI copilot', desc: 'Describe what you want in plain English and let AI build the workflow for you.', route: '/workflows', color: 'text-pink-400' },
               ].map(opt => (
                 <button
                   key={opt.label}

@@ -331,7 +331,8 @@ export default function ChatbotsPage() {
                 <Input
                   value={newName}
                   onChange={e => { setNewName(e.target.value); setCreateError(null); }}
-                  placeholder="Chatbot name"
+                  placeholder="e.g. Customer Support Bot, Sales Assistant"
+                  aria-label="Chatbot name"
                   autoFocus
                 />
                 <Textarea

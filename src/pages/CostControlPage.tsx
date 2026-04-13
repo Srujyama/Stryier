@@ -827,7 +827,7 @@ export default function CostControlPage() {
     } catch (e) {
       const msg = (e as Error).message || 'Failed to export cost data';
       setExportError(msg);
-      console.error('Cost export failed:', e);
+      if (import.meta.env.DEV) console.error('Cost export failed:', e);
     } finally { setExporting(false); }
   };
 

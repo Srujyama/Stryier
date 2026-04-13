@@ -261,13 +261,14 @@ export default function FormsPage() {
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
           placeholder="Search forms by name or description..."
+          aria-label="Search forms"
           className="pl-9"
         />
       </div>
 
       {/* Status filter tabs + Sort */}
       <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1" role="radiogroup" aria-label="Filter forms by status">
           {([
             { key: 'all', label: 'All', count: items.length },
             { key: 'active', label: 'Active', count: activeCount },
@@ -275,6 +276,8 @@ export default function FormsPage() {
           ] as const).map(tab => (
             <button
               key={tab.key}
+              role="radio"
+              aria-checked={statusFilter === tab.key}
               onClick={() => setStatusFilter(tab.key)}
               className={cn(
                 'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
@@ -313,7 +316,8 @@ export default function FormsPage() {
                 <Input
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
-                  placeholder="Form name"
+                  placeholder="e.g. Contact Us, Event Registration"
+                  aria-label="Form name"
                   autoFocus
                   onKeyDown={e => e.key === 'Enter' && handleCreate()}
                 />
@@ -380,7 +384,7 @@ export default function FormsPage() {
             <FileText size={24} className="text-destructive" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold mb-2">Failed to load forms</h3>
-          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <p role="alert" className="text-sm text-muted-foreground mb-4">{error}</p>
           <Button onClick={fetchAll}>Try again</Button>
         </div>
       )}
