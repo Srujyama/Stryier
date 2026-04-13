@@ -579,6 +579,7 @@ export default function SchedulingPage() {
                 <p className="text-xs mt-1">Bookings will appear here once guests schedule meetings</p>
               </div>
             ) : (
+              <>
               <div className="space-y-3">
                 {paginatedBookings.map(b => (
                   <Card key={b.id} className="rounded-xl hover:shadow-md transition-all duration-200 overflow-hidden">
@@ -638,6 +639,7 @@ export default function SchedulingPage() {
                   </div>
                 </div>
               )}
+              </>
             )
           ) : (
             <Card className="p-5 rounded-xl">

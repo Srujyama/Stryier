@@ -408,10 +408,10 @@ export default function WorkflowEditorPage() {
           <h2 className="text-lg font-semibold text-white mb-2">Failed to load workflow</h2>
           <p className="text-sm text-zinc-400 mb-6">{loadError}</p>
           <div className="flex justify-center gap-3">
-            <Button onClick={fetchWorkflow} className="bg-violet-600 hover:bg-violet-700 text-white">Try again</Button>
-            <Button variant="outline" onClick={() => navigate('/workflows')} className="border-zinc-700 text-zinc-300 hover:bg-zinc-800">
-              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
-            </Button>
+            <button onClick={fetchWorkflow} className="px-4 py-2 rounded-lg text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white transition-colors">Try again</button>
+            <button onClick={() => navigate('/workflows')} className="px-4 py-2 rounded-lg text-sm font-medium border border-zinc-700 text-zinc-300 hover:bg-zinc-800 transition-colors flex items-center gap-1.5">
+              <ArrowLeft size={14} aria-hidden="true" /> Back
+            </button>
           </div>
         </div>
       </div>

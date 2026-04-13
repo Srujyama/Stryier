@@ -421,6 +421,7 @@ export default function TemplatesPage() {
           <p className="text-muted-foreground">{searchQuery ? 'No templates match your search' : 'No templates in this category'}</p>
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {paginatedTemplates.map((t, i) => {
             const isWorkflow = (t as any).product === 'workflow' || (t as any).is_template;
@@ -499,6 +500,7 @@ export default function TemplatesPage() {
               </div>
             </div>
           )}
+        </>
       )}
     </div>
   );
