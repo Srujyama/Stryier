@@ -23,12 +23,21 @@ COPY backend/ /app/backend/
 # Copy built frontend from stage 1
 COPY --from=frontend /app/dist /app/dist
 
-# Create persistent data directory (mounted as Fly volume in production)
-RUN mkdir -p /data
+# Create non-root user for security
+RUN useradd -m -u 1000 appuser
+
+# Create persistent data directory (mounted as a host volume in production)
+RUN mkdir -p /data && chown appuser:appuser /data
 
 WORKDIR /app/backend
 
+# Switch to non-root user
+USER appuser
+
 ENV PORT=8080
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health')" || exit 1
 
 CMD ["python", "main.py"]

@@ -56,9 +56,11 @@ async def webhook_ingress(slug: str, request: Request):
         if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
             raise HTTPException(status_code=413, detail=f"Payload too large. Max {MAX_WEBHOOK_PAYLOAD_BYTES // 1024}KB")
 
-        # Optional HMAC signature verification
+        # HMAC signature verification — mandatory if endpoint has a secret
         sig_header = request.headers.get("x-stryda-signature", "")
-        if endpoint.secret and sig_header:
+        if endpoint.secret:
+            if not sig_header:
+                raise HTTPException(status_code=401, detail="Signature required")
             body_bytes = await request.body()
             expected = hmac.new(endpoint.secret.encode(), body_bytes, hashlib.sha256).hexdigest()
             if not hmac.compare_digest(sig_header, expected):
@@ -79,10 +81,14 @@ async def webhook_ingress(slug: str, request: Request):
         else:
             payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
 
+        # Only pass safe headers to workflow — strip auth/cookie/sensitive headers
+        _SAFE_HEADERS = {"content-type", "content-length", "user-agent", "accept", "x-request-id", "x-stryda-signature"}
+        safe_headers = {k: v for k, v in request.headers.items() if k.lower() in _SAFE_HEADERS}
+
         payload["_webhook"] = {
             "slug": slug,
             "method": request.method,
-            "headers": dict(request.headers),
+            "headers": safe_headers,
             "url": str(request.url),
             "received_at": datetime.now(timezone.utc).isoformat(),
         }

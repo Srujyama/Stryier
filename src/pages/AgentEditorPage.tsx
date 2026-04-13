@@ -233,8 +233,8 @@ export default function AgentEditorPage() {
   const fetchRuns = useCallback(() => {
     if (!id) return;
     setRunsLoading(true);
-    apiFetch<AgentRun[]>(`/api/agents/${id}/runs`)
-      .then(setRuns)
+    apiFetch<AgentRun[] | { runs: AgentRun[] }>(`/api/agents/${id}/runs`)
+      .then(data => setRuns(Array.isArray(data) ? data : data.runs ?? []))
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[AgentEditor] runs:', e);
         setRuns([]);

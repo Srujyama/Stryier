@@ -117,7 +117,9 @@ export default function ApprovalsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [p, all] = await Promise.all([api.approvals.listPending(), api.approvals.listAll()]);
+      const [pRaw, allRaw]: [any, any] = await Promise.all([api.approvals.listPending(), api.approvals.listAll()]);
+      const p: ApprovalOut[] = Array.isArray(pRaw) ? pRaw : pRaw.items ?? [];
+      const all: ApprovalOut[] = Array.isArray(allRaw) ? allRaw : allRaw.items ?? [];
       setPending(p);
       setHistory(all.filter(a => a.status !== 'pending'));
     } catch (e) {

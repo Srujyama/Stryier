@@ -183,12 +183,12 @@ export default function FormBuilderPage() {
 
   // Load tables and workflows for settings
   useEffect(() => {
-    apiFetch<TableItem[]>('/api/tables').then(setTables).catch((e) => {
+    apiFetch<TableItem[] | { tables: TableItem[] }>('/api/tables').then(data => setTables(Array.isArray(data) ? data : data.tables ?? [])).catch((e) => {
       if (import.meta.env.DEV) console.error('[FormBuilder] tables:', e);
       setTables([]);
       showToast('error', 'Failed to load tables for connection');
     });
-    apiFetch<WorkflowItem[]>('/api/workflows').then((wfs) => setWorkflows(wfs.map(w => ({ id: w.id, name: w.name })))).catch((e) => {
+    apiFetch<WorkflowItem[] | { items: WorkflowItem[] }>('/api/workflows').then((data) => { const wfs = Array.isArray(data) ? data : data.items ?? []; setWorkflows(wfs.map(w => ({ id: w.id, name: w.name }))); }).catch((e) => {
       if (import.meta.env.DEV) console.error('[FormBuilder] workflows:', e);
       setWorkflows([]);
       showToast('error', 'Failed to load workflows for connection');

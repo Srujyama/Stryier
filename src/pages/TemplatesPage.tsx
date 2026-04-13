@@ -145,7 +145,11 @@ export default function TemplatesPage() {
     setLoading(true);
     setError(null);
     Promise.all([api.templates.list(), api.templates.categories()])
-      .then(([t, c]) => { setWorkflowTemplates(t); setWorkflowCategories(c); })
+      .then(([tRaw, c]: [any, any]) => {
+        const t = Array.isArray(tRaw) ? tRaw : tRaw.templates ?? [];
+        setWorkflowTemplates(t);
+        setWorkflowCategories(Array.isArray(c) ? c : []);
+      })
       .catch((e) => setError((e as Error).message || 'Failed to load templates'))
       .finally(() => setLoading(false));
   };

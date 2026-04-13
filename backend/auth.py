@@ -21,9 +21,9 @@ from models import User
 
 logger = logging.getLogger(__name__)
 
-FIREBASE_PROJECT_ID = "zapier-dac4e"
+FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "zapier-dac4e")
 
-_is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION"))
+_is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION") or os.getenv("EC2_INSTANCE_ID"))
 
 # Try to use firebase-admin for real token verification.
 # On Fly.io (or any non-GCP host) we must supply a service account credential

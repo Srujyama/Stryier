@@ -108,8 +108,8 @@ export default function ChatbotsPage() {
   const fetchAll = () => {
     setLoading(true);
     setError(null);
-    apiFetch<Chatbot[]>('/api/chatbots')
-      .then(setItems)
+    apiFetch<Chatbot[] | { items: Chatbot[] }>('/api/chatbots')
+      .then(data => setItems(Array.isArray(data) ? data : data.items ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load chatbots');
         setItems([]);

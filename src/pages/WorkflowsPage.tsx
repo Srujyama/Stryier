@@ -50,7 +50,7 @@ export default function WorkflowsPage() {
     setLoading(true);
     setError(null);
     api.workflows.list()
-      .then(setItems)
+      .then((data: any) => setItems(Array.isArray(data) ? data : data.items ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load workflows');
         if (import.meta.env.DEV) console.error('[Workflows] Load error:', e);
