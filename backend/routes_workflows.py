@@ -114,11 +114,12 @@ Use descriptive labels. Make prompts specific and useful, not generic."""
         raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
 
 
-@router.get("", response_model=list[WorkflowOut])
+@router.get("")
 async def list_workflows(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     search: str | None = Query(None, description="Search by name or description"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
@@ -126,13 +127,23 @@ async def list_workflows(
         raise HTTPException(status_code=400, detail=f"Search query must be under {MAX_SEARCH_LENGTH} characters")
 
     q = select(Workflow).where(Workflow.user_id == user.id)
+    count_q = select(func.count(Workflow.id)).where(Workflow.user_id == user.id)
+
     if search:
-        q = q.where(
-            Workflow.name.ilike(f"%{search}%") | Workflow.description.ilike(f"%{search}%")
-        )
-    q = q.order_by(Workflow.updated_at.desc()).limit(limit).offset(offset)
-    result = await db.execute(q)
-    return [WorkflowOut.model_validate(w, from_attributes=True) for w in result.scalars().all()]
+        pattern = f"%{search}%"
+        search_filter = Workflow.name.ilike(pattern) | Workflow.description.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+    if is_active is not None:
+        q = q.where(Workflow.is_active == is_active)
+        count_q = count_q.where(Workflow.is_active == is_active)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(
+        q.order_by(Workflow.updated_at.desc()).limit(limit).offset(offset)
+    )
+    items = [WorkflowOut.model_validate(w, from_attributes=True) for w in result.scalars().all()]
+    return {"items": items, "total": total}
 
 
 @router.post("", response_model=WorkflowOut)
@@ -177,6 +188,48 @@ async def create_workflow(
         logger.warning(f"Audit log failed for workflow create: {e}")
 
     return WorkflowOut.model_validate(wf, from_attributes=True)
+
+
+# ── Bulk delete workflows (must be before /{workflow_id} routes) ──
+@router.post("/bulk-delete")
+async def bulk_delete_workflows(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple workflows by list of IDs."""
+    workflow_ids = req.get("workflow_ids", [])
+    if not isinstance(workflow_ids, list):
+        raise HTTPException(status_code=400, detail="workflow_ids must be a list")
+    if len(workflow_ids) == 0:
+        raise HTTPException(status_code=400, detail="workflow_ids list is empty")
+    if len(workflow_ids) > 100:
+        raise HTTPException(status_code=400, detail="Maximum 100 workflows per bulk delete")
+    if not all(isinstance(wid, str) for wid in workflow_ids):
+        raise HTTPException(status_code=400, detail="All workflow_ids must be strings")
+
+    result = await db.execute(
+        select(Workflow).where(Workflow.id.in_(workflow_ids), Workflow.user_id == user.id)
+    )
+    workflows = result.scalars().all()
+    deleted = 0
+    for wf in workflows:
+        await db.delete(wf)
+        deleted += 1
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="bulk_deleted",
+            resource_type="workflow", resource_id=f"batch:{deleted}",
+            resource_name=f"{deleted} workflows",
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for bulk workflow delete: {e}")
+
+    return {"deleted": deleted, "requested": len(workflow_ids)}
 
 
 @router.get("/{workflow_id}", response_model=WorkflowOut)
@@ -352,7 +405,7 @@ async def _run_in_background(run_id: str):
             logger.warning("Failed to persist run failure status for run in workflow %s", workflow_id, exc_info=True)
 
 
-@router.get("/{workflow_id}/runs", response_model=list[RunOut])
+@router.get("/{workflow_id}/runs")
 async def list_runs(
     workflow_id: str,
     user: User = Depends(get_current_user),
@@ -373,11 +426,17 @@ async def list_runs(
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     q = select(WorkflowRun).where(WorkflowRun.workflow_id == workflow_id)
+    count_q = select(func.count(WorkflowRun.id)).where(WorkflowRun.workflow_id == workflow_id)
     if status:
         q = q.where(WorkflowRun.status == status)
-    q = q.order_by(WorkflowRun.started_at.desc()).limit(limit).offset(offset)
-    result = await db.execute(q)
-    return [RunOut.model_validate(r, from_attributes=True) for r in result.scalars().all()]
+        count_q = count_q.where(WorkflowRun.status == status)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(
+        q.order_by(WorkflowRun.started_at.desc()).limit(limit).offset(offset)
+    )
+    items = [RunOut.model_validate(r, from_attributes=True) for r in result.scalars().all()]
+    return {"items": items, "total": total}
 
 
 @router.get("/{workflow_id}/runs/{run_id}", response_model=RunOut)
@@ -675,13 +734,16 @@ async def list_versions(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Workflow not found")
 
+    total = (await db.execute(
+        select(func.count(WorkflowVersion.id)).where(WorkflowVersion.workflow_id == workflow_id)
+    )).scalar() or 0
     result = await db.execute(
         select(WorkflowVersion)
         .where(WorkflowVersion.workflow_id == workflow_id)
         .order_by(WorkflowVersion.version_number.desc())
     )
     versions = result.scalars().all()
-    return [
+    return {"versions": [
         {
             "id": v.id,
             "workflow_id": v.workflow_id,
@@ -693,7 +755,7 @@ async def list_versions(
             "created_at": v.created_at.isoformat() if v.created_at else None,
         }
         for v in versions
-    ]
+    ], "total": total}
 
 
 @router.get("/{workflow_id}/versions/{version_id}")
@@ -951,13 +1013,16 @@ async def get_approval_chain(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Workflow not found")
 
+    total = (await db.execute(
+        select(func.count(WorkflowApprovalChain.id)).where(WorkflowApprovalChain.workflow_id == workflow_id)
+    )).scalar() or 0
     result = await db.execute(
         select(WorkflowApprovalChain)
         .where(WorkflowApprovalChain.workflow_id == workflow_id)
         .order_by(WorkflowApprovalChain.step_order.asc())
     )
     steps = result.scalars().all()
-    return [
+    return {"steps": [
         {
             "id": s.id,
             "workflow_id": s.workflow_id,
@@ -970,7 +1035,7 @@ async def get_approval_chain(
             "created_at": s.created_at.isoformat() if s.created_at else None,
         }
         for s in steps
-    ]
+    ], "total": total}
 
 
 @router.put("/{workflow_id}/approval-chain")
@@ -1033,7 +1098,7 @@ async def replace_approval_chain(
     except Exception:
         logger.warning("Failed to log audit for approval chain update on workflow %s", workflow_id, exc_info=True)
 
-    return [
+    return {"steps": [
         {
             "id": s.id,
             "workflow_id": s.workflow_id,
@@ -1046,4 +1111,4 @@ async def replace_approval_chain(
             "created_at": s.created_at.isoformat() if s.created_at else None,
         }
         for s in new_steps
-    ]
+    ], "total": len(new_steps)}

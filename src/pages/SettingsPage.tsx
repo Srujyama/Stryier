@@ -138,7 +138,7 @@ function RoleSelector({ value, onChange }: { value: TeamRole; onChange: (role: T
           className="flex items-center gap-2 px-3 py-1.5 text-sm border border-border rounded-md bg-background hover:bg-muted transition-colors"
         >
           <span className={ROLES[value].color}>{ROLES[value].label}</span>
-          <ChevronDown size={12} className={cn('transition-transform', open && 'rotate-180')} />
+          <ChevronDown size={12} className={cn('transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
         {open && (
           <div className="absolute right-0 top-full mt-1 w-64 bg-popover border border-border rounded-lg shadow-lg z-50 py-1 animate-fade-in">
@@ -156,7 +156,7 @@ function RoleSelector({ value, onChange }: { value: TeamRole; onChange: (role: T
                       <span className={cn('font-medium', ROLES[role].color)}>{ROLES[role].label}</span>
                       <p className="text-xs text-muted-foreground mt-0.5">{ROLES[role].description}</p>
                     </div>
-                    {value === role && <Check size={14} className="text-primary shrink-0" />}
+                    {value === role && <Check size={14} className="text-primary shrink-0" aria-hidden="true" />}
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="left" className="max-w-xs">
@@ -184,10 +184,10 @@ function RolePermissionsPanel() {
       <CardHeader className="cursor-pointer" onClick={() => setExpanded(!expanded)}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Info size={16} className="text-muted-foreground" />
+            <Info size={16} className="text-muted-foreground" aria-hidden="true" />
             <CardTitle className="text-base">Role Permissions</CardTitle>
           </div>
-          {expanded ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+          {expanded ? <ChevronUp size={16} className="text-muted-foreground" aria-hidden="true" /> : <ChevronDown size={16} className="text-muted-foreground" aria-hidden="true" />}
         </div>
         <CardDescription>See what each role can do in your workspace</CardDescription>
       </CardHeader>
@@ -203,7 +203,7 @@ function RolePermissionsPanel() {
                 <ul className="space-y-1.5">
                   {ROLES[role].permissions.map(perm => (
                     <li key={perm} className="flex items-center gap-2 text-xs">
-                      <Check size={10} className={ROLES[role].color} />
+                      <Check size={10} className={ROLES[role].color} aria-hidden="true" />
                       <span>{perm}</span>
                     </li>
                   ))}
@@ -273,7 +273,7 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
               />
               <RoleSelector value={inviteRole} onChange={setInviteRole} />
               <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()} className="transition-colors">
-                {inviting ? <><Loader2 size={14} className="animate-spin" /> Sending...</> : <><Plus size={14} /> Send invite</>}
+                {inviting ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Sending...</> : <><Plus size={14} aria-hidden="true" /> Send invite</>}
               </Button>
             </div>
             <p className="text-xs text-muted-foreground mt-2">Team members will receive an email invitation to join your workspace.</p>
@@ -405,7 +405,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
       {/* 2FA Status */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Lock size={16} /> Two-Factor Authentication</CardTitle>
+          <CardTitle className="flex items-center gap-2"><Lock size={16} aria-hidden="true" /> Two-Factor Authentication</CardTitle>
           <CardDescription>Add an extra layer of security to your account</CardDescription>
         </CardHeader>
         <CardContent>
@@ -415,7 +415,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
                 'w-10 h-10 rounded-full flex items-center justify-center',
                 twoFactorEnabled ? 'bg-emerald-500/10' : 'bg-muted',
               )}>
-                <Shield size={18} className={twoFactorEnabled ? 'text-emerald-500' : 'text-muted-foreground'} />
+                <Shield size={18} className={twoFactorEnabled ? 'text-emerald-500' : 'text-muted-foreground'} aria-hidden="true" />
               </div>
               <div>
                 <p className="text-sm font-medium">
@@ -440,7 +440,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
       {/* Session Timeout */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Clock size={16} /> Session Timeout</CardTitle>
+          <CardTitle className="flex items-center gap-2"><Clock size={16} aria-hidden="true" /> Session Timeout</CardTitle>
           <CardDescription>Automatically log out after a period of inactivity</CardDescription>
         </CardHeader>
         <CardContent>
@@ -448,6 +448,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
             <select
               value={sessionTimeout}
               onChange={e => setSessionTimeout(e.target.value)}
+              aria-label="Session timeout duration"
               className="flex h-9 rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="15">15 minutes</option>
@@ -458,7 +459,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
               <option value="1440">24 hours</option>
             </select>
             <Button onClick={handleSaveTimeout} size="sm" className="transition-colors">
-              <Save size={14} /> Save
+              <Save size={14} aria-hidden="true" /> Save
             </Button>
           </div>
         </CardContent>
@@ -469,7 +470,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="flex items-center gap-2"><Monitor size={16} /> Active Sessions</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Monitor size={16} aria-hidden="true" /> Active Sessions</CardTitle>
               <CardDescription className="mt-1">Manage devices currently signed in to your account</CardDescription>
             </div>
             {sessions.filter(s => !s.isCurrent).length > 0 && (
@@ -480,7 +481,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
                 disabled={revokingAll}
                 className="text-destructive hover:text-destructive transition-colors"
               >
-                {revokingAll ? <><Loader2 size={14} className="animate-spin" /> Revoking...</> : <><LogOut size={14} /> Revoke All Others</>}
+                {revokingAll ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Revoking...</> : <><LogOut size={14} aria-hidden="true" /> Revoke All Others</>}
               </Button>
             )}
           </div>
@@ -493,7 +494,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
                 <div key={session.id} className="flex items-center justify-between py-3 px-4 border border-border rounded-lg bg-muted/20 hover:bg-muted/40 transition-colors">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center">
-                      <SessionIcon size={16} className="text-muted-foreground" />
+                      <SessionIcon size={16} className="text-muted-foreground" aria-hidden="true" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -511,9 +512,10 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
                         size="sm"
                         onClick={() => handleRevokeSession(session.id)}
                         disabled={revokingId === session.id}
+                        aria-label={`Revoke session on ${session.device}`}
                         className="text-muted-foreground hover:text-destructive transition-colors"
                       >
-                        {revokingId === session.id ? <Loader2 size={12} className="animate-spin" /> : <X size={14} />}
+                        {revokingId === session.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
                       </Button>
                     )}
                   </div>
@@ -532,10 +534,10 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
         <CardHeader className="cursor-pointer" onClick={() => setShowLoginHistory(!showLoginHistory)}>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="flex items-center gap-2"><History size={16} /> Login History</CardTitle>
+              <CardTitle className="flex items-center gap-2"><History size={16} aria-hidden="true" /> Login History</CardTitle>
               <CardDescription className="mt-1">Last 10 sign-in events for your account</CardDescription>
             </div>
-            {showLoginHistory ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+            {showLoginHistory ? <ChevronUp size={16} className="text-muted-foreground" aria-hidden="true" /> : <ChevronDown size={16} className="text-muted-foreground" aria-hidden="true" />}
           </div>
         </CardHeader>
         <div className={cn('overflow-hidden transition-all duration-300', showLoginHistory ? 'max-h-[800px] opacity-100' : 'max-h-0 opacity-0')}>
@@ -548,7 +550,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
                       'w-8 h-8 rounded-full flex items-center justify-center',
                       event.success ? 'bg-emerald-500/10' : 'bg-destructive/10',
                     )}>
-                      {event.success ? <Check size={14} className="text-emerald-500" /> : <X size={14} className="text-destructive" />}
+                      {event.success ? <Check size={14} className="text-emerald-500" aria-hidden="true" /> : <X size={14} className="text-destructive" aria-hidden="true" />}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
@@ -562,7 +564,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
                         {event.location && (
                           <>
                             <span>&middot;</span>
-                            <span className="flex items-center gap-1"><MapPin size={10} /> {event.location}</span>
+                            <span className="flex items-center gap-1"><MapPin size={10} aria-hidden="true" /> {event.location}</span>
                           </>
                         )}
                       </div>
@@ -590,9 +592,16 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   const [newKeyName, setNewKeyName] = useState('');
   const [newRawKey, setNewRawKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!confirmRevokeId) return;
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setConfirmRevokeId(null); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [confirmRevokeId]);
 
   useEffect(() => {
-    api.platformKeys.list().then(setKeys).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] platform keys:', e); }).finally(() => setLoading(false));
+    api.platformKeys.list().then(setKeys).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] platform keys:', e); showToast('error', 'Failed to load API keys'); }).finally(() => setLoading(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreate = async () => {
@@ -613,6 +622,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
     try {
       await api.platformKeys.revoke(id);
       setKeys(prev => prev.filter(k => k.id !== id));
+      setConfirmRevokeId(null);
       showToast('success', 'API key revoked');
     } catch (e) { showToast('error', (e as Error).message); }
   };
@@ -636,7 +646,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
             <div className="flex items-center gap-2">
               <code className="flex-1 text-xs font-mono bg-muted border border-border rounded px-2 py-1.5 break-all text-foreground">{newRawKey}</code>
               <Button size="sm" variant="outline" onClick={() => copyKey(newRawKey)} className="transition-colors">
-                {copiedKey ? <><Check size={12} /> Copied</> : <>Copy</>}
+                {copiedKey ? <><Check size={12} aria-hidden="true" /> Copied</> : <>Copy</>}
               </Button>
             </div>
             <Button size="sm" variant="ghost" onClick={() => setNewRawKey(null)} className="text-xs">Dismiss</Button>
@@ -646,12 +656,12 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
         <div className="flex items-center gap-3">
           <Input value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="Key name (e.g. Production)" className="flex-1" />
           <Button onClick={handleCreate} disabled={creating} className="transition-colors">
-            {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : <><Key size={14} /> Create Key</>}
+            {creating ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Creating...</> : <><Key size={14} aria-hidden="true" /> Create Key</>}
           </Button>
         </div>
 
         {loading ? (
-          <div className="text-center py-4"><Loader2 size={16} className="animate-spin text-muted-foreground mx-auto" /></div>
+          <div className="text-center py-4"><Loader2 size={16} className="animate-spin text-muted-foreground mx-auto" aria-hidden="true" /></div>
         ) : keys.length === 0 && !newRawKey ? (
           <p className="text-xs text-muted-foreground text-center py-4">No API keys yet. Create one to trigger workflows via the REST API.</p>
         ) : (
@@ -664,12 +674,42 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
                 </div>
                 <div className="flex items-center gap-2">
                   {k.last_used_at && <span className="text-[10px] text-muted-foreground">Used {new Date(k.last_used_at).toLocaleDateString()}</span>}
-                  <Button variant="ghost" size="sm" onClick={() => handleRevoke(k.id)} className="text-muted-foreground hover:text-destructive transition-colors">
-                    <Trash2 size={12} />
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmRevokeId(k.id)} aria-label={`Revoke API key ${k.name}`} className="text-muted-foreground hover:text-destructive transition-colors">
+                    <Trash2 size={12} aria-hidden="true" />
                   </Button>
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Revoke confirmation dialog */}
+        {confirmRevokeId && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="alertdialog" aria-modal="true" aria-label="Confirm revoke API key" onClick={() => setConfirmRevokeId(null)}>
+            <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+              <div className="p-6">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                    <Key size={18} className="text-destructive" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-semibold">Revoke API key</h2>
+                    <p className="text-xs text-muted-foreground">
+                      {keys.find(k => k.id === confirmRevokeId)?.name || 'This key'}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground mb-5">
+                  Are you sure? Any applications using this key will immediately lose access. This cannot be undone.
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="destructive" onClick={() => handleRevoke(confirmRevokeId)} className="flex-1">
+                    <Trash2 size={14} aria-hidden="true" /> Revoke
+                  </Button>
+                  <Button variant="outline" onClick={() => setConfirmRevokeId(null)} className="flex-1">Cancel</Button>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </CardContent>
@@ -737,7 +777,7 @@ export default function SettingsPage() {
       if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
       if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
       if (gKey) { setGoogleKey(gKey.key_prefix); setGoogleSaved(true); }
-    }).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] provider keys:', e); });
+    }).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] provider keys:', e); showToast('error', 'Failed to load provider API keys'); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Danger
@@ -826,9 +866,12 @@ export default function SettingsPage() {
   };
 
   // Toggle helper for notification preferences
-  const ToggleSwitch = ({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) => (
+  const ToggleSwitch = ({ enabled, onToggle, label }: { enabled: boolean; onToggle: () => void; label?: string }) => (
     <button
       onClick={onToggle}
+      role="switch"
+      aria-checked={enabled}
+      aria-label={label}
       className={cn(
         'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors',
         enabled ? 'bg-primary' : 'bg-muted-foreground/30',
@@ -849,7 +892,7 @@ export default function SettingsPage() {
           'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium shadow-lg animate-fade-in border',
           toast.type === 'success' ? 'bg-card border-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-card border-destructive/20 text-destructive',
         )}>
-          {toast.type === 'success' ? <Check size={14} /> : <X size={14} />}
+          {toast.type === 'success' ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
           {toast.message}
         </div>
       )}
@@ -861,9 +904,9 @@ export default function SettingsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border mb-8 overflow-x-auto">
+      <div role="tablist" aria-label="Settings tabs" className="flex gap-1 border-b border-border mb-8 overflow-x-auto">
         {TABS.map(tab => (
-          <button key={tab.key} onClick={() => setActiveTab(tab.key)}
+          <button key={tab.key} role="tab" aria-selected={activeTab === tab.key} onClick={() => setActiveTab(tab.key)}
             className={cn(
               'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
               activeTab === tab.key
@@ -871,7 +914,7 @@ export default function SettingsPage() {
                 : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border',
               tab.key === 'danger' && activeTab === tab.key && 'border-destructive text-destructive'
             )}>
-            <tab.icon size={14} /> {tab.label}
+            <tab.icon size={14} aria-hidden="true" /> {tab.label}
           </button>
         ))}
       </div>
@@ -890,9 +933,10 @@ export default function SettingsPage() {
                   </div>
                   <button
                     onClick={() => showToast('success', 'Avatar upload coming soon')}
+                    aria-label="Upload avatar"
                     className="absolute inset-0 w-16 h-16 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                   >
-                    <Camera size={18} className="text-white" />
+                    <Camera size={18} className="text-white" aria-hidden="true" />
                   </button>
                 </div>
                 <div>
@@ -912,7 +956,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <Button onClick={handleProfileSave} disabled={profileSaving} className="transition-colors">
-                {profileSaving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Changes</>}
+                {profileSaving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save Changes</>}
               </Button>
             </CardContent>
           </Card>
@@ -920,13 +964,14 @@ export default function SettingsPage() {
           {/* Timezone */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Globe size={16} /> Timezone</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Globe size={16} aria-hidden="true" /> Timezone</CardTitle>
               <CardDescription>Used for scheduling workflows and displaying timestamps</CardDescription>
             </CardHeader>
             <CardContent>
               <select
                 value={timezone}
                 onChange={e => { setTimezone(e.target.value); showToast('success', `Timezone set to ${e.target.value}`); }}
+                aria-label="Timezone"
                 className="flex h-9 w-full max-w-xs rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
               >
                 {TIMEZONES.map(tz => (
@@ -939,7 +984,7 @@ export default function SettingsPage() {
           {/* Notification Preferences */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Bell size={16} /> Notification Preferences</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Bell size={16} aria-hidden="true" /> Notification Preferences</CardTitle>
               <CardDescription>Choose how and when you want to be notified</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -952,14 +997,14 @@ export default function SettingsPage() {
                       <p className="text-sm">Email notifications</p>
                       <p className="text-xs text-muted-foreground">Receive notifications via email</p>
                     </div>
-                    <ToggleSwitch enabled={notifEmail} onToggle={() => setNotifEmail(!notifEmail)} />
+                    <ToggleSwitch enabled={notifEmail} onToggle={() => setNotifEmail(!notifEmail)} label="Toggle email notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">In-app notifications</p>
                       <p className="text-xs text-muted-foreground">Show notifications within the app</p>
                     </div>
-                    <ToggleSwitch enabled={notifInApp} onToggle={() => setNotifInApp(!notifInApp)} />
+                    <ToggleSwitch enabled={notifInApp} onToggle={() => setNotifInApp(!notifInApp)} label="Toggle in-app notifications" />
                   </div>
                 </div>
               </div>
@@ -975,28 +1020,28 @@ export default function SettingsPage() {
                       <p className="text-sm">Workflow runs</p>
                       <p className="text-xs text-muted-foreground">Notify when a workflow completes</p>
                     </div>
-                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => setNotifWorkflowRun(!notifWorkflowRun)} />
+                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => setNotifWorkflowRun(!notifWorkflowRun)} label="Toggle workflow run notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">Workflow failures</p>
                       <p className="text-xs text-muted-foreground">Alert when a workflow fails or errors</p>
                     </div>
-                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => setNotifWorkflowFail(!notifWorkflowFail)} />
+                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => setNotifWorkflowFail(!notifWorkflowFail)} label="Toggle workflow failure alerts" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">Team invitations</p>
                       <p className="text-xs text-muted-foreground">Notify when someone joins the team</p>
                     </div>
-                    <ToggleSwitch enabled={notifTeamInvite} onToggle={() => setNotifTeamInvite(!notifTeamInvite)} />
+                    <ToggleSwitch enabled={notifTeamInvite} onToggle={() => setNotifTeamInvite(!notifTeamInvite)} label="Toggle team invitation notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">Weekly digest</p>
                       <p className="text-xs text-muted-foreground">Weekly summary of workflow activity</p>
                     </div>
-                    <ToggleSwitch enabled={notifWeeklyDigest} onToggle={() => setNotifWeeklyDigest(!notifWeeklyDigest)} />
+                    <ToggleSwitch enabled={notifWeeklyDigest} onToggle={() => setNotifWeeklyDigest(!notifWeeklyDigest)} label="Toggle weekly digest" />
                   </div>
                 </div>
               </div>
@@ -1008,8 +1053,8 @@ export default function SettingsPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Change Password</CardTitle>
-                <Button variant="ghost" size="sm" onClick={() => setChangingPassword(!changingPassword)} className="transition-colors">
-                  {changingPassword ? <><ChevronUp size={14} /> Cancel</> : <><ChevronDown size={14} /> Change</>}
+                <Button variant="ghost" size="sm" onClick={() => setChangingPassword(!changingPassword)} className="transition-colors" aria-expanded={changingPassword} aria-label={changingPassword ? 'Cancel password change' : 'Change password'}>
+                  {changingPassword ? <><ChevronUp size={14} aria-hidden="true" /> Cancel</> : <><ChevronDown size={14} aria-hidden="true" /> Change</>}
                 </Button>
               </div>
             </CardHeader>
@@ -1024,7 +1069,7 @@ export default function SettingsPage() {
                   <Input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" />
                 </div>
                 <Button onClick={handlePasswordChange} disabled={passwordSaving} className="transition-colors">
-                  {passwordSaving ? <><Loader2 size={14} className="animate-spin" /> Updating...</> : <><Save size={14} /> Update Password</>}
+                  {passwordSaving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Updating...</> : <><Save size={14} aria-hidden="true" /> Update Password</>}
                 </Button>
               </CardContent>
             </div>
@@ -1054,19 +1099,19 @@ export default function SettingsPage() {
                     placeholder={cfg.placeholder}
                     className="pr-10 font-mono bg-muted/30 border-border focus:ring-primary/20"
                   />
-                  {cfg.saved && <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1"><Check size={10} /> Key saved and encrypted on server</p>}
-                  <button onClick={() => cfg.setShow(!cfg.show)} className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors">
-                    {cfg.show ? <EyeOff size={14} /> : <Eye size={14} />}
+                  {cfg.saved && <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1"><Check size={10} aria-hidden="true" /> Key saved and encrypted on server</p>}
+                  <button onClick={() => cfg.setShow(!cfg.show)} aria-label={cfg.show ? `Hide ${cfg.provider} API key` : `Show ${cfg.provider} API key`} className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors">
+                    {cfg.show ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
                   </button>
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={() => handleKeySave(cfg.provider)} disabled={!cfg.key} className="transition-colors"><Save size={14} /> Save</Button>
+                  <Button onClick={() => handleKeySave(cfg.provider)} disabled={!cfg.key} className="transition-colors"><Save size={14} aria-hidden="true" /> Save</Button>
                   <Button variant="outline" onClick={() => handleKeyTest(cfg.provider)} disabled={!cfg.key || cfg.testing} className="transition-colors">
-                    {cfg.testing ? <><Loader2 size={14} className="animate-spin" /> Testing...</> : <><TestTube size={14} /> Test</>}
+                    {cfg.testing ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Testing...</> : <><TestTube size={14} aria-hidden="true" /> Test</>}
                   </Button>
                 </div>
                 <a href={cfg.link} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
-                  Get your API key <ExternalLink size={10} />
+                  Get your API key <ExternalLink size={10} aria-hidden="true" />
                 </a>
               </CardContent>
             </Card>
@@ -1091,9 +1136,9 @@ export default function SettingsPage() {
       {/* -- Danger -- */}
       {activeTab === 'danger' && (
         <div className="space-y-6">
-          <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-2">
+          <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-2">
             <div className="flex items-center gap-2 text-destructive mb-1">
-              <AlertTriangle size={16} />
+              <AlertTriangle size={16} aria-hidden="true" />
               <p className="text-sm font-medium">Danger Zone</p>
             </div>
             <p className="text-xs text-muted-foreground">Actions here are permanent and cannot be undone. Please proceed with caution.</p>
@@ -1103,23 +1148,23 @@ export default function SettingsPage() {
             <CardHeader><CardTitle>Export Data</CardTitle><CardDescription>Download all your workflows, runs, and settings as JSON</CardDescription></CardHeader>
             <CardContent>
               <Button variant="outline" onClick={handleExportData} disabled={exportingData} className="transition-colors">
-                {exportingData ? <><Loader2 size={14} className="animate-spin" /> Preparing...</> : <><Download size={14} /> Export Data</>}
+                {exportingData ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Preparing...</> : <><Download size={14} aria-hidden="true" /> Export Data</>}
               </Button>
             </CardContent>
           </Card>
 
           <Card className="border-destructive/30 shadow-sm shadow-destructive/5">
             <CardHeader>
-              <CardTitle className="text-destructive flex items-center gap-2"><AlertTriangle size={16} /> Delete Account</CardTitle>
+              <CardTitle className="text-destructive flex items-center gap-2"><AlertTriangle size={16} aria-hidden="true" /> Delete Account</CardTitle>
               <CardDescription>Permanently delete your account and all data. This cannot be undone.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Type <code className="font-mono text-destructive bg-destructive/5 px-1 py-0.5 rounded">delete my account</code> to confirm:</p>
-                <Input value={confirmDelete} onChange={e => setConfirmDelete(e.target.value)} placeholder="delete my account" className="font-mono border-destructive/20 focus:ring-destructive/20" />
+                <Input value={confirmDelete} onChange={e => setConfirmDelete(e.target.value)} placeholder="delete my account" aria-label="Type 'delete my account' to confirm" className="font-mono border-destructive/20 focus:ring-destructive/20" />
               </div>
               <Button variant="destructive" onClick={handleDeleteAccount} disabled={confirmDelete !== 'delete my account' || deletingAccount} className="transition-colors">
-                {deletingAccount ? <><Loader2 size={14} className="animate-spin" /> Deleting...</> : <><Trash2 size={14} /> Delete Account</>}
+                {deletingAccount ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Deleting...</> : <><Trash2 size={14} aria-hidden="true" /> Delete Account</>}
               </Button>
             </CardContent>
           </Card>

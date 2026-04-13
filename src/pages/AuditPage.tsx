@@ -4,7 +4,7 @@ import {
   Shield, Search, ChevronDown, ChevronRight, Clock, Activity, Calendar,
   Layers, Hash, AlertTriangle, Download, FileText, Eye, TrendingUp,
   Users, Trash2, Lock, RefreshCw, Filter, X, User, Globe,
-  Monitor, ArrowRight, Database, Zap,
+  Monitor, ArrowRight, Database, Zap, ArrowUpDown,
 } from 'lucide-react';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
@@ -249,9 +249,10 @@ export default function AuditPage() {
   const [severityFilter, setSeverityFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
 
-  // Pagination
+  // Pagination & Sort
   const PAGE_SIZE = 50;
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'action' | 'resource' | 'severity'>('newest');
 
   // Real-time state
   const [isLive, setIsLive] = useState(true);
@@ -420,14 +421,26 @@ export default function AuditPage() {
     return true;
   });
 
-  // Pagination derived state
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedLogs = filteredLogs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  // Sort
+  const SEVERITY_ORDER: Record<string, number> = { critical: 0, warning: 1, info: 2 };
+  const sortedLogs = [...filteredLogs].sort((a, b) => {
+    switch (sortBy) {
+      case 'oldest': return (a.created_at || '').localeCompare(b.created_at || '');
+      case 'action': return a.action.localeCompare(b.action);
+      case 'resource': return a.resource_type.localeCompare(b.resource_type);
+      case 'severity': return (SEVERITY_ORDER[a.severity || 'info'] ?? 2) - (SEVERITY_ORDER[b.severity || 'info'] ?? 2);
+      default: return (b.created_at || '').localeCompare(a.created_at || '');
+    }
+  });
 
-  // Reset page when filters change
+  // Pagination derived state
+  const totalPages = Math.max(1, Math.ceil(sortedLogs.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedLogs = sortedLogs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  // Reset page when filters/sort change
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setCurrentPage(1); }, [filter, dateFrom, dateTo, userFilter, severityFilter]);
+  useEffect(() => { setCurrentPage(1); }, [filter, dateFrom, dateTo, userFilter, severityFilter, sortBy]);
 
   const visibleAnomalies = (anomalyData?.anomalies || []).filter(
     a => !dismissedAnomalies.has(`${a.type}-${a.timestamp}`)
@@ -501,8 +514,8 @@ export default function AuditPage() {
       {/* Action error banner */}
       {actionError && (
         <div className="flex items-center gap-2 px-4 py-3 mb-4 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive animate-fade-in">
-          <Shield size={14} className="shrink-0" />
-          <span className="flex-1">{actionError}</span>
+          <Shield size={14} className="shrink-0" aria-hidden="true" />
+          <span className="flex-1" role="alert">{actionError}</span>
           <button onClick={() => setActionError(null)} aria-label="Dismiss error" className="text-destructive/60 hover:text-destructive shrink-0">✕</button>
         </div>
       )}
@@ -510,7 +523,7 @@ export default function AuditPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Shield size={20} className="text-primary" />
+            <Shield size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Audit Trail</h1>
@@ -552,7 +565,7 @@ export default function AuditPage() {
 
           {hasAddon && (
             <Badge variant="secondary" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20 rounded-full">
-              <Shield size={10} className="mr-1" /> Compliance Active
+              <Shield size={10} className="mr-1" aria-hidden="true" /> Compliance Active
             </Badge>
           )}
           <Badge variant="secondary" className="rounded-full">{stats?.total || 0} total events</Badge>
@@ -566,7 +579,7 @@ export default function AuditPage() {
             <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border">
               <div className="p-4 flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
-                  <Database size={16} className="text-blue-600 dark:text-blue-400" />
+                  <Database size={16} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Total Events</p>
@@ -575,7 +588,7 @@ export default function AuditPage() {
               </div>
               <div className="p-4 flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                  <Zap size={16} className="text-emerald-600 dark:text-emerald-400" />
+                  <Zap size={16} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Today</p>
@@ -584,7 +597,7 @@ export default function AuditPage() {
               </div>
               <div className="p-4 flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
-                  <User size={16} className="text-violet-600 dark:text-violet-400" />
+                  <User size={16} className="text-violet-600 dark:text-violet-400" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Most Active</p>
@@ -595,7 +608,7 @@ export default function AuditPage() {
               </div>
               <div className="p-4 flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-                  <Layers size={16} className="text-amber-600 dark:text-amber-400" />
+                  <Layers size={16} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">Top Resource</p>
@@ -614,7 +627,7 @@ export default function AuditPage() {
         <CardContent className="p-0">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <Clock size={14} className="text-muted-foreground" />
+              <Clock size={14} className="text-muted-foreground" aria-hidden="true" />
               <span className="text-xs text-muted-foreground">Log Retention:</span>
               <Badge variant="secondary" className="rounded-full text-[10px]">
                 {hasAddon ? '365 days' : '30 days'} {hasAddon ? '(Premium)' : '(Free)'}
@@ -681,7 +694,7 @@ export default function AuditPage() {
                 disabled={anomalyLoading}
                 className="transition-colors"
               >
-                <RefreshCw size={14} className={cn('mr-1.5', anomalyLoading && 'animate-spin')} />
+                <RefreshCw size={14} className={cn('mr-1.5', anomalyLoading && 'animate-spin')} aria-hidden="true" />
                 Re-scan
               </Button>
             </div>
@@ -693,7 +706,7 @@ export default function AuditPage() {
       {hasAddon && visibleAnomalies.length > 0 && (
         <div className="space-y-3 mb-6">
           <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
-            <AlertTriangle size={14} /> Active Anomalies
+            <AlertTriangle size={14} aria-hidden="true" /> Active Anomalies
           </h3>
           {visibleAnomalies.map((anomaly) => {
             const Icon = ANOMALY_ICONS[anomaly.type] || AlertTriangle;
@@ -703,7 +716,7 @@ export default function AuditPage() {
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <Icon size={18} className="mt-0.5 shrink-0" />
+                      <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <Badge className={cn('text-[10px] border', SEVERITY_STYLES[anomaly.severity])}>
@@ -715,7 +728,7 @@ export default function AuditPage() {
                         </div>
                         <p className="text-sm text-foreground">{anomaly.description}</p>
                         <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
-                          <Clock size={10} />
+                          <Clock size={10} aria-hidden="true" />
                           {new Date(anomaly.timestamp).toLocaleString()}
                         </p>
                       </div>
@@ -725,8 +738,9 @@ export default function AuditPage() {
                       size="sm"
                       onClick={() => setDismissedAnomalies(prev => new Set([...prev, key]))}
                       className="shrink-0 transition-colors"
+                      aria-label="Dismiss anomaly"
                     >
-                      <X size={14} />
+                      <X size={14} aria-hidden="true" />
                     </Button>
                   </div>
                 </CardContent>
@@ -750,7 +764,7 @@ export default function AuditPage() {
             <Card key={s.label} className="shadow-sm hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 rounded-xl">
               <CardContent className="p-4">
                 <div className="flex items-center gap-1.5 mb-1.5">
-                  <s.icon size={12} className="text-muted-foreground" />
+                  <s.icon size={12} className="text-muted-foreground" aria-hidden="true" />
                   <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">{s.label}</p>
                 </div>
                 <p className="text-2xl font-bold tracking-tight">{s.value}</p>
@@ -764,20 +778,20 @@ export default function AuditPage() {
       <div className="relative mb-8">
         {!hasAddon && (
           <div className="absolute inset-0 z-10 backdrop-blur-sm bg-background/60 rounded-xl flex flex-col items-center justify-center gap-4 p-6">
-            <Lock size={32} className="text-muted-foreground" />
+            <Lock size={32} className="text-muted-foreground" aria-hidden="true" />
             <div className="text-center max-w-md">
               <h3 className="text-lg font-semibold mb-1">Unlock Audit Trail & Compliance</h3>
               <p className="text-sm text-muted-foreground mb-4">
                 Export logs, detect anomalies, and generate compliance reports with 365-day retention.
               </p>
               <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground mb-5">
-                <div className="flex items-center gap-1.5"><Download size={12} /> CSV / JSON / PDF Export</div>
-                <div className="flex items-center gap-1.5"><AlertTriangle size={12} /> Anomaly Detection</div>
-                <div className="flex items-center gap-1.5"><FileText size={12} /> Compliance Reports</div>
-                <div className="flex items-center gap-1.5"><Clock size={12} /> 365-Day Retention</div>
+                <div className="flex items-center gap-1.5"><Download size={12} aria-hidden="true" /> CSV / JSON / PDF Export</div>
+                <div className="flex items-center gap-1.5"><AlertTriangle size={12} aria-hidden="true" /> Anomaly Detection</div>
+                <div className="flex items-center gap-1.5"><FileText size={12} aria-hidden="true" /> Compliance Reports</div>
+                <div className="flex items-center gap-1.5"><Clock size={12} aria-hidden="true" /> 365-Day Retention</div>
               </div>
               <Button onClick={() => navigate('/billing')} className="transition-colors">
-                <Shield size={14} className="mr-1.5" /> Upgrade for $29/mo
+                <Shield size={14} className="mr-1.5" aria-hidden="true" /> Upgrade for $29/mo
               </Button>
             </div>
           </div>
@@ -787,15 +801,16 @@ export default function AuditPage() {
           <CardContent className="p-5">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
               <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
-                <Download size={14} /> Export & Filters
+                <Download size={14} aria-hidden="true" /> Export & Filters
               </h3>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Date range filter">
                 {DATE_RANGES.map((r) => (
                   <Button
                     key={r.value}
                     variant={dateRange === r.value ? 'default' : 'outline'}
                     size="sm"
                     onClick={() => setDateRange(r.value)}
+                    aria-pressed={dateRange === r.value}
                     className="text-xs transition-colors"
                   >
                     {r.label}
@@ -807,10 +822,11 @@ export default function AuditPage() {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               {/* Resource type filter */}
               <div className="relative flex-1">
-                <Filter size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Filter size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <select
                   value={resourceFilter}
                   onChange={e => setResourceFilter(e.target.value)}
+                  aria-label="Filter by resource type"
                   className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="">All resource types</option>
@@ -822,10 +838,11 @@ export default function AuditPage() {
 
               {/* Action filter */}
               <div className="relative flex-1">
-                <Filter size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Filter size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <select
                   value={actionFilter}
                   onChange={e => setActionFilter(e.target.value)}
+                  aria-label="Filter by action"
                   className="w-full pl-8 pr-3 py-2 text-sm bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="">All actions</option>
@@ -842,7 +859,7 @@ export default function AuditPage() {
                 disabled={exportLoading === 'csv'}
                 className="transition-colors"
               >
-                <Download size={14} className="mr-1.5" />
+                <Download size={14} className="mr-1.5" aria-hidden="true" />
                 {exportLoading === 'csv' ? 'Exporting...' : 'CSV'}
               </Button>
               <Button
@@ -852,7 +869,7 @@ export default function AuditPage() {
                 disabled={exportLoading === 'json'}
                 className="transition-colors"
               >
-                <FileText size={14} className="mr-1.5" />
+                <FileText size={14} className="mr-1.5" aria-hidden="true" />
                 {exportLoading === 'json' ? 'Exporting...' : 'JSON'}
               </Button>
               <Button
@@ -862,7 +879,7 @@ export default function AuditPage() {
                 disabled={exportLoading === 'pdf'}
                 className="transition-colors"
               >
-                <FileText size={14} className="mr-1.5" />
+                <FileText size={14} className="mr-1.5" aria-hidden="true" />
                 {exportLoading === 'pdf' ? 'Exporting...' : 'PDF'}
               </Button>
             </div>
@@ -882,7 +899,7 @@ export default function AuditPage() {
           <CardContent className="p-5">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-5">
               <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
-                <FileText size={14} /> Compliance Summary
+                <FileText size={14} aria-hidden="true" /> Compliance Summary
               </h3>
               <div className="flex items-center gap-2">
                 {(['week', 'month', 'quarter', 'year'] as const).map(p => (
@@ -947,19 +964,19 @@ export default function AuditPage() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-muted-foreground flex items-center gap-1.5">
-                        <Eye size={12} /> New IP Addresses
+                        <Eye size={12} aria-hidden="true" /> New IP Addresses
                       </span>
                       <Badge variant="secondary">{complianceReport.security_events.new_ips}</Badge>
                     </div>
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-muted-foreground flex items-center gap-1.5">
-                        <Clock size={12} /> Off-Hours Access
+                        <Clock size={12} aria-hidden="true" /> Off-Hours Access
                       </span>
                       <Badge variant="secondary">{complianceReport.security_events.off_hours_access}</Badge>
                     </div>
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-muted-foreground flex items-center gap-1.5">
-                        <Trash2 size={12} /> Bulk Operations
+                        <Trash2 size={12} aria-hidden="true" /> Bulk Operations
                       </span>
                       <Badge variant="secondary">{complianceReport.security_events.bulk_operations}</Badge>
                     </div>
@@ -968,7 +985,7 @@ export default function AuditPage() {
               </div>
             ) : (
               <div className="text-center py-8">
-                <Activity size={20} className="text-muted-foreground mx-auto mb-2 animate-pulse" />
+                <Activity size={20} className="text-muted-foreground mx-auto mb-2 animate-pulse" aria-hidden="true" />
                 <p className="text-sm text-muted-foreground">Loading compliance report...</p>
               </div>
             )}
@@ -980,13 +997,29 @@ export default function AuditPage() {
       <div className="mb-6 space-y-3">
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               value={filter}
               onChange={e => setFilter(e.target.value)}
               placeholder="Filter by action, resource type, name, or user..."
+              aria-label="Search audit logs"
               className="pl-9 rounded-lg"
             />
+          </div>
+          <div className="relative shrink-0">
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as typeof sortBy)}
+              aria-label="Sort audit logs"
+              className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+            >
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="action">Action A–Z</option>
+              <option value="resource">Resource A–Z</option>
+              <option value="severity">Severity</option>
+            </select>
+            <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
           </div>
           <Button
             variant={showFilters ? 'default' : 'outline'}
@@ -996,7 +1029,7 @@ export default function AuditPage() {
             aria-label="Toggle advanced filters"
             className="transition-colors shrink-0"
           >
-            <Filter size={14} className="mr-1.5" />
+            <Filter size={14} className="mr-1.5" aria-hidden="true" />
             Filters
             {activeFilterCount > 0 && (
               <Badge className="ml-1.5 h-4 px-1.5 text-[9px] bg-primary text-primary-foreground border-0">
@@ -1048,7 +1081,7 @@ export default function AuditPage() {
                     User
                   </label>
                   <div className="relative">
-                    <User size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <User size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                     <select
                       value={userFilter}
                       onChange={e => setUserFilter(e.target.value)}
@@ -1069,7 +1102,7 @@ export default function AuditPage() {
                     Severity
                   </label>
                   <div className="relative">
-                    <AlertTriangle size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <AlertTriangle size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                     <select
                       value={severityFilter}
                       onChange={e => setSeverityFilter(e.target.value)}
@@ -1104,7 +1137,7 @@ export default function AuditPage() {
                     }}
                     className="text-xs text-muted-foreground hover:text-foreground"
                   >
-                    <X size={12} className="mr-1" />
+                    <X size={12} className="mr-1" aria-hidden="true" />
                     Clear all
                   </Button>
                 </div>
@@ -1140,10 +1173,10 @@ export default function AuditPage() {
         {!loading && loadError && (
           <div className="flex flex-col items-center justify-center py-16">
             <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center mb-4">
-              <Shield size={28} className="text-destructive" />
+              <Shield size={28} className="text-destructive" aria-hidden="true" />
             </div>
             <p className="text-sm font-medium text-foreground mb-1">Failed to load audit data</p>
-            <p className="text-xs text-muted-foreground mb-4">{loadError}</p>
+            <p className="text-xs text-muted-foreground mb-4" role="alert">{loadError}</p>
             <Button size="sm" variant="outline" onClick={() => { setLoadError(null); setLoading(true); fetchData(); }}>
               Try again
             </Button>
@@ -1153,7 +1186,7 @@ export default function AuditPage() {
         {!loading && !loadError && filteredLogs.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16">
             <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-              <Shield size={28} className="opacity-40 text-muted-foreground" />
+              <Shield size={28} className="opacity-40 text-muted-foreground" aria-hidden="true" />
             </div>
             <p className="text-sm font-medium text-muted-foreground">No audit events found</p>
             <p className="text-xs text-muted-foreground mt-1">
@@ -1197,7 +1230,7 @@ export default function AuditPage() {
 
                     <div className="flex items-center gap-3 flex-wrap">
                       <span className="text-muted-foreground shrink-0">
-                        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
                       </span>
 
                       <Badge className={cn(
@@ -1221,13 +1254,13 @@ export default function AuditPage() {
 
                       {log.user_email && (
                         <span className="text-[10px] text-muted-foreground hidden lg:flex items-center gap-1 shrink-0">
-                          <User size={9} />
+                          <User size={9} aria-hidden="true" />
                           {log.user_email.split('@')[0]}
                         </span>
                       )}
 
                       <span className="text-[11px] text-muted-foreground flex items-center gap-1 shrink-0" title={new Date(log.created_at).toLocaleString()}>
-                        <Clock size={10} />
+                        <Clock size={10} aria-hidden="true" />
                         {formatRelativeTime(log.created_at)}
                       </span>
                     </div>
@@ -1242,7 +1275,7 @@ export default function AuditPage() {
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               {log.user_email && (
                                 <div className="flex items-center gap-2">
-                                  <User size={11} className="text-muted-foreground shrink-0" />
+                                  <User size={11} className="text-muted-foreground shrink-0" aria-hidden="true" />
                                   <div>
                                     <span className="text-[10px] text-muted-foreground block">User</span>
                                     <span className="text-xs text-foreground font-mono">{log.user_email}</span>
@@ -1251,7 +1284,7 @@ export default function AuditPage() {
                               )}
                               {log.ip_address && (
                                 <div className="flex items-center gap-2">
-                                  <Globe size={11} className="text-muted-foreground shrink-0" />
+                                  <Globe size={11} className="text-muted-foreground shrink-0" aria-hidden="true" />
                                   <div>
                                     <span className="text-[10px] text-muted-foreground block">IP Address</span>
                                     <span className="text-xs text-foreground font-mono">{log.ip_address}</span>
@@ -1260,7 +1293,7 @@ export default function AuditPage() {
                               )}
                               {log.user_agent && (
                                 <div className="flex items-center gap-2">
-                                  <Monitor size={11} className="text-muted-foreground shrink-0" />
+                                  <Monitor size={11} className="text-muted-foreground shrink-0" aria-hidden="true" />
                                   <div>
                                     <span className="text-[10px] text-muted-foreground block">Client</span>
                                     <span className="text-xs text-foreground font-mono">{summarizeUserAgent(log.user_agent)}</span>
@@ -1291,7 +1324,7 @@ export default function AuditPage() {
                                         <span className="font-mono text-red-500 dark:text-red-400 line-through truncate max-w-[200px]">
                                           {before !== undefined ? String(before) : '(empty)'}
                                         </span>
-                                        <ArrowRight size={12} className="text-muted-foreground shrink-0" />
+                                        <ArrowRight size={12} className="text-muted-foreground shrink-0" aria-hidden="true" />
                                         <span className="font-mono text-emerald-600 dark:text-emerald-400 truncate max-w-[200px]">
                                           {after !== undefined ? String(after) : '(empty)'}
                                         </span>
@@ -1327,7 +1360,7 @@ export default function AuditPage() {
 
                         {/* Full timestamp */}
                         <p className="text-[10px] text-muted-foreground flex items-center gap-1 pl-1">
-                          <Clock size={9} />
+                          <Clock size={9} aria-hidden="true" />
                           {new Date(log.created_at).toLocaleString(undefined, {
                             weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
                             hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short',

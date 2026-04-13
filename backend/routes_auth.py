@@ -391,6 +391,36 @@ async def test_provider_key(
     return {"valid": is_valid, "error": error_msg or None}
 
 
+@router.delete("/provider-keys/{provider}")
+async def delete_provider_key(
+    provider: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove a saved provider API key."""
+    if provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail=f"Invalid provider. Valid: {sorted(VALID_PROVIDERS)}")
+
+    result = await db.execute(
+        select(UserProviderKey).where(
+            UserProviderKey.user_id == user.id,
+            UserProviderKey.provider == provider,
+        )
+    )
+    key_record = result.scalar_one_or_none()
+    if not key_record:
+        raise HTTPException(status_code=404, detail="No key saved for this provider")
+
+    await db.delete(key_record)
+    await db.commit()
+
+    await audit_log(db, user.id, "provider_key_deleted", "provider_key", provider, {"provider": provider}, request)
+    await db.commit()
+
+    return {"ok": True, "provider": provider}
+
+
 async def _seed_guest_data(user_id: str, db: AsyncSession):
     """Seed demo workflows, runs, approvals, and cost data for a guest user."""
     now = datetime.now(timezone.utc)

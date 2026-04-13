@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, func, text
+from sqlalchemy import select, func, text, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from database import get_db
@@ -74,16 +74,56 @@ async def create_dashboard(
 
 @router.get("")
 async def list_dashboards(
+    search: str | None = Query(None, description="Search by dashboard name or description"),
+    is_public: bool | None = Query(None, description="Filter by public status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(Dashboard)
-        .where(Dashboard.user_id == user.id)
-        .order_by(Dashboard.updated_at.desc())
-    )
+    q = select(Dashboard).where(Dashboard.user_id == user.id)
+    count_q = select(func.count(Dashboard.id)).where(Dashboard.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        search_filter = Dashboard.name.ilike(pattern) | Dashboard.description.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+    if is_public is not None:
+        q = q.where(Dashboard.is_public == is_public)
+        count_q = count_q.where(Dashboard.is_public == is_public)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(Dashboard.updated_at.desc()).limit(limit).offset(offset))
     dashboards = result.scalars().all()
-    return [_dashboard_out(d) for d in dashboards]
+    return {"dashboards": [_dashboard_out(d) for d in dashboards], "total": total}
+
+
+@router.post("/bulk-delete")
+async def bulk_delete_dashboards(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple dashboards and their widgets by ID."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(400, "ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(400, "Maximum 50 dashboards per request")
+    str_ids = [str(i) for i in ids]
+    # Delete widgets belonging to these dashboards
+    await db.execute(
+        delete(DashboardWidget).where(DashboardWidget.dashboard_id.in_(str_ids))
+    )
+    result = await db.execute(
+        delete(Dashboard).where(
+            Dashboard.id.in_(str_ids),
+            Dashboard.user_id == user.id,
+        )
+    )
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.get("/{dashboard_id}")

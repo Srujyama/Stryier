@@ -139,6 +139,68 @@ async def invite_member(
     return {"status": "invited", "email": email, "role": req.role}
 
 
+@router.put("/members/{member_id}")
+async def update_member_role(
+    member_id: str,
+    req: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update a team member's role."""
+    new_role = (req.get("role") or "").strip()
+    if new_role not in VALID_ROLES:
+        raise HTTPException(status_code=400, detail=f"Invalid role '{new_role}'. Valid: {sorted(VALID_ROLES)}")
+
+    result = await db.execute(select(Team).where(Team.owner_id == user.id))
+    team = result.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    result = await db.execute(
+        select(TeamMember).where(TeamMember.id == member_id, TeamMember.team_id == team.id)
+    )
+    member = result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if member.role == "owner":
+        raise HTTPException(status_code=400, detail="Cannot change the team owner's role")
+
+    old_role = member.role
+    member.role = new_role
+    await db.commit()
+    await audit_log(db, user.id, "member_role_update", "team_member", member_id, {"email": member.invited_email, "old_role": old_role, "new_role": new_role, "team_id": team.id}, request)
+    await db.commit()
+    return {"status": "updated", "email": member.invited_email, "role": new_role}
+
+
+@router.put("")
+async def update_team(
+    req: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update team name."""
+    name = (req.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Team name is required")
+    if len(name) > MAX_TEAM_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Team name must be under {MAX_TEAM_NAME_LENGTH} characters")
+
+    result = await db.execute(select(Team).where(Team.owner_id == user.id))
+    team = result.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found")
+
+    old_name = team.name
+    team.name = name
+    await db.commit()
+    await audit_log(db, user.id, "team_rename", "team", team.id, {"old_name": old_name, "new_name": name}, request)
+    await db.commit()
+    return {"status": "updated", "name": name}
+
+
 @router.delete("/members/{member_id}")
 async def remove_member(
     member_id: str,

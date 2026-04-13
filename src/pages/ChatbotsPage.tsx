@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Plus, Loader2, Search, Trash2, MessageSquare, Sparkles, Clock, Cpu, ChevronLeft, ChevronRight, ArrowUpDown, Download } from 'lucide-react';
+import { Bot, Plus, Loader2, Search, Trash2, Copy, MessageSquare, Sparkles, Clock, Cpu, ChevronLeft, ChevronRight, ArrowUpDown, Download } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -56,7 +56,14 @@ export default function ChatbotsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setConfirmDeleteId(null); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [confirmDeleteId]);
   const [newName, setNewName] = useState('');
   const [newInstructions, setNewInstructions] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,14 +72,19 @@ export default function ChatbotsPage() {
   const [showCopilot, setShowCopilot] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState('');
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'most_chats'>('newest');
   const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const PAGE_SIZE = 12;
   const navigate = useNavigate();
 
   const handleCopilotGenerate = async () => {
     if (!copilotPrompt.trim()) return;
     setCopilotLoading(true);
+    setCopilotError(null);
     try {
       const config = await apiFetch<Record<string, unknown>>('/api/chatbots/generate', {
         method: 'POST',
@@ -86,6 +98,7 @@ export default function ChatbotsPage() {
       setCopilotPrompt('');
       navigate(`/chatbots/${chatbot.id}`);
     } catch (e) {
+      setCopilotError((e as Error).message || 'Failed to generate chatbot');
       if (import.meta.env.DEV) console.error('[Copilot] generate failed:', e);
     } finally {
       setCopilotLoading(false);
@@ -162,6 +175,7 @@ export default function ChatbotsPage() {
     if (!guardDemo('create chatbots')) return;
     if (!newName.trim()) return;
     setCreating(true);
+    setCreateError(null);
     try {
       const chatbot = await apiFetch<Chatbot>('/api/chatbots', {
         method: 'POST',
@@ -171,8 +185,25 @@ export default function ChatbotsPage() {
       setNewName('');
       setNewInstructions('');
       navigate(`/chatbots/${chatbot.id}`);
+    } catch (e) {
+      setCreateError((e as Error).message || 'Failed to create chatbot');
+      if (import.meta.env.DEV) console.error('[ChatbotsPage] Create error:', e);
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleDuplicate = async (chatbot: Chatbot, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!guardDemo('duplicate chatbots')) return;
+    setDuplicatingId(chatbot.id);
+    try {
+      await apiFetch<Chatbot>(`/api/chatbots/${chatbot.id}/duplicate`, { method: 'POST' });
+      fetchAll();
+    } catch (e) {
+      setError(`Failed to duplicate: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setDuplicatingId(null);
     }
   };
 
@@ -189,8 +220,37 @@ export default function ChatbotsPage() {
     try {
       await apiFetch(`/api/chatbots/${confirmDeleteId}`, { method: 'DELETE' });
       fetchAll();
+    } catch (e) {
+      setError(`Failed to delete chatbot: ${(e as Error).message || 'Unknown error'}`);
+      if (import.meta.env.DEV) console.error('[ChatbotsPage] Delete error:', e);
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (!guardDemo('delete chatbots')) return;
+    if (selectedIds.size === 0) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all([...selectedIds].map(id =>
+        apiFetch(`/api/chatbots/${id}`, { method: 'DELETE' })
+      ));
+      setSelectedIds(new Set());
+      fetchAll();
+    } catch (e) {
+      setError(`Bulk delete failed: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -200,7 +260,7 @@ export default function ChatbotsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <MessageSquare size={20} className="text-primary" />
+            <MessageSquare size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Chatbots</h1>
@@ -210,14 +270,14 @@ export default function ChatbotsPage() {
         <div className="flex items-center gap-2">
           {allFiltered.length > 0 && (
             <Button variant="outline" onClick={handleExportChatbots} className="gap-1.5">
-              <Download size={14} /> Export ({allFiltered.length})
+              <Download size={14} aria-hidden="true" /> Export ({allFiltered.length})
             </Button>
           )}
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-primary" /> AI Copilot
+            <Sparkles size={14} className="text-primary" aria-hidden="true" /> AI Copilot
           </Button>
           <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-            <Plus size={14} /> New Chatbot
+            <Plus size={14} aria-hidden="true" /> New Chatbot
           </Button>
         </div>
       </div>
@@ -225,11 +285,12 @@ export default function ChatbotsPage() {
       {/* Search + Sort */}
       <div className="flex gap-2 mb-4">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search chatbots by name or instructions..."
+            aria-label="Search chatbots"
             className="pl-9"
           />
         </div>
@@ -244,13 +305,13 @@ export default function ChatbotsPage() {
             <option value="name">Name A–Z</option>
             <option value="most_chats">Most Chats</option>
           </select>
-          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
         </div>
       </div>
 
       {/* Status filter tabs */}
       {items.length > 0 && (
-        <div className="flex gap-1 mb-8 overflow-x-auto">
+        <div className="flex gap-1 mb-8 overflow-x-auto" role="radiogroup" aria-label="Filter chatbots by status">
           {([
             { key: null, label: 'All', count: activeCounts.all },
             { key: true, label: 'Active', count: activeCounts.active },
@@ -258,6 +319,8 @@ export default function ChatbotsPage() {
           ] as const).map(tab => (
             <button
               key={tab.label}
+              role="radio"
+              aria-checked={activeFilter === tab.key}
               onClick={() => setActiveFilter(tab.key)}
               className={cn(
                 'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5',
@@ -285,7 +348,7 @@ export default function ChatbotsPage() {
               <div className="space-y-3">
                 <Input
                   value={newName}
-                  onChange={e => setNewName(e.target.value)}
+                  onChange={e => { setNewName(e.target.value); setCreateError(null); }}
                   placeholder="Chatbot name"
                   autoFocus
                 />
@@ -295,10 +358,11 @@ export default function ChatbotsPage() {
                   placeholder="Instructions (system prompt, persona, behavior...)"
                   rows={4}
                 />
+                {createError && <p role="alert" className="text-xs text-destructive">{createError}</p>}
               </div>
               <div className="flex gap-2 mt-5">
                 <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1">
-                  {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create'}
+                  {creating ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Creating...</> : 'Create'}
                 </Button>
                 <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">
                   Cancel
@@ -316,7 +380,7 @@ export default function ChatbotsPage() {
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
-                  <Trash2 size={18} className="text-destructive" />
+                  <Trash2 size={18} className="text-destructive" aria-hidden="true" />
                 </div>
                 <div>
                   <h2 id="delete-chatbot-title" className="text-lg font-semibold">Delete chatbot</h2>
@@ -330,7 +394,7 @@ export default function ChatbotsPage() {
               </p>
               <div className="flex gap-2">
                 <Button variant="destructive" onClick={handleDeleteConfirm} className="flex-1">
-                  <Trash2 size={14} /> Delete
+                  <Trash2 size={14} aria-hidden="true" /> Delete
                 </Button>
                 <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">
                   Cancel
@@ -345,10 +409,10 @@ export default function ChatbotsPage() {
       {error && !loading && (
         <div className="text-center py-20">
           <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
-            <MessageSquare size={24} className="text-destructive" />
+            <MessageSquare size={24} className="text-destructive" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold mb-2">Failed to load chatbots</h3>
-          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <p role="alert" className="text-sm text-muted-foreground mb-4">{error}</p>
           <Button onClick={fetchAll}>Try again</Button>
         </div>
       )}
@@ -378,21 +442,39 @@ export default function ChatbotsPage() {
       ) : items.length === 0 ? (
         /* Empty state */
         <div className="text-center py-20">
-          <MessageSquare size={48} className="text-muted-foreground/20 mx-auto mb-4" />
+          <MessageSquare size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No chatbots yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first AI chatbot to embed on your website or app
           </p>
           <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-            <Plus size={14} /> Create Chatbot
+            <Plus size={14} aria-hidden="true" /> Create Chatbot
           </Button>
         </div>
       ) : (
-        /* Card grid */
+        /* Bulk action bar + Card grid */
+        <>
+        {selectedIds.size > 0 && (
+          <div className="flex items-center gap-3 mb-4 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+            <span className="text-sm font-medium">{selectedIds.size} selected</span>
+            <Button size="sm" variant="destructive" onClick={handleBulkDelete} disabled={bulkDeleting} className="gap-1.5 h-7 text-xs">
+              {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+              Delete Selected
+            </Button>
+            <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+          </div>
+        )}
+        {allFiltered.length > 1 && selectedIds.size === 0 && (
+          <div className="flex items-center mb-3">
+            <button onClick={() => setSelectedIds(new Set(allFiltered.map(c => c.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+              Select all ({allFiltered.length})
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.length === 0 && allFiltered.length === 0 && (
             <div className="col-span-full text-center py-12 text-muted-foreground">
-              <Search size={32} className="mx-auto mb-3 opacity-30" />
+              <Search size={32} className="mx-auto mb-3 opacity-30" aria-hidden="true" />
               <p className="text-sm font-medium">No chatbots match your filters</p>
               <p className="text-xs mt-1">Try adjusting your search or status filter</p>
             </div>
@@ -407,8 +489,16 @@ export default function ChatbotsPage() {
               {/* Card header */}
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(chatbot.id)}
+                    onChange={() => {/* handled by onClick */}}
+                    onClick={e => toggleSelect(chatbot.id, e)}
+                    aria-label={`Select chatbot ${chatbot.name}`}
+                    className="w-4 h-4 rounded border-border accent-primary shrink-0 cursor-pointer"
+                  />
                   <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                    <Bot size={16} className="text-primary" />
+                    <Bot size={16} className="text-primary" aria-hidden="true" />
                   </div>
                   <h3 className="text-sm font-semibold truncate">{chatbot.name}</h3>
                 </div>
@@ -427,16 +517,26 @@ export default function ChatbotsPage() {
               <div className="border-t border-border pt-3 flex items-center justify-between">
                 <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <MessageSquare size={10} /> {chatbot.conversation_count ?? 0} chats
+                    <MessageSquare size={10} aria-hidden="true" /> {chatbot.conversation_count ?? 0} chats
                   </span>
                   <span className="flex items-center gap-1">
-                    <Cpu size={10} /> {(chatbot.model || 'claude-sonnet-4-20250514').split('-').slice(0, 2).join('-')}
+                    <Cpu size={10} aria-hidden="true" /> {(chatbot.model || 'claude-sonnet-4-20250514').split('-').slice(0, 2).join('-')}
                   </span>
                   <span className="flex items-center gap-1">
-                    <Clock size={10} /> {formatRelativeTime(chatbot.created_at)}
+                    <Clock size={10} aria-hidden="true" /> {formatRelativeTime(chatbot.created_at)}
                   </span>
                 </div>
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => handleDuplicate(chatbot, e)}
+                    disabled={duplicatingId === chatbot.id}
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-muted-foreground/80"
+                    aria-label={`Duplicate chatbot ${chatbot.name}`}
+                  >
+                    {duplicatingId === chatbot.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -446,13 +546,14 @@ export default function ChatbotsPage() {
                     title="Delete"
                     aria-label={`Delete chatbot ${chatbot.name}`}
                   >
-                    {deletingId === chatbot.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                    {deletingId === chatbot.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
                   </Button>
                 </div>
               </div>
             </Card>
           ))}
         </div>
+        </>
       )}
 
       {/* Pagination */}
@@ -463,7 +564,7 @@ export default function ChatbotsPage() {
           </p>
           <div className="flex items-center gap-1">
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
-              <ChevronLeft size={14} />
+              <ChevronLeft size={14} aria-hidden="true" />
             </Button>
             {Array.from({ length: totalPages }, (_, i) => i + 1)
               .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
@@ -482,7 +583,7 @@ export default function ChatbotsPage() {
                 )
               )}
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
-              <ChevronRight size={14} />
+              <ChevronRight size={14} aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -493,7 +594,7 @@ export default function ChatbotsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="copilot-chatbot-title" onClick={() => setShowCopilot(false)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles size={16} className="text-primary" />
+              <Sparkles size={16} className="text-primary" aria-hidden="true" />
               <h2 id="copilot-chatbot-title" className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
@@ -502,9 +603,10 @@ export default function ChatbotsPage() {
               placeholder="Describe the chatbot you want to build..."
               aria-label="Chatbot description for AI Copilot"
               rows={3}
-              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-2"
             />
-            <div className="flex gap-2">
+            {copilotError && <p role="alert" className="text-xs text-destructive mb-2">{copilotError}</p>}
+            <div className="flex gap-2 mt-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
                 {copilotLoading ? 'Generating...' : 'Generate'}
               </Button>

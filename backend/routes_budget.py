@@ -179,24 +179,46 @@ async def get_spend_summary(
     }
 
 
-@router.get("/logs", response_model=list[CostLogOut])
+@router.get("/logs")
 async def get_cost_logs(
+    provider: str | None = Query(None, description="Filter by provider (anthropic, openai, google)"),
+    model: str | None = Query(None, description="Filter by model name (exact match)"),
+    workflow_id: str | None = Query(None, description="Filter by workflow ID"),
     limit: int = Query(100, ge=1, le=MAX_LOG_LIMIT),
     offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get recent cost log entries with pagination."""
-    result = await db.execute(
+    """Get cost log entries with filters, pagination, and total count."""
+    base = (
         select(CostLog)
         .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
         .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
         .where(Workflow.user_id == user.id)
-        .order_by(CostLog.created_at.desc())
-        .limit(limit)
-        .offset(offset)
     )
-    return [CostLogOut.model_validate(c, from_attributes=True) for c in result.scalars().all()]
+    count_base = (
+        select(func.count(CostLog.id))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id)
+    )
+
+    if provider:
+        base = base.where(CostLog.provider == provider)
+        count_base = count_base.where(CostLog.provider == provider)
+    if model:
+        base = base.where(CostLog.model == model)
+        count_base = count_base.where(CostLog.model == model)
+    if workflow_id:
+        base = base.where(Workflow.id == workflow_id)
+        count_base = count_base.where(Workflow.id == workflow_id)
+
+    total = (await db.execute(count_base)).scalar() or 0
+    result = await db.execute(
+        base.order_by(CostLog.created_at.desc()).limit(limit).offset(offset)
+    )
+    items = [CostLogOut.model_validate(c, from_attributes=True) for c in result.scalars().all()]
+    return {"items": items, "total": total}
 
 
 # ── Advanced Analytics (requires advanced_analytics add-on or enterprise) ──

@@ -119,22 +119,28 @@ async def browse_listings(
         raise HTTPException(status_code=400, detail=f"Invalid pricing_type. Must be one of: {', '.join(sorted(VALID_PRICING_TYPES))}")
 
     q = select(MarketplaceListing).where(MarketplaceListing.status == "published")
+    count_q = select(func.count(MarketplaceListing.id)).where(MarketplaceListing.status == "published")
 
     if category:
         q = q.where(MarketplaceListing.category == category)
+        count_q = count_q.where(MarketplaceListing.category == category)
     if resource_type:
         q = q.where(MarketplaceListing.resource_type == resource_type)
+        count_q = count_q.where(MarketplaceListing.resource_type == resource_type)
     if pricing_type:
         q = q.where(MarketplaceListing.pricing_type == pricing_type)
+        count_q = count_q.where(MarketplaceListing.pricing_type == pricing_type)
     if search:
         pattern = f"%{search}%"
-        q = q.where(
-            or_(
-                MarketplaceListing.name.ilike(pattern),
-                MarketplaceListing.description.ilike(pattern),
-                MarketplaceListing.long_description.ilike(pattern),
-            )
+        search_filter = or_(
+            MarketplaceListing.name.ilike(pattern),
+            MarketplaceListing.description.ilike(pattern),
+            MarketplaceListing.long_description.ilike(pattern),
         )
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
 
     if sort == "newest":
         q = q.order_by(MarketplaceListing.published_at.desc())
@@ -143,19 +149,22 @@ async def browse_listings(
     else:  # popular
         q = q.order_by(MarketplaceListing.download_count.desc())
 
-    q = q.offset(offset).limit(limit)
-    result = await db.execute(q)
-    listings = result.scalars().all()
-
-    # If tags filter, do in-app filtering (JSON column)
+    # If tags filter, fetch all matching rows first, filter in Python, then paginate
     if tags:
         tag_list = [t.strip().lower() for t in tags.split(",")]
-        listings = [
-            l for l in listings
-            if any(t.lower() in [x.lower() for x in (l.tags or [])] for t in tag_list)
+        result = await db.execute(q)
+        all_listings = [
+            l for l in result.scalars().all()
+            if any(t in [x.lower() for x in (l.tags or [])] for t in tag_list)
         ]
+        total = len(all_listings)
+        listings = all_listings[offset : offset + limit]
+    else:
+        q = q.offset(offset).limit(limit)
+        result = await db.execute(q)
+        listings = result.scalars().all()
 
-    return [_serialize_listing(l) for l in listings]
+    return {"listings": [_serialize_listing(l) for l in listings], "total": total}
 
 
 @router.get("/listings/featured")
@@ -164,14 +173,17 @@ async def featured_listings(
     limit: int = Query(10, ge=1, le=50),
 ):
     """Get featured marketplace listings."""
+    featured_filter = and_(
+        MarketplaceListing.status == "published",
+        MarketplaceListing.is_featured == True,
+    )
+    total = (await db.execute(select(func.count(MarketplaceListing.id)).where(featured_filter))).scalar() or 0
     result = await db.execute(
-        select(MarketplaceListing).where(
-            MarketplaceListing.status == "published",
-            MarketplaceListing.is_featured == True,
-        ).order_by(MarketplaceListing.download_count.desc()).limit(limit)
+        select(MarketplaceListing).where(featured_filter)
+        .order_by(MarketplaceListing.download_count.desc()).limit(limit)
     )
     listings = result.scalars().all()
-    return [_serialize_listing(l) for l in listings]
+    return {"listings": [_serialize_listing(l) for l in listings], "total": total}
 
 
 @router.get("/listings/{listing_id}")
@@ -229,13 +241,59 @@ async def list_listing_reviews(
     if not listing_result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Listing not found")
 
+    total = (await db.execute(
+        select(func.count(MarketplaceReview.id)).where(MarketplaceReview.listing_id == listing_id)
+    )).scalar() or 0
     result = await db.execute(
         select(MarketplaceReview).where(
             MarketplaceReview.listing_id == listing_id
         ).order_by(MarketplaceReview.created_at.desc()).offset(offset).limit(limit)
     )
     reviews = result.scalars().all()
-    return [_serialize_review(r) for r in reviews]
+    return {"reviews": [_serialize_review(r) for r in reviews], "total": total}
+
+
+# ────────────────────────────────────────────────────────
+#  Seller: bulk operations
+# ────────────────────────────────────────────────────────
+
+@router.post("/listings/bulk-archive")
+async def bulk_archive_listings(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Archive multiple listings by ID (soft delete)."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 listings per request")
+    str_ids = [str(i) for i in ids]
+
+    result = await db.execute(
+        select(MarketplaceListing).where(
+            MarketplaceListing.id.in_(str_ids),
+            MarketplaceListing.user_id == user.id,
+            MarketplaceListing.status != "archived",
+        )
+    )
+    listings = result.scalars().all()
+    archived_count = 0
+    for listing in listings:
+        listing.status = "archived"
+        archived_count += 1
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        for listing in listings:
+            await log_audit(db=db, user_id=user.id, action="archived", resource_type="marketplace_listing", resource_id=listing.id, resource_name=listing.name)
+        await db.commit()
+    except Exception:
+        logger.warning("Failed to log audit for bulk archive of %d listings", archived_count, exc_info=True)
+
+    return {"archived": archived_count}
 
 
 # ────────────────────────────────────────────────────────

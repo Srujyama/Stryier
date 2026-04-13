@@ -58,34 +58,46 @@ async def list_tables(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    q = select(Table).where(Table.user_id == user.id)
+    base_filter = Table.user_id == user.id
+    q = select(Table).where(base_filter)
+    count_q = select(func.count(Table.id)).where(base_filter)
+
     if search:
         if len(search) > MAX_SEARCH_LENGTH:
             raise HTTPException(status_code=400, detail=f"Search query must be under {MAX_SEARCH_LENGTH} characters")
-        q = q.where(
-            Table.name.ilike(f"%{search}%") | Table.description.ilike(f"%{search}%")
-        )
+        search_filter = Table.name.ilike(f"%{search}%") | Table.description.ilike(f"%{search}%")
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(Table.updated_at.desc()).limit(limit).offset(offset)
     result = await db.execute(q)
     tables = result.scalars().all()
 
-    # Attach live record counts
+    # Batch record counts in a single query instead of N+1
+    table_ids = [t.id for t in tables]
+    record_counts: dict[str, int] = {}
+    if table_ids:
+        rc_result = await db.execute(
+            select(TableRecord.table_id, func.count(TableRecord.id))
+            .where(TableRecord.table_id.in_(table_ids))
+            .group_by(TableRecord.table_id)
+        )
+        record_counts = dict(rc_result.all())
+
     out = []
     for t in tables:
-        count_q = select(func.count()).select_from(TableRecord).where(TableRecord.table_id == t.id)
-        count_result = await db.execute(count_q)
-        record_count = count_result.scalar() or 0
         out.append({
             "id": t.id,
             "name": t.name,
             "description": t.description,
             "fields": t.fields,
             "views": t.views,
-            "record_count": record_count,
+            "record_count": record_counts.get(t.id, 0),
             "created_at": t.created_at.isoformat() if t.created_at else None,
             "updated_at": t.updated_at.isoformat() if t.updated_at else None,
         })
-    return out
+    return {"tables": out, "total": total}
 
 
 def _table_dict(t: Table, record_count: int = 0) -> dict:
@@ -243,6 +255,38 @@ async def update_table(
     return _table_dict(t, record_count)
 
 
+# ── Duplicate table ──
+@router.post("/{table_id}/duplicate")
+async def duplicate_table(
+    table_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    original = result.scalar_one_or_none()
+    if not original:
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    t = Table(
+        id=new_id(),
+        user_id=user.id,
+        name=f"{original.name} (Copy)",
+        description=original.description,
+        fields=original.fields,
+        views=original.views,
+    )
+    db.add(t)
+    await db.commit()
+    await db.refresh(t)
+    await audit_log(db, user.id, "table_duplicate", "table", t.id, {"name": t.name, "source_table_id": original.id}, request)
+    await db.commit()
+
+    return _table_dict(t, 0)
+
+
 # ── Delete table ──
 @router.delete("/{table_id}")
 async def delete_table(
@@ -368,8 +412,12 @@ async def update_record(
         raise HTTPException(status_code=404, detail="Record not found")
 
     if "data" in req:
+        if not isinstance(req["data"], dict):
+            raise HTTPException(status_code=400, detail="'data' must be an object")
         # Merge new data with existing
         merged = {**(record.data or {}), **req["data"]}
+        if len(merged) > MAX_RECORD_DATA_KEYS:
+            raise HTTPException(status_code=400, detail=f"Record data must have at most {MAX_RECORD_DATA_KEYS} keys")
         record.data = merged
 
     await db.commit()
@@ -447,3 +495,56 @@ async def bulk_create_records(
     await db.commit()
 
     return {"created": len(created), "records": [_record_dict(r) for r in created]}
+
+
+# ── Bulk delete records ──
+@router.post("/{table_id}/records/bulk-delete")
+async def bulk_delete_records(
+    table_id: str,
+    req: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple records at once by providing a list of record IDs."""
+    result = await db.execute(
+        select(Table).where(Table.id == table_id, Table.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Table not found")
+
+    record_ids = req.get("record_ids", [])
+    if not isinstance(record_ids, list):
+        raise HTTPException(status_code=400, detail="'record_ids' must be a list")
+    if len(record_ids) == 0:
+        raise HTTPException(status_code=400, detail="'record_ids' must not be empty")
+    if len(record_ids) > 500:
+        raise HTTPException(status_code=400, detail="Max 500 records per bulk delete request")
+
+    # Validate all IDs are strings
+    for rid in record_ids:
+        if not isinstance(rid, str):
+            raise HTTPException(status_code=400, detail="Each record_id must be a string")
+
+    # Fetch matching records that belong to this table
+    result = await db.execute(
+        select(TableRecord).where(
+            TableRecord.table_id == table_id,
+            TableRecord.id.in_(record_ids),
+        )
+    )
+    records = result.scalars().all()
+
+    deleted_count = len(records)
+    for r in records:
+        await db.delete(r)
+
+    await db.commit()
+    await audit_log(
+        db, user.id, "record_bulk_delete", "record", "",
+        {"table_id": table_id, "count": deleted_count, "requested": len(record_ids)},
+        request,
+    )
+    await db.commit()
+
+    return {"deleted": deleted_count, "requested": len(record_ids)}

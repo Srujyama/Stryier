@@ -53,7 +53,7 @@ export default function AICopilot({ onGenerate, onClose }: AICopilotProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="ai-copilot-title">
       <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4">
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-border">
@@ -62,11 +62,11 @@ export default function AICopilot({ onGenerate, onClose }: AICopilotProps) {
               <Sparkles size={16} className="text-violet-400" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-foreground">AI Copilot</h2>
+              <h2 id="ai-copilot-title" className="text-sm font-semibold text-foreground">AI Copilot</h2>
               <p className="text-[11px] text-muted-foreground">Describe a workflow and AI will build it</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors" aria-label="Close AI Copilot">
             <X size={16} />
           </button>
         </div>
@@ -83,6 +83,7 @@ export default function AICopilot({ onGenerate, onClose }: AICopilotProps) {
               placeholder="Describe your workflow in plain English..."
               rows={4}
               className="w-full px-3 py-2.5 bg-muted/50 border border-border rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-violet-500/30 focus:border-violet-500/30 outline-none resize-none"
+              aria-label="Workflow description"
               disabled={loading}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleGenerate(); }}
             />
@@ -106,7 +107,7 @@ export default function AICopilot({ onGenerate, onClose }: AICopilotProps) {
           </div>
 
           {error && (
-            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>
+            <p role="alert" className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>
           )}
         </div>
 
@@ -116,6 +117,7 @@ export default function AICopilot({ onGenerate, onClose }: AICopilotProps) {
             onClick={handleGenerate}
             disabled={loading || !prompt.trim()}
             className="flex-1 bg-violet-600 hover:bg-violet-700 text-white"
+            aria-label={loading ? 'Generating workflow' : 'Generate workflow'}
           >
             {loading ? (
               <><Loader2 size={14} className="animate-spin" /> Generating...</>

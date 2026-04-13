@@ -4,11 +4,11 @@ import logging
 import time
 import threading
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 logger = logging.getLogger(__name__)
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, ApiEndpoint, ApiGatewayLog, Workflow, WorkflowRun, new_id, utcnow
@@ -153,15 +153,81 @@ async def create_endpoint(
 
 @router.get("/endpoints")
 async def list_endpoints(
+    search: str | None = Query(None, description="Search by name or path"),
+    method: str | None = Query(None, description="Filter by HTTP method"),
+    auth_type: str | None = Query(None, description="Filter by auth type"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(ApiEndpoint)
-        .where(ApiEndpoint.user_id == user.id)
-        .order_by(ApiEndpoint.created_at.desc())
+    q = select(ApiEndpoint).where(ApiEndpoint.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(
+            ApiEndpoint.name.ilike(pattern) | ApiEndpoint.path.ilike(pattern) | ApiEndpoint.description.ilike(pattern)
+        )
+    if method:
+        m = method.upper()
+        if m not in VALID_METHODS:
+            raise HTTPException(status_code=400, detail=f"Invalid method filter. Must be one of: {', '.join(sorted(VALID_METHODS))}")
+        q = q.where(ApiEndpoint.method == m)
+    if auth_type:
+        if auth_type not in VALID_AUTH_TYPES:
+            raise HTTPException(status_code=400, detail=f"Invalid auth_type filter. Must be one of: {', '.join(sorted(VALID_AUTH_TYPES))}")
+        q = q.where(ApiEndpoint.auth_type == auth_type)
+    if is_active is not None:
+        q = q.where(ApiEndpoint.is_active == is_active)
+
+    # Total count with same filters
+    count_q = select(func.count(ApiEndpoint.id)).where(ApiEndpoint.user_id == user.id)
+    if search:
+        pattern = f"%{search}%"
+        count_q = count_q.where(
+            ApiEndpoint.name.ilike(pattern) | ApiEndpoint.path.ilike(pattern) | ApiEndpoint.description.ilike(pattern)
+        )
+    if method:
+        count_q = count_q.where(ApiEndpoint.method == method.upper())
+    if auth_type:
+        count_q = count_q.where(ApiEndpoint.auth_type == auth_type)
+    if is_active is not None:
+        count_q = count_q.where(ApiEndpoint.is_active == is_active)
+    count_result = await db.execute(count_q)
+    total = count_result.scalar() or 0
+
+    q = q.order_by(ApiEndpoint.created_at.desc()).limit(limit).offset(offset)
+    result = await db.execute(q)
+    return {"endpoints": [_serialize(ep) for ep in result.scalars().all()], "total": total}
+
+
+@router.post("/endpoints/bulk-delete")
+async def bulk_delete_endpoints(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(status_code=400, detail="Maximum 100 endpoints per request")
+    str_ids = [str(i) for i in ids]
+    # Delete associated logs first
+    await db.execute(
+        delete(ApiGatewayLog).where(
+            ApiGatewayLog.endpoint_id.in_(str_ids),
+        )
     )
-    return [_serialize(ep) for ep in result.scalars().all()]
+    result = await db.execute(
+        delete(ApiEndpoint).where(
+            ApiEndpoint.id.in_(str_ids),
+            ApiEndpoint.user_id == user.id,
+        )
+    )
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.get("/endpoints/{endpoint_id}")

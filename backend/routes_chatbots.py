@@ -61,24 +61,47 @@ Return ONLY valid JSON."""
 
 @router.get("")
 async def list_chatbots(
+    search: str | None = Query(None, description="Search by chatbot name"),
+    is_active: bool | None = Query(None, description="Filter by active status"),
+    model: str | None = Query(None, description="Filter by model"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    q = select(Chatbot).where(Chatbot.user_id == user.id)
+    count_q = select(func.count(Chatbot.id)).where(Chatbot.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(Chatbot.name.ilike(pattern))
+        count_q = count_q.where(Chatbot.name.ilike(pattern))
+    if is_active is not None:
+        q = q.where(Chatbot.is_active == is_active)
+        count_q = count_q.where(Chatbot.is_active == is_active)
+    if model:
+        q = q.where(Chatbot.model == model)
+        count_q = count_q.where(Chatbot.model == model)
+
+    total = (await db.execute(count_q)).scalar() or 0
     result = await db.execute(
-        select(Chatbot)
-        .where(Chatbot.user_id == user.id)
-        .order_by(Chatbot.updated_at.desc())
+        q.order_by(Chatbot.updated_at.desc()).limit(limit).offset(offset)
     )
     chatbots = result.scalars().all()
+
+    # Batch conversation counts in a single query instead of N+1
+    chatbot_ids_list = [cb.id for cb in chatbots]
+    conv_counts: dict[str, int] = {}
+    if chatbot_ids_list:
+        cc_result = await db.execute(
+            select(ChatbotConversation.chatbot_id, func.count(ChatbotConversation.id))
+            .where(ChatbotConversation.chatbot_id.in_(chatbot_ids_list))
+            .group_by(ChatbotConversation.chatbot_id)
+        )
+        conv_counts = dict(cc_result.all())
+
     out = []
     for cb in chatbots:
-        # Get conversation count
-        count_result = await db.execute(
-            select(func.count()).select_from(ChatbotConversation).where(
-                ChatbotConversation.chatbot_id == cb.id
-            )
-        )
-        conv_count = count_result.scalar() or 0
         out.append({
             "id": cb.id,
             "name": cb.name,
@@ -88,11 +111,11 @@ async def list_chatbots(
             "primary_color": cb.primary_color,
             "position": cb.position,
             "welcome_message": cb.welcome_message,
-            "conversation_count": conv_count,
+            "conversation_count": conv_counts.get(cb.id, 0),
             "created_at": cb.created_at.isoformat() if cb.created_at else None,
             "updated_at": cb.updated_at.isoformat() if cb.updated_at else None,
         })
-    return out
+    return {"items": out, "total": total}
 
 
 @router.post("")
@@ -160,6 +183,87 @@ async def create_chatbot(
         logger.warning(f"Audit log failed for chatbot create: {e}")
 
     return _chatbot_to_dict(cb)
+
+
+# ── Bulk delete chatbots (must be before /{chatbot_id} routes) ──
+@router.post("/bulk-delete")
+async def bulk_delete_chatbots(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple chatbots by list of IDs."""
+    chatbot_ids = req.get("chatbot_ids", [])
+    if not isinstance(chatbot_ids, list):
+        raise HTTPException(status_code=400, detail="chatbot_ids must be a list")
+    if len(chatbot_ids) == 0:
+        raise HTTPException(status_code=400, detail="chatbot_ids list is empty")
+    if len(chatbot_ids) > 100:
+        raise HTTPException(status_code=400, detail="Maximum 100 chatbots per bulk delete")
+    if not all(isinstance(cid, str) for cid in chatbot_ids):
+        raise HTTPException(status_code=400, detail="All chatbot_ids must be strings")
+
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id.in_(chatbot_ids), Chatbot.user_id == user.id)
+    )
+    chatbots = result.scalars().all()
+    deleted = 0
+    for cb in chatbots:
+        await db.delete(cb)
+        deleted += 1
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="bulk_deleted",
+            resource_type="chatbot", resource_id=f"batch:{deleted}",
+            resource_name=f"{deleted} chatbots",
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for bulk chatbot delete: {e}")
+
+    return {"deleted": deleted, "requested": len(chatbot_ids)}
+
+
+@router.post("/scrape-url")
+async def scrape_url_preview(
+    req: dict,
+    user: User = Depends(get_current_user),
+):
+    """Fetch a URL and return its text content for knowledge preview (no save)."""
+    url = (req.get("url") or "").strip()
+    if not url:
+        raise HTTPException(status_code=400, detail="URL is required")
+    if not re.match(r"^https?://", url):
+        raise HTTPException(status_code=400, detail="URL must start with http:// or https://")
+    if len(url) > 2048:
+        raise HTTPException(status_code=400, detail="URL too long (max 2048 chars)")
+
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, max_redirects=5) as client:
+            resp = await client.get(url, headers={"User-Agent": "Stryda-Bot/1.0"})
+            resp.raise_for_status()
+            html = resp.text
+    except httpx.TooManyRedirects:
+        raise HTTPException(status_code=400, detail="Too many redirects while fetching URL")
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(status_code=400, detail=f"URL returned HTTP {e.response.status_code}")
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {str(e)}")
+
+    # Extract title
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+    title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else None
+
+    # Strip script/style blocks, then HTML tags
+    text = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>", "", html, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    text = text[:50000]
+
+    return {"text": text, "title": title, "chars": len(text), "url": url}
 
 
 @router.get("/{chatbot_id}")
@@ -259,6 +363,59 @@ async def update_chatbot(
     return _chatbot_to_dict(cb)
 
 
+@router.post("/{chatbot_id}/duplicate")
+async def duplicate_chatbot(
+    chatbot_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
+    )
+    cb = result.scalar_one_or_none()
+    if not cb:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    duplicate = Chatbot(
+        user_id=user.id,
+        name=f"{cb.name} (Copy)",
+        instructions=cb.instructions,
+        model=cb.model,
+        welcome_message=cb.welcome_message,
+        placeholder_text=cb.placeholder_text,
+        primary_color=cb.primary_color,
+        position=cb.position,
+        avatar_url=cb.avatar_url,
+        knowledge_text=cb.knowledge_text,
+        knowledge_urls=cb.knowledge_urls,
+        max_tokens=cb.max_tokens,
+        temperature=cb.temperature,
+        connected_integrations=cb.connected_integrations,
+        is_active=False,
+        log_retention_days=cb.log_retention_days,
+        moderation_enabled=cb.moderation_enabled,
+        moderation_config=cb.moderation_config,
+        feedback_enabled=cb.feedback_enabled,
+        escalation_config=cb.escalation_config,
+    )
+    db.add(duplicate)
+    await db.commit()
+    await db.refresh(duplicate)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="duplicated",
+            resource_type="chatbot", resource_id=duplicate.id,
+            resource_name=duplicate.name, details={"source_chatbot_id": cb.id},
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for chatbot duplicate: {e}")
+
+    return _chatbot_to_dict(duplicate)
+
+
 @router.delete("/{chatbot_id}")
 async def delete_chatbot(
     chatbot_id: str,
@@ -304,9 +461,22 @@ async def list_conversations(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Chatbot not found")
 
+    VALID_CONV_STATUSES = {"active", "escalated", "closed"}
+    if status and status not in VALID_CONV_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status '{status}'. Must be one of: {', '.join(sorted(VALID_CONV_STATUSES))}",
+        )
+    if search and len(search) > 200:
+        raise HTTPException(status_code=400, detail="Search query too long (max 200 characters)")
+
     query = select(ChatbotConversation).where(ChatbotConversation.chatbot_id == chatbot_id)
+    count_q = select(func.count(ChatbotConversation.id)).where(ChatbotConversation.chatbot_id == chatbot_id)
     if status:
         query = query.where(ChatbotConversation.status == status)
+        count_q = count_q.where(ChatbotConversation.status == status)
+
+    total = (await db.execute(count_q)).scalar() or 0
     query = query.order_by(ChatbotConversation.updated_at.desc()).limit(limit).offset(offset)
 
     result = await db.execute(query)
@@ -322,20 +492,23 @@ async def list_conversations(
                 filtered.append(c)
         convs = filtered
 
-    return [
-        {
-            "id": c.id,
-            "session_id": c.session_id,
-            "messages": c.messages,
-            "visitor_info": c.visitor_info,
-            "status": c.status,
-            "total_tokens": c.total_tokens,
-            "total_cost": c.total_cost,
-            "created_at": c.created_at.isoformat() if c.created_at else None,
-            "updated_at": c.updated_at.isoformat() if c.updated_at else None,
-        }
-        for c in convs
-    ]
+    return {
+        "conversations": [
+            {
+                "id": c.id,
+                "session_id": c.session_id,
+                "messages": c.messages,
+                "visitor_info": c.visitor_info,
+                "status": c.status,
+                "total_tokens": c.total_tokens,
+                "total_cost": c.total_cost,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+                "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+            }
+            for c in convs
+        ],
+        "total": total,
+    }
 
 
 @router.post("/{chatbot_id}/test")
@@ -928,12 +1101,19 @@ async def list_feedback(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List feedback entries for a chatbot."""
+    """List feedback entries for a chatbot.
+
+    Returns { "feedback": [...], "total": N } for pagination support.
+    """
     result = await db.execute(
         select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
     )
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    total = (await db.execute(
+        select(func.count(ChatbotFeedback.id)).where(ChatbotFeedback.chatbot_id == chatbot_id)
+    )).scalar() or 0
 
     result = await db.execute(
         select(ChatbotFeedback)
@@ -943,17 +1123,20 @@ async def list_feedback(
         .offset(offset)
     )
     entries = result.scalars().all()
-    return [
-        {
-            "id": f.id,
-            "conversation_id": f.conversation_id,
-            "rating": f.rating,
-            "comment": f.comment,
-            "message_index": f.message_index,
-            "created_at": f.created_at.isoformat() if f.created_at else None,
-        }
-        for f in entries
-    ]
+    return {
+        "feedback": [
+            {
+                "id": f.id,
+                "conversation_id": f.conversation_id,
+                "rating": f.rating,
+                "comment": f.comment,
+                "message_index": f.message_index,
+                "created_at": f.created_at.isoformat() if f.created_at else None,
+            }
+            for f in entries
+        ],
+        "total": total,
+    }
 
 
 @router.get("/{chatbot_id}/moderation-logs")
@@ -964,12 +1147,19 @@ async def list_moderation_logs(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List moderation log entries for a chatbot."""
+    """List moderation log entries for a chatbot.
+
+    Returns { "logs": [...], "total": N } for pagination support.
+    """
     result = await db.execute(
         select(Chatbot).where(Chatbot.id == chatbot_id, Chatbot.user_id == user.id)
     )
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    total = (await db.execute(
+        select(func.count(ChatbotModerationLog.id)).where(ChatbotModerationLog.chatbot_id == chatbot_id)
+    )).scalar() or 0
 
     result = await db.execute(
         select(ChatbotModerationLog)
@@ -979,19 +1169,22 @@ async def list_moderation_logs(
         .offset(offset)
     )
     entries = result.scalars().all()
-    return [
-        {
-            "id": e.id,
-            "conversation_id": e.conversation_id,
-            "message_text": e.message_text,
-            "direction": e.direction,
-            "violation_type": e.violation_type,
-            "action_taken": e.action_taken,
-            "confidence": e.confidence,
-            "created_at": e.created_at.isoformat() if e.created_at else None,
-        }
-        for e in entries
-    ]
+    return {
+        "logs": [
+            {
+                "id": e.id,
+                "conversation_id": e.conversation_id,
+                "message_text": e.message_text,
+                "direction": e.direction,
+                "violation_type": e.violation_type,
+                "action_taken": e.action_taken,
+                "confidence": e.confidence,
+                "created_at": e.created_at.isoformat() if e.created_at else None,
+            }
+            for e in entries
+        ],
+        "total": total,
+    }
 
 
 @router.put("/{chatbot_id}/moderation")

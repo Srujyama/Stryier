@@ -156,7 +156,7 @@ export default function DemoTour() {
     <>
       {/* Highlight overlay — dims everything except the target */}
       {targetRect && (
-        <div className="fixed inset-0 z-[99998]" style={{ pointerEvents: 'none' }}>
+        <div className="fixed inset-0 z-[99998]" style={{ pointerEvents: 'none' }} aria-hidden="true">
           {/* Semi-transparent overlay with a cutout for the target */}
           <svg width="100%" height="100%" className="absolute inset-0">
             <defs>
@@ -185,11 +185,11 @@ export default function DemoTour() {
       )}
 
       {/* Tooltip */}
-      <div ref={tooltipRef} style={tooltipStyle} className="w-[340px]">
+      <div ref={tooltipRef} style={tooltipStyle} className="w-[340px]" role="dialog" aria-modal="false" aria-label={`Tour step ${step + 1} of ${steps.length}: ${current.title}`}>
         <div className="bg-card border border-border rounded-xl shadow-2xl p-4 animate-fade-in">
           <div className="flex items-start justify-between gap-2 mb-1.5">
             <h3 className="text-sm font-semibold text-foreground">{current.title}</h3>
-            <button onClick={dismiss} className="p-0.5 text-muted-foreground hover:text-foreground transition-colors rounded shrink-0">
+            <button onClick={dismiss} aria-label="Dismiss tour" className="p-0.5 text-muted-foreground hover:text-foreground transition-colors rounded shrink-0">
               <X size={14} />
             </button>
           </div>
@@ -197,26 +197,26 @@ export default function DemoTour() {
           <p className="text-xs text-muted-foreground leading-relaxed mb-3">{current.body}</p>
 
           {current.action && (
-            <div className="flex items-center gap-1.5 text-[11px] text-violet-500 mb-3">
-              <MousePointer size={12} />
+            <div className="flex items-center gap-1.5 text-[11px] text-violet-500 mb-3" role="status">
+              <MousePointer size={12} aria-hidden="true" />
               <span>{current.action}</span>
             </div>
           )}
 
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-muted-foreground">{step + 1} of {steps.length}</span>
-            <div className="flex gap-1.5">
+            <span className="text-[10px] text-muted-foreground" aria-live="polite">{step + 1} of {steps.length}</span>
+            <div className="flex gap-1.5" role="group" aria-label="Tour navigation">
               {step > 0 && (
-                <Button variant="ghost" size="sm" onClick={prev} className="h-7 px-2 text-xs">
+                <Button variant="ghost" size="sm" onClick={prev} aria-label="Previous step" className="h-7 px-2 text-xs">
                   <ArrowLeft size={11} />
                 </Button>
               )}
               {isLast && user?.isGuest ? (
-                <Button size="sm" onClick={() => { dismiss(); navigate('/login'); }} className="h-7 px-3 text-xs">
+                <Button size="sm" onClick={() => { dismiss(); navigate('/login'); }} aria-label="Sign up free" className="h-7 px-3 text-xs">
                   Sign up free <ArrowRight size={11} />
                 </Button>
               ) : (
-                <Button size="sm" onClick={next} className="h-7 px-3 text-xs">
+                <Button size="sm" onClick={next} aria-label={isLast ? 'Finish tour' : 'Next step'} className="h-7 px-3 text-xs">
                   {isLast ? 'Done' : <>Next <ArrowRight size={11} /></>}
                 </Button>
               )}

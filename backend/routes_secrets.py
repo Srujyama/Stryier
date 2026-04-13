@@ -3,8 +3,8 @@
 Secrets can be referenced in workflow node configs as {{$secrets.SECRET_NAME}}.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Secret, new_id
@@ -16,15 +16,26 @@ from audit_helpers import audit_log
 router = APIRouter(prefix="/api/secrets", tags=["secrets"])
 
 
-@router.get("", response_model=list[SecretOut])
+@router.get("")
 async def list_secrets(
+    search: str | None = Query(None, description="Search by secret name"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(Secret).where(Secret.user_id == user.id).order_by(Secret.created_at.desc())
-    )
-    return [SecretOut.model_validate(s, from_attributes=True) for s in result.scalars().all()]
+    q = select(Secret).where(Secret.user_id == user.id)
+    count_q = select(func.count(Secret.id)).where(Secret.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(Secret.name.ilike(pattern))
+        count_q = count_q.where(Secret.name.ilike(pattern))
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(Secret.created_at.desc()).limit(limit).offset(offset))
+    secrets = [SecretOut.model_validate(s, from_attributes=True) for s in result.scalars().all()]
+    return {"secrets": secrets, "total": total}
 
 
 @router.post("", response_model=SecretOut)
@@ -78,6 +89,28 @@ async def update_secret(
     await audit_log(db, user.id, "secret_update", "secret", secret_id, {"old_name": old_name, "new_name": req.name}, request)
     await db.commit()
     return SecretOut.model_validate(secret, from_attributes=True)
+
+
+@router.post("/bulk-delete")
+async def bulk_delete_secrets(
+    payload: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 100:
+        raise HTTPException(status_code=400, detail="Maximum 100 secrets per request")
+    str_ids = [str(i) for i in ids]
+    result = await db.execute(
+        delete(Secret).where(Secret.id.in_(str_ids), Secret.user_id == user.id)
+    )
+    await db.commit()
+    await audit_log(db, user.id, "secret_bulk_delete", "secret", None, {"count": result.rowcount, "ids": str_ids}, request)
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.delete("/{secret_id}")

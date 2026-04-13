@@ -227,6 +227,8 @@ function CollapsibleSection({
       <button
         onClick={onToggle}
         className="flex items-center w-full px-3 py-1.5 group cursor-pointer"
+        aria-expanded={isOpen}
+        aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${section.label} section`}
       >
         <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70 select-none">
           {section.label}
@@ -294,6 +296,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           'flex flex-col h-screen sticky top-0 border-r border-sidebar-border transition-all duration-200',
           collapsed ? 'w-16' : 'w-60',
         )}
+        role="navigation"
+        aria-label="Main navigation"
         style={{
           background: 'linear-gradient(180deg, hsl(var(--sidebar-background)) 0%, hsl(var(--sidebar-background) / 0.97) 100%)',
         }}
@@ -310,7 +314,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </div>
 
         {/* Nav sections */}
-        <nav className="flex-1 px-2 py-2 space-y-2 overflow-y-auto overflow-x-hidden scrollbar-thin">
+        <nav className="flex-1 px-2 py-2 space-y-2 overflow-y-auto overflow-x-hidden scrollbar-thin" aria-label="Sidebar menu">
           {sections.map((section) => (
             <CollapsibleSection
               key={section.key}
@@ -348,7 +352,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <button className={cn(
                 'flex items-center gap-2 w-full rounded-lg p-1.5 hover:bg-accent/50 transition-colors duration-200 text-left',
                 collapsed && 'justify-center p-1.5',
-              )}>
+              )} aria-label="User menu">
                 <Avatar className="h-7 w-7">
                   {user?.photoURL && <AvatarImage src={user.photoURL} />}
                   <AvatarFallback>{(user?.name || user?.email || 'G')[0].toUpperCase()}</AvatarFallback>
@@ -392,7 +396,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {/* Theme toggle + Collapse */}
         <div className="px-2 py-1.5 shrink-0 border-t border-sidebar-border/40 flex items-center gap-1">
           <ThemeToggle collapsed={collapsed} />
-          <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={onToggle}>
+          <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
           </Button>
         </div>

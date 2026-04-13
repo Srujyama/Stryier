@@ -130,6 +130,8 @@ function WorkflowNode({ data, selected }: NodeProps) {
         colors.border, colors.bg,
         selected && 'ring-2 ring-violet-500 shadow-violet-500/10 scale-[1.02]'
       )}
+      role="group"
+      aria-label={`${TYPE_LABELS[nodeType] || nodeType} node: ${d.label || 'Untitled'}${selected ? ' (selected)' : ''}`}
     >
       {/* Target handle (top) */}
       {!isTrigger && (
@@ -137,6 +139,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
           type="target"
           position={Position.Top}
           className="!w-3 !h-3 !bg-muted-foreground !border-2 !border-card hover:!bg-foreground !transition-colors"
+          aria-label="Input connection"
         />
       )}
 
@@ -334,6 +337,7 @@ function WorkflowNode({ data, selected }: NodeProps) {
           type="source"
           position={Position.Bottom}
           className="!w-3 !h-3 !bg-zinc-500 !border-2 !border-card hover:!bg-zinc-400 !transition-colors"
+          aria-label="Output connection"
         />
       )}
     </div>

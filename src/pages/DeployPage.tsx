@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Cloud, Server, Globe, Rocket, DollarSign, Activity, Settings,
   Play, Square, RefreshCw, Trash2, MapPin, Cpu, HardDrive,
-  Loader2, ExternalLink, ChevronRight, ArrowLeft, Clock,
+  Loader2, ExternalLink, ChevronRight, ChevronLeft, ArrowLeft, Clock,
   Search, ArrowUpDown, Download,
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
@@ -192,21 +192,83 @@ function ActiveDeployments({
   const [actionError, setActionError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'status' | 'region' | 'newest'>('newest');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 15;
+
+  // Escape key to dismiss confirmation dialogs
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (confirmDeleteId) setConfirmDeleteId(null);
+        else if (confirmBulkDelete) setConfirmBulkDelete(false);
+      }
+    };
+    if (confirmDeleteId || confirmBulkDelete) {
+      window.addEventListener('keydown', handler);
+      return () => window.removeEventListener('keydown', handler);
+    }
+  }, [confirmDeleteId, confirmBulkDelete]);
+
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (!guardDemo('delete deployments')) return;
+    if (selectedIds.size === 0) return;
+    setBulkDeleting(true);
+    setConfirmBulkDelete(false);
+    try {
+      await Promise.all([...selectedIds].map(id =>
+        apiFetch(`/api/deploy/${id}`, { method: 'DELETE' })
+      ));
+      setSelectedIds(new Set());
+      onRefresh();
+    } catch (e) {
+      setActionError(`Bulk delete failed: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   const handleAction = async (id: string, action: 'redeploy' | 'stop' | 'delete') => {
     if (!guardDemo('run workflows')) return;
+    if (action === 'delete') {
+      setConfirmDeleteId(id);
+      return;
+    }
     setActionLoading(`${id}-${action}`);
     setActionError('');
     try {
-      if (action === 'delete') {
-        await apiFetch(`/api/deploy/${id}`, { method: 'DELETE' });
-      } else {
-        await apiFetch(`/api/deploy/${id}/${action}`, { method: 'POST' });
-      }
+      await apiFetch(`/api/deploy/${id}/${action}`, { method: 'POST' });
       onRefresh();
     } catch (e) {
       if (import.meta.env.DEV) console.error('[Deploy] action:', e);
       setActionError((e as Error).message || `Failed to ${action} deployment`);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const executeDelete = async (id: string) => {
+    setConfirmDeleteId(null);
+    setActionLoading(`${id}-delete`);
+    setActionError('');
+    try {
+      await apiFetch(`/api/deploy/${id}`, { method: 'DELETE' });
+      onRefresh();
+    } catch (e) {
+      if (import.meta.env.DEV) console.error('[Deploy] delete:', e);
+      setActionError((e as Error).message || 'Failed to delete deployment');
     } finally {
       setActionLoading(null);
     }
@@ -229,6 +291,12 @@ function ActiveDeployments({
         default: return (b.created_at || '').localeCompare(a.created_at || '');
       }
     });
+
+  const totalPages = Math.max(1, Math.ceil(filteredDeployments.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedDeployments = filteredDeployments.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, sortBy]);
 
   const handleExportDeployments = () => {
     if (filteredDeployments.length === 0) return;
@@ -288,7 +356,7 @@ function ActiveDeployments({
     return (
       <Card>
         <CardContent className="p-12 text-center">
-          <Rocket size={40} className="mx-auto text-muted-foreground mb-4" />
+          <Rocket size={40} className="mx-auto text-muted-foreground mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No deployments yet</h3>
           <p className="text-sm text-muted-foreground mb-4">
             Deploy your first workflow, agent, or chatbot to get started.
@@ -303,12 +371,13 @@ function ActiveDeployments({
       {/* Search + Sort + Export toolbar */}
       <div className="flex gap-2 mb-2">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search deployments by name, status, target, region..."
             className="pl-9 h-9"
+            aria-label="Search deployments"
           />
         </div>
         <div className="relative">
@@ -323,41 +392,60 @@ function ActiveDeployments({
             <option value="status">Status</option>
             <option value="region">Region</option>
           </select>
-          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
         </div>
         {filteredDeployments.length > 0 && (
           <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleExportDeployments}>
-            <Download size={14} /> Export ({filteredDeployments.length})
+            <Download size={14} aria-hidden="true" /> Export ({filteredDeployments.length})
           </Button>
         )}
         <Button variant="outline" size="sm" className="h-9" onClick={onRefresh}>
-          <RefreshCw size={14} className="mr-1.5" /> Refresh
+          <RefreshCw size={14} className="mr-1.5" aria-hidden="true" /> Refresh
         </Button>
       </div>
       {actionError && (
-        <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <span className="flex-1">{actionError}</span>
-          <button className="text-xs underline underline-offset-2" onClick={() => setActionError('')}>Dismiss</button>
+          <button className="text-xs underline underline-offset-2" onClick={() => setActionError('')} aria-label="Dismiss error">Dismiss</button>
         </div>
       )}
       {filteredDeployments.length === 0 && deployments.length > 0 && (
         <div className="text-center py-12 text-muted-foreground">
-          <Search size={32} className="mx-auto mb-3 opacity-30" />
+          <Search size={32} className="mx-auto mb-3 opacity-30" aria-hidden="true" />
           <p className="text-sm font-medium">No deployments match your search</p>
           <p className="text-xs mt-1">Try adjusting your search or sort criteria</p>
         </div>
       )}
-      {filteredDeployments.map((d) => (
+      {/* Bulk action bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+          <span className="text-sm font-medium">{selectedIds.size} selected</span>
+          <Button size="sm" variant="destructive" onClick={() => setConfirmBulkDelete(true)} disabled={bulkDeleting} className="gap-1.5 h-7 text-xs">
+            {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+            Delete Selected
+          </Button>
+          <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+        </div>
+      )}
+      {filteredDeployments.length > 1 && selectedIds.size === 0 && (
+        <div className="flex items-center">
+          <button onClick={() => setSelectedIds(new Set(filteredDeployments.map(d => d.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+            Select all ({filteredDeployments.length})
+          </button>
+        </div>
+      )}
+      {paginatedDeployments.map((d) => (
         <Card
           key={d.id}
           className="cursor-pointer hover:border-muted-foreground/30 transition-all"
           onClick={() => onSelect(d)}
         >
           <CardContent className="p-5 flex items-center gap-4">
+            <input type="checkbox" checked={selectedIds.has(d.id)} onChange={() => {}} onClick={e => toggleSelect(d.id, e)} aria-label={`Select deployment ${d.resource_name || d.resource_id}`} className="w-4 h-4 rounded border-border accent-primary shrink-0 cursor-pointer" />
             <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
-              {d.deploy_target === 'container' ? <Server size={18} className="text-violet-400" />
-                : d.deploy_target === 'edge' ? <Globe size={18} className="text-violet-400" />
-                : <Cloud size={18} className="text-violet-400" />}
+              {d.deploy_target === 'container' ? <Server size={18} className="text-violet-400" aria-hidden="true" />
+                : d.deploy_target === 'edge' ? <Globe size={18} className="text-violet-400" aria-hidden="true" />
+                : <Cloud size={18} className="text-violet-400" aria-hidden="true" />}
             </div>
 
             <div className="flex-1 min-w-0">
@@ -369,12 +457,12 @@ function ActiveDeployments({
                 <Badge variant="outline" className="text-[10px]">{d.resource_type}</Badge>
               </div>
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1"><MapPin size={11} /> {d.region}</span>
+                <span className="flex items-center gap-1"><MapPin size={11} aria-hidden="true" /> {d.region}</span>
                 {d.deploy_url && (
-                  <span className="flex items-center gap-1 truncate"><ExternalLink size={11} /> {d.deploy_url}</span>
+                  <span className="flex items-center gap-1 truncate"><ExternalLink size={11} aria-hidden="true" /> {d.deploy_url}</span>
                 )}
                 {d.cost_estimate != null && (
-                  <span className="flex items-center gap-1"><DollarSign size={11} /> ${d.cost_estimate.toFixed(2)}/mo</span>
+                  <span className="flex items-center gap-1"><DollarSign size={11} aria-hidden="true" /> ${d.cost_estimate.toFixed(2)}/mo</span>
                 )}
               </div>
             </div>
@@ -387,7 +475,7 @@ function ActiveDeployments({
                   onClick={() => handleAction(d.id, 'stop')}
                   aria-label={`Stop deployment ${d.resource_name || d.resource_id}`}
                 >
-                  {actionLoading === `${d.id}-stop` ? <Loader2 size={14} className="animate-spin" /> : <Square size={14} />}
+                  {actionLoading === `${d.id}-stop` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Square size={14} aria-hidden="true" />}
                 </Button>
               )}
               {(d.status === 'stopped' || d.status === 'failed') && (
@@ -397,7 +485,7 @@ function ActiveDeployments({
                   onClick={() => handleAction(d.id, 'redeploy')}
                   aria-label={`Redeploy ${d.resource_name || d.resource_id}`}
                 >
-                  {actionLoading === `${d.id}-redeploy` ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                  {actionLoading === `${d.id}-redeploy` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
                 </Button>
               )}
               <Button
@@ -406,13 +494,92 @@ function ActiveDeployments({
                 onClick={() => handleAction(d.id, 'delete')}
                 aria-label={`Delete deployment ${d.resource_name || d.resource_id}`}
               >
-                {actionLoading === `${d.id}-delete` ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                {actionLoading === `${d.id}-delete` ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
               </Button>
-              <ChevronRight size={14} className="text-muted-foreground" />
+              <ChevronRight size={14} className="text-muted-foreground" aria-hidden="true" />
             </div>
           </CardContent>
         </Card>
       ))}
+
+      {/* Pagination */}
+      {filteredDeployments.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between pt-2">
+          <p className="text-xs text-muted-foreground">
+            {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredDeployments.length)} of {filteredDeployments.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setCurrentPage(p => p - 1)} className="h-7 w-7 p-0" aria-label="Previous page">
+              <ChevronLeft size={14} aria-hidden="true" />
+            </Button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+              .reduce<(number | '...')[]>((acc, p, i, arr) => {
+                if (i > 0 && p - (arr[i - 1] as number) > 1) acc.push('...');
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((p, i) =>
+                p === '...' ? (
+                  <span key={`gap-${i}`} className="text-xs text-muted-foreground px-1">…</span>
+                ) : (
+                  <Button key={p} variant={p === safePage ? 'default' : 'outline'} size="sm" onClick={() => setCurrentPage(p)} className="h-7 w-7 p-0 text-xs">
+                    {p}
+                  </Button>
+                )
+              )}
+            <Button variant="outline" size="sm" disabled={safePage >= totalPages} onClick={() => setCurrentPage(p => p + 1)} className="h-7 w-7 p-0" aria-label="Next page">
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {confirmDeleteId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" role="alertdialog" aria-modal="true" aria-label="Confirm delete deployment" onClick={() => setConfirmDeleteId(null)}>
+          <Card className="w-full max-w-sm mx-4 p-6 space-y-4 shadow-xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                <Trash2 size={18} className="text-destructive" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">Delete deployment?</p>
+                <p className="text-xs text-muted-foreground">This action cannot be undone.</p>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setConfirmDeleteId(null)}>Cancel</Button>
+              <Button variant="destructive" size="sm" onClick={() => executeDelete(confirmDeleteId)}>
+                <Trash2 size={14} className="mr-1.5" aria-hidden="true" /> Delete
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Bulk delete confirmation dialog */}
+      {confirmBulkDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" role="alertdialog" aria-modal="true" aria-label="Confirm bulk delete deployments" onClick={() => setConfirmBulkDelete(false)}>
+          <Card className="w-full max-w-sm mx-4 p-6 space-y-4 shadow-xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                <Trash2 size={18} className="text-destructive" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">Delete {selectedIds.size} deployment{selectedIds.size > 1 ? 's' : ''}?</p>
+                <p className="text-xs text-muted-foreground">This action cannot be undone.</p>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={() => setConfirmBulkDelete(false)}>Cancel</Button>
+              <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
+                <Trash2 size={14} className="mr-1.5" aria-hidden="true" /> Delete {selectedIds.size}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
@@ -432,10 +599,12 @@ function DeploymentDetail({ deployment, onBack }: { deployment: Deployment; onBa
     Promise.all([
       apiFetch<DeployLog[]>(`/api/deploy/${deployment.id}/logs`).catch((e) => {
         if (import.meta.env.DEV) console.error('[Deploy] logs:', e);
+        setDetailError(prev => prev || 'Failed to load deployment logs');
         return [] as DeployLog[];
       }),
       apiFetch<DeployMetrics>(`/api/deploy/${deployment.id}/metrics`).catch((e) => {
         if (import.meta.env.DEV) console.error('[Deploy] metrics:', e);
+        setDetailError(prev => prev || 'Failed to load deployment metrics');
         return null;
       }),
     ]).then(([l, m]) => {
@@ -451,7 +620,7 @@ function DeploymentDetail({ deployment, onBack }: { deployment: Deployment; onBa
   return (
     <div className="space-y-6">
       <Button variant="ghost" size="sm" onClick={onBack}>
-        <ArrowLeft size={14} className="mr-1.5" /> Back to deployments
+        <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back to deployments
       </Button>
 
       {detailError && (
@@ -617,12 +786,14 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
         } else if (resourceType === 'agent') {
           const agents = await apiFetch<{ id: string; name: string }[]>('/api/agents').catch((e) => {
             if (import.meta.env.DEV) console.error('[Deploy] agents list:', e);
+            setDeployError('Failed to load agents. Please try again.');
             return [] as { id: string; name: string }[];
           });
           items = agents;
         } else {
           const bots = await apiFetch<{ id: string; name: string }[]>('/api/chatbots').catch((e) => {
             if (import.meta.env.DEV) console.error('[Deploy] chatbots list:', e);
+            setDeployError('Failed to load chatbots. Please try again.');
             return [] as { id: string; name: string }[];
           });
           items = bots;
@@ -646,6 +817,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
     }).then(setRecommendation).catch((e) => {
       if (import.meta.env.DEV) console.error('[Deploy] recommend:', e);
       setRecommendation(null);
+      setDeployError('Could not load deployment recommendation');
     });
   }, [resourceType]);
 
@@ -664,6 +836,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
       }).then(setCostEstimate).catch((e) => {
         if (import.meta.env.DEV) console.error('[Deploy] estimate:', e);
         setCostEstimate(null);
+        setDeployError('Failed to estimate costs. Pricing may be unavailable.');
       });
     }, 300);
     return () => clearTimeout(timer);
@@ -703,11 +876,13 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
   return (
     <div className="space-y-6">
       {/* Step indicator */}
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex items-center gap-2 text-sm" role="navigation" aria-label="Deploy wizard steps">
         {steps.map((s, i) => (
           <div key={s} className="flex items-center gap-2">
             <button
               onClick={() => i < step && setStep(i)}
+              aria-current={i === step ? 'step' : undefined}
+              aria-label={`Step ${i + 1}: ${s}${i === step ? ' (current)' : i < step ? ' (completed)' : ''}`}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors ${
                 i === step ? 'bg-violet-500/10 text-violet-400 font-medium'
                 : i < step ? 'text-foreground cursor-pointer hover:bg-muted'
@@ -719,7 +894,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               </span>
               {s}
             </button>
-            {i < steps.length - 1 && <ChevronRight size={14} className="text-muted-foreground" />}
+            {i < steps.length - 1 && <ChevronRight size={14} className="text-muted-foreground" aria-hidden="true" />}
           </div>
         ))}
       </div>
@@ -729,17 +904,20 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
         <div className="space-y-4">
           <h3 className="text-lg font-semibold">Select a resource to deploy</h3>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Resource type">
             {(['workflow', 'agent', 'chatbot'] as const).map((t) => (
               <Card
                 key={t}
+                role="radio"
+                aria-checked={resourceType === t}
+                aria-label={`Deploy a ${t}`}
                 className={`cursor-pointer transition-all ${resourceType === t ? 'border-violet-500 ring-2 ring-violet-500/20' : 'hover:border-muted-foreground/30'}`}
                 onClick={() => setResourceType(t)}
               >
                 <CardContent className="p-4 text-center">
-                  {t === 'workflow' ? <Activity size={24} className="mx-auto mb-2 text-violet-400" />
-                    : t === 'agent' ? <Cpu size={24} className="mx-auto mb-2 text-violet-400" />
-                    : <Globe size={24} className="mx-auto mb-2 text-violet-400" />}
+                  {t === 'workflow' ? <Activity size={24} className="mx-auto mb-2 text-violet-400" aria-hidden="true" />
+                    : t === 'agent' ? <Cpu size={24} className="mx-auto mb-2 text-violet-400" aria-hidden="true" />
+                    : <Globe size={24} className="mx-auto mb-2 text-violet-400" aria-hidden="true" />}
                   <p className="text-sm font-medium capitalize">{t}</p>
                 </CardContent>
               </Card>
@@ -750,7 +928,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
             <label className="text-sm text-muted-foreground mb-2 block">Choose {resourceType}</label>
             {loadingResources ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground py-3">
-                <Loader2 size={14} className="animate-spin" /> Loading...
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading...
               </div>
             ) : resources.length === 0 ? (
               <p className="text-sm text-muted-foreground py-3">No {resourceType}s found. Create one first.</p>
@@ -760,6 +938,9 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
                   <button
                     key={r.id}
                     onClick={() => setResourceId(r.id)}
+                    role="radio"
+                    aria-checked={resourceId === r.id}
+                    aria-label={`Select ${r.name}`}
                     className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
                       resourceId === r.id ? 'bg-violet-500/10 text-violet-400 border border-violet-500/30' : 'hover:bg-muted border border-transparent'
                     }`}
@@ -773,7 +954,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
 
           <div className="flex justify-end">
             <Button disabled={!resourceId} onClick={() => setStep(1)}>
-              Next <ChevronRight size={14} />
+              Next <ChevronRight size={14} aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -787,7 +968,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
           {recommendation && (
             <Card className="border-violet-500/30 bg-violet-500/5">
               <CardContent className="p-4 flex items-start gap-3">
-                <Rocket size={18} className="text-violet-400 mt-0.5 shrink-0" />
+                <Rocket size={18} className="text-violet-400 mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="text-sm font-medium">
                     Recommended: <span className="capitalize">{recommendation.recommended}</span>
@@ -808,7 +989,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
                   onClick={() => setDeployTarget(key)}
                 >
                   <CardContent className="p-4">
-                    <Icon size={24} className="text-violet-400 mb-2" />
+                    <Icon size={24} className="text-violet-400 mb-2" aria-hidden="true" />
                     <p className="text-sm font-medium">{info.label}</p>
                     <p className="text-xs text-muted-foreground mt-1">{info.description}</p>
                     {recommendation?.recommended === key && (
@@ -831,7 +1012,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
                     region === r.value ? 'bg-violet-500/10 text-violet-400 border border-violet-500/30' : 'hover:bg-muted border border-transparent'
                   }`}
                 >
-                  <MapPin size={12} /> {r.label}
+                  <MapPin size={12} aria-hidden="true" /> {r.label}
                 </button>
               ))}
             </div>
@@ -839,10 +1020,10 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(0)}>
-              <ArrowLeft size={14} className="mr-1.5" /> Back
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
             </Button>
             <Button onClick={() => setStep(2)}>
-              Next <ChevronRight size={14} />
+              Next <ChevronRight size={14} aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -856,7 +1037,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
-                <HardDrive size={12} className="inline mr-1" /> Memory (MB)
+                <HardDrive size={12} className="inline mr-1" aria-hidden="true" /> Memory (MB)
               </label>
               <Input
                 type="number" min={128} max={4096} step={128}
@@ -866,11 +1047,13 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
                 type="range" min={128} max={4096} step={128}
                 value={memoryMb} onChange={(e) => setMemoryMb(Number(e.target.value))}
                 className="w-full mt-1.5 accent-violet-500"
+                aria-label={`Memory: ${memoryMb} MB`}
+                aria-valuemin={128} aria-valuemax={4096} aria-valuenow={memoryMb}
               />
             </div>
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
-                <Clock size={12} className="inline mr-1" /> Timeout (seconds)
+                <Clock size={12} className="inline mr-1" aria-hidden="true" /> Timeout (seconds)
               </label>
               <Input
                 type="number" min={5} max={900} step={5}
@@ -879,7 +1062,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
             </div>
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
-                <Settings size={12} className="inline mr-1" /> Min Instances
+                <Settings size={12} className="inline mr-1" aria-hidden="true" /> Min Instances
               </label>
               <Input
                 type="number" min={0} max={100}
@@ -888,7 +1071,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
             </div>
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
-                <Settings size={12} className="inline mr-1" /> Max Instances
+                <Settings size={12} className="inline mr-1" aria-hidden="true" /> Max Instances
               </label>
               <Input
                 type="number" min={1} max={1000}
@@ -901,7 +1084,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
             <Card className="border-emerald-500/20 bg-emerald-500/5">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <DollarSign size={16} className="text-emerald-400" />
+                  <DollarSign size={16} className="text-emerald-400" aria-hidden="true" />
                   <span className="font-medium">Estimated Cost</span>
                 </div>
                 <p className="text-2xl font-semibold">${costEstimate.monthly_estimate.toFixed(2)}<span className="text-sm font-normal text-muted-foreground">/month</span></p>
@@ -921,10 +1104,10 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(1)}>
-              <ArrowLeft size={14} className="mr-1.5" /> Back
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
             </Button>
             <Button onClick={() => setStep(3)}>
-              Next <ChevronRight size={14} />
+              Next <ChevronRight size={14} aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -971,18 +1154,18 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
           </Card>
 
           {deployError && (
-            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div role="alert" className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               <span className="flex-1">{deployError}</span>
-              <button className="text-xs underline underline-offset-2" onClick={() => setDeployError('')}>Dismiss</button>
+              <button className="text-xs underline underline-offset-2" onClick={() => setDeployError('')} aria-label="Dismiss error">Dismiss</button>
             </div>
           )}
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(2)}>
-              <ArrowLeft size={14} className="mr-1.5" /> Back
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
             </Button>
             <Button onClick={handleDeploy} disabled={deploying}>
-              {deploying ? <><Loader2 size={14} className="animate-spin mr-1.5" /> Deploying...</> : <><Rocket size={14} className="mr-1.5" /> Deploy</>}
+              {deploying ? <><Loader2 size={14} className="animate-spin mr-1.5" aria-hidden="true" /> Deploying...</> : <><Rocket size={14} className="mr-1.5" aria-hidden="true" /> Deploy</>}
             </Button>
           </div>
         </div>
@@ -1002,9 +1185,11 @@ function CostCalculator() {
   const [avgDurationMs, setAvgDurationMs] = useState(500);
   const [estimate, setEstimate] = useState<CostEstimate | null>(null);
   const [estimating, setEstimating] = useState(false);
+  const [calcError, setCalcError] = useState<string | null>(null);
 
   useEffect(() => {
     setEstimating(true);
+    setCalcError(null);
     const timer = setTimeout(() => {
       apiFetch<CostEstimate>('/api/deploy/estimate', {
         method: 'POST',
@@ -1017,6 +1202,7 @@ function CostCalculator() {
       }).then(setEstimate).catch((e) => {
         if (import.meta.env.DEV) console.error('[Deploy] cost estimate:', e);
         setEstimate(null);
+        setCalcError('Failed to calculate cost estimate');
       }).finally(() => setEstimating(false));
     }, 400);
     return () => clearTimeout(timer);
@@ -1086,7 +1272,7 @@ function CostCalculator() {
           {/* Sliders */}
           <div>
             <label className="text-sm text-muted-foreground mb-1.5 block">
-              <HardDrive size={12} className="inline mr-1" /> Memory: {memoryMb} MB
+              <HardDrive size={12} className="inline mr-1" aria-hidden="true" /> Memory: {memoryMb} MB
             </label>
             <input
               type="range" min={128} max={4096} step={128}
@@ -1097,7 +1283,7 @@ function CostCalculator() {
 
           <div>
             <label className="text-sm text-muted-foreground mb-1.5 block">
-              <Activity size={12} className="inline mr-1" /> Invocations/month: {invocationsPerMonth.toLocaleString()}
+              <Activity size={12} className="inline mr-1" aria-hidden="true" /> Invocations/month: {invocationsPerMonth.toLocaleString()}
             </label>
             <input
               type="range" min={100} max={1000000} step={1000}
@@ -1108,7 +1294,7 @@ function CostCalculator() {
 
           <div>
             <label className="text-sm text-muted-foreground mb-1.5 block">
-              <Cpu size={12} className="inline mr-1" /> Avg Duration: {avgDurationMs}ms
+              <Cpu size={12} className="inline mr-1" aria-hidden="true" /> Avg Duration: {avgDurationMs}ms
             </label>
             <input
               type="range" min={50} max={10000} step={50}
@@ -1123,12 +1309,12 @@ function CostCalculator() {
           <Card className="border-emerald-500/20 bg-emerald-500/5 sticky top-8">
             <CardContent className="p-6">
               <div className="flex items-center gap-2 mb-4">
-                <DollarSign size={20} className="text-emerald-400" />
+                <DollarSign size={20} className="text-emerald-400" aria-hidden="true" />
                 <span className="text-lg font-semibold">Monthly Estimate</span>
               </div>
               {estimating ? (
                 <div className="flex items-center gap-2 text-muted-foreground py-4">
-                  <Loader2 size={16} className="animate-spin" /> Calculating...
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Calculating...
                 </div>
               ) : estimate ? (
                 <>
@@ -1147,6 +1333,8 @@ function CostCalculator() {
                     </div>
                   )}
                 </>
+              ) : calcError ? (
+                <p role="alert" className="text-destructive text-sm py-4">{calcError}</p>
               ) : (
                 <p className="text-muted-foreground text-sm py-4">Adjust parameters to see estimate.</p>
               )}

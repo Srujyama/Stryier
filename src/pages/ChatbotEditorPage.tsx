@@ -4,7 +4,7 @@ import {
   ArrowLeft, Save, Loader2, Settings, BookOpen, Palette, Rocket,
   Copy, Check, Send, Bot, ToggleLeft, ToggleRight, MessageSquare,
   Shield, PhoneForwarded, BarChart3, List, FileDown, Star, Search,
-  ChevronDown, ChevronRight, X, AlertTriangle, Clock, Eye,
+  ChevronDown, ChevronRight, X, AlertTriangle, Clock, Eye, Globe,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
@@ -164,6 +164,7 @@ function StarRating({ rating }: { rating: number }) {
           key={i}
           size={12}
           className={i <= rating ? 'text-yellow-400 fill-yellow-400' : 'text-muted-foreground/30'}
+          aria-hidden="true"
         />
       ))}
     </span>
@@ -184,11 +185,12 @@ function CollapsibleSection({
     <Card className="shadow-sm">
       <button
         onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
         className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-accent/30 transition-colors"
       >
-        <Icon size={16} className="text-primary shrink-0" />
+        <Icon size={16} className="text-primary shrink-0" aria-hidden="true" />
         <span className="text-sm font-semibold text-foreground flex-1">{title}</span>
-        {open ? <ChevronDown size={16} className="text-muted-foreground" /> : <ChevronRight size={16} className="text-muted-foreground" />}
+        {open ? <ChevronDown size={16} className="text-muted-foreground" aria-hidden="true" /> : <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />}
       </button>
       {open && <div className="px-5 pb-5 pt-1 border-t border-border">{children}</div>}
     </Card>
@@ -213,8 +215,8 @@ function TagInput({ tags, onChange }: { tags: string[]; onChange: (t: string[]) 
       {tags.map(tag => (
         <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/15 text-primary text-xs rounded-md font-medium">
           {tag}
-          <button onClick={() => onChange(tags.filter(t => t !== tag))} className="hover:text-destructive">
-            <X size={10} />
+          <button onClick={() => onChange(tags.filter(t => t !== tag))} className="hover:text-destructive" aria-label={`Remove ${tag}`}>
+            <X size={10} aria-hidden="true" />
           </button>
         </span>
       ))}
@@ -239,6 +241,7 @@ export default function ChatbotEditorPage() {
 
   const [chatbot, setChatbot] = useState<Chatbot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('setup');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -262,6 +265,10 @@ export default function ChatbotEditorPage() {
 
   // Clipboard state
   const [copied, setCopied] = useState(false);
+
+  // URL fetch for knowledge
+  const [fetchUrl, setFetchUrl] = useState('');
+  const [fetchingUrl, setFetchingUrl] = useState(false);
 
   // ── Governance state ──
   const [moderationEnabled, setModerationEnabled] = useState(false);
@@ -300,10 +307,10 @@ export default function ChatbotEditorPage() {
   };
 
   // ── Load chatbot ──
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  const fetchChatbot = useCallback(() => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     apiFetch<Chatbot>(`/api/chatbots/${id}`)
       .then((data) => {
         setChatbot(data);
@@ -318,11 +325,12 @@ export default function ChatbotEditorPage() {
         setIsActive(data.is_active ?? false);
       })
       .catch((e) => {
-        showToast('error', `Failed to load chatbot: ${(e as Error).message}`);
-        setTimeout(() => navigate('/chatbots'), 2000);
+        setLoadError((e as Error).message || 'Failed to load chatbot');
       })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { fetchChatbot(); }, [fetchChatbot]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -350,6 +358,7 @@ export default function ChatbotEditorPage() {
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[ChatbotEditor] feedback:', e);
         setFeedback([]);
+        setGovernanceError(prev => prev || (e as Error).message || 'Failed to load feedback');
       })
       .finally(() => setFeedbackLoading(false));
 
@@ -360,6 +369,7 @@ export default function ChatbotEditorPage() {
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[ChatbotEditor] moderation-logs:', e);
         setModerationLogs([]);
+        setGovernanceError(prev => prev || (e as Error).message || 'Failed to load moderation logs');
       })
       .finally(() => setModLogsLoading(false));
 
@@ -383,6 +393,7 @@ export default function ChatbotEditorPage() {
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[ChatbotEditor] conversations:', e);
         setConversations([]);
+        setGovernanceError(prev => prev || (e as Error).message || 'Failed to load conversations');
       })
       .finally(() => setConvLoading(false));
   }, [id, convSearch, convStatus, convOffset]);
@@ -408,6 +419,35 @@ export default function ChatbotEditorPage() {
       showToast('error', `Save failed: ${(e as Error).message}`);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleFetchUrl = async () => {
+    const url = fetchUrl.trim();
+    if (!url) return;
+    if (!/^https?:\/\/.+/i.test(url)) {
+      showToast('error', 'Please enter a valid URL starting with http:// or https://');
+      return;
+    }
+    setFetchingUrl(true);
+    try {
+      const result = await apiFetch<{ text: string; title?: string }>('/api/chatbots/scrape-url', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+      const text = (result.text || '').trim();
+      if (!text) {
+        showToast('error', 'No text content found at that URL');
+      } else {
+        const header = `\n\n--- Fetched from: ${url} ---\n`;
+        setKnowledge(prev => prev + header + text);
+        setFetchUrl('');
+        showToast('success', `Added ${text.length.toLocaleString()} characters from ${result.title || url}`);
+      }
+    } catch (e) {
+      showToast('error', `Failed to fetch URL: ${(e as Error).message}`);
+    } finally {
+      setFetchingUrl(false);
     }
   };
 
@@ -499,6 +539,24 @@ export default function ChatbotEditorPage() {
   const widgetTextColor = shouldUseWhiteText(primaryColor) ? '#ffffff' : '#1a1a1a';
   const widgetSubTextColor = shouldUseWhiteText(primaryColor) ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.5)';
 
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-sm mx-4">
+          <AlertTriangle size={32} className="text-destructive mx-auto mb-4" aria-hidden="true" />
+          <h2 className="text-lg font-semibold mb-2">Failed to load chatbot</h2>
+          <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
+          <div className="flex justify-center gap-3">
+            <Button onClick={fetchChatbot}>Try again</Button>
+            <Button variant="outline" onClick={() => navigate('/chatbots')}>
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back to Chatbots
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (loading || !chatbot) {
     return (
       <div className="h-screen flex flex-col bg-background">
@@ -540,12 +598,13 @@ export default function ChatbotEditorPage() {
         <button
           onClick={() => navigate('/chatbots')}
           className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Back to chatbots"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>
 
         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-          <Bot size={16} className="text-primary" />
+          <Bot size={16} className="text-primary" aria-hidden="true" />
         </div>
 
         <div className="flex-1 min-w-0">
@@ -559,8 +618,8 @@ export default function ChatbotEditorPage() {
             toast.type === 'error'
               ? 'bg-destructive/10 border border-destructive/20 text-destructive'
               : 'bg-primary/10 border border-primary/20 text-primary'
-          }`}>
-            {toast.type === 'error' ? '!' : <Check size={12} />}
+          }`} role="alert">
+            {toast.type === 'error' ? '!' : <Check size={12} aria-hidden="true" />}
             {toast.message}
           </div>
         )}
@@ -571,12 +630,14 @@ export default function ChatbotEditorPage() {
       </div>
 
       {/* Tab bar */}
-      <div className="bg-card border-b border-border px-6 flex gap-1 shrink-0 overflow-x-auto">
+      <div className="bg-card border-b border-border px-6 flex gap-1 shrink-0 overflow-x-auto" role="tablist" aria-label="Chatbot editor sections">
         {TABS.map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.key}
+              role="tab"
+              aria-selected={activeTab === tab.key}
               onClick={() => setActiveTab(tab.key)}
               className={`flex items-center gap-1.5 px-4 py-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === tab.key
@@ -584,7 +645,7 @@ export default function ChatbotEditorPage() {
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
             >
-              <Icon size={13} />
+              <Icon size={13} aria-hidden="true" />
               {tab.label}
             </button>
           );
@@ -617,6 +678,7 @@ export default function ChatbotEditorPage() {
               <select
                 value={model}
                 onChange={e => setModel(e.target.value)}
+                aria-label="AI model"
                 className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-ring outline-none transition-colors"
               >
                 {MODELS.map(m => (
@@ -635,7 +697,7 @@ export default function ChatbotEditorPage() {
             </div>
 
             <Button onClick={handleSave} disabled={saving} className="gap-1.5 shadow-sm">
-              {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+              {saving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save</>}
             </Button>
           </div>
         )}
@@ -660,8 +722,31 @@ export default function ChatbotEditorPage() {
               </p>
             </div>
 
+            {/* Fetch from URL */}
+            <div>
+              <h3 className="text-sm font-medium text-foreground mb-2 flex items-center gap-1.5">
+                <Globe size={14} aria-hidden="true" /> Import from URL
+              </h3>
+              <p className="text-xs text-muted-foreground mb-3">
+                Fetch text content from a webpage and append it to the knowledge base.
+              </p>
+              <div className="flex gap-2">
+                <Input
+                  value={fetchUrl}
+                  onChange={e => setFetchUrl(e.target.value)}
+                  placeholder="https://example.com/docs"
+                  className="flex-1 text-sm"
+                  onKeyDown={e => { if (e.key === 'Enter') handleFetchUrl(); }}
+                  aria-label="URL to fetch knowledge from"
+                />
+                <Button onClick={handleFetchUrl} disabled={fetchingUrl || !fetchUrl.trim()} variant="outline" className="gap-1.5 shrink-0">
+                  {fetchingUrl ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Fetching...</> : <><Globe size={14} aria-hidden="true" /> Fetch</>}
+                </Button>
+              </div>
+            </div>
+
             <Button onClick={handleSave} disabled={saving} className="gap-1.5 shadow-sm">
-              {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+              {saving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save</>}
             </Button>
           </div>
         )}
@@ -678,7 +763,7 @@ export default function ChatbotEditorPage() {
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Brand Color</label>
                   <div className="flex items-center gap-3">
-                    <input type="color" value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent" />
+                    <input type="color" value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent" aria-label="Brand color picker" />
                     <Input value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} placeholder="#7c3aed" className="w-32 font-mono text-sm" />
                   </div>
                   <div className="flex gap-2 mt-3">
@@ -686,6 +771,8 @@ export default function ChatbotEditorPage() {
                       <button
                         key={c}
                         onClick={() => setPrimaryColor(c)}
+                        aria-label={`Set color to ${c}`}
+                        aria-pressed={primaryColor === c}
                         className="w-7 h-7 rounded-full border-2 transition-all hover:scale-110"
                         style={{
                           backgroundColor: c,
@@ -700,11 +787,13 @@ export default function ChatbotEditorPage() {
                 {/* Position */}
                 <div>
                   <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Widget Position</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Widget position">
                     {(['bottom-right', 'bottom-left'] as const).map(pos => (
                       <button
                         key={pos}
                         onClick={() => setPosition(pos)}
+                        role="radio"
+                        aria-checked={position === pos}
                         className={`px-4 py-2.5 text-xs rounded-lg border transition-colors capitalize ${
                           position === pos
                             ? 'border-primary bg-primary/10 text-primary'
@@ -737,7 +826,7 @@ export default function ChatbotEditorPage() {
                 </div>
 
                 <Button onClick={handleSave} disabled={saving} className="gap-1.5 shadow-sm">
-                  {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+                  {saving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save</>}
                 </Button>
               </div>
 
@@ -763,7 +852,7 @@ export default function ChatbotEditorPage() {
                           <img src={avatarUrl} alt="" className="w-8 h-8 rounded-xl object-cover" />
                         ) : (
                           <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: shouldUseWhiteText(primaryColor) ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)' }}>
-                            <Bot size={15} style={{ color: widgetTextColor }} />
+                            <Bot size={15} style={{ color: widgetTextColor }} aria-hidden="true" />
                           </div>
                         )}
                         <div>
@@ -775,7 +864,7 @@ export default function ChatbotEditorPage() {
                       <div className="p-3 space-y-2.5 bg-card min-h-[140px]">
                         <div className="flex gap-2">
                           <div className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center" style={{ backgroundColor: `${primaryColor}15` }}>
-                            <Bot size={10} style={{ color: primaryColor }} />
+                            <Bot size={10} style={{ color: primaryColor }} aria-hidden="true" />
                           </div>
                           <div className="bg-muted rounded-xl rounded-tl-sm px-3 py-2 text-xs text-foreground max-w-[180px]">
                             {welcomeMessage || 'Hi! How can I help you today?'}
@@ -788,7 +877,7 @@ export default function ChatbotEditorPage() {
                         </div>
                         <div className="flex gap-2">
                           <div className="w-6 h-6 rounded-lg shrink-0 flex items-center justify-center" style={{ backgroundColor: `${primaryColor}15` }}>
-                            <Bot size={10} style={{ color: primaryColor }} />
+                            <Bot size={10} style={{ color: primaryColor }} aria-hidden="true" />
                           </div>
                           <div className="bg-muted rounded-xl rounded-tl-sm px-3 py-2 text-xs text-foreground max-w-[180px]">
                             We offer Free, Pro, and Enterprise plans...
@@ -798,14 +887,14 @@ export default function ChatbotEditorPage() {
                       <div className="border-t border-border px-3 py-2.5 flex items-center gap-2">
                         <div className="flex-1 bg-muted rounded-lg px-3 py-2 text-xs text-muted-foreground">Type a message...</div>
                         <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: primaryColor }}>
-                          <Send size={12} style={{ color: widgetTextColor }} />
+                          <Send size={12} style={{ color: widgetTextColor }} aria-hidden="true" />
                         </div>
                       </div>
                       <div className="text-center py-1.5 text-[9px] text-muted-foreground">Powered by <span style={{ color: primaryColor }}>Stryda</span></div>
                     </div>
                     <div className={`flex ${position === 'bottom-right' ? 'justify-end' : 'justify-start'}`}>
                       <div className="w-12 h-12 rounded-2xl shadow-lg flex items-center justify-center cursor-pointer transition-transform hover:scale-105" style={{ backgroundColor: primaryColor }}>
-                        <MessageSquare size={22} style={{ color: widgetTextColor }} />
+                        <MessageSquare size={22} style={{ color: widgetTextColor }} aria-hidden="true" />
                       </div>
                     </div>
                   </div>
@@ -838,11 +927,12 @@ export default function ChatbotEditorPage() {
                         setIsActive(!isActive);
                       }}
                       className="transition-colors"
+                      aria-label={isActive ? 'Deactivate chatbot' : 'Activate chatbot'}
                     >
                       {isActive ? (
-                        <ToggleRight size={36} className="text-primary" />
+                        <ToggleRight size={36} className="text-primary" aria-hidden="true" />
                       ) : (
-                        <ToggleLeft size={36} className="text-muted-foreground" />
+                        <ToggleLeft size={36} className="text-muted-foreground" aria-hidden="true" />
                       )}
                     </button>
                   </div>
@@ -867,7 +957,7 @@ export default function ChatbotEditorPage() {
                       onClick={handleCopyEmbed}
                       className="absolute top-2 right-2 gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
-                      {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                      {copied ? <><Check size={12} aria-hidden="true" /> Copied</> : <><Copy size={12} aria-hidden="true" /> Copy</>}
                     </Button>
                   </div>
                 </div>
@@ -881,7 +971,7 @@ export default function ChatbotEditorPage() {
                 </div>
 
                 <Button onClick={handleSave} disabled={saving} className="gap-1.5 mt-4 shadow-sm">
-                  {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save</>}
+                  {saving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save</>}
                 </Button>
               </div>
 
@@ -892,7 +982,7 @@ export default function ChatbotEditorPage() {
                   {/* Chat header */}
                   <div className="px-4 py-3 border-b border-border flex items-center gap-2">
                     <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
-                      <Bot size={14} className="text-primary" />
+                      <Bot size={14} className="text-primary" aria-hidden="true" />
                     </div>
                     <span className="text-sm font-medium text-foreground">{name || 'Chatbot'}</span>
                     <Badge variant="info" className="ml-auto text-[10px]">Test Mode</Badge>
@@ -902,7 +992,7 @@ export default function ChatbotEditorPage() {
                   <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[300px]">
                     {chatMessages.length === 0 && (
                       <div className="text-center py-12">
-                        <MessageSquare size={24} className="text-muted-foreground/30 mx-auto mb-3" />
+                        <MessageSquare size={24} className="text-muted-foreground/30 mx-auto mb-3" aria-hidden="true" />
                         <p className="text-xs text-muted-foreground">
                           Send a message to test your chatbot
                         </p>
@@ -912,7 +1002,7 @@ export default function ChatbotEditorPage() {
                       <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'gap-2'}`}>
                         {msg.role === 'assistant' && (
                           <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                            <Bot size={10} className="text-primary" />
+                            <Bot size={10} className="text-primary" aria-hidden="true" />
                           </div>
                         )}
                         <div
@@ -929,10 +1019,10 @@ export default function ChatbotEditorPage() {
                     {chatSending && (
                       <div className="flex gap-2">
                         <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                          <Bot size={10} className="text-primary" />
+                          <Bot size={10} className="text-primary" aria-hidden="true" />
                         </div>
                         <div className="bg-muted rounded-lg rounded-tl-none px-3 py-2">
-                          <Loader2 size={14} className="animate-spin text-muted-foreground" />
+                          <Loader2 size={14} className="animate-spin text-muted-foreground" aria-hidden="true" />
                         </div>
                       </div>
                     )}
@@ -954,8 +1044,9 @@ export default function ChatbotEditorPage() {
                       disabled={chatSending || !chatInput.trim()}
                       size="sm"
                       className="gap-1"
+                      aria-label="Send test message"
                     >
-                      <Send size={12} />
+                      <Send size={12} aria-hidden="true" />
                     </Button>
                   </div>
                 </Card>
@@ -970,12 +1061,13 @@ export default function ChatbotEditorPage() {
 
             {/* ── Governance error banner ── */}
             {governanceError && (
-              <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                <AlertTriangle size={14} className="shrink-0" />
+              <div role="alert" className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
                 <span className="flex-1">{governanceError}</span>
                 <button
                   className="text-xs underline underline-offset-2 hover:no-underline"
                   onClick={() => { setGovernanceError(''); loadGovernanceData(); }}
+                  aria-label="Retry loading governance data"
                 >
                   Retry
                 </button>
@@ -986,7 +1078,7 @@ export default function ChatbotEditorPage() {
             <CollapsibleSection title="Analytics Dashboard" icon={BarChart3} defaultOpen>
               {analyticsLoading ? (
                 <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
-                  <Loader2 size={14} className="animate-spin" /> Loading analytics...
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading analytics...
                 </div>
               ) : analytics ? (
                 <div className="space-y-5">
@@ -1006,14 +1098,14 @@ export default function ChatbotEditorPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="bg-muted rounded-lg p-3 flex items-center gap-3">
-                      <AlertTriangle size={16} className="text-yellow-500 shrink-0" />
+                      <AlertTriangle size={16} className="text-yellow-500 shrink-0" aria-hidden="true" />
                       <div>
                         <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Moderation Flags</p>
                         <p className="text-lg font-bold text-foreground">{analytics.moderation_flags}</p>
                       </div>
                     </div>
                     <div className="bg-muted rounded-lg p-3 flex items-center gap-3">
-                      <PhoneForwarded size={16} className="text-blue-500 shrink-0" />
+                      <PhoneForwarded size={16} className="text-blue-500 shrink-0" aria-hidden="true" />
                       <div>
                         <p className="text-[11px] text-muted-foreground uppercase tracking-wider">Escalations</p>
                         <p className="text-lg font-bold text-foreground">{analytics.escalation_count}</p>
@@ -1057,10 +1149,10 @@ export default function ChatbotEditorPage() {
                     <p className="text-sm font-medium text-foreground">Enable Content Moderation</p>
                     <p className="text-xs text-muted-foreground">Automatically filter harmful or off-topic messages</p>
                   </div>
-                  <button onClick={() => setModerationEnabled(v => !v)} className="transition-colors">
+                  <button onClick={() => setModerationEnabled(v => !v)} className="transition-colors" aria-label={moderationEnabled ? 'Disable content moderation' : 'Enable content moderation'}>
                     {moderationEnabled
-                      ? <ToggleRight size={32} className="text-primary" />
-                      : <ToggleLeft size={32} className="text-muted-foreground" />}
+                      ? <ToggleRight size={32} className="text-primary" aria-hidden="true" />
+                      : <ToggleLeft size={32} className="text-muted-foreground" aria-hidden="true" />}
                   </button>
                 </div>
 
@@ -1106,17 +1198,17 @@ export default function ChatbotEditorPage() {
                         <p className="text-sm font-medium text-foreground">Quality Monitoring</p>
                         <p className="text-xs text-muted-foreground">Track response quality metrics</p>
                       </div>
-                      <button onClick={() => setModerationConfig(c => ({ ...c, quality_monitoring: !c.quality_monitoring }))} className="transition-colors">
+                      <button onClick={() => setModerationConfig(c => ({ ...c, quality_monitoring: !c.quality_monitoring }))} className="transition-colors" aria-label={moderationConfig.quality_monitoring ? 'Disable quality monitoring' : 'Enable quality monitoring'}>
                         {moderationConfig.quality_monitoring
-                          ? <ToggleRight size={28} className="text-primary" />
-                          : <ToggleLeft size={28} className="text-muted-foreground" />}
+                          ? <ToggleRight size={28} className="text-primary" aria-hidden="true" />
+                          : <ToggleLeft size={28} className="text-muted-foreground" aria-hidden="true" />}
                       </button>
                     </div>
                   </div>
                 )}
 
                 <Button onClick={handleSaveModeration} disabled={moderationSaving} size="sm" className="gap-1.5">
-                  {moderationSaving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save Moderation</>}
+                  {moderationSaving ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={12} aria-hidden="true" /> Save Moderation</>}
                 </Button>
               </div>
             </CollapsibleSection>
@@ -1129,10 +1221,10 @@ export default function ChatbotEditorPage() {
                     <p className="text-sm font-medium text-foreground">Enable Escalation</p>
                     <p className="text-xs text-muted-foreground">Route conversations to human agents when needed</p>
                   </div>
-                  <button onClick={() => setEscalationConfig(c => ({ ...c, enabled: !c.enabled }))} className="transition-colors">
+                  <button onClick={() => setEscalationConfig(c => ({ ...c, enabled: !c.enabled }))} className="transition-colors" aria-label={escalationConfig.enabled ? 'Disable escalation' : 'Enable escalation'}>
                     {escalationConfig.enabled
-                      ? <ToggleRight size={32} className="text-primary" />
-                      : <ToggleLeft size={32} className="text-muted-foreground" />}
+                      ? <ToggleRight size={32} className="text-primary" aria-hidden="true" />
+                      : <ToggleLeft size={32} className="text-muted-foreground" aria-hidden="true" />}
                   </button>
                 </div>
 
@@ -1180,7 +1272,7 @@ export default function ChatbotEditorPage() {
                 )}
 
                 <Button onClick={handleSaveEscalation} disabled={escalationSaving} size="sm" className="gap-1.5">
-                  {escalationSaving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save Escalation</>}
+                  {escalationSaving ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={12} aria-hidden="true" /> Save Escalation</>}
                 </Button>
               </div>
             </CollapsibleSection>
@@ -1191,17 +1283,19 @@ export default function ChatbotEditorPage() {
                 {/* Search & filters */}
                 <div className="flex gap-2 flex-wrap">
                   <div className="relative flex-1 min-w-[180px]">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                     <Input
                       value={convSearch}
                       onChange={e => { setConvSearch(e.target.value); setConvOffset(0); }}
                       placeholder="Search conversations..."
                       className="pl-9"
+                      aria-label="Search conversations"
                     />
                   </div>
                   <select
                     value={convStatus}
                     onChange={e => { setConvStatus(e.target.value); setConvOffset(0); }}
+                    aria-label="Filter by conversation status"
                     className="px-3 py-2 bg-muted border border-border rounded-lg text-xs text-foreground"
                   >
                     <option value="">All statuses</option>
@@ -1210,14 +1304,14 @@ export default function ChatbotEditorPage() {
                     <option value="closed">Closed</option>
                   </select>
                   <Button size="sm" variant="outline" onClick={loadConversations} className="gap-1">
-                    <Search size={12} /> Search
+                    <Search size={12} aria-hidden="true" /> Search
                   </Button>
                 </div>
 
                 {/* List */}
                 {convLoading ? (
                   <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
-                    <Loader2 size={14} className="animate-spin" /> Loading...
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading...
                   </div>
                 ) : conversations.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-4 text-center">No conversations found.</p>
@@ -1230,8 +1324,8 @@ export default function ChatbotEditorPage() {
                           className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-accent/30 transition-colors"
                         >
                           {expandedConv === conv.session_id
-                            ? <ChevronDown size={14} className="text-muted-foreground shrink-0" />
-                            : <ChevronRight size={14} className="text-muted-foreground shrink-0" />}
+                            ? <ChevronDown size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />
+                            : <ChevronRight size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />}
                           <span className="text-xs font-mono text-foreground truncate max-w-[140px]">{conv.session_id}</span>
                           <Badge variant="secondary" className="text-[10px]">{conv.message_count} msgs</Badge>
                           <Badge
@@ -1248,7 +1342,7 @@ export default function ChatbotEditorPage() {
                               <div key={mi} className={`flex ${msg.role === 'user' ? 'justify-end' : 'gap-2'}`}>
                                 {msg.role !== 'user' && (
                                   <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                                    <Bot size={8} className="text-primary" />
+                                    <Bot size={8} className="text-primary" aria-hidden="true" />
                                   </div>
                                 )}
                                 <div className={`rounded-lg px-2.5 py-1.5 text-xs max-w-[80%] ${
@@ -1294,20 +1388,20 @@ export default function ChatbotEditorPage() {
             <CollapsibleSection title="Moderation Logs" icon={Eye}>
               {modLogsLoading ? (
                 <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground">
-                  <Loader2 size={14} className="animate-spin" /> Loading...
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading...
                 </div>
               ) : moderationLogs.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-4 text-center">No moderation events recorded.</p>
               ) : (
                 <div className="overflow-x-auto pt-2">
-                  <table className="w-full text-xs">
+                  <table className="w-full text-xs" role="table">
                     <thead>
                       <tr className="border-b border-border text-muted-foreground">
-                        <th className="text-left py-2 pr-3 font-medium"><Clock size={11} className="inline mr-1" />Time</th>
-                        <th className="text-left py-2 pr-3 font-medium">Direction</th>
-                        <th className="text-left py-2 pr-3 font-medium">Violation</th>
-                        <th className="text-left py-2 pr-3 font-medium">Action</th>
-                        <th className="text-left py-2 font-medium">Message</th>
+                        <th className="text-left py-2 pr-3 font-medium" scope="col"><Clock size={11} className="inline mr-1" aria-hidden="true" />Time</th>
+                        <th className="text-left py-2 pr-3 font-medium" scope="col">Direction</th>
+                        <th className="text-left py-2 pr-3 font-medium" scope="col">Violation</th>
+                        <th className="text-left py-2 pr-3 font-medium" scope="col">Action</th>
+                        <th className="text-left py-2 font-medium" scope="col">Message</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1335,12 +1429,12 @@ export default function ChatbotEditorPage() {
               <div className="p-5 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-semibold text-foreground flex items-center gap-2">
-                    <FileDown size={16} className="text-primary" /> Export Chatbot
+                    <FileDown size={16} className="text-primary" aria-hidden="true" /> Export Chatbot
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">Download complete chatbot configuration as JSON</p>
                 </div>
                 <Button onClick={handleExport} disabled={exporting} size="sm" variant="outline" className="gap-1.5">
-                  {exporting ? <><Loader2 size={12} className="animate-spin" /> Exporting...</> : <><FileDown size={12} /> Export JSON</>}
+                  {exporting ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Exporting...</> : <><FileDown size={12} aria-hidden="true" /> Export JSON</>}
                 </Button>
               </div>
             </Card>

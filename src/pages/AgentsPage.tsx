@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, Plus, Loader2, Search, Trash2, Clock, Cpu, Plug, Sparkles, ChevronLeft, ChevronRight, ArrowUpDown, Download } from 'lucide-react';
+import { Bot, Plus, Loader2, Search, Trash2, Clock, Cpu, Plug, Sparkles, ChevronLeft, ChevronRight, ArrowUpDown, Download, Copy } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -70,14 +70,18 @@ export default function AgentsPage() {
   const [showCopilot, setShowCopilot] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState('');
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'last_run'>('newest');
   const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const PAGE_SIZE = 12;
   const navigate = useNavigate();
 
   const handleCopilotGenerate = async () => {
     if (!copilotPrompt.trim()) return;
     setCopilotLoading(true);
+    setCopilotError(null);
     try {
       const config = await apiFetch<Record<string, unknown>>('/api/agents/generate', {
         method: 'POST',
@@ -91,6 +95,7 @@ export default function AgentsPage() {
       setCopilotPrompt('');
       navigate(`/agents/${agent.id}`);
     } catch (e) {
+      setCopilotError((e as Error).message || 'Failed to generate agent');
       if (import.meta.env.DEV) console.error('[Copilot] generate failed:', e);
     } finally {
       setCopilotLoading(false);
@@ -100,8 +105,8 @@ export default function AgentsPage() {
   const fetchAgents = () => {
     setLoading(true);
     setError(null);
-    apiFetch<Agent[]>('/api/agents')
-      .then(setAgents)
+    apiFetch<{ agents: Agent[]; total: number } | Agent[]>('/api/agents')
+      .then(res => setAgents(Array.isArray(res) ? res : res.agents))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load agents');
         setAgents([]);
@@ -141,10 +146,13 @@ export default function AgentsPage() {
     error: agents.filter(a => a.status === 'error').length,
   };
 
+  const [createError, setCreateError] = useState<string | null>(null);
+
   const handleCreate = async () => {
     if (!guardDemo('create agents')) return;
     if (!newName.trim()) return;
     setCreating(true);
+    setCreateError(null);
     try {
       const agent = await apiFetch<Agent>('/api/agents', {
         method: 'POST',
@@ -154,6 +162,9 @@ export default function AgentsPage() {
       setNewName('');
       setNewGoal('');
       navigate(`/agents/${agent.id}`);
+    } catch (e) {
+      setCreateError((e as Error).message || 'Failed to create agent');
+      if (import.meta.env.DEV) console.error('[AgentsPage] Create error:', e);
     } finally {
       setCreating(false);
     }
@@ -172,6 +183,9 @@ export default function AgentsPage() {
     try {
       await apiFetch(`/api/agents/${confirmDeleteId}`, { method: 'DELETE' });
       fetchAgents();
+    } catch (e) {
+      setError(`Failed to delete agent: ${(e as Error).message || 'Unknown error'}`);
+      if (import.meta.env.DEV) console.error('[AgentsPage] Delete error:', e);
     } finally {
       setDeletingId(null);
     }
@@ -204,6 +218,48 @@ export default function AgentsPage() {
     URL.revokeObjectURL(url);
   };
 
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (!guardDemo('delete agents')) return;
+    if (selectedIds.size === 0) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all([...selectedIds].map(id =>
+        apiFetch(`/api/agents/${id}`, { method: 'DELETE' })
+      ));
+      setSelectedIds(new Set());
+      fetchAgents();
+    } catch (e) {
+      setError(`Bulk delete failed: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+
+  const handleDuplicate = async (agent: Agent, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!guardDemo('duplicate agents')) return;
+    setDuplicatingId(agent.id);
+    try {
+      await apiFetch<Agent>(`/api/agents/${agent.id}/duplicate`, { method: 'POST' });
+      fetchAgents();
+    } catch (e) {
+      setError(`Failed to duplicate: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
   const statusConfig = (s: string) => {
     if (s === 'running') return { variant: 'info' as const, dot: 'bg-blue-400', label: 'Running' };
     if (s === 'error') return { variant: 'destructive' as const, dot: 'bg-red-400', label: 'Error' };
@@ -216,7 +272,7 @@ export default function AgentsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Bot size={20} className="text-primary" />
+            <Bot size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
@@ -226,14 +282,14 @@ export default function AgentsPage() {
         <div className="flex items-center gap-2">
           {sortedFilteredAgents.length > 0 && (
             <Button variant="outline" onClick={handleExportAgents} className="gap-1.5">
-              <Download size={14} /> Export ({sortedFilteredAgents.length})
+              <Download size={14} aria-hidden="true" /> Export ({sortedFilteredAgents.length})
             </Button>
           )}
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-primary" /> AI Copilot
+            <Sparkles size={14} className="text-primary" aria-hidden="true" /> AI Copilot
           </Button>
           <Button onClick={() => setShowCreate(true)} className="gap-1.5">
-            <Plus size={14} /> New Agent
+            <Plus size={14} aria-hidden="true" /> New Agent
           </Button>
         </div>
       </div>
@@ -241,11 +297,12 @@ export default function AgentsPage() {
       {/* Search + Sort */}
       <div className="flex gap-2 mb-4">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search agents by name or goal..."
+            aria-label="Search agents"
             className="pl-9"
           />
         </div>
@@ -260,13 +317,13 @@ export default function AgentsPage() {
             <option value="name">Name A–Z</option>
             <option value="last_run">Last Run</option>
           </select>
-          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
         </div>
       </div>
 
       {/* Status filter tabs */}
       {agents.length > 0 && (
-        <div className="flex gap-1 mb-8 overflow-x-auto">
+        <div className="flex gap-1 mb-8 overflow-x-auto" role="radiogroup" aria-label="Filter agents by status">
           {([
             { key: null, label: 'All', count: statusCounts.all },
             { key: 'idle', label: 'Idle', count: statusCounts.idle },
@@ -275,6 +332,8 @@ export default function AgentsPage() {
           ] as const).map(tab => (
             <button
               key={tab.label}
+              role="radio"
+              aria-checked={statusFilter === tab.key}
               onClick={() => setStatusFilter(tab.key)}
               className={cn(
                 'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5',
@@ -300,14 +359,14 @@ export default function AgentsPage() {
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                  <Bot size={20} className="text-primary" />
+                  <Bot size={20} className="text-primary" aria-hidden="true" />
                 </div>
                 <h2 id="create-agent-title" className="text-lg font-semibold">New Agent</h2>
               </div>
               <div className="space-y-3">
                 <Input
                   value={newName}
-                  onChange={e => setNewName(e.target.value)}
+                  onChange={e => { setNewName(e.target.value); setCreateError(null); }}
                   placeholder="Agent name (e.g. Sales Outreach Bot)"
                   autoFocus
                 />
@@ -317,10 +376,11 @@ export default function AgentsPage() {
                   placeholder="What should this agent accomplish?"
                   rows={3}
                 />
+                {createError && <p role="alert" className="text-xs text-destructive">{createError}</p>}
               </div>
               <div className="flex gap-2 mt-5">
                 <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1">
-                  {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create Agent'}
+                  {creating ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Creating...</> : 'Create Agent'}
                 </Button>
                 <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">
                   Cancel
@@ -338,7 +398,7 @@ export default function AgentsPage() {
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
-                  <Trash2 size={18} className="text-destructive" />
+                  <Trash2 size={18} className="text-destructive" aria-hidden="true" />
                 </div>
                 <div>
                   <h2 id="delete-agent-title" className="text-lg font-semibold">Delete agent</h2>
@@ -352,7 +412,7 @@ export default function AgentsPage() {
               </p>
               <div className="flex gap-2">
                 <Button variant="destructive" onClick={handleDeleteConfirm} className="flex-1">
-                  <Trash2 size={14} /> Delete
+                  <Trash2 size={14} aria-hidden="true" /> Delete
                 </Button>
                 <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
               </div>
@@ -365,10 +425,10 @@ export default function AgentsPage() {
       {error && !loading && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <div className="w-14 h-14 rounded-2xl bg-destructive/10 flex items-center justify-center mb-3">
-            <Bot size={24} className="text-destructive" />
+            <Bot size={24} className="text-destructive" aria-hidden="true" />
           </div>
           <p className="text-sm font-medium text-foreground">Failed to load agents</p>
-          <p className="text-xs mt-1">{error}</p>
+          <p className="text-xs mt-1" role="alert">{error}</p>
           <Button size="sm" variant="outline" onClick={fetchAgents} className="mt-4 rounded-lg">Try again</Button>
         </div>
       )}
@@ -398,21 +458,39 @@ export default function AgentsPage() {
       ) : agents.length === 0 ? (
         /* Empty state */
         <div className="text-center py-20">
-          <Bot size={48} className="text-muted-foreground/20 mx-auto mb-4" />
+          <Bot size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No agents yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first AI agent to automate tasks across your connected apps
           </p>
           <Button onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> Create Agent
+            <Plus size={14} aria-hidden="true" /> Create Agent
           </Button>
         </div>
       ) : (
-        /* Card grid */
+        /* Bulk action bar + Card grid */
+        <>
+        {selectedIds.size > 0 && (
+          <div className="flex items-center gap-3 mb-4 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+            <span className="text-sm font-medium">{selectedIds.size} selected</span>
+            <Button size="sm" variant="destructive" onClick={handleBulkDelete} disabled={bulkDeleting} className="gap-1.5 h-7 text-xs">
+              {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+              Delete Selected
+            </Button>
+            <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+          </div>
+        )}
+        {sortedFilteredAgents.length > 1 && selectedIds.size === 0 && (
+          <div className="flex items-center mb-3">
+            <button onClick={() => setSelectedIds(new Set(sortedFilteredAgents.map(a => a.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+              Select all ({sortedFilteredAgents.length})
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredAgents.length === 0 && sortedFilteredAgents.length === 0 && (
             <div className="col-span-full text-center py-12 text-muted-foreground">
-              <Search size={32} className="mx-auto mb-3 opacity-30" />
+              <Search size={32} className="mx-auto mb-3 opacity-30" aria-hidden="true" />
               <p className="text-sm font-medium">No agents match your filters</p>
               <p className="text-xs mt-1">Try adjusting your search or status filter</p>
             </div>
@@ -429,8 +507,16 @@ export default function AgentsPage() {
                 {/* Card header */}
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(agent.id)}
+                      onChange={() => {/* handled by onClick */}}
+                      onClick={e => toggleSelect(agent.id, e)}
+                      aria-label={`Select agent ${agent.name}`}
+                      className="w-4 h-4 rounded border-border accent-primary shrink-0 cursor-pointer"
+                    />
                     <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <Bot size={16} className="text-primary" />
+                      <Bot size={16} className="text-primary" aria-hidden="true" />
                     </div>
                     <h3 className="text-sm font-semibold truncate">{agent.name}</h3>
                   </div>
@@ -449,16 +535,28 @@ export default function AgentsPage() {
                 <div className="border-t border-border pt-3 flex items-center justify-between">
                   <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1">
-                      <Clock size={10} /> {formatRelativeTime(agent.last_run_at)}
+                      <Clock size={10} aria-hidden="true" /> {formatRelativeTime(agent.last_run_at)}
                     </span>
                     <span className="flex items-center gap-1">
-                      <Cpu size={10} /> {agent.model || 'gpt-4o'}
+                      <Cpu size={10} aria-hidden="true" /> {agent.model || 'gpt-4o'}
                     </span>
                     <span className="flex items-center gap-1">
-                      <Plug size={10} /> {agent.enabled_tools?.length || 0}
+                      <Plug size={10} aria-hidden="true" /> {agent.enabled_tools?.length || 0}
                     </span>
                   </div>
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={e => handleDuplicate(agent, e)}
+                      disabled={duplicatingId === agent.id}
+                      aria-label={`Duplicate agent ${agent.name}`}
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-muted-foreground/80"
+                    >
+                      {duplicatingId === agent.id
+                        ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                        : <Copy size={12} aria-hidden="true" />}
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -468,8 +566,8 @@ export default function AgentsPage() {
                       className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                     >
                       {deletingId === agent.id
-                        ? <Loader2 size={12} className="animate-spin" />
-                        : <Trash2 size={12} />}
+                        ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                        : <Trash2 size={12} aria-hidden="true" />}
                     </Button>
                   </div>
                 </div>
@@ -477,6 +575,7 @@ export default function AgentsPage() {
             );
           })}
         </div>
+        </>
       )}
 
       {/* Pagination */}
@@ -487,7 +586,7 @@ export default function AgentsPage() {
           </p>
           <div className="flex items-center gap-1">
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
-              <ChevronLeft size={14} />
+              <ChevronLeft size={14} aria-hidden="true" />
             </Button>
             {Array.from({ length: totalPages }, (_, i) => i + 1)
               .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
@@ -506,7 +605,7 @@ export default function AgentsPage() {
                 )
               )}
             <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
-              <ChevronRight size={14} />
+              <ChevronRight size={14} aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -517,7 +616,7 @@ export default function AgentsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="copilot-agent-title" onClick={() => setShowCopilot(false)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles size={16} className="text-primary" />
+              <Sparkles size={16} className="text-primary" aria-hidden="true" />
               <h2 id="copilot-agent-title" className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
@@ -526,9 +625,10 @@ export default function AgentsPage() {
               placeholder="Describe the agent you want to build..."
               aria-label="Agent description for AI Copilot"
               rows={3}
-              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-2"
             />
-            <div className="flex gap-2">
+            {copilotError && <p role="alert" className="text-xs text-destructive mb-2">{copilotError}</p>}
+            <div className="flex gap-2 mt-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
                 {copilotLoading ? 'Generating...' : 'Generate'}
               </Button>

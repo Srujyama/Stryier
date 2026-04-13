@@ -88,7 +88,7 @@ function EngineTerminal() {
   ];
 
   return (
-    <div className="g-shell">
+    <div className="g-shell" role="region" aria-label="Workflow execution terminal animation">
       <div className="g-bar">
         <span className="g-dots"><i className="gd r"/><i className="gd y"/><i className="gd g"/></span>
         <span className="g-title">engine.py — execute_workflow()</span>
@@ -124,7 +124,7 @@ function EngineTerminal() {
               {i < NODES.length - 1 && (
                 <div style={{ display:'flex', alignItems:'center', width:36, flexShrink:0 }}>
                   <div style={{ flex:1, height:1, background: cur.node > i || cur.phase==='complete' ? NODES[i].color : '#2a2a28', transition:'background 0.5s' }}/>
-                  <svg width="5" height="8" viewBox="0 0 5 8"><path d="M0 0L5 4L0 8" fill="none" stroke={cur.node > i || cur.phase==='complete' ? NODES[i].color : '#2a2a28'} strokeWidth="1.3"/></svg>
+                  <svg width="5" height="8" viewBox="0 0 5 8" aria-hidden="true"><path d="M0 0L5 4L0 8" fill="none" stroke={cur.node > i || cur.phase==='complete' ? NODES[i].color : '#2a2a28'} strokeWidth="1.3"/></svg>
                 </div>
               )}
             </div>
@@ -185,12 +185,12 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="lp landing-root">
+    <div className="lp landing-root" role="main">
       <style>{GLOBAL_CSS}</style>
       <LandingNav />
 
       {/* ══════ HERO ══════ */}
-      <section className="lp-hero">
+      <section className="lp-hero" aria-label="Hero">
         <div className="lp-hero-aurora" />
         <div className="lp-hero-inner">
           <R>
@@ -206,15 +206,15 @@ export default function LandingPage() {
           </R>
           <R delay={200}>
             <div className="lp-hero-ctas">
-              <button onClick={() => guestLogin()} disabled={loading} className="lp-btn-fill">
-                {loading ? 'Loading...' : 'Start Free'} <ArrowRight size={15} />
+              <button onClick={() => guestLogin()} disabled={loading} className="lp-btn-fill" aria-label="Start free trial">
+                {loading ? 'Loading...' : 'Start Free'} <ArrowRight size={15} aria-hidden="true" />
               </button>
-              <Link to="/how-it-works" className="lp-btn-outline">
-                <Play size={14} /> Watch Demo
+              <Link to="/how-it-works" className="lp-btn-outline" aria-label="Watch product demo">
+                <Play size={14} aria-hidden="true" /> Watch Demo
               </Link>
             </div>
           </R>
-          {error && <div className="lp-error">{error}</div>}
+          {error && <div className="lp-error" role="alert">{error}</div>}
           <R delay={300}>
             <div className="lp-trust">
               <span className="lp-trust-label">Trusted by 500+ teams</span>
@@ -229,7 +229,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ SOCIAL PROOF METRICS ══════ */}
-      <section className="lp-metrics-section">
+      <section className="lp-metrics-section" aria-label="Platform metrics">
         <div className="lp-metrics-row">
           {[
             { value: '10,000+', label: 'Workflows Built' },
@@ -248,7 +248,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ ENGINE TERMINAL (visual centerpiece) ══════ */}
-      <section className="lp-terminal-section">
+      <section className="lp-terminal-section" aria-label="Live engine preview">
         <R>
           <p className="lp-section-label">Live Engine Preview</p>
           <h2 className="lp-section-h2">See what happens under the hood</h2>
@@ -261,7 +261,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ FEATURES GRID ══════ */}
-      <section className="lp-features-section">
+      <section className="lp-features-section" aria-label="Platform capabilities">
         <R>
           <p className="lp-section-label">Capabilities</p>
           <h2 className="lp-section-h2">Everything you need, nothing you don't</h2>
@@ -271,7 +271,7 @@ export default function LandingPage() {
             <R key={f.title} delay={i * 60}>
               <div className="lp-feature-card">
                 <div className="lp-feature-icon">
-                  <f.Icon size={20} />
+                  <f.Icon size={20} aria-hidden="true" />
                 </div>
                 <h3 className="lp-feature-title">{f.title}</h3>
                 <p className="lp-feature-desc">{f.desc}</p>
@@ -282,7 +282,7 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ COMPARISON TABLE ══════ */}
-      <section className="lp-compare-section">
+      <section className="lp-compare-section" aria-label="Feature comparison">
         <R>
           <p className="lp-section-label">Compare</p>
           <h2 className="lp-section-h2">Why teams switch from Zapier</h2>
@@ -302,10 +302,12 @@ export default function LandingPage() {
                   <tr key={row.feature} className="lp-compare-row">
                     <td className="lp-compare-td lp-compare-td-feature">{row.feature}</td>
                     <td className="lp-compare-td lp-compare-td-other">
-                      {row.zapier ? <Check size={16} className="lp-check-muted" /> : <X size={16} className="lp-x-mark" />}
+                      {row.zapier ? <Check size={16} className="lp-check-muted" aria-hidden="true" /> : <X size={16} className="lp-x-mark" aria-hidden="true" />}
+                      <span className="sr-only">{row.zapier ? 'Yes' : 'No'}</span>
                     </td>
                     <td className="lp-compare-td lp-compare-td-stryda">
-                      <Check size={16} className="lp-check-stryda" />
+                      <Check size={16} className="lp-check-stryda" aria-hidden="true" />
+                      <span className="sr-only">Yes</span>
                     </td>
                   </tr>
                 ))}
@@ -316,16 +318,16 @@ export default function LandingPage() {
       </section>
 
       {/* ══════ BOTTOM CTA ══════ */}
-      <section className="lp-cta-section">
+      <section className="lp-cta-section" aria-label="Get started">
         <div className="lp-cta-glow" />
         <R>
           <h2 className="lp-cta-h2">Ready to automate?</h2>
           <p className="lp-cta-sub">Start free — no credit card required.</p>
           <div className="lp-hero-ctas" style={{ justifyContent: 'center' }}>
-            <button onClick={() => guestLogin()} disabled={loading} className="lp-btn-fill lp-btn-fill-glow">
-              {loading ? 'Loading...' : 'Get Started'} <ArrowRight size={15} />
+            <button onClick={() => guestLogin()} disabled={loading} className="lp-btn-fill lp-btn-fill-glow" aria-label="Get started for free">
+              {loading ? 'Loading...' : 'Get Started'} <ArrowRight size={15} aria-hidden="true" />
             </button>
-            <Link to="/pricing" className="lp-btn-outline">
+            <Link to="/pricing" className="lp-btn-outline" aria-label="View pricing plans">
               View Pricing
             </Link>
           </div>

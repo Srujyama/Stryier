@@ -7,7 +7,7 @@ import {
   ArrowRight, Sparkles,
   Users, Mail, Calendar, Store, Globe,
   Table2, FileText, BarChart3, ArrowLeftRight,
-  Plug, BookTemplate, CreditCard, ClipboardList,
+  Plug, BookTemplate, CreditCard, ClipboardList, Download,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api/useApi';
@@ -121,12 +121,34 @@ export default function DashboardPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchDashboard(); }, []);
 
+  const handleExportRuns = () => {
+    if (!data.recent_runs.length) return;
+    const runs = data.recent_runs.filter(r => activityFilter === 'all' || r.status === activityFilter);
+    const headers = ['Workflow', 'Status', 'Started At', 'Cost'];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = runs.map(r => [
+      esc(r.workflow_name || r.workflow_id),
+      esc(r.status),
+      esc(r.started_at ? new Date(r.started_at).toLocaleString() : ''),
+      esc(r.total_cost ?? ''),
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `activity-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleApproval = async (id: string, action: 'approve' | 'reject') => {
     try {
       await api.approvals.decide(id, action);
       fetchDashboard();
     } catch (e) {
-      console.error('Approval action failed:', e);
+      const msg = e instanceof Error ? e.message : 'Approval action failed';
+      setError(msg);
     }
   };
 
@@ -159,12 +181,12 @@ export default function DashboardPage() {
       <div className="flex items-center justify-center h-screen">
         <div className="text-center max-w-sm">
           <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
-            <AlertCircle size={20} className="text-destructive" />
+            <AlertCircle size={20} className="text-destructive" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold mb-2">Something went wrong</h3>
           <p className="text-sm text-muted-foreground mb-6">{error}</p>
           <Button onClick={fetchDashboard} variant="outline" className="gap-2">
-            <RefreshCw size={14} /> Try again
+            <RefreshCw size={14} aria-hidden="true" /> Try again
           </Button>
         </div>
       </div>
@@ -260,8 +282,9 @@ export default function DashboardPage() {
             size="sm"
             onClick={fetchDashboard}
             className="text-muted-foreground hover:text-foreground gap-1.5 mt-1"
+            aria-label="Refresh dashboard data"
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={13} aria-hidden="true" />
             Refresh
           </Button>
         </div>
@@ -278,7 +301,7 @@ export default function DashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-start justify-between mb-4">
                 <div className={cn('w-10 h-10 rounded-full flex items-center justify-center', kpi.iconBg)}>
-                  <kpi.icon size={18} className={kpi.iconColor} />
+                  <kpi.icon size={18} className={kpi.iconColor} aria-hidden="true" />
                 </div>
               </div>
               <p className="text-3xl font-semibold tracking-tight text-foreground">{kpi.value}</p>
@@ -294,7 +317,7 @@ export default function DashboardPage() {
         <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-10 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
           <CardContent className="p-8 text-center">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500/20 to-violet-500/20 flex items-center justify-center mx-auto mb-4">
-              <Sparkles size={24} className="text-blue-600 dark:text-blue-400" />
+              <Sparkles size={24} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
             </div>
             <h2 className="text-xl font-semibold text-foreground mb-2">
               Welcome to Stryda
@@ -304,11 +327,11 @@ export default function DashboardPage() {
             </p>
             <div className="flex items-center justify-center gap-3">
               <Button onClick={() => navigate('/workflows')} className="gap-2">
-                <Plus size={15} />
+                <Plus size={15} aria-hidden="true" />
                 Create Workflow
               </Button>
               <Button variant="outline" onClick={() => navigate('/templates')} className="gap-2">
-                <BookTemplate size={15} />
+                <BookTemplate size={15} aria-hidden="true" />
                 Browse Templates
               </Button>
             </div>
@@ -324,7 +347,7 @@ export default function DashboardPage() {
             <p className="text-sm text-muted-foreground mt-0.5">Jump into building</p>
           </div>
           <Button variant="ghost" size="sm" onClick={() => navigate('/templates')} className="text-muted-foreground hover:text-foreground gap-1">
-            Browse templates <ChevronRight size={14} />
+            Browse templates <ChevronRight size={14} aria-hidden="true" />
           </Button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -340,7 +363,7 @@ export default function DashboardPage() {
             >
               <CardContent className="p-4 flex items-center gap-3">
                 <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center shrink-0', feat.bg)}>
-                  <feat.icon size={18} className={feat.color} />
+                  <feat.icon size={18} className={feat.color} aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground group-hover:text-foreground/80 truncate">{feat.label}</p>
@@ -365,14 +388,21 @@ export default function DashboardPage() {
                 <h2 className="text-lg font-semibold text-foreground">Recent Activity</h2>
                 <p className="text-sm text-muted-foreground mt-0.5">Latest workflow runs</p>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/workflows')} className="text-muted-foreground hover:text-foreground gap-1">
-                View all <ChevronRight size={14} />
-              </Button>
+              <div className="flex items-center gap-1">
+                {data.recent_runs.length > 0 && (
+                  <Button variant="ghost" size="sm" onClick={handleExportRuns} className="text-muted-foreground hover:text-foreground gap-1" aria-label="Export activity as CSV">
+                    <Download size={14} aria-hidden="true" />
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => navigate('/workflows')} className="text-muted-foreground hover:text-foreground gap-1" aria-label="View all workflows">
+                  View all <ChevronRight size={14} aria-hidden="true" />
+                </Button>
+              </div>
             </div>
 
             {/* Activity status filter tabs */}
             {data.recent_runs.length > 0 && (
-              <div className="flex items-center gap-1 mt-3 mb-2">
+              <div className="flex items-center gap-1 mt-3 mb-2" role="group" aria-label="Activity status filters">
                 {([
                   { key: 'all', label: 'All', count: data.recent_runs.length },
                   { key: 'completed', label: 'Completed', count: data.recent_runs.filter(r => r.status === 'completed').length },
@@ -382,6 +412,7 @@ export default function DashboardPage() {
                   <button
                     key={tab.key}
                     onClick={() => setActivityFilter(tab.key)}
+                    aria-pressed={activityFilter === tab.key}
                     className={cn(
                       'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
                       activityFilter === tab.key
@@ -399,7 +430,7 @@ export default function DashboardPage() {
             {data.recent_runs.length === 0 ? (
               <div className="text-center py-16">
                 <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
-                  <Activity size={20} className="text-muted-foreground/50" />
+                  <Activity size={20} className="text-muted-foreground/50" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-medium text-muted-foreground">No activity yet</p>
                 <p className="text-xs text-muted-foreground/60 mt-1">Run your first workflow to see activity here.</p>
@@ -433,7 +464,7 @@ export default function DashboardPage() {
                         <p className="text-sm font-medium text-foreground truncate">{run.workflow_name || run.workflow_id.slice(0, 12)}</p>
                         <div className="flex items-center gap-3 mt-0.5">
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Clock size={10} />
+                            <Clock size={10} aria-hidden="true" />
                             {new Date(run.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                           </span>
                           <span className="text-xs text-muted-foreground/60">{formatCost(run.total_cost)}</span>
@@ -442,7 +473,7 @@ export default function DashboardPage() {
                       <Badge variant={status.variant} className={cn('text-[11px] px-2.5 py-0.5 rounded-full font-medium', status.pulse && 'animate-pulse')}>
                         {status.label}
                       </Badge>
-                      <ArrowRight size={14} className="ml-3 text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors" />
+                      <ArrowRight size={14} className="ml-3 text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors" aria-hidden="true" />
                     </div>
                   );
                 })}
@@ -468,7 +499,7 @@ export default function DashboardPage() {
                   </p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => navigate('/approvals')} className="text-muted-foreground hover:text-foreground gap-1">
-                  View all <ChevronRight size={14} />
+                  View all <ChevronRight size={14} aria-hidden="true" />
                 </Button>
               </div>
               <div className="space-y-3">
@@ -542,7 +573,7 @@ export default function DashboardPage() {
                 className="group flex items-center gap-2.5 p-3 rounded-xl border border-border/40 cursor-pointer hover:border-border hover:bg-accent/40 hover:shadow-sm transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', feat.bg)}>
-                  <feat.icon size={15} className={feat.color} />
+                  <feat.icon size={15} className={feat.color} aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-[13px] font-medium text-foreground truncate leading-tight">{feat.label}</p>
@@ -571,7 +602,7 @@ export default function DashboardPage() {
                   aria-label={item.label}
                   className="flex items-center gap-2 p-2.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <item.icon size={14} />
+                  <item.icon size={14} aria-hidden="true" />
                   <span className="text-xs font-medium">{item.label}</span>
                 </div>
               ))}

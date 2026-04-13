@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Mail, Plus, Search, Send, FileText, Users, ChevronRight, Star, Inbox, X, MailOpen, ArrowUpDown, Download } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Mail, Plus, Search, Send, FileText, Users, ChevronLeft, ChevronRight, Star, Inbox, X, MailOpen, ArrowUpDown, Download, Trash2, Loader2, CheckCheck } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -62,6 +62,31 @@ export default function EmailPage() {
   const [newCampaign, setNewCampaign] = useState({ name: '', template_id: '', audience_filter: '', schedule: '' });
   const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'starred'>('all');
   const [inboxSortBy, setInboxSortBy] = useState<'newest' | 'oldest' | 'subject' | 'sender'>('newest');
+  const [inboxPage, setInboxPage] = useState(1);
+  const INBOX_PAGE_SIZE = 25;
+  const [confirmDeleteTemplate, setConfirmDeleteTemplate] = useState<string | null>(null);
+  const [confirmDeleteCampaign, setConfirmDeleteCampaign] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = () => {
+    setInbox(prev => prev.filter(m => !selectedIds.has(m.id)));
+    if (selectedEmail && selectedIds.has(selectedEmail.id)) setSelectedEmail(null);
+    setSelectedIds(new Set());
+  };
+
+  const handleBulkMarkRead = () => {
+    setInbox(prev => prev.map(m => selectedIds.has(m.id) ? { ...m, is_read: true } : m));
+    setSelectedIds(new Set());
+  };
 
   const filteredInbox = inbox.filter(e => {
     if (inboxFilter === 'unread' && e.is_read) return false;
@@ -86,6 +111,17 @@ export default function EmailPage() {
     starred: inbox.filter(e => e.is_starred).length,
   };
 
+  const totalInboxPages = Math.max(1, Math.ceil(filteredInbox.length / INBOX_PAGE_SIZE));
+  const safeInboxPage = Math.min(inboxPage, totalInboxPages);
+  const paginatedInbox = filteredInbox.slice(
+    (safeInboxPage - 1) * INBOX_PAGE_SIZE,
+    safeInboxPage * INBOX_PAGE_SIZE,
+  );
+
+  // Reset page when filters change
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setInboxPage(1); }, [searchQuery, inboxFilter, inboxSortBy]);
+
   const handleExportInbox = () => {
     if (filteredInbox.length === 0) return;
     const headers = ['From', 'To', 'Subject', 'Read', 'Starred', 'Sent At'];
@@ -104,6 +140,16 @@ export default function EmailPage() {
     link.download = `emails-export-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteTemplate = (id: string) => {
+    setTemplates(prev => prev.filter(t => t.id !== id));
+    setConfirmDeleteTemplate(null);
+  };
+
+  const handleDeleteCampaign = (id: string) => {
+    setCampaigns(prev => prev.filter(c => c.id !== id));
+    setConfirmDeleteCampaign(null);
   };
 
   const handleSendEmail = () => {
@@ -126,15 +172,15 @@ export default function EmailPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Mail size={20} className="text-primary" />
+            <Mail size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Email Center</h1>
             <p className="text-sm text-muted-foreground">Inbox, templates, and campaign management</p>
           </div>
         </div>
-        <Button size="sm" onClick={() => setShowCompose(true)} className="rounded-lg">
-          <Plus size={14} className="mr-1.5" /> Compose
+        <Button size="sm" onClick={() => setShowCompose(true)} className="rounded-lg" aria-label="Compose new email">
+          <Plus size={14} className="mr-1.5" aria-hidden="true" /> Compose
         </Button>
       </div>
 
@@ -144,17 +190,17 @@ export default function EmailPage() {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground">New Email</h3>
             <button onClick={() => setShowCompose(false)} aria-label="Close compose" className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
-              <X size={14} />
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
-          <Input placeholder="To" value={composeData.to} onChange={e => setComposeData(p => ({ ...p, to: e.target.value }))} className="h-9 rounded-lg" />
-          <Input placeholder="Subject" value={composeData.subject} onChange={e => setComposeData(p => ({ ...p, subject: e.target.value }))} className="h-9 rounded-lg" />
+          <Input placeholder="To" value={composeData.to} onChange={e => setComposeData(p => ({ ...p, to: e.target.value }))} className="h-9 rounded-lg" aria-label="Recipient email address" />
+          <Input placeholder="Subject" value={composeData.subject} onChange={e => setComposeData(p => ({ ...p, subject: e.target.value }))} className="h-9 rounded-lg" aria-label="Email subject" />
           <textarea value={composeData.body} onChange={e => setComposeData(p => ({ ...p, body: e.target.value }))}
             className="w-full h-40 bg-muted/20 border rounded-xl p-4 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
-            placeholder="Write your message..." />
+            placeholder="Write your message..." aria-label="Email body" />
           <div className="flex gap-2">
-            <Button size="sm" onClick={handleSendEmail} className="rounded-lg"><Send size={14} className="mr-1.5" /> Send</Button>
-            <Button size="sm" variant="ghost" onClick={() => setShowCompose(false)} className="rounded-lg">Discard</Button>
+            <Button size="sm" onClick={handleSendEmail} className="rounded-lg" aria-label="Send email"><Send size={14} className="mr-1.5" aria-hidden="true" /> Send</Button>
+            <Button size="sm" variant="ghost" onClick={() => setShowCompose(false)} className="rounded-lg" aria-label="Discard draft">Discard</Button>
           </div>
         </Card>
       )}
@@ -171,8 +217,8 @@ export default function EmailPage() {
         <TabsContent value="inbox" className="space-y-4">
           <div className="flex items-center gap-3">
             <div className="relative max-w-sm flex-1">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Search emails..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9 rounded-lg" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input placeholder="Search emails..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9 rounded-lg" aria-label="Search emails" />
             </div>
             <div className="relative">
               <select
@@ -186,11 +232,11 @@ export default function EmailPage() {
                 <option value="subject">Subject A–Z</option>
                 <option value="sender">Sender A–Z</option>
               </select>
-              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
             </div>
             {filteredInbox.length > 0 && (
-              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleExportInbox}>
-                <Download size={14} /> Export ({filteredInbox.length})
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleExportInbox} aria-label="Export emails as CSV">
+                <Download size={14} aria-hidden="true" /> Export ({filteredInbox.length})
               </Button>
             )}
             <div className="flex gap-1">
@@ -209,7 +255,7 @@ export default function EmailPage() {
                       : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
-                  <tab.icon size={12} />
+                  <tab.icon size={12} aria-hidden="true" />
                   {tab.label}
                   {tab.count > 0 && (
                     <span className={cn(
@@ -222,19 +268,40 @@ export default function EmailPage() {
             </div>
           </div>
 
+          {/* Bulk action bar */}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+              <span className="text-sm font-medium">{selectedIds.size} selected</span>
+              <Button size="sm" variant="outline" onClick={handleBulkMarkRead} className="gap-1.5 h-7 text-xs">
+                <CheckCheck size={12} aria-hidden="true" /> Mark Read
+              </Button>
+              <Button size="sm" variant="destructive" onClick={handleBulkDelete} className="gap-1.5 h-7 text-xs">
+                <Trash2 size={12} aria-hidden="true" /> Delete
+              </Button>
+              <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear selection</button>
+            </div>
+          )}
+          {filteredInbox.length > 1 && selectedIds.size === 0 && (
+            <div className="flex items-center">
+              <button onClick={() => setSelectedIds(new Set(filteredInbox.map(e => e.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+                Select all ({filteredInbox.length})
+              </button>
+            </div>
+          )}
+
           <div className="flex gap-4">
             {/* Email List */}
             <div className="flex-1 border rounded-xl overflow-hidden bg-card">
               {filteredInbox.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                   <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
-                    <Inbox size={24} className="opacity-40" />
+                    <Inbox size={24} className="opacity-40" aria-hidden="true" />
                   </div>
                   <p className="text-sm font-medium">No emails found</p>
                 </div>
               ) : (
                 <div className="divide-y">
-                  {filteredInbox.map(email => (
+                  {paginatedInbox.map(email => (
                     <button key={email.id} onClick={() => {
                       setSelectedEmail(email);
                       if (!email.is_read) setInbox(prev => prev.map(m => m.id === email.id ? { ...m, is_read: true } : m));
@@ -242,10 +309,13 @@ export default function EmailPage() {
                       className={`w-full text-left p-4 hover:bg-muted/20 transition-colors flex items-center gap-3
                         ${selectedEmail?.id === email.id ? 'bg-primary/5' : ''}
                         ${!email.is_read ? 'border-l-2 border-l-primary' : 'border-l-2 border-l-transparent'}`}>
+                      {/* Checkbox */}
+                      <input type="checkbox" checked={selectedIds.has(email.id)} onChange={() => {}} onClick={e => toggleSelect(email.id, e)} aria-label={`Select email from ${email.from}`} className="w-4 h-4 rounded border-border accent-primary shrink-0 cursor-pointer" />
+
                       {/* Star */}
                       <button onClick={e => { e.stopPropagation(); setInbox(prev => prev.map(m => m.id === email.id ? { ...m, is_starred: !m.is_starred } : m)); }}
                         className={`shrink-0 ${email.is_starred ? 'text-amber-400' : 'text-muted-foreground/20 hover:text-muted-foreground/50'} transition-colors`}>
-                        <Star size={14} fill={email.is_starred ? 'currentColor' : 'none'} />
+                        <Star size={14} fill={email.is_starred ? 'currentColor' : 'none'} aria-hidden="true" />
                       </button>
 
                       {/* Avatar */}
@@ -272,6 +342,22 @@ export default function EmailPage() {
                   ))}
                 </div>
               )}
+              {filteredInbox.length > INBOX_PAGE_SIZE && (
+                <div className="flex items-center justify-between px-4 py-2.5 border-t text-xs text-muted-foreground">
+                  <span>
+                    {(safeInboxPage - 1) * INBOX_PAGE_SIZE + 1}–{Math.min(safeInboxPage * INBOX_PAGE_SIZE, filteredInbox.length)} of {filteredInbox.length}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" disabled={safeInboxPage <= 1} onClick={() => setInboxPage(p => p - 1)} className="h-7 w-7 p-0" aria-label="Previous page">
+                      <ChevronLeft size={14} aria-hidden="true" />
+                    </Button>
+                    <span className="px-2">{safeInboxPage} / {totalInboxPages}</span>
+                    <Button variant="ghost" size="sm" disabled={safeInboxPage >= totalInboxPages} onClick={() => setInboxPage(p => p + 1)} className="h-7 w-7 p-0" aria-label="Next page">
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Email Detail */}
@@ -281,7 +367,7 @@ export default function EmailPage() {
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="font-semibold text-sm text-foreground">{selectedEmail.subject}</h3>
                     <button onClick={() => setSelectedEmail(null)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground">
-                      <X size={14} />
+                      <X size={14} aria-hidden="true" />
                     </button>
                   </div>
                   <div className="flex items-center gap-2">
@@ -306,7 +392,7 @@ export default function EmailPage() {
         <TabsContent value="sent">
           <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
             <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-              <Send size={28} className="opacity-30" />
+              <Send size={28} className="opacity-30" aria-hidden="true" />
             </div>
             <p className="text-sm font-medium">No sent emails yet</p>
             <p className="text-xs mt-1">Compose and send your first email</p>
@@ -316,7 +402,7 @@ export default function EmailPage() {
         {/* Templates */}
         <TabsContent value="templates" className="space-y-4">
           <Button size="sm" onClick={() => setShowNewTemplate(!showNewTemplate)} className="rounded-lg">
-            <Plus size={14} className="mr-1.5" /> New Template
+            <Plus size={14} className="mr-1.5" aria-hidden="true" /> New Template
           </Button>
 
           {showNewTemplate && (
@@ -348,7 +434,7 @@ export default function EmailPage() {
           {templates.length === 0 && !showNewTemplate ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
-                <FileText size={24} className="opacity-40" />
+                <FileText size={24} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No templates yet</p>
               <p className="text-xs mt-1">Create reusable email templates with variables</p>
@@ -361,7 +447,7 @@ export default function EmailPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                        <FileText size={14} className="text-primary" />
+                        <FileText size={14} className="text-primary" aria-hidden="true" />
                       </div>
                       <h3 className="font-semibold text-sm text-foreground">{t.name}</h3>
                     </div>
@@ -374,6 +460,11 @@ export default function EmailPage() {
                   </div>
                   <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{t.body}</p>
                 </div>
+                <div className="px-5 py-3 border-t bg-muted/10 flex items-center justify-end">
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteTemplate(t.id)} aria-label={`Delete template ${t.name}`} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive">
+                    <Trash2 size={12} aria-hidden="true" />
+                  </Button>
+                </div>
               </Card>
             ))}
           </div>
@@ -383,7 +474,7 @@ export default function EmailPage() {
         {/* Campaigns */}
         <TabsContent value="campaigns" className="space-y-4">
           <Button size="sm" onClick={() => { setShowCampaignWizard(true); setCampaignStep(0); }} className="rounded-lg">
-            <Plus size={14} className="mr-1.5" /> New Campaign
+            <Plus size={14} className="mr-1.5" aria-hidden="true" /> New Campaign
           </Button>
 
           {showCampaignWizard && (
@@ -400,7 +491,7 @@ export default function EmailPage() {
                       {i + 1}
                     </div>
                     <span className={`text-xs ${campaignStep >= i ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>{step}</span>
-                    {i < 3 && <ChevronRight size={12} className="text-muted-foreground/30 mx-1" />}
+                    {i < 3 && <ChevronRight size={12} className="text-muted-foreground/30 mx-1" aria-hidden="true" />}
                   </div>
                 ))}
               </div>
@@ -445,7 +536,7 @@ export default function EmailPage() {
           {campaigns.length === 0 && !showCampaignWizard ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <div className="w-14 h-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-3">
-                <Users size={24} className="opacity-40" />
+                <Users size={24} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No campaigns yet</p>
               <p className="text-xs mt-1">Create your first email campaign to reach your audience</p>
@@ -461,6 +552,7 @@ export default function EmailPage() {
                   <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Sent</th>
                   <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Open Rate</th>
                   <th className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Scheduled</th>
+                  <th className="p-3 w-10"></th>
                 </tr>
               </thead>
               <tbody>
@@ -483,6 +575,11 @@ export default function EmailPage() {
                       </div>
                     </td>
                     <td className="p-3 text-muted-foreground text-xs">{c.scheduled_at ? new Date(c.scheduled_at).toLocaleString() : '-'}</td>
+                    <td className="p-3">
+                      <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteCampaign(c.id)} aria-label={`Delete campaign ${c.name}`} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive">
+                        <Trash2 size={12} aria-hidden="true" />
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -491,6 +588,54 @@ export default function EmailPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* Delete template confirmation */}
+      {confirmDeleteTemplate && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteTemplate(null)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-template-title" className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 id="delete-template-title" className="text-lg font-semibold">Delete template</h2>
+                  <p className="text-xs text-muted-foreground">{templates.find(t => t.id === confirmDeleteTemplate)?.name || 'This template'}</p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">Are you sure? This cannot be undone.</p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={() => handleDeleteTemplate(confirmDeleteTemplate)} className="flex-1"><Trash2 size={14} aria-hidden="true" /> Delete</Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteTemplate(null)} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete campaign confirmation */}
+      {confirmDeleteCampaign && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteCampaign(null)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-campaign-title" className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <Trash2 size={18} className="text-destructive" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 id="delete-campaign-title" className="text-lg font-semibold">Delete campaign</h2>
+                  <p className="text-xs text-muted-foreground">{campaigns.find(c => c.id === confirmDeleteCampaign)?.name || 'This campaign'}</p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground mb-5">Are you sure? This cannot be undone.</p>
+              <div className="flex gap-2">
+                <Button variant="destructive" onClick={() => handleDeleteCampaign(confirmDeleteCampaign)} className="flex-1"><Trash2 size={14} aria-hidden="true" /> Delete</Button>
+                <Button variant="outline" onClick={() => setConfirmDeleteCampaign(null)} className="flex-1">Cancel</Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

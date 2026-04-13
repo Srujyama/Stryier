@@ -34,11 +34,11 @@ export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer style={{ background: 'var(--lp-bg)', borderTop: '1px solid var(--lp-border)' }}>
+    <footer style={{ background: 'var(--lp-bg)', borderTop: '1px solid var(--lp-border)' }} role="contentinfo" aria-label="Site footer">
       <div className="max-w-[1080px] mx-auto px-6 py-16">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-12 mb-16">
           <div className="md:col-span-2">
-            <Link to="/" className="flex items-center gap-2.5 mb-4">
+            <Link to="/" className="flex items-center gap-2.5 mb-4" aria-label="Stryda home">
               <LogoIcon size={24} />
               <span className="text-[15px] font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
             </Link>
@@ -77,11 +77,11 @@ export default function Footer() {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4" style={{ borderTop: '1px solid var(--lp-border)' }}>
           <p className="text-xs" style={{ color: 'var(--lp-subtle)' }}>&copy; {year} Stryda Inc. All rights reserved.</p>
-          <div className="flex items-center gap-6 text-xs" style={{ color: 'var(--lp-subtle)' }}>
+          <nav className="flex items-center gap-6 text-xs" aria-label="Legal links" style={{ color: 'var(--lp-subtle)' }}>
             <Link to="/" className="transition-colors hover:opacity-80">Privacy</Link>
             <Link to="/" className="transition-colors hover:opacity-80">Terms</Link>
             <Link to="/" className="transition-colors hover:opacity-80">Security</Link>
-          </div>
+          </nav>
         </div>
       </div>
     </footer>

@@ -38,8 +38,9 @@ export default function NewUserOnboarding() {
   useEffect(() => {
     if (!user || user.isGuest) { setLoading(false); return; }
     getOnboardingStatus()
-      .then(completed => { if (!completed) setVisible(true); setLoading(false); })
-      .catch(() => setLoading(false));
+      .then(completed => { if (!completed) setVisible(true); })
+      .catch(e => { if (import.meta.env.DEV) console.error('[Onboarding] status check failed:', e); })
+      .finally(() => setLoading(false));
   }, [user]);
 
   const handleSaveKey = useCallback(async () => {
@@ -75,7 +76,7 @@ export default function NewUserOnboarding() {
   if (loading || !visible || !user || user.isGuest) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60" role="dialog" aria-modal="true" aria-label="Account onboarding">
       <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
 
         {/* ── Step 1: Welcome ── */}
@@ -108,7 +109,7 @@ export default function NewUserOnboarding() {
             </div>
 
             {/* Provider selector */}
-            <div className="flex gap-2 mb-4">
+            <div className="flex gap-2 mb-4" role="group" aria-label="AI provider selection">
               {([
                 { id: 'anthropic' as const, label: 'Anthropic', placeholder: 'sk-ant-...' },
                 { id: 'openai' as const, label: 'OpenAI', placeholder: 'sk-proj-...' },
@@ -117,6 +118,7 @@ export default function NewUserOnboarding() {
                 <button
                   key={p.id}
                   onClick={() => { setProvider(p.id); setApiKey(''); setError(''); setSaved(false); }}
+                  aria-pressed={provider === p.id}
                   className={`flex-1 py-2 text-xs rounded-lg border transition-colors ${
                     provider === p.id
                       ? 'border-violet-500/40 bg-violet-500/10 text-foreground'
@@ -136,10 +138,11 @@ export default function NewUserOnboarding() {
               placeholder={provider === 'anthropic' ? 'sk-ant-api03-...' : provider === 'openai' ? 'sk-proj-...' : 'AIza...'}
               className="font-mono mb-2"
               disabled={saving || saved}
+              aria-label={`${provider} API key`}
             />
 
-            {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
-            {saved && <p className="text-xs text-emerald-400 mb-2 flex items-center gap-1"><Check size={12} /> key verified and saved</p>}
+            {error && <p role="alert" className="text-xs text-red-400 mb-2">{error}</p>}
+            {saved && <p role="status" className="text-xs text-emerald-400 mb-2 flex items-center gap-1"><Check size={12} /> key verified and saved</p>}
 
             <div className="flex gap-2 mt-4">
               <Button onClick={handleSaveKey} disabled={!apiKey.trim() || saving || saved} className="flex-1">
@@ -196,9 +199,9 @@ export default function NewUserOnboarding() {
         )}
 
         {/* Progress dots */}
-        <div className="px-8 pb-4 flex justify-center gap-1.5">
+        <div className="px-8 pb-4 flex justify-center gap-1.5" role="group" aria-label={`Step ${step === 'welcome' ? 1 : step === 'apikey' ? 2 : 3} of 3`}>
           {(['welcome', 'apikey', 'choose'] as Step[]).map(s => (
-            <div key={s} className={`w-1.5 h-1.5 rounded-full transition-colors ${s === step ? 'bg-violet-500' : 'bg-muted'}`} />
+            <div key={s} className={`w-1.5 h-1.5 rounded-full transition-colors ${s === step ? 'bg-violet-500' : 'bg-muted'}`} aria-hidden="true" />
           ))}
         </div>
       </div>
