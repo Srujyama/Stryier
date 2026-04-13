@@ -106,7 +106,7 @@ export default function AgentsPage() {
     setLoading(true);
     setError(null);
     apiFetch<{ agents: Agent[]; total: number } | Agent[]>('/api/agents')
-      .then(res => setAgents(Array.isArray(res) ? res : res.agents))
+      .then(res => setAgents(Array.isArray(res) ? res : res.agents ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load agents');
         setAgents([]);

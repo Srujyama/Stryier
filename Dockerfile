@@ -27,7 +27,9 @@ COPY --from=frontend /app/dist /app/dist
 RUN useradd -m -u 1000 appuser
 
 # Create persistent data directory (mounted as a host volume in production)
-RUN mkdir -p /data && chown appuser:appuser /data
+# Also give appuser ownership of the app directory (for local data/files dirs)
+RUN mkdir -p /data && chown appuser:appuser /data \
+    && chown -R appuser:appuser /app/backend
 
 WORKDIR /app/backend
 

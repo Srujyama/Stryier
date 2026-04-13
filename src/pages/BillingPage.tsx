@@ -217,7 +217,8 @@ export default function BillingPage() {
           headers: authHeaders(token),
         });
         if (res.ok) {
-          setActiveAddons(await res.json());
+          const data = await res.json();
+          setActiveAddons(Array.isArray(data) ? data : data.addons ?? []);
         } else {
           addFetchError('addons', new Error(`HTTP ${res.status}`));
         }
