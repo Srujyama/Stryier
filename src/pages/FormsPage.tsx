@@ -412,8 +412,8 @@ export default function FormsPage() {
         <div className="text-center py-20">
           <FileText size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No forms yet</h3>
-          <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-            Create your first form to start collecting data and triggering workflows
+          <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
+            Forms collect data and trigger workflows automatically. Example: a contact form that kicks off your lead qualification pipeline.
           </p>
           <Button onClick={() => setShowCreate(true)}>
             <Plus size={14} aria-hidden="true" /> Create Form

@@ -416,8 +416,8 @@ export default function TablesPage() {
         <div className="text-center py-20">
           <Database size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No tables yet</h3>
-          <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-            Create your first table to start storing structured data
+          <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
+            Tables are structured data stores — like spreadsheets that your workflows can read and write. Example: a leads table that your qualification workflow populates.
           </p>
           <Button onClick={() => setShowCreate(true)}>
             <Plus size={14} aria-hidden="true" /> Create Table

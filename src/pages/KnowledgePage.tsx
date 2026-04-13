@@ -367,7 +367,8 @@ export default function KnowledgePage() {
                 {tree.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">
                     <FolderOpen size={24} className="mx-auto mb-2 opacity-30" aria-hidden="true" />
-                    <p className="text-xs">No pages yet</p>
+                    <p className="text-xs font-medium">No knowledge pages yet</p>
+                    <p className="text-xs mt-1.5 px-2 leading-relaxed">Upload documents, paste text, or scrape URLs. Your AI agents and chatbots will use this as context. Example: upload your product docs so your support bot can answer questions.</p>
                   </div>
                 )}
                 {tree.map(p => (

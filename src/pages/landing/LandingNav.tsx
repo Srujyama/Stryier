@@ -37,8 +37,8 @@ export default function LandingNav() {
         aria-label="Main navigation"
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
         style={{
-          background: 'var(--lp-bg)',
-          borderBottom: '1px solid var(--lp-border)',
+          background: 'var(--lp-bg, #FAFAF8)',
+          borderBottom: '1px solid var(--lp-border, #e5e5e0)',
         }}
       >
         <div className="max-w-[1080px] mx-auto px-6 h-14 flex items-center justify-between">

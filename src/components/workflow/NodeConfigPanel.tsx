@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ScheduleBuilder from './ScheduleBuilder';
 import {
   X, Shield, Bot, DollarSign, Trash2, Globe, Clock, GitBranch, ArrowRight, Zap,
   Copy, Check, Key, Link2, Loader2,
@@ -475,6 +476,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={3}
                 className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="You are a helpful AI assistant..." />
+              <p className="text-[9px] text-zinc-600 mt-1">Sets the AI's role and behavior. Example: "You are a customer support agent. Be concise and helpful."</p>
             </div>
 
             <div>
@@ -482,7 +484,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
                 className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none resize-none"
                 placeholder="What should this AI step do? Use {{nodeId}} to reference previous outputs." />
-              <p className="text-[10px] text-zinc-600 mt-1">Context from previous nodes is automatically injected.</p>
+              <p className="text-[9px] text-zinc-600 mt-1">The instruction for this step. Use <code className="text-[9px] bg-zinc-500/10 px-1 rounded">{'{{nodeId.output}}'}</code> to reference data from previous nodes.</p>
             </div>
 
             <div>
@@ -491,6 +493,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               </label>
               <input type="number" value={maxTokens} onChange={(e) => setMaxTokens(Number(e.target.value))} min={100} max={4096}
                 className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
+              <p className="text-[9px] text-zinc-600 mt-0.5">Maximum length of the AI's response. 1 token ≈ 4 characters. 2048 is good for most tasks.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -499,14 +502,14 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                 <input type="number" value={temperature ?? ''} onChange={(e) => setTemperature(e.target.value ? Number(e.target.value) : undefined)}
                   min={0} max={1} step={0.1} placeholder="Default"
                   className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
-                <p className="text-[9px] text-zinc-600 mt-0.5">0 = precise, 1 = creative</p>
+                <p className="text-[9px] text-zinc-600 mt-0.5">0 = factual & consistent. 1 = creative & varied. Default is best for most tasks.</p>
               </div>
               <div>
                 <label className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5 block">Top P</label>
                 <input type="number" value={topP ?? ''} onChange={(e) => setTopP(e.target.value ? Number(e.target.value) : undefined)}
                   min={0} max={1} step={0.1} placeholder="Default"
                   className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
-                <p className="text-[9px] text-zinc-600 mt-0.5">Nucleus sampling</p>
+                <p className="text-[9px] text-zinc-600 mt-0.5">Controls response diversity. Leave as default unless you know what you're doing.</p>
               </div>
             </div>
           </>
@@ -523,6 +526,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               <input value={conditionField} onChange={(e) => setConditionField(e.target.value)}
                 className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. ai-1.text, trigger-1.amount" />
+              <p className="text-[9px] text-zinc-500/50 mt-0.5">Reference a value from a previous node. Format: nodeId.field</p>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Operator</label>
@@ -613,18 +617,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'schedule' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><CalendarClock size={12} aria-hidden="true" /> Schedule</div>
-            <div>
-              <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cron Expression</label>
-              <input value={cronExpression} onChange={(e) => setCronExpression(e.target.value)}
-                className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
-                placeholder="0 9 * * *" />
-            </div>
-            <div className="flex gap-1 flex-wrap">
-              {[{ label: 'Every min', value: '* * * * *' }, { label: 'Hourly', value: '0 * * * *' }, { label: 'Daily 9am', value: '0 9 * * *' }, { label: 'Weekly', value: '0 9 * * 1' }].map(p => (
-                <button key={p.value} onClick={() => setCronExpression(p.value)}
-                  className={clsx('px-2 py-1 text-[10px] rounded-lg border transition-colors', cronExpression === p.value ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>{p.label}</button>
-              ))}
-            </div>
+            <ScheduleBuilder value={cronExpression} onChange={setCronExpression} />
           </div>
         )}
 

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
-import { ArrowRight, Check, X, Key, Shield, DollarSign, Cpu, GitBranch, Zap, Bot, Brain, Code } from 'lucide-react';
+import { ArrowRight, Check, X, Key, Shield, DollarSign, Cpu, GitBranch, Zap, Bot, Brain, Code, Lock, FileSearch, Activity } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import LandingNav from './landing/LandingNav';
 import Footer from '../components/common/Footer';
@@ -96,9 +96,12 @@ export default function LandingPage() {
       {/* Pillars */}
       <section className="p-s">
         {[
-          { Icon: Key, t: 'Bring your own keys', b: 'Use your Anthropic, OpenAI, or Google keys. No markup. Encrypted at rest.' },
+          { Icon: Key, t: 'Bring your own keys', b: 'Use your Anthropic, OpenAI, or Google keys. No markup. Encrypted at rest with Fernet.' },
           { Icon: Shield, t: 'Human-in-the-loop', b: 'Approval gates on any step. Slack & email notifications. Timeout policies.' },
-          { Icon: DollarSign, t: 'Cost control', b: 'Per-run budgets. Real-time token tracking. Kill switch if spend spikes.' },
+          { Icon: DollarSign, t: 'Cost control', b: 'Per-run, daily, and monthly budgets. Real-time token tracking. Kill switch.' },
+          { Icon: Lock, t: 'AI Governance', b: 'Guardrails, permission scopes, sandbox mode, and kill switches per agent.' },
+          { Icon: FileSearch, t: 'Audit trail', b: 'Immutable logs of every AI decision, approval, and action. Compliance-ready.' },
+          { Icon: Activity, t: 'Run monitoring', b: 'Real-time execution logs. Per-node cost breakdown. Error tracking with Sentry.' },
         ].map((p,i)=>(
           <R key={p.t} d={i*50}>
             <div className="p-card">
@@ -166,14 +169,33 @@ export default function LandingPage() {
 
       {/* Compare */}
       <section className="c-s">
-        <R><h2 className="sec-h">What Zapier can't do</h2></R>
+        <R><h2 className="sec-h">How we compare</h2></R>
         <R d={60}>
           <div className="c-wrap">
             <table className="c-tbl">
-              <thead><tr><th className="c-th">Capability</th><th className="c-th c-thc">Zapier</th><th className="c-th c-thc c-ths">Stryda</th></tr></thead>
+              <thead><tr>
+                <th className="c-th" style={{width:'40%'}}>Capability</th>
+                <th className="c-th c-thc" style={{width:'15%'}}>Zapier</th>
+                <th className="c-th c-thc" style={{width:'15%'}}>n8n</th>
+                <th className="c-th c-thc c-ths" style={{width:'15%'}}>Stryda</th>
+              </tr></thead>
               <tbody>
-                {['AI-native workflow engine','Human approval gates','Per-run cost tracking','Bring your own API keys','Self-hostable (Docker)','Built-in CRM & memory'].map(f=>(
-                  <tr key={f} className="c-tr"><td className="c-td">{f}</td><td className="c-td c-tdc"><X size={14} className="c-x"/></td><td className="c-td c-tdc c-tds"><Check size={14} className="c-ck"/></td></tr>
+                {([
+                  ['AI-native workflows', false, false, true],
+                  ['Human approval gates', false, false, true],
+                  ['Per-run cost tracking', false, false, true],
+                  ['BYOK (bring your own keys)', false, false, true],
+                  ['AI governance & guardrails', false, false, true],
+                  ['Audit trail', false, false, true],
+                  ['Self-hostable', false, true, true],
+                  ['Visual builder', true, true, true],
+                ] as [string, boolean, boolean, boolean][]).map(([f, z, n, s])=>(
+                  <tr key={f} className="c-tr">
+                    <td className="c-td">{f}</td>
+                    <td className="c-td c-tdc">{z ? <Check size={14} className="c-ck-m"/> : <X size={14} className="c-x"/>}</td>
+                    <td className="c-td c-tdc">{n ? <Check size={14} className="c-ck-m"/> : <X size={14} className="c-x"/>}</td>
+                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck"/></td>
+                  </tr>
                 ))}
               </tbody>
             </table>
@@ -293,7 +315,7 @@ const CSS = `
 @media(max-width:500px){.f-grid{grid-template-columns:1fr}}
 
 /* Compare */
-.c-s{max-width:500px;margin:0 auto;padding:3rem 1.5rem}
+.c-s{max-width:600px;margin:0 auto;padding:3rem 1.5rem}
 .c-wrap{border:1px solid var(--lp-border);border-radius:10px;overflow:hidden;background:var(--lp-card-bg);margin-top:1rem}
 .c-tbl{width:100%;border-collapse:collapse;font-size:13px}
 .c-th{padding:10px 14px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);border-bottom:1px solid var(--lp-border);text-align:left}
@@ -306,6 +328,7 @@ const CSS = `
 .c-tr:last-child .c-td{border-bottom:none}
 .c-x{color:var(--lp-subtle);opacity:0.25}
 .c-ck{color:#8b5cf6}
+.c-ck-m{color:var(--lp-subtle);opacity:0.5}
 
 /* CTA */
 .cta{padding:4rem 1.5rem;text-align:center;border-top:1px solid var(--lp-border)}
