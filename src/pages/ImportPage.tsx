@@ -4,14 +4,12 @@ import {
   Upload, FileJson, ArrowRight, Check, AlertTriangle,
   ArrowLeftRight, ArrowLeft, Loader2, X, Workflow,
 } from 'lucide-react';
-import { auth } from '../lib/firebase';
 import { guardDemo } from '../lib/demoGuard';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Textarea } from '../components/ui/textarea';
-
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,22 +38,6 @@ interface ImportResult {
   workflow_name?: string;
   message?: string;
   errors?: string[];
-}
-
-// ── API helper ───────────────────────────────────────────────────────────────
-
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...options?.headers,
-    },
-  });
-  if (!res.ok) throw new Error(`API error ${res.status}`);
-  return res.json();
 }
 
 // ── Source configs ────────────────────────────────────────────────────────────

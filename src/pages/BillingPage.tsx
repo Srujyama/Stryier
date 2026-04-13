@@ -5,6 +5,7 @@ import {
   ChevronDown, ChevronUp, ExternalLink, Clock, DollarSign, Activity,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
+import { waitForAuth } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
@@ -107,14 +108,7 @@ function getBackendUrl() {
 
 async function getAuthToken(): Promise<string | undefined> {
   const { auth } = await import('../lib/firebase');
-  // Wait for Firebase auth to be ready if currentUser is not yet set
-  if (!auth.currentUser) {
-    await new Promise<void>((resolve) => {
-      const unsub = auth.onAuthStateChanged(() => { unsub(); resolve(); });
-      // Don't wait forever — resolve after 3s even if no user
-      setTimeout(() => resolve(), 3000);
-    });
-  }
+  await waitForAuth();
   return auth.currentUser?.getIdToken();
 }
 

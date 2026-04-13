@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Globe, Plus, Search, Trash2, Play, Copy, Check, Loader2, ChevronDown, ChevronRight, ChevronLeft, Zap, X, Shield, Activity, AlertCircle, ArrowUpDown, Download } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
-import { auth } from '../lib/firebase';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -25,15 +25,6 @@ interface GatewayLog {
   duration_ms: number; created_at: string;
 }
 
-async function apiFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers ?? {}) },
-  });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
-  return res.json();
-}
 
 const METHOD_COLORS: Record<string, string> = {
   GET: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
