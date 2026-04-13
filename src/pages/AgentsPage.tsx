@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bot, Plus, Loader2, Search, Trash2, Clock, Cpu, Plug, Sparkles, ChevronLeft, ChevronRight, ArrowUpDown, Download, Copy } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
+import AiKeyGate from '../components/common/AiKeyGate';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -268,6 +269,7 @@ export default function AgentsPage() {
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      <AiKeyGate>{null}</AiKeyGate>
       {/* Page header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">

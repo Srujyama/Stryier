@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { GitBranch, Plus, Play, Shield, Trash2, Loader2, Search, Copy, Sparkles, Clock, ChevronLeft, ChevronRight, ArrowUpDown, X, Download } from 'lucide-react';
 import AICopilot from '../components/workflow/AICopilot';
 import { guardDemo } from '../lib/demoGuard';
+import AiKeyGate from '../components/common/AiKeyGate';
 import { useApi } from '../api/useApi';
 import type { WorkflowOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -221,6 +222,7 @@ export default function WorkflowsPage() {
 
   return (
     <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      <AiKeyGate>{null}</AiKeyGate>
       {/* Page header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">

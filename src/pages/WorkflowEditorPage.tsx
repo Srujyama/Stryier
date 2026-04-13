@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { guardDemo } from '../lib/demoGuard';
+import AiKeyGate from '../components/common/AiKeyGate';
 import {
   ArrowLeft, ArrowDown, Play, Settings, AlertCircle, Check,
   Clock, DollarSign, X, ChevronRight, Pause, XCircle, CheckCircle2,
