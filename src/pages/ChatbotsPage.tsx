@@ -426,8 +426,8 @@ export default function ChatbotsPage() {
         <div className="text-center py-20">
           <MessageSquare size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No chatbots yet</h3>
-          <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-            Create your first AI chatbot to embed on your website or app
+          <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
+            Build AI chatbots trained on your data. Embed them on your website or use via API. Example: a customer support bot that answers questions from your docs.
           </p>
           <Button onClick={() => setShowCreate(true)} className="gap-1.5">
             <Plus size={14} aria-hidden="true" /> Create Chatbot

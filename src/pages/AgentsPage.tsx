@@ -462,8 +462,8 @@ export default function AgentsPage() {
         <div className="text-center py-20">
           <Bot size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No agents yet</h3>
-          <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-            Create your first AI agent to automate tasks across your connected apps
+          <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
+            Agents are autonomous AI assistants that can use tools, remember context, and take actions. Example: a support agent that reads tickets, looks up orders, and drafts responses.
           </p>
           <Button onClick={() => setShowCreate(true)}>
             <Plus size={14} aria-hidden="true" /> Create Agent
