@@ -239,7 +239,8 @@ export default function BillingPage() {
           headers: authHeaders(token),
         });
         if (res.ok) {
-          setInvoices(await res.json());
+          const data = await res.json();
+          setInvoices(Array.isArray(data) ? data : data.items ?? data.invoices ?? []);
         } else {
           // Invoices endpoint might not exist yet -- degrade gracefully
           if (import.meta.env.DEV) console.warn('[BillingPage] invoices endpoint returned', res.status);
