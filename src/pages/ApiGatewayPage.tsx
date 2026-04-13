@@ -124,8 +124,8 @@ export default function ApiGatewayPage() {
   };
 
   useEffect(() => {
-    apiFetch<ApiEndpointItem[]>('/api/gateway/endpoints')
-      .then(setEndpoints)
+    apiFetch<ApiEndpointItem[] | { endpoints: ApiEndpointItem[] }>('/api/gateway/endpoints')
+      .then(data => setEndpoints(Array.isArray(data) ? data : data.endpoints ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load endpoints');
         if (import.meta.env.DEV) console.error('[ApiGatewayPage] Fetch error:', e);

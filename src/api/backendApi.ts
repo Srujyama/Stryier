@@ -103,5 +103,5 @@ export const backendWorkflows = {
 
   /** List all runs for a workflow from the backend. */
   listRuns: (workflowId: string): Promise<RunOut[]> =>
-    apiFetch<RunOut[]>(`/api/workflows/${workflowId}/runs`),
+    apiFetch<RunOut[] | { items: RunOut[] }>(`/api/workflows/${workflowId}/runs`).then(data => Array.isArray(data) ? data : data.items ?? []),
 };
