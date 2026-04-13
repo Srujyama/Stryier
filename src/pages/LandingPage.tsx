@@ -42,8 +42,8 @@ export default function LandingPage() {
         </R>
         <R d={120}>
           <div className="h-c">
-            <button onClick={() => guestLogin()} disabled={loading} className="btn-p">{loading ? 'Loading...' : 'Start Building'} <ArrowRight size={14}/></button>
-            <Link to="/login" className="btn-g">Sign In</Link>
+            <button onClick={() => guestLogin()} disabled={loading} className="btn-p" aria-label={loading ? 'Loading demo' : 'Start building with a free demo'}>{loading ? 'Loading...' : 'Start Building'} <ArrowRight size={14} aria-hidden="true"/></button>
+            <Link to="/login" className="btn-g" aria-label="Sign in to your account">Sign In</Link>
           </div>
         </R>
         {error && <p className="h-err">{error}</p>}
@@ -52,7 +52,7 @@ export default function LandingPage() {
       {/* Product UI */}
       <section className="ui-s">
         <R>
-          <div className="ui-frame">
+          <div className="ui-frame" aria-hidden="true">
             <div className="ui-bar"><div className="ui-dots"><i/><i/><i/></div><span className="ui-url">stryda.ai/workflows/lead-qualifier</span></div>
             <div className="ui-body">
               <div className="ui-sidebar">
@@ -105,7 +105,7 @@ export default function LandingPage() {
         ].map((p,i)=>(
           <R key={p.t} d={i*50}>
             <div className="p-card">
-              <div className="p-icon"><p.Icon size={18}/></div>
+              <div className="p-icon"><p.Icon size={18} aria-hidden="true"/></div>
               <h3 className="p-t">{p.t}</h3>
               <p className="p-b">{p.b}</p>
             </div>
@@ -159,7 +159,7 @@ export default function LandingPage() {
           ].map((f,i)=>(
             <R key={f.t} d={i*30}>
               <div className="f-item">
-                <f.icon size={15} className="f-icon"/>
+                <f.icon size={15} className="f-icon" aria-hidden="true"/>
                 <div><div className="f-t">{f.t}</div><div className="f-d">{f.d}</div></div>
               </div>
             </R>
@@ -172,12 +172,12 @@ export default function LandingPage() {
         <R><h2 className="sec-h">How we compare</h2></R>
         <R d={60}>
           <div className="c-wrap">
-            <table className="c-tbl">
+            <table className="c-tbl" role="table" aria-label="Feature comparison between Stryda, Zapier, and n8n">
               <thead><tr>
-                <th className="c-th" style={{width:'40%'}}>Capability</th>
-                <th className="c-th c-thc" style={{width:'15%'}}>Zapier</th>
-                <th className="c-th c-thc" style={{width:'15%'}}>n8n</th>
-                <th className="c-th c-thc c-ths" style={{width:'15%'}}>Stryda</th>
+                <th scope="col" className="c-th" style={{width:'40%'}}>Capability</th>
+                <th scope="col" className="c-th c-thc" style={{width:'15%'}}>Zapier</th>
+                <th scope="col" className="c-th c-thc" style={{width:'15%'}}>n8n</th>
+                <th scope="col" className="c-th c-thc c-ths" style={{width:'15%'}}>Stryda</th>
               </tr></thead>
               <tbody>
                 {([
@@ -191,10 +191,10 @@ export default function LandingPage() {
                   ['Visual builder', true, true, true],
                 ] as [string, boolean, boolean, boolean][]).map(([f, z, n, s])=>(
                   <tr key={f} className="c-tr">
-                    <td className="c-td">{f}</td>
-                    <td className="c-td c-tdc">{z ? <Check size={14} className="c-ck-m"/> : <X size={14} className="c-x"/>}</td>
-                    <td className="c-td c-tdc">{n ? <Check size={14} className="c-ck-m"/> : <X size={14} className="c-x"/>}</td>
-                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck"/></td>
+                    <th scope="row" className="c-td">{f}</th>
+                    <td className="c-td c-tdc">{z ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
+                    <td className="c-td c-tdc">{n ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
+                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck" aria-hidden="true"/><span className="sr-only">Yes</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -208,7 +208,7 @@ export default function LandingPage() {
         <R>
           <h2 className="sec-h">Start free. No credit card.</h2>
           <div className="h-c" style={{marginTop:'1.5rem'}}>
-            <button onClick={() => guestLogin()} disabled={loading} className="btn-p btn-glow">{loading ? 'Loading...' : 'Get Started'} <ArrowRight size={14}/></button>
+            <button onClick={() => guestLogin()} disabled={loading} className="btn-p btn-glow" aria-label={loading ? 'Loading demo' : 'Get started with a free demo'}>{loading ? 'Loading...' : 'Get Started'} <ArrowRight size={14} aria-hidden="true"/></button>
           </div>
         </R>
       </section>

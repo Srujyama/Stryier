@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   Shield,
   Clock,
@@ -55,7 +55,8 @@ const priorityConfig: Record<PriorityLevel, { label: string; color: string; dotC
 // ── SLA Timer ──
 
 function getWaitTime(createdAt: string): { text: string; level: 'ok' | 'warning' | 'critical' } {
-  const ms = Date.now() - new Date(createdAt).getTime();
+  const parsed = new Date(createdAt).getTime();
+  const ms = Number.isNaN(parsed) ? 0 : Date.now() - parsed;
   const minutes = Math.floor(ms / 60000);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
@@ -84,6 +85,14 @@ const slaBgColors = {
   critical: 'bg-red-500/10',
 };
 
+// ── Safe date formatter ──
+
+function safeDate(d: string | null | undefined): Date | null {
+  if (!d) return null;
+  const parsed = new Date(d);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 // ── Main Component ──
 
 export default function ApprovalsPage() {
@@ -106,6 +115,8 @@ export default function ApprovalsPage() {
   const [page, setPage] = useState(1);
   const [, setTick] = useState(0);
   const api = useApi();
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   // Tick every 30s to update SLA timers
   useEffect(() => {
@@ -118,34 +129,40 @@ export default function ApprovalsPage() {
     setLoadError(null);
     try {
       const [pRaw, allRaw]: [any, any] = await Promise.all([api.approvals.listPending(), api.approvals.listAll()]);
+      if (!mountedRef.current) return;
       const p: ApprovalOut[] = Array.isArray(pRaw) ? pRaw : pRaw.items ?? [];
       const all: ApprovalOut[] = Array.isArray(allRaw) ? allRaw : allRaw.items ?? [];
       setPending(p);
       setHistory(all.filter(a => a.status !== 'pending'));
     } catch (e) {
+      if (!mountedRef.current) return;
       setLoadError((e as Error).message || 'Failed to load approvals');
-    } finally { setLoading(false); }
+    } finally { if (mountedRef.current) setLoading(false); }
   }, [api.approvals]);
 
   useEffect(() => { load(); }, [load]);
 
   const handleDecision = async (id: string, action: 'approve' | 'reject') => {
+    if (decidingId !== null || batchDeciding) return;
     if (!guardDemo('approve requests')) return;
     setDecidingId(id);
     try {
       const notes = decisionNotes[id]?.trim() || undefined;
       await api.approvals.decide(id, action, notes);
+      if (!mountedRef.current) return;
       setSelectedIds(prev => { const next = new Set(prev); next.delete(id); return next; });
       setDecisionNotes(prev => { const next = { ...prev }; delete next[id]; return next; });
       setExpandedId(null);
       load();
     } catch (e) {
+      if (!mountedRef.current) return;
       if (import.meta.env.DEV) console.error('Approval decision failed:', e);
       setActionError((e as Error).message || 'Failed to process approval');
-    } finally { setDecidingId(null); }
+    } finally { if (mountedRef.current) setDecidingId(null); }
   };
 
   const handleBatchDecision = async (action: 'approve' | 'reject') => {
+    if (batchDeciding || decidingId !== null) return;
     if (!guardDemo('approve requests')) return;
     if (selectedIds.size === 0) return;
     setBatchDeciding(true);
@@ -154,13 +171,15 @@ export default function ApprovalsPage() {
         const notes = decisionNotes[id]?.trim() || undefined;
         return api.approvals.decide(id, action, notes);
       }));
+      if (!mountedRef.current) return;
       setSelectedIds(new Set());
       setDecisionNotes({});
       load();
     } catch (e) {
+      if (!mountedRef.current) return;
       if (import.meta.env.DEV) console.error('Batch decision failed:', e);
       setActionError((e as Error).message || 'Failed to process batch decision');
-    } finally { setBatchDeciding(false); }
+    } finally { if (mountedRef.current) setBatchDeciding(false); }
   };
 
   const toggleSelect = (id: string) => {
@@ -237,8 +256,8 @@ export default function ApprovalsPage() {
       esc(a.decided_by || ''),
       esc(a.notes || ''),
       esc(a.reject_reason || ''),
-      esc(a.created_at ? new Date(a.created_at).toLocaleString() : ''),
-      esc(a.decided_at ? new Date(a.decided_at).toLocaleString() : ''),
+      esc(safeDate(a.created_at)?.toLocaleString() ?? ''),
+      esc(safeDate(a.decided_at)?.toLocaleString() ?? ''),
     ].join(','));
     const csv = [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -259,16 +278,18 @@ export default function ApprovalsPage() {
   const avgResponseMs = history.length > 0
     ? history.reduce((sum, a) => {
         if (a.decided_at && a.created_at) {
-          return sum + (new Date(a.decided_at).getTime() - new Date(a.created_at).getTime());
+          const dt = safeDate(a.decided_at)?.getTime();
+          const ct = safeDate(a.created_at)?.getTime();
+          if (dt != null && ct != null) return sum + (dt - ct);
         }
         return sum;
-      }, 0) / (history.filter(a => a.decided_at).length || 1)
+      }, 0) / (history.filter(a => a.decided_at && safeDate(a.decided_at) != null).length || 1)
     : 0;
   const avgResponseMin = Math.round(avgResponseMs / 60000);
 
   const needsAttention = pending.filter(a => {
-    const ms = Date.now() - new Date(a.created_at).getTime();
-    return ms > 3600000; // > 1 hour
+    const t = safeDate(a.created_at)?.getTime();
+    return t != null && Date.now() - t > 3600000; // > 1 hour
   }).length;
 
   return (
@@ -397,11 +418,12 @@ export default function ApprovalsPage() {
 
       {/* Filter bar */}
       {showFilters && (
-        <div className="flex items-center gap-2 mb-6 animate-fade-in flex-wrap">
+        <div className="flex items-center gap-2 mb-6 animate-fade-in flex-wrap" role="group" aria-label="Filter by type">
           {(['all', 'budget', 'review'] as const).map(f => (
             <button
               key={f}
               onClick={() => setFilterType(f)}
+              aria-pressed={filterType === f}
               className={cn(
                 'px-3 py-1.5 text-xs font-medium rounded-full border transition-colors capitalize',
                 filterType === f
@@ -419,6 +441,7 @@ export default function ApprovalsPage() {
                 <button
                   key={f}
                   onClick={() => setHistoryFilter(f)}
+                  aria-pressed={historyFilter === f}
                   className={cn(
                     'px-3 py-1.5 text-xs font-medium rounded-full border transition-colors capitalize',
                     historyFilter === f
@@ -462,7 +485,7 @@ export default function ApprovalsPage() {
       {/* Select all (pending tab only) */}
       {tab === 'pending' && filteredItems.length > 1 && (
         <div className="flex items-center gap-2 mb-4">
-          <button onClick={selectAll} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={selectAll} className="text-xs text-muted-foreground hover:text-foreground transition-colors" aria-label={selectedIds.size === filteredItems.length ? 'Deselect all approvals' : 'Select all approvals'}>
             {selectedIds.size === filteredItems.length ? 'Deselect all' : 'Select all'}
           </button>
         </div>
@@ -498,7 +521,7 @@ export default function ApprovalsPage() {
         <div className="text-center py-20">
           <Shield size={28} className="text-destructive/30 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
-          <p className="text-sm text-muted-foreground mb-4">{loadError}</p>
+          <p className="text-sm text-muted-foreground mb-4" role="alert">{loadError}</p>
           <Button onClick={load}>Try again</Button>
         </div>
       ) : filteredItems.length === 0 ? (
@@ -554,7 +577,7 @@ export default function ApprovalsPage() {
             const isExpanded = expandedId === a.id;
             const waitTime = isPending ? getWaitTime(a.created_at) : null;
             const responseTime = !isPending && a.decided_at && a.created_at
-              ? Math.round((new Date(a.decided_at).getTime() - new Date(a.created_at).getTime()) / 60000)
+              ? (() => { const dt = safeDate(a.decided_at)?.getTime(); const ct = safeDate(a.created_at)?.getTime(); return dt != null && ct != null ? Math.round((dt - ct) / 60000) : null; })()
               : null;
 
             return (
@@ -618,7 +641,7 @@ export default function ApprovalsPage() {
                               {/* Priority badge */}
                               {isPending && (
                                 <Badge variant={pCfg.badgeVariant} className="text-[10px] px-1.5 py-0">
-                                  <span className={cn('w-1.5 h-1.5 rounded-full mr-1', pCfg.dotColor)} />
+                                  <span className={cn('w-1.5 h-1.5 rounded-full mr-1', pCfg.dotColor)} aria-hidden="true" />
                                   {pCfg.label}
                                 </Badge>
                               )}
@@ -660,7 +683,7 @@ export default function ApprovalsPage() {
                                 ${(Number(a.context_data.projected_total) || 0).toFixed(2)} / ${(Number(a.context_data.budget_limit) || 0).toFixed(2)} limit
                               </span>
                             </div>
-                            <div className="mt-1.5 h-1.5 bg-background rounded-full overflow-hidden">
+                            <div className="mt-1.5 h-1.5 bg-background rounded-full overflow-hidden" role="progressbar" aria-valuenow={Number(a.context_data.projected_total) || 0} aria-valuemin={0} aria-valuemax={Number(a.context_data.budget_limit) || 0} aria-label={`Budget usage: $${(Number(a.context_data.projected_total) || 0).toFixed(2)} of $${(Number(a.context_data.budget_limit) || 0).toFixed(2)}`}>
                               <div
                                 className={cn(
                                   'h-full rounded-full transition-all',
@@ -675,7 +698,7 @@ export default function ApprovalsPage() {
                         {/* Footer — timestamp + quick actions */}
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Clock size={10} aria-hidden="true" /> {new Date(a.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            <Clock size={10} aria-hidden="true" /> {safeDate(a.created_at)?.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? a.created_at}
                             {/* History: show decision info */}
                             {!isPending && a.decided_by && (
                               <>
@@ -719,9 +742,9 @@ export default function ApprovalsPage() {
                             <DetailRow label="Node" value={String(a.context_data?.node_label || a.node_id)} />
                             <DetailRow label="Trigger Reason" value={a.reason === 'budget_exceeded' ? 'Budget limit exceeded' : a.reason === 'hitl_gate' ? 'Human-in-the-loop gate' : a.reason} />
                             <DetailRow label="Run ID" value={a.run_id.slice(0, 20)} mono />
-                            <DetailRow label="Created" value={new Date(a.created_at).toLocaleString()} />
+                            <DetailRow label="Created" value={safeDate(a.created_at)?.toLocaleString() ?? a.created_at} />
                             {a.decided_by && <DetailRow label="Decided by" value={a.decided_by} />}
-                            {a.decided_at && <DetailRow label="Decided at" value={new Date(a.decided_at).toLocaleString()} />}
+                            {a.decided_at && <DetailRow label="Decided at" value={safeDate(a.decided_at)?.toLocaleString() ?? a.decided_at} />}
                           </div>
 
                           {/* Cost info if available */}
@@ -794,6 +817,7 @@ export default function ApprovalsPage() {
                               value={decisionNotes[a.id] || ''}
                               onChange={(e) => setDecisionNotes(prev => ({ ...prev, [a.id]: e.target.value }))}
                               placeholder="Add a reason or context for your decision..."
+                              aria-label="Decision note"
                               className="w-full px-3 py-2 text-sm bg-background border border-border rounded-lg resize-none focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50"
                               rows={2}
                               onClick={(e) => e.stopPropagation()}
@@ -820,20 +844,20 @@ export default function ApprovalsPage() {
 
       {/* Pagination */}
       {!loading && filteredItems.length > PAGE_SIZE && (
-        <div className="flex items-center justify-between mt-6">
+        <nav aria-label="Approvals pagination" className="flex items-center justify-between mt-6">
           <p className="text-xs text-muted-foreground">
             Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length}
           </p>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} aria-label="Previous page">
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(Math.max(1, safePage - 1))} aria-label="Previous page">
               <ChevronLeft size={14} aria-hidden="true" />
             </Button>
             <span className="text-xs px-2 text-muted-foreground">Page {safePage} of {totalPages}</span>
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} aria-label="Next page">
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(Math.min(totalPages, safePage + 1))} aria-label="Next page">
               <ChevronRight size={14} aria-hidden="true" />
             </Button>
           </div>
-        </div>
+        </nav>
       )}
     </div>
   );

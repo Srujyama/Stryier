@@ -1018,17 +1018,26 @@ async def _execute_ai_node(
 
     # Check AI access (free plan gate) and get user's own API key if available
     from ai_service import check_ai_access
-    user_api_key = await check_ai_access(workflow.user_id, model, db)
+    try:
+        user_api_key = await check_ai_access(workflow.user_id, model, db)
+    except ValueError as e:
+        raise ValueError(str(e))
+    except Exception:
+        user_api_key = None  # Fallback to platform key on DB errors
 
-    result = await call_ai(
-        system_prompt=system_prompt,
-        user_message=user_message,
-        model=model,
-        max_tokens=data.get("maxTokens", 2048),
-        temperature=data.get("temperature"),
-        top_p=data.get("topP"),
-        user_api_key=user_api_key,
-    )
+    try:
+        result = await call_ai(
+            system_prompt=system_prompt,
+            user_message=user_message,
+            model=model,
+            max_tokens=data.get("maxTokens", 2048),
+            temperature=data.get("temperature"),
+            top_p=data.get("topP"),
+            user_api_key=user_api_key,
+        )
+    except Exception as e:
+        err_info = categorize_error(e)
+        raise RuntimeError(f"AI call failed ({err_info['category']}): {err_info['message']}")
 
     # Log cost
     cost_log = CostLog(

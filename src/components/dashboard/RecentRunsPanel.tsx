@@ -52,6 +52,8 @@ export default function RecentRunsPanel({ runs }: RecentRunsPanelProps) {
                     'w-8 h-8 rounded-lg flex items-center justify-center border',
                     statusColors[r.status] || 'bg-muted border-border',
                   )}
+                  role="img"
+                  aria-label={`Status: ${r.status.replace(/_/g, ' ')}`}
                 >
                   <StatusIcon status={r.status} />
                 </div>

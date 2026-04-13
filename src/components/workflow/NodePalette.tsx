@@ -111,12 +111,13 @@ export default function NodePalette({ onAddNode }: Props) {
   // Load popular catalog apps to show as draggable nodes
   useEffect(() => {
     api.integrations.catalog({ popular_only: true }).then(apps => {
+      if (!Array.isArray(apps)) { if (import.meta.env.DEV) console.warn('[NodePalette] catalog response is not an array'); return; }
       // Filter to apps that have at least one action (not just triggers)
       // Exclude apps already in the built-in node palette
       const builtInIds = new Set(NODE_TEMPLATES.map(t => t.type));
       const withActions = apps.filter(a =>
         !builtInIds.has(a.id) &&
-        a.actions.some(act => act.type === 'action')
+        Array.isArray(a.actions) && a.actions.some(act => act.type === 'action')
       );
       setCatalogApps(withActions);
     }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodePalette] catalog load failed:', e); setCatalogError('Failed to load integrations'); });

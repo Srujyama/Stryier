@@ -22,6 +22,7 @@ import {
   query, where, orderBy, Timestamp, writeBatch,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
+import { waitForAuth } from '../lib/authedFetch';
 import type {
   DashboardStats, WorkflowOut, RunOut, ApprovalOut,
   SpendSummary, BudgetConfigOut, AnalyticsData, TemplateOut, MemoryOut,
@@ -37,6 +38,12 @@ function getUid(): string {
   const user = auth.currentUser;
   if (!user) throw new Error('Not authenticated');
   return user.uid;
+}
+
+/** Get an auth token, waiting for Firebase to initialize first */
+async function getToken(): Promise<string | undefined> {
+  await waitForAuth();
+  return auth.currentUser?.getIdToken();
 }
 
 /** Reference to a user-scoped collection */
@@ -299,7 +306,16 @@ export const firestoreWorkflows = {
     const wf = normalizeDates({ id: wfSnap.id, ...wfSnap.data() }) as WorkflowOut & { backend_workflow_id?: string };
 
     // Always upsert to ensure backend has latest canvas_data
-    const backendId = await backendWorkflows.upsert(wf);
+    let backendId: string;
+    try {
+      backendId = await backendWorkflows.upsert(wf);
+    } catch (e) {
+      const msg = (e as Error).message || '';
+      if (msg.includes('fetch') || msg.includes('NetworkError') || msg.includes('Cannot reach')) {
+        throw new Error('Cannot connect to the backend server. Please check your internet connection and try again.');
+      }
+      throw new Error(`Failed to sync workflow before running: ${msg}`);
+    }
 
     // Cache the backend ID back to Firestore (with error handling)
     if (backendId !== wf.backend_workflow_id) {
@@ -311,7 +327,21 @@ export const firestoreWorkflows = {
       }
     }
 
-    return backendWorkflows.run(backendId, input_data);
+    try {
+      return await backendWorkflows.run(backendId, input_data);
+    } catch (e) {
+      const msg = (e as Error).message || '';
+      if (msg.includes('402') || msg.includes('budget')) {
+        throw new Error('Budget limit exceeded. Increase your per-run or monthly budget in the workflow editor.');
+      }
+      if (msg.includes('403') || msg.includes('api key') || msg.includes('API key')) {
+        throw new Error('AI API key required. Add your Anthropic, OpenAI, or Google key in Settings > API Keys.');
+      }
+      if (msg.includes('fetch') || msg.includes('NetworkError')) {
+        throw new Error('Cannot reach the backend. Please check your connection and try again.');
+      }
+      throw e;
+    }
   },
 
   listRuns: async (id: string): Promise<RunOut[]> => {
@@ -419,7 +449,7 @@ export const firestoreApprovals = {
     // Call the backend API which handles the approval AND resumes the workflow
     try {
       const { backendWorkflows } = await import('./backendApi');
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const body: Record<string, unknown> = { action };
       if (notes) body.edited_output = { decision_notes: notes };
@@ -1009,7 +1039,7 @@ export const firestoreIntegrations = {
   catalog: async (params?: { category?: string; search?: string; popular_only?: boolean }): Promise<CatalogApp[]> => {
     // Try backend first (has 200+ integrations)
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const qp = new URLSearchParams();
       if (params?.category) qp.set('category', params.category);
@@ -1039,7 +1069,7 @@ export const firestoreIntegrations = {
   categories: async (): Promise<CategoryCount[]> => {
     // Try backend first
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/categories`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1056,7 +1086,7 @@ export const firestoreIntegrations = {
   connections: async (): Promise<AppConnection[]> => {
     // Try backend first — it has the encrypted credentials and real token status
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/connections`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1074,7 +1104,7 @@ export const firestoreIntegrations = {
   connectApiKey: async (app_id: string, _api_key?: string, _metadata?: Record<string, unknown>): Promise<{ status: string; app_id: string }> => {
     // Send API key to backend for encrypted storage + execution
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/connect/api-key`, {
         method: 'POST',
@@ -1119,7 +1149,7 @@ export const firestoreIntegrations = {
   getOAuthUrl: async (app_id: string, redirect_uri: string): Promise<{ authorize_url: string }> => {
     // Get OAuth URL from backend
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/integrations/oauth/authorize-url/${app_id}?redirect_uri=${encodeURIComponent(redirect_uri)}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -1137,7 +1167,7 @@ export const firestoreIntegrations = {
 
   oauthCallback: async (app_id: string, code: string, redirect_uri: string): Promise<{ status: string; app_id: string }> => {
     // Forward callback to backend for token exchange
-    const token = await auth.currentUser?.getIdToken();
+    const token = await getToken();
     const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
     const res = await fetch(`${backendUrl}/api/integrations/connect/oauth/callback`, {
       method: 'POST',
@@ -1165,7 +1195,7 @@ export const firestoreIntegrations = {
   },
 
   refresh: async (app_id: string): Promise<{ status: string; app_id: string }> => {
-    const token = await auth.currentUser?.getIdToken();
+    const token = await getToken();
     const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
     const res = await fetch(`${backendUrl}/api/integrations/connections/${app_id}/refresh`, {
       method: 'POST',
@@ -1190,7 +1220,7 @@ export const firestoreIntegrations = {
     if (conn) await deleteDoc(userDoc('connections', conn.id));
     // Also disconnect on backend
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       await fetch(`${backendUrl}/api/integrations/connections/${app_id}`, {
         method: 'DELETE',
@@ -1249,7 +1279,7 @@ export const firestoreSettings = {
   setProviderKey: async (provider: string, _api_key: string): Promise<ProviderKeyOut> => {
     // Save to backend (Postgres) so the execution engine and test endpoint can use it
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/auth/provider-keys`, {
         method: 'POST',
@@ -1291,7 +1321,7 @@ export const firestoreSettings = {
   testProviderKey: async (provider: string): Promise<{ valid: boolean; error?: string }> => {
     // Try to validate via the backend first
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await getToken();
       const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
       const res = await fetch(`${backendUrl}/api/auth/provider-keys/${provider}/test`, {
         method: 'POST',

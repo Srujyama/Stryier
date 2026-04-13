@@ -25,7 +25,7 @@ const TOURS: Record<string, TourStep[]> = {
   ],
   '/workflows': [
     { title: 'Your Workflows', body: 'Each workflow is a pipeline: trigger → AI steps → approval gates → actions. They run automatically when triggered.', target: 'h1', position: 'bottom' },
-    { title: 'Create or Clone', body: 'Create a blank workflow, use AI Copilot to generate one from a description, or clone a template.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Workflow to start' },
+    { title: 'Create or Clone', body: 'Create a blank workflow, use AI Copilot to generate one from a description, or clone a template.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Workflow to start' },
     { title: 'Templates Library', body: 'Browse 100+ pre-built workflows — customer support, sales, marketing, engineering. Clone and customize.', target: 'aside nav a[href="/templates"]', position: 'right', action: 'Browse templates' },
   ],
   '/workflows/': [
@@ -37,19 +37,19 @@ const TOURS: Record<string, TourStep[]> = {
   ],
   '/chatbots': [
     { title: 'AI Chatbots', body: 'Build chatbots trained on your data. They remember customer history and get smarter over time.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Chatbot', body: 'Write instructions, upload knowledge documents, customize colors, and get an embed code for your website.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Chatbot' },
+    { title: 'Create a Chatbot', body: 'Write instructions, upload knowledge documents, customize colors, and get an embed code for your website.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Chatbot' },
   ],
   '/agents': [
     { title: 'AI Agents', body: 'Autonomous agents that think, decide, and take actions. They can use tools, search the web, read databases, and more.', target: 'h1', position: 'bottom' },
-    { title: 'Create an Agent', body: 'Give it a goal, select which tools it can use, set guardrails (what it can and cannot do), and let it work.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Agent' },
+    { title: 'Create an Agent', body: 'Give it a goal, select which tools it can use, set guardrails (what it can and cannot do), and let it work.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Agent' },
   ],
   '/tables': [
     { title: 'Tables', body: 'Structured data storage — like spreadsheets your workflows can read and write. Use them to store leads, orders, tickets, etc.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Table', body: 'Define columns (text, number, email, date, boolean) and start adding records. Connect tables to workflows and forms.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Table' },
+    { title: 'Create a Table', body: 'Define columns (text, number, email, date, boolean) and start adding records. Connect tables to workflows and forms.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Table' },
   ],
   '/forms': [
     { title: 'Forms', body: 'Collect data from users and trigger workflows automatically. Each form gets a shareable public URL.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Form', body: 'Add fields, connect to a table for storage, and optionally trigger a workflow when someone submits.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Form' },
+    { title: 'Create a Form', body: 'Add fields, connect to a table for storage, and optionally trigger a workflow when someone submits.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Form' },
   ],
   '/settings': [
     { title: 'Settings', body: 'Configure your account, add AI provider API keys, manage your team, and set security preferences.', target: 'h1', position: 'bottom' },
@@ -60,6 +60,58 @@ const TOURS: Record<string, TourStep[]> = {
   ],
   '/approvals': [
     { title: 'Approvals', body: 'Review and approve/reject AI decisions. When a workflow hits an approval gate, it pauses here until you decide.', target: 'h1', position: 'bottom' },
+  ],
+  '/crm': [
+    { title: 'CRM', body: 'CRM helps you track contacts, companies, and deals. Workflows can auto-create contacts.', target: 'h1', position: 'bottom' },
+    { title: 'Manage Contacts', body: 'Add contacts manually or let workflows create them automatically from form submissions, emails, or chatbot conversations.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Contact to add one' },
+  ],
+  '/email': [
+    { title: 'Email', body: 'Send transactional emails, create templates, and run campaigns from your workflows.', target: 'h1', position: 'bottom' },
+    { title: 'Email Templates', body: 'Design reusable email templates with variables that your workflows fill in at send time.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Template to get started' },
+  ],
+  '/knowledge': [
+    { title: 'Knowledge Base', body: 'Upload documents for your AI agents and chatbots to reference. Supports PDFs, text, and web scraping.', target: 'h1', position: 'bottom' },
+    { title: 'Add Sources', body: 'Upload files, paste text, or enter URLs to scrape. Your AI will search this knowledge when answering questions.', target: 'main button:has(svg)', position: 'bottom', action: 'Click Add Source to upload' },
+  ],
+  '/marketplace': [
+    { title: 'Marketplace', body: 'Browse and install pre-built integrations, workflow templates, and plugins.', target: 'h1', position: 'bottom' },
+    { title: 'Install & Customize', body: 'Find a template or plugin that fits your use case, install it with one click, and customize it for your needs.', action: 'Browse the marketplace to find integrations' },
+  ],
+  '/import': [
+    { title: 'Import', body: 'Import workflows from Zapier or n8n. Paste your export JSON and we\'ll convert it.', target: 'h1', position: 'bottom' },
+    { title: 'Paste & Convert', body: 'Export your Zap or n8n workflow as JSON, paste it here, and we\'ll map it to Stryda nodes automatically.', action: 'Paste your exported JSON to start' },
+  ],
+  '/billing': [
+    { title: 'Billing', body: 'Manage your plan, add-ons, and view invoices.', target: 'h1', position: 'bottom' },
+    { title: 'Plans & Usage', body: 'See your current plan, usage limits, and upgrade options. View past invoices and update payment methods.', action: 'Review your plan details' },
+  ],
+  '/memory': [
+    { title: 'Agent Memory', body: 'View and manage what your AI agents remember across runs.', target: 'h1', position: 'bottom' },
+    { title: 'Memory Entries', body: 'Agents store facts, preferences, and context here. You can review, edit, or delete memories to keep your agents accurate.', action: 'Browse stored memories' },
+  ],
+  '/connections': [
+    { title: 'Connections', body: 'Connect external services to Stryda — Slack, Gmail, HubSpot, GitHub, and more. Connections let your workflows send and receive data from other tools.', target: 'h1', position: 'bottom' },
+    { title: 'Add a Connection', body: 'Click New Connection, pick a service, and authenticate with OAuth or paste an API key. Once connected, any workflow can use it.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Connection to link a service' },
+  ],
+  '/audit': [
+    { title: 'Audit Log', body: 'Every action in Stryda is logged here — workflow runs, approvals, setting changes, API calls. Use filters to drill into specific events.', target: 'h1', position: 'bottom' },
+    { title: 'Filter & Export', body: 'Filter by date range, user, or event type. Export logs as CSV for compliance or debugging.', action: 'Use the filters to narrow down events' },
+  ],
+  '/deploy': [
+    { title: 'Deploy', body: 'Manage deployment environments for your workflows — staging, production, and custom. Promote workflows between environments safely.', target: 'h1', position: 'bottom' },
+    { title: 'Environment Management', body: 'Test workflows in staging before pushing to production. Roll back to previous versions if something goes wrong.', action: 'Select an environment to manage deployments' },
+  ],
+  '/dashboard-builder': [
+    { title: 'Dashboard Builder', body: 'Create custom dashboards with real-time widgets. Drag KPI cards, charts, and tables onto the canvas to visualize your data.', target: 'h1', position: 'bottom' },
+    { title: 'Add Widgets', body: 'Click Add Widget to choose from KPI cards, bar charts, line charts, tables, and counters. Each widget can pull from different data sources.', target: 'main button:has(svg)', position: 'bottom', action: 'Click Add Widget to start building' },
+  ],
+  '/scheduling': [
+    { title: 'Scheduling', body: 'Manage booking pages and appointments. Customers can self-schedule, and Stryda handles the calendar logic and confirmations.', target: 'h1', position: 'bottom' },
+    { title: 'Booking Pages', body: 'Create a booking page with available time slots, set buffer times between meetings, and share the public link with clients.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Booking Page to set one up' },
+  ],
+  '/api-gateway': [
+    { title: 'API Gateway', body: 'Create custom API endpoints that trigger your workflows. Each endpoint gets a unique URL, rate limiting, and optional auth.', target: 'h1', position: 'bottom' },
+    { title: 'Create an Endpoint', body: 'Define the path, method (GET/POST/PUT/DELETE), authentication type, and connect it to a workflow. Test it with the built-in Try It panel.', target: 'main button:has(svg)', position: 'bottom', action: 'Click New Endpoint to create one' },
   ],
 };
 

@@ -136,8 +136,9 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   useEffect(() => {
     if (!isKnownNodeType) {
       // Node type might be an integration app — look it up in catalog
-      api.integrations.catalog({ search: nodeType }).then(apps => {
-        const match = apps.find(a => a.id === nodeType);
+      api.integrations.catalog({ search: nodeType }).then((raw: any) => {
+        const apps = Array.isArray(raw) ? raw : raw?.items ?? raw?.apps ?? [];
+        const match = apps.find((a: any) => a.id === nodeType);
         if (match) setCatalogApp(match);
       }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] catalog lookup failed:', e); setConfigError('Failed to load integration catalog'); });
     }
@@ -146,7 +147,8 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   // Load existing webhook if trigger type is webhook
   useEffect(() => {
     if (nodeType === 'trigger' && triggerType === 'webhook') {
-      api.webhooks.list().then(endpoints => {
+      api.webhooks.list().then((raw: any) => {
+        const endpoints = Array.isArray(raw) ? raw : raw?.items ?? raw?.endpoints ?? [];
         if (endpoints.length > 0) setWebhookEndpoint(endpoints[0]);
       }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] webhook list failed:', e); setConfigError('Failed to load webhook endpoints'); });
     }
@@ -625,17 +627,20 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'switch' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><Split size={12} aria-hidden="true" /> Switch Logic</div>
+            <p className="text-[9px] text-zinc-500/50">Route data to different branches based on a field value. Each case creates a separate output path.</p>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Field to switch on</label>
               <input value={switchField} onChange={(e) => setSwitchField(e.target.value)}
                 className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
                 placeholder="e.g. status, category" />
+              <p className="text-[9px] text-zinc-500/50 mt-0.5">Use <code className="text-[9px] bg-zinc-500/10 px-1 rounded">{'{{nodeId.output.field}}'}</code> to reference a field from a previous node.</p>
             </div>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Cases (comma-separated)</label>
               <input value={switchCases} onChange={(e) => setSwitchCases(e.target.value)}
                 className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none"
                 placeholder="approved, rejected, pending" />
+              <p className="text-[9px] text-zinc-500/50 mt-0.5">One output port is created per case. Unmatched values go to the default output.</p>
             </div>
           </div>
         )}
@@ -683,6 +688,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
         {nodeType === 'error_handler' && (
           <div className="bg-zinc-500/5 border border-zinc-500/20 rounded-xl p-3 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-400"><ShieldAlert size={12} aria-hidden="true" /> Error Handler</div>
+            <p className="text-[9px] text-zinc-500/50">Controls what happens when a connected node fails. Attach this to any node that might error.</p>
             <div>
               <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">On error</label>
               <div className="flex gap-1">
@@ -692,6 +698,12 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
                       errorAction === a ? 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30' : 'bg-muted/50 text-zinc-500 border-border hover:text-foreground')}>{a}</button>
                 ))}
               </div>
+              <p className="text-[9px] text-zinc-500/50 mt-1">
+                {errorAction === 'retry' && 'Automatically retry the failed step up to N times with exponential backoff.'}
+                {errorAction === 'skip' && 'Skip the failed step and continue to the next node in the pipeline.'}
+                {errorAction === 'stop' && 'Halt the entire workflow and mark the run as failed.'}
+                {errorAction === 'fallback' && 'Run a fallback path instead of the failed step.'}
+              </p>
             </div>
             {errorAction === 'retry' && (
               <div>

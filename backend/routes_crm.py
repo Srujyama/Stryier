@@ -335,7 +335,7 @@ async def import_contacts(
             phone=item.get("phone", ""),
             title=item.get("title", ""),
             avatar_url=item.get("avatar_url", ""),
-            status=item.get("status", "lead"),
+            status=item.get("status", "lead") if item.get("status", "lead") in VALID_CONTACT_STATUSES else "lead",
             source=item.get("source", "import"),
             source_id=item.get("source_id", ""),
             custom_fields=item.get("custom_fields", {}),

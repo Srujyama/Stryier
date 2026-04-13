@@ -140,8 +140,8 @@ export default function KnowledgePage() {
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<KPage[]>('/api/knowledge/pages')
-      .then(setPages)
+    apiFetch<KPage[] | { items: KPage[]; pages: KPage[] }>('/api/knowledge/pages')
+      .then(data => setPages(Array.isArray(data) ? data : (data as { items?: KPage[]; pages?: KPage[] }).items ?? (data as { pages?: KPage[] }).pages ?? []))
       .catch((e: Error) => {
         setError(e.message || 'Failed to load knowledge base');
         if (import.meta.env.DEV) console.error('[KnowledgePage] Fetch error:', e);
@@ -295,8 +295,8 @@ export default function KnowledgePage() {
       {showNewPage && (
         <Card className="p-4 flex gap-3 items-end border-dashed border-2 rounded-xl">
           <div className="flex-1">
-            <label className="text-xs text-muted-foreground mb-1 block font-medium">Page Title</label>
-            <Input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="My new page..." className="h-9 rounded-lg" />
+            <label htmlFor="new-page-title" className="text-xs text-muted-foreground mb-1 block font-medium">Page Title</label>
+            <Input id="new-page-title" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="My new page..." className="h-9 rounded-lg" />
           </div>
           <Button size="sm" onClick={handleCreatePage} className="rounded-lg">Create</Button>
           <Button size="sm" variant="ghost" onClick={() => setShowNewPage(false)} className="rounded-lg">Cancel</Button>
@@ -391,7 +391,7 @@ export default function KnowledgePage() {
             </div>
           ) : editing ? (
             <div className="p-6 space-y-4">
-              <Input value={editTitle} onChange={e => setEditTitle(e.target.value)} className="text-lg font-bold h-11 rounded-lg" />
+              <Input value={editTitle} onChange={e => setEditTitle(e.target.value)} aria-label="Page title" className="text-lg font-bold h-11 rounded-lg" />
               <textarea
                 value={editContent}
                 onChange={e => setEditContent(e.target.value)}
@@ -409,13 +409,13 @@ export default function KnowledgePage() {
               {/* Breadcrumb Navigation */}
               {(breadcrumbs.length > 0 || selectedPage) && (
                 <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 px-6 py-3 border-b bg-muted/20 text-xs">
-                  <button onClick={() => setSelectedPage(null)} className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
+                  <button onClick={() => setSelectedPage(null)} aria-label="Navigate to Wiki home" className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
                     <Home size={12} aria-hidden="true" /> Wiki
                   </button>
                   {breadcrumbs.map(b => (
                     <span key={b.id} className="flex items-center gap-1.5">
                       <ChevronRight size={10} className="text-muted-foreground/50" aria-hidden="true" />
-                      <button onClick={() => setSelectedPage(b)} className="text-muted-foreground hover:text-foreground transition-colors">
+                      <button onClick={() => setSelectedPage(b)} aria-label={`Navigate to ${b.title}`} className="text-muted-foreground hover:text-foreground transition-colors">
                         {b.title}
                       </button>
                     </span>
@@ -443,10 +443,10 @@ export default function KnowledgePage() {
                       <Plus size={14} className="mr-1.5" aria-hidden="true" /> Add Child
                     </Button>
                     <Button size="sm" variant="outline" className="rounded-lg text-muted-foreground hover:text-muted-foreground/80" onClick={() => handleDuplicate(selectedPage)} disabled={duplicatingId === selectedPage.id} aria-label={`Duplicate page ${selectedPage.title}`}>
-                      {duplicatingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" /> : <Copy size={14} />}
+                      {duplicatingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                     </Button>
                     <Button size="sm" variant="outline" className="rounded-lg text-muted-foreground hover:text-destructive" onClick={() => setConfirmDeleteId(selectedPage.id)} disabled={deletingId === selectedPage.id} aria-label={`Delete page ${selectedPage.title}`}>
-                      {deletingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                      {deletingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
                     </Button>
                   </div>
                 </div>

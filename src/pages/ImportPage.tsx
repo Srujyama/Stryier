@@ -296,7 +296,7 @@ export default function ImportPage() {
             <Upload size={32} className="mx-auto text-muted-foreground mb-3" aria-hidden="true" />
             <p className="text-sm mb-2">
               {fileName
-                ? <span className="flex items-center justify-center gap-2"><FileJson size={14} className="text-violet-400" /> {fileName} <button onClick={() => { setFileName(''); setJsonData(''); }} aria-label="Remove uploaded file" className="text-muted-foreground hover:text-foreground"><X size={14} /></button></span>
+                ? <span className="flex items-center justify-center gap-2"><FileJson size={14} className="text-violet-400" aria-hidden="true" /> {fileName} <button onClick={() => { setFileName(''); setJsonData(''); }} aria-label="Remove uploaded file" className="text-muted-foreground hover:text-foreground"><X size={14} /></button></span>
                 : 'Drag and drop your JSON file here'}
             </p>
             <p className="text-xs text-muted-foreground mb-3">or</p>
@@ -326,7 +326,7 @@ export default function ImportPage() {
               <CardContent className="p-4">
                 <p className="text-sm font-medium mb-2">How to export from {SOURCES.find(s => s.key === source)?.label}</p>
                 <ol className="space-y-1.5">
-                  {SOURCES.find(s => s.key === source)?.exportSteps.map((step, i) => (
+                  {(SOURCES.find(s => s.key === source)?.exportSteps ?? []).map((step, i) => (
                     <li key={i} className="text-xs text-muted-foreground flex items-start gap-2">
                       <span className="w-4 h-4 rounded-full bg-muted flex items-center justify-center text-[10px] font-medium shrink-0 mt-0.5">{i + 1}</span>
                       {step}
@@ -397,7 +397,7 @@ export default function ImportPage() {
 
           {/* Warnings */}
           {preview.warnings.length > 0 && (
-            <Card className="border-amber-500/20 bg-amber-500/5">
+            <Card className="border-amber-500/20 bg-amber-500/5" role="alert">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-2">
                   <AlertTriangle size={16} className="text-amber-400" aria-hidden="true" />
@@ -421,7 +421,8 @@ export default function ImportPage() {
                   <div key={i} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-muted/30 text-sm">
                     <div className={`w-2 h-2 rounded-full shrink-0 ${
                       n.status === 'mapped' ? 'bg-emerald-400' : n.status === 'warning' ? 'bg-amber-400' : 'bg-zinc-500'
-                    }`} />
+                    }`} aria-hidden="true" />
+                    <span className="sr-only">{n.status === 'mapped' ? 'Mapped' : n.status === 'warning' ? 'Warning' : 'Unmapped'}:</span>
                     <span className="flex-1 truncate">{n.original_name}</span>
                     {n.mapped_to && (
                       <>
@@ -455,7 +456,7 @@ export default function ImportPage() {
       {/* Step 3: Result */}
       {step === 3 && importResult && (
         <div className="space-y-4">
-          <Card className={importResult.success ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-red-500/20 bg-red-500/5'}>
+          <Card role="alert" className={importResult.success ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-red-500/20 bg-red-500/5'}>
             <CardContent className="p-8 text-center">
               {importResult.success ? (
                 <>

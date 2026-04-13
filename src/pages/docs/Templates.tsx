@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -11,15 +12,33 @@ import {
   Users,
   Clock,
   Zap,
+  DollarSign,
+  Target,
+  Eye,
+  CheckCircle,
+  Layers,
+  BarChart3,
+  Scale,
+  Package,
+  GraduationCap,
+  Briefcase,
+  Code,
+  BookOpen,
+  Share2,
 } from 'lucide-react';
 
 function CodeBlock({ code, language = 'json' }: { code: string; language?: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); };
   return (
     <div className="relative rounded-xl border border-border overflow-hidden bg-zinc-950 dark:bg-zinc-950">
       <div className="flex items-center justify-between px-4 py-2 border-b border-white/[0.06] bg-white/[0.03]">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{language}</span>
+        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wide">{language}</span>
+        <button onClick={handleCopy} className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06]">
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
       </div>
-      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-foreground">
+      <pre className="p-4 overflow-x-auto text-sm leading-relaxed text-zinc-300">
         <code>{code}</code>
       </pre>
     </div>
@@ -32,7 +51,7 @@ const templates = [
     name: 'Customer Support Triage',
     icon: Headphones,
     color: 'bg-zinc-500/10 text-muted-foreground',
-    category: 'Support',
+    category: 'Customer Support',
     nodes: 5,
     costPerRun: '$0.003',
     description:
@@ -45,7 +64,7 @@ const templates = [
     name: 'Content Moderation Pipeline',
     icon: Shield,
     color: 'bg-zinc-500/10 text-muted-foreground',
-    category: 'Moderation',
+    category: 'Product',
     nodes: 7,
     costPerRun: '$0.012',
     description:
@@ -71,7 +90,7 @@ const templates = [
     name: 'Document Summarizer',
     icon: FileSearch,
     color: 'bg-zinc-500/10 text-muted-foreground',
-    category: 'Productivity',
+    category: 'Analytics',
     nodes: 4,
     costPerRun: '$0.015',
     description:
@@ -84,7 +103,7 @@ const templates = [
     name: 'Blog Post Generator',
     icon: PenTool,
     color: 'bg-zinc-500/10 text-muted-foreground',
-    category: 'Content',
+    category: 'Marketing',
     nodes: 6,
     costPerRun: '$0.045',
     description:
@@ -97,13 +116,52 @@ const templates = [
     name: 'Multi-Language Translation',
     icon: Globe,
     color: 'bg-zinc-500/10 text-muted-foreground',
-    category: 'Localization',
+    category: 'Engineering',
     nodes: 5,
     costPerRun: '$0.020',
     description:
       'Translate content into multiple languages simultaneously. Includes a quality check step that compares back-translations to detect meaning drift.',
     nodeList: ['Trigger (API)', 'AI Transform (translate to target languages)', 'AI Transform (back-translate for QA)', 'AI Decision (quality pass/fail)', 'Output (translations JSON)'],
     hitl: 'Approval gate on translations that fail the back-translation quality check.',
+  },
+  {
+    id: 'customer-refund-agent',
+    name: 'Customer Refund Agent',
+    icon: DollarSign,
+    color: 'bg-zinc-500/10 text-muted-foreground',
+    category: 'Customer Support',
+    nodes: 5,
+    costPerRun: '$0.005',
+    description:
+      'Automate refund request handling end-to-end. A webhook receives the refund request, an AI node scores the request based on order history and reason, an approval gate requires human sign-off for amounts over $100, and the final node sends a confirmation email to the customer.',
+    nodeList: ['Trigger (webhook)', 'AI Action (score refund request)', 'Condition (amount > $100)', 'Approval Gate (human review)', 'Output (send email)'],
+    hitl: 'Approval gate required for all refund requests exceeding $100. Requests under $100 are auto-approved.',
+  },
+  {
+    id: 'lead-qualification',
+    name: 'Lead Qualification',
+    icon: Target,
+    color: 'bg-zinc-500/10 text-muted-foreground',
+    category: 'Sales',
+    nodes: 5,
+    costPerRun: '$0.006',
+    description:
+      'Qualify inbound leads automatically from form submissions. An AI node scores each lead based on company size, role, intent signals, and message content. High-score leads are routed directly to your CRM for immediate sales follow-up, while lower-score leads enter a nurture sequence.',
+    nodeList: ['Trigger (form submission)', 'AI Transform (score lead)', 'Condition (score threshold)', 'Output (route to CRM)', 'Output (nurture sequence)'],
+    hitl: 'Optional approval on leads scored in the borderline range (60-80) for manual verification.',
+  },
+  {
+    id: 'content-moderation-pipeline',
+    name: 'Content Moderation',
+    icon: Eye,
+    color: 'bg-zinc-500/10 text-muted-foreground',
+    category: 'Product',
+    nodes: 5,
+    costPerRun: '$0.010',
+    description:
+      'Classify user-generated content for policy violations in real time. A webhook receives content submissions, an AI node classifies each piece across categories like spam, hate speech, and NSFW. Clearly safe content is auto-approved, clearly violating content is auto-rejected, and borderline cases are flagged for human review.',
+    nodeList: ['Trigger (webhook)', 'AI Decision (classify content)', 'Condition (confidence threshold)', 'Output (auto-approve/reject)', 'Output (flag for human review)'],
+    hitl: 'Borderline cases with classification confidence between 40-70% are routed to a human reviewer.',
   },
 ];
 
@@ -150,6 +208,65 @@ export default function Templates() {
         </div>
       </section>
 
+      {/* How to use a template */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">How to Use a Template</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Getting started with a template takes just a few steps. Browse, clone, customize, and run.
+        </p>
+
+        <ol className="space-y-3 text-sm text-muted-foreground">
+          {[
+            { step: 1, text: 'Browse templates in /templates or via the sidebar in the dashboard.' },
+            { step: 2, text: 'Click "Use Template" or "Clone" on the template you want.' },
+            { step: 3, text: 'The workflow is created in your account with all nodes pre-configured.' },
+            { step: 4, text: 'Customize the prompts, models, and integrations for your specific use case.' },
+            { step: 5, text: 'Set budget limits and approval gates to control costs and maintain oversight.' },
+            { step: 6, text: 'Run and test the workflow. Iterate on prompts and thresholds until you are satisfied.' },
+          ].map((item) => (
+            <li key={item.step} className="flex gap-3">
+              <span className="w-6 h-6 shrink-0 rounded-full bg-zinc-500/15 text-muted-foreground flex items-center justify-center text-xs font-bold">
+                {item.step}
+              </span>
+              <span>{item.text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Template categories */}
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold text-foreground">Template Categories</h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Templates are organized into the following categories. Filter by category when
+          browsing to find workflows relevant to your team.
+        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mt-4">
+          {[
+            { icon: Headphones, label: 'Customer Support' },
+            { icon: TrendingUp, label: 'Sales' },
+            { icon: PenTool, label: 'Marketing' },
+            { icon: Code, label: 'Engineering' },
+            { icon: Users, label: 'HR' },
+            { icon: DollarSign, label: 'Finance' },
+            { icon: BarChart3, label: 'Analytics' },
+            { icon: Scale, label: 'Legal' },
+            { icon: Layers, label: 'Product' },
+            { icon: Package, label: 'E-commerce' },
+            { icon: GraduationCap, label: 'Education' },
+          ].map((cat) => (
+            <div
+              key={cat.label}
+              className="flex items-center gap-2.5 border border-border rounded-lg px-3 py-2.5"
+            >
+              <cat.icon size={16} className="text-muted-foreground shrink-0" />
+              <span className="text-sm font-medium text-foreground">{cat.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Using templates via API */}
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold text-foreground">Instantiate via API</h2>
@@ -164,7 +281,7 @@ export default function Templates() {
 
         <CodeBlock
           language="bash"
-          code={`curl -X POST https://api.stryda.io/v1/templates/tpl_support_triage/instantiate \\
+          code={`curl -X POST https://api.stryda.ai/v1/templates/tpl_support_triage/instantiate \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -265,8 +382,10 @@ export default function Templates() {
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold text-foreground">Creating Your Own Templates</h2>
         <p className="text-muted-foreground leading-relaxed">
-          Any workflow can be published as a template. This is useful for standardizing
-          patterns across your team or sharing with the community.
+          Any workflow can be published as a template and shared via the marketplace. This
+          is useful for standardizing patterns across your team, distributing best practices
+          across your organization, or contributing workflows to the public community catalog
+          where other Stryda users can discover and clone them.
         </p>
 
         <ol className="space-y-2 text-sm text-muted-foreground">
