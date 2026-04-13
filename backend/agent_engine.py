@@ -17,7 +17,8 @@ from models import Agent, AgentRun, AgentActionLog, AgentApproval, Memory
 from ai_service import call_ai
 from guardrails import validate_input, validate_output, check_permission_scope
 from integrations_catalog import get_app, get_all_apps
-from engine import _execute_generic_integration, _get_user_provider_key
+from engine import _execute_generic_integration
+from ai_service import check_ai_access
 
 logger = logging.getLogger(__name__)
 
@@ -96,8 +97,8 @@ async def execute_agent(run_id: str, db: AsyncSession):
         logger.warning(f"Agent {agent.id} run {run_id} killed by kill switch")
         return
 
-    # ── Get user's API key ──
-    user_api_key = await _get_user_provider_key(agent.user_id, agent.model, db)
+    # ── Check AI access (free plan gate) and get user key ──
+    user_api_key = await check_ai_access(agent.user_id, agent.model, db)
 
     # ── Build tool definitions ──
     tool_descriptions = _build_tool_descriptions(agent)

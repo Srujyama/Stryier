@@ -39,12 +39,12 @@ async def generate_chatbot(
     db: AsyncSession = Depends(get_db),
 ):
     """AI generates a chatbot configuration from a description."""
-    from engine import _get_user_provider_key
+    from ai_service import check_ai_access
     description = req.get("description", "").strip()
     if not description:
         raise HTTPException(status_code=400, detail="Description is required")
 
-    user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
+    user_api_key = await check_ai_access(user.id, "claude-sonnet-4-20250514", db)
 
     system_prompt = """Generate a chatbot configuration as JSON:
 {"name": "...", "instructions": "detailed system prompt for the chatbot", "welcome_message": "greeting message", "model": "claude-sonnet-4-20250514"}
@@ -535,9 +535,8 @@ async def test_chatbot(
     if cb.knowledge_text:
         system_prompt += "\n\nKnowledge base:\n" + cb.knowledge_text
 
-    # Use user's own API key if available
-    from engine import _get_user_provider_key
-    user_api_key = await _get_user_provider_key(user.id, cb.model, db)
+    # Check AI access (free plan gate) and get user key
+    user_api_key = await check_ai_access(user.id, cb.model, db)
 
     try:
         result = await call_ai(

@@ -9,6 +9,8 @@ class UserOut(BaseModel):
     email: str
     name: str
     avatar_url: str = ""
+    plan: str = "free"
+    has_ai_access: bool = False
 
 
 class ProfileUpdate(BaseModel):
