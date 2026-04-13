@@ -174,6 +174,10 @@ export default function NodePalette({ onAddNode }: Props) {
         </button>
       </div>
 
+      <p className="px-3 py-1.5 text-[10px] text-muted-foreground leading-relaxed">
+        Drag nodes from below onto the canvas. Connect them by dragging between the dots on each node.
+      </p>
+
       {/* Search */}
       <div className="px-2 pt-2">
         <input

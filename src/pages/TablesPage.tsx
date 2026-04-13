@@ -315,7 +315,8 @@ export default function TablesPage() {
                 <Input
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
-                  placeholder="Table name"
+                  placeholder="e.g. Customer Leads, Product Inventory"
+                  aria-label="Table name"
                   autoFocus
                   onKeyDown={e => e.key === 'Enter' && handleCreate()}
                 />

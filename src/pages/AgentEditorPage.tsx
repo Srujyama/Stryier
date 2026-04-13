@@ -461,7 +461,7 @@ export default function AgentEditorPage() {
         <div className="text-center max-w-sm mx-4">
           <AlertCircle size={32} className="text-destructive mx-auto mb-4" aria-hidden="true" />
           <h2 className="text-lg font-semibold mb-2">Failed to load agent</h2>
-          <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
+          <p role="alert" className="text-sm text-muted-foreground mb-6">{loadError}</p>
           <div className="flex justify-center gap-3">
             <Button onClick={fetchAgent}>Try again</Button>
             <Button variant="outline" onClick={() => navigate('/agents')}>
@@ -525,7 +525,7 @@ export default function AgentEditorPage() {
     <div className="max-w-2xl space-y-6">
       <div>
         <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Name</label>
-        <Input value={name} onChange={e => setName(e.target.value)} placeholder="Agent name" />
+        <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sales Lead Qualifier" aria-label="Agent name" />
       </div>
       <div>
         <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Goal</label>
@@ -538,6 +538,9 @@ export default function AgentEditorPage() {
       </div>
       <div>
         <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Instructions</label>
+        <p className="text-[11px] text-muted-foreground/70 mb-2 leading-relaxed">
+          Write clear instructions for your agent. Example: "You are a customer support agent for Acme Corp. When a user asks about returns, look up their order in the orders table and explain the return policy."
+        </p>
         <Textarea
           value={instructions}
           onChange={e => setInstructions(e.target.value)}

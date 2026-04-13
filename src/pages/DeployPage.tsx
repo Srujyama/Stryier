@@ -340,8 +340,8 @@ function ActiveDeployments({
         <CardContent className="p-12 text-center">
           <Rocket size={40} className="mx-auto text-muted-foreground mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No deployments yet</h3>
-          <p className="text-sm text-muted-foreground mb-4">
-            Deploy your first workflow, agent, or chatbot to get started.
+          <p className="text-sm text-muted-foreground mb-4 max-w-sm mx-auto">
+            Deploy workflows, agents, or chatbots to the cloud. Once deployed, they run automatically based on their triggers and schedules.
           </p>
         </CardContent>
       </Card>

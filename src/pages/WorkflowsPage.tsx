@@ -311,8 +311,8 @@ export default function WorkflowsPage() {
             <div className="p-6">
               <h2 id="create-workflow-title" className="text-lg font-semibold mb-4">New workflow</h2>
               <div className="space-y-3">
-                <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Workflow name" autoFocus />
-                <Textarea value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Description (optional)" rows={2} />
+                <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="e.g. Lead Qualification Pipeline" autoFocus aria-label="Workflow name" />
+                <Textarea value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Briefly describe what this workflow does (optional)" aria-label="Workflow description" rows={2} />
               </div>
               <div className="flex gap-2 mt-5">
                 <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1">

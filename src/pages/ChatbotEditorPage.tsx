@@ -528,7 +528,7 @@ export default function ChatbotEditorPage() {
         <div className="text-center max-w-sm mx-4">
           <AlertTriangle size={32} className="text-destructive mx-auto mb-4" aria-hidden="true" />
           <h2 className="text-lg font-semibold mb-2">Failed to load chatbot</h2>
-          <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
+          <p role="alert" className="text-sm text-muted-foreground mb-6">{loadError}</p>
           <div className="flex justify-center gap-3">
             <Button onClick={fetchChatbot}>Try again</Button>
             <Button variant="outline" onClick={() => navigate('/chatbots')}>
@@ -642,12 +642,15 @@ export default function ChatbotEditorPage() {
           <div className="max-w-2xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-fade-in">
             <div>
               <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Name</label>
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder="My Chatbot" />
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Support Bot, Sales Assistant" aria-label="Chatbot name" />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">Instructions</label>
-              <p className="text-xs text-muted-foreground mb-2">Define your chatbot's persona, behavior, and rules</p>
+              <p className="text-xs text-muted-foreground mb-1">Define your chatbot's persona, behavior, and rules</p>
+              <p className="text-[11px] text-muted-foreground/70 mb-2 leading-relaxed">
+                Tell your chatbot how to behave. Example: "You are a helpful assistant for [company]. Answer questions using the knowledge base. Be concise and friendly. If you don't know, say so."
+              </p>
               <Textarea
                 value={instructions}
                 onChange={e => setInstructions(e.target.value)}

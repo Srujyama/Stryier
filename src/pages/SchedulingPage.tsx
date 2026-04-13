@@ -460,7 +460,7 @@ export default function SchedulingPage() {
                 <Calendar size={32} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No scheduling pages yet</p>
-              <p className="text-xs mt-1">Create one to start accepting bookings</p>
+              <p className="text-xs mt-1 max-w-xs mx-auto">Create a booking page with your availability. Share the link and let people schedule time with you — like Calendly, built in.</p>
             </div>
           )}
 

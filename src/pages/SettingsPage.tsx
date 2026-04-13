@@ -78,7 +78,8 @@ const ROLES: Record<TeamRole, RoleInfo> = {
   },
 };
 
-// ── Mock data for sessions & login history ──────────────────────────
+// ── Placeholder data for sessions & login history ──────────────────
+// NOTE: Replace with real API data once /api/sessions and /api/login-history endpoints are available
 
 interface ActiveSession {
   id: string;
