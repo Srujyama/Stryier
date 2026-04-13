@@ -45,10 +45,10 @@ export default function PendingApprovalsPanel({ approvals, onDecision }: Pending
                     {a.reason === 'hitl_gate' ? 'HITL' : 'BUDGET'}
                   </span>
                   <p className="text-sm font-medium text-zinc-200 mt-1">
-                    {(a.context_data as Record<string, string>).node_label || a.node_id}
+                    {String(a.context_data?.node_label || a.node_id || 'Approval required')}
                   </p>
                   <p className="text-[11px] text-zinc-600">
-                    {(a.context_data as Record<string, string>).workflow_name}
+                    {String(a.context_data?.workflow_name || a.run_id?.slice(0, 12) || 'Unknown workflow')}
                   </p>
                 </div>
                 <div className="flex gap-1.5 ml-3 shrink-0">

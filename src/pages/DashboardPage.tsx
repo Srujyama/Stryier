@@ -36,7 +36,7 @@ function formatDate(): string {
   });
 }
 
-const formatCost = (n: number) => `$${n.toFixed(2)}`;
+const formatCost = (n: number | undefined | null) => `$${(n ?? 0).toFixed(2)}`;
 
 /* ── Skeleton for loading states ── */
 

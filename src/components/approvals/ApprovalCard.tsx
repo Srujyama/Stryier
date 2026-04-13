@@ -9,7 +9,7 @@ interface ApprovalCardProps {
 }
 
 export default function ApprovalCard({ approval, index, onDecision }: ApprovalCardProps) {
-  const ctx = approval.context_data as Record<string, string | number | Record<string, string>>;
+  const ctx = (approval.context_data || {}) as Record<string, string | number | Record<string, string>>;
 
   return (
     <div

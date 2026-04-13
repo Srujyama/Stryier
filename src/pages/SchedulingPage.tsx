@@ -50,7 +50,8 @@ const BOOKING_STATUS_STYLE: Record<string, string> = {
 };
 
 function getInitials(name: string) {
-  return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  if (!name) return '??';
+  return name.split(' ').filter(Boolean).map(n => n[0]).join('').toUpperCase().slice(0, 2) || '??';
 }
 
 function getAvatarColor(name: string) {
@@ -61,6 +62,7 @@ function getAvatarColor(name: string) {
     'bg-amber-500/15 text-amber-600 dark:text-amber-400',
     'bg-rose-500/15 text-rose-600 dark:text-rose-400',
   ];
+  if (!name) return colors[0];
   const idx = name.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length;
   return colors[idx];
 }
@@ -153,7 +155,7 @@ export default function SchedulingPage() {
     .sort((a, b) => {
       if (pageSortBy === 'name') return a.name.localeCompare(b.name);
       if (pageSortBy === 'duration') return a.duration - b.duration;
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      return (b.created_at || '').localeCompare(a.created_at || '');
     });
 
   const confirmedCount = bookings.filter(b => b.status === 'confirmed').length;

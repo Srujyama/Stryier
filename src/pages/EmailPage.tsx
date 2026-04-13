@@ -25,8 +25,9 @@ interface Campaign {
 
 
 function getInitials(email: string) {
-  const name = email.split('@')[0];
-  return name.slice(0, 2).toUpperCase();
+  if (!email) return '??';
+  const name = email.split('@')[0] || '';
+  return name.slice(0, 2).toUpperCase() || '??';
 }
 
 function getAvatarColor(str: string) {
@@ -37,6 +38,7 @@ function getAvatarColor(str: string) {
     'bg-amber-500/15 text-amber-600 dark:text-amber-400',
     'bg-rose-500/15 text-rose-600 dark:text-rose-400',
   ];
+  if (!str) return colors[0];
   const idx = str.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length;
   return colors[idx];
 }
