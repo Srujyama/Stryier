@@ -110,6 +110,38 @@ export default function LandingPage() {
         ))}
       </section>
 
+      {/* How it works */}
+      <section className="hw-s">
+        <R><h2 className="sec-h">How it works</h2></R>
+        <div className="hw-row">
+          {[
+            { n: '1', t: 'Build', d: 'Drag nodes onto the canvas. Connect triggers, AI steps, conditions, and actions.' },
+            { n: '2', t: 'Control', d: 'Add approval gates, set per-run budgets, configure notifications.' },
+            { n: '3', t: 'Ship', d: 'Deploy with one click. Monitor runs, costs, and approvals in real-time.' },
+          ].map((s,i)=>(
+            <R key={s.n} d={i*50}>
+              <div className="hw-step">
+                <div className="hw-n">{s.n}</div>
+                <h3 className="hw-t">{s.t}</h3>
+                <p className="hw-d">{s.d}</p>
+              </div>
+            </R>
+          ))}
+        </div>
+      </section>
+
+      {/* Models */}
+      <section className="m-s">
+        <R>
+          <div className="m-strip">
+            {['Claude Sonnet 4', 'Claude Opus 4', 'GPT-4.1', 'GPT-4o', 'Gemini 2.5 Pro', 'Gemini 2.5 Flash', 'o3-mini', 'Claude Haiku'].map(m=>(
+              <span key={m} className="m-tag">{m}</span>
+            ))}
+          </div>
+          <p className="m-sub">22 models across Anthropic, OpenAI, and Google. Bring your own keys.</p>
+        </R>
+      </section>
+
       {/* Features */}
       <section className="f-s">
         <R><h2 className="sec-h">Everything in the box</h2></R>
@@ -233,6 +265,21 @@ const CSS = `
 .p-t{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:4px}
 .p-b{font-size:12px;color:var(--lp-text);line-height:1.55}
 @media(max-width:700px){.p-s{grid-template-columns:1fr}}
+
+/* How it works */
+.hw-s{max-width:720px;margin:0 auto;padding:3rem 1.5rem}
+.hw-row{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--lp-border);border-radius:10px;overflow:hidden;margin-top:1.5rem}
+.hw-step{background:var(--lp-card-bg);padding:1.5rem 1.25rem;text-align:center}
+.hw-n{width:28px;height:28px;border-radius:50%;background:rgba(139,92,246,0.08);color:var(--lp-heading);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin:0 auto 10px}
+.hw-t{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:4px}
+.hw-d{font-size:11px;color:var(--lp-text);line-height:1.5}
+@media(max-width:600px){.hw-row{grid-template-columns:1fr}}
+
+/* Models strip */
+.m-s{max-width:680px;margin:0 auto;padding:2rem 1.5rem;text-align:center}
+.m-strip{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:8px}
+.m-tag{font-size:11px;padding:4px 10px;border-radius:6px;border:1px solid var(--lp-border);color:var(--lp-text);font-family:monospace;background:var(--lp-card-bg)}
+.m-sub{font-size:11px;color:var(--lp-subtle)}
 
 /* Features */
 .f-s{max-width:680px;margin:0 auto;padding:3rem 1.5rem}
