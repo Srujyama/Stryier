@@ -532,12 +532,18 @@ export default function ConnectionsPage() {
                       {app.action_count > 0 && <Badge variant="secondary" className="text-[10px]">{app.action_count} actions</Badge>}
                       {app.trigger_count > 0 && <Badge variant="info" className="text-[10px]">{app.trigger_count} triggers</Badge>}
                     </div>
-                    <Button size="sm" className="h-7 text-xs" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
-                      {connectingId === app.id ? <><Loader2 size={10} className="animate-spin" aria-hidden="true" /> ...</> :
-                        app.auth_type === 'oauth2' ? <>Sign in</> :
-                        app.auth_type === 'api_key' ? <><Key size={10} aria-hidden="true" /> Connect</> :
-                        <><ArrowRight size={10} aria-hidden="true" /> Connect</>}
-                    </Button>
+                    {app.auth_type === 'oauth2' && !app.is_available ? (
+                      <Button size="sm" variant="outline" className="h-7 text-xs opacity-50" disabled>
+                        Coming soon
+                      </Button>
+                    ) : (
+                      <Button size="sm" className="h-7 text-xs" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
+                        {connectingId === app.id ? <><Loader2 size={10} className="animate-spin" aria-hidden="true" /> ...</> :
+                          app.auth_type === 'oauth2' ? <>Sign in with {app.name}</> :
+                          app.auth_type === 'api_key' ? <><Key size={10} aria-hidden="true" /> Connect</> :
+                          <><ArrowRight size={10} aria-hidden="true" /> Connect</>}
+                      </Button>
+                    )}
                   </div>
                 </Card>
               ))}
