@@ -108,11 +108,12 @@ async def list_connections(
     now = datetime.now(timezone.utc)
     connections_list = []
     for c in result.scalars().all():
-        is_expired = c.token_expires_at and c.token_expires_at < now
+        _exp = c.token_expires_at.replace(tzinfo=timezone.utc) if c.token_expires_at and not c.token_expires_at.tzinfo else c.token_expires_at
+        is_expired = _exp and _exp < now
         expires_soon = (
-            c.token_expires_at
+            _exp
             and not is_expired
-            and c.token_expires_at < now + timedelta(hours=1)
+            and _exp < now + timedelta(hours=1)
         )
         connections_list.append({
             "id": c.id, "provider": c.provider,

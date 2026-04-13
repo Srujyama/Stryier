@@ -103,8 +103,9 @@ async def get_subscription_status(
         trial_active = False
         trial_ends = None
         if user.trial_ends_at:
-            trial_ends = user.trial_ends_at.isoformat() if user.trial_ends_at else None
-            trial_active = user.trial_ends_at > datetime.now(timezone.utc)
+            trial_dt = user.trial_ends_at if user.trial_ends_at.tzinfo else user.trial_ends_at.replace(tzinfo=timezone.utc)
+            trial_ends = trial_dt.isoformat()
+            trial_active = trial_dt > datetime.now(timezone.utc)
         return {
             "plan": "free",
             "status": "trialing" if trial_active else "active",
