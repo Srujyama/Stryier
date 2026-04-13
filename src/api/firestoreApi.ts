@@ -1061,7 +1061,10 @@ export const firestoreIntegrations = {
       const res = await fetch(`${backendUrl}/api/integrations/connections`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (res.ok) return res.json();
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : data.items ?? [];
+      }
     } catch {
       // Backend unavailable — fall through to Firestore
     }
