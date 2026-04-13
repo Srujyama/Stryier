@@ -57,7 +57,8 @@ async def list_catalog(
     return [{
         "id": a.id, "name": a.name, "description": a.description,
         "category": a.category, "icon_url": a.icon_url, "color": a.color,
-        "auth_type": a.auth_type, "is_available": True,
+        "auth_type": a.auth_type,
+        "is_available": True if a.auth_type != "oauth2" else has_oauth_creds(a),
         "is_popular": a.is_popular, "api_key_url": a.api_key_url or None,
         "oauth_configured": has_oauth_creds(a),
         "actions": [{
