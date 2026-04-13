@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Calendar, Plus, Clock, Copy, CopyPlus, Check, Trash2, ExternalLink, ChevronLeft, ChevronRight, User, X, Link2, Search, Loader2, ArrowUpDown, Download } from 'lucide-react';
-import { auth } from '../lib/firebase';
 import { guardDemo } from '../lib/demoGuard';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -23,15 +23,6 @@ interface Booking {
   start_time: string; end_time: string; status: string;
 }
 
-async function apiFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers ?? {}) },
-  });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
-  return res.json();
-}
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DEFAULT_AVAILABILITY: Record<string, { start: string; end: string }> = {

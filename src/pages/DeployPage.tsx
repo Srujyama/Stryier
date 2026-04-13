@@ -5,16 +5,14 @@ import {
   Loader2, ExternalLink, ChevronRight, ChevronLeft, ArrowLeft, Clock,
   Search, ArrowUpDown, Download,
 } from 'lucide-react';
-import { auth } from '../lib/firebase';
 import { guardDemo } from '../lib/demoGuard';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
-
-const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -61,22 +59,6 @@ interface Recommendation {
   recommended: string;
   reason: string;
   alternatives: { target: string; note: string }[];
-}
-
-// ── API helpers ──────────────────────────────────────────────────────────────
-
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options?.headers,
-    },
-  });
-  if (!res.ok) throw new Error(`API error ${res.status}`);
-  return res.json();
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

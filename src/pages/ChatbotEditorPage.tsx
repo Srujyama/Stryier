@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -87,24 +88,6 @@ interface EscalationConfig {
 }
 
 const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error('Not authenticated');
-  const res = await fetch(`${backendUrl}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(options.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(body || `Request failed (${res.status})`);
-  }
-  return res.json();
-}
 
 async function apiBlobFetch(path: string): Promise<Blob> {
   const token = await auth.currentUser?.getIdToken();
