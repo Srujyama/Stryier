@@ -834,7 +834,7 @@ export default function AgentEditorPage() {
 
                 {/* Cost badge */}
                 <span className="text-[10px] font-mono text-muted-foreground shrink-0 mt-1">
-                  ${step.cost.toFixed(4)}
+                  ${(step.cost ?? 0).toFixed(4)}
                 </span>
               </div>
             </div>
@@ -867,7 +867,7 @@ export default function AgentEditorPage() {
       {/* Summary bar */}
       <div className="flex items-center gap-4 px-4 py-3 border-t border-border bg-muted/50 rounded-b-xl text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
-          <DollarSign size={11} aria-hidden="true" /> Total: <span className="font-mono text-foreground">${run.total_cost.toFixed(4)}</span>
+          <DollarSign size={11} aria-hidden="true" /> Total: <span className="font-mono text-foreground">${(run.total_cost ?? 0).toFixed(4)}</span>
         </span>
         <span className="flex items-center gap-1">
           <Clock size={11} aria-hidden="true" /> Duration: <span className="font-mono text-foreground">{formatDuration(run.total_duration_ms)}</span>
@@ -966,7 +966,7 @@ export default function AgentEditorPage() {
                       <Clock size={10} aria-hidden="true" /> {formatDuration(run.total_duration_ms)}
                     </span>
                     <span className="flex items-center gap-1">
-                      <DollarSign size={10} aria-hidden="true" /> ${run.total_cost.toFixed(4)}
+                      <DollarSign size={10} aria-hidden="true" /> ${(run.total_cost ?? 0).toFixed(4)}
                     </span>
                     <span className="flex items-center gap-1">
                       <Activity size={10} aria-hidden="true" /> {run.steps.length} steps

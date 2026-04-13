@@ -1309,7 +1309,7 @@ export default function AuditPage() {
                           <div className="p-3 bg-muted/30 rounded-xl border border-border/50">
                             <p className="text-[10px] text-muted-foreground uppercase tracking-widest mb-2 font-medium">Changes</p>
                             <div className="space-y-2">
-                              {Object.keys({ ...log.before_values, ...log.after_values }).map(field => {
+                              {Object.keys({ ...(log.before_values || {}), ...(log.after_values || {}) }).map(field => {
                                 const before = log.before_values?.[field];
                                 const after = log.after_values?.[field];
                                 const changed = JSON.stringify(before) !== JSON.stringify(after);

@@ -68,7 +68,7 @@ export default function RecentRunsPanel({ runs }: RecentRunsPanelProps) {
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-xs font-mono text-zinc-500">${r.total_cost.toFixed(4)}</span>
+                <span className="text-xs font-mono text-zinc-500">${(r.total_cost ?? 0).toFixed(4)}</span>
                 <span
                   className={clsx(
                     'flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-medium border',

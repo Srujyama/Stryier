@@ -173,7 +173,7 @@ export default function WorkflowsPage() {
       esc(wf.description),
       wf.is_active ? 'Active' : 'Draft',
       wf.canvas_data?.nodes?.length ?? 0,
-      `$${wf.budget_limit_per_run.toFixed(2)}`,
+      `$${(wf.budget_limit_per_run ?? 0).toFixed(2)}`,
       esc(wf.created_at ? new Date(wf.created_at).toLocaleString() : ''),
       esc(wf.updated_at ? new Date(wf.updated_at).toLocaleString() : ''),
     ].join(','));
@@ -475,7 +475,7 @@ export default function WorkflowsPage() {
                     <span>{nodeCount} nodes</span>
                     {aiCount > 0 && <span>{aiCount} AI</span>}
                     {hitlCount > 0 && <span className="flex items-center gap-0.5"><Shield size={10} aria-hidden="true" /> {hitlCount}</span>}
-                    <span className="font-mono">${wf.budget_limit_per_run.toFixed(2)}</span>
+                    <span className="font-mono">${(wf.budget_limit_per_run ?? 0).toFixed(2)}</span>
                     <span className="flex items-center gap-0.5"><Clock size={10} aria-hidden="true" /> {formatRelativeTime(wf.updated_at)}</span>
                   </div>
                   <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">

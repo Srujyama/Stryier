@@ -657,16 +657,16 @@ export default function ApprovalsPage() {
                             <div className="flex items-center justify-between">
                               <span className="text-xs text-muted-foreground">Projected cost</span>
                               <span className="text-xs font-mono font-medium">
-                                ${Number(a.context_data.projected_total).toFixed(2)} / ${Number(a.context_data.budget_limit).toFixed(2)} limit
+                                ${(Number(a.context_data.projected_total) || 0).toFixed(2)} / ${(Number(a.context_data.budget_limit) || 0).toFixed(2)} limit
                               </span>
                             </div>
                             <div className="mt-1.5 h-1.5 bg-background rounded-full overflow-hidden">
                               <div
                                 className={cn(
                                   'h-full rounded-full transition-all',
-                                  Number(a.context_data.projected_total) / Number(a.context_data.budget_limit) > 0.8 ? 'bg-red-500' : 'bg-amber-500',
+                                  Number(a.context_data.budget_limit) > 0 && Number(a.context_data.projected_total) / Number(a.context_data.budget_limit) > 0.8 ? 'bg-red-500' : 'bg-amber-500',
                                 )}
-                                style={{ width: `${Math.min((Number(a.context_data.projected_total) / Number(a.context_data.budget_limit)) * 100, 100)}%` }}
+                                style={{ width: `${Number(a.context_data.budget_limit) > 0 ? Math.min((Number(a.context_data.projected_total) / Number(a.context_data.budget_limit)) * 100, 100) : 0}%` }}
                               />
                             </div>
                           </div>
@@ -728,10 +728,10 @@ export default function ApprovalsPage() {
                           {Boolean(a.context_data?.projected_total != null) && (
                             <div className="space-y-2 pt-2 border-t border-border">
                               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cost Info</h4>
-                              {Boolean(a.context_data.current_cost != null) && <DetailRow label="Current cost" value={`$${Number(a.context_data.current_cost).toFixed(2)}`} />}
-                              {Boolean(a.context_data.estimated_additional != null) && <DetailRow label="Est. additional" value={`$${Number(a.context_data.estimated_additional).toFixed(2)}`} />}
-                              <DetailRow label="Projected total" value={`$${Number(a.context_data.projected_total).toFixed(2)}`} />
-                              {Boolean(a.context_data.budget_limit != null) && <DetailRow label="Budget limit" value={`$${Number(a.context_data.budget_limit).toFixed(2)}`} />}
+                              {Boolean(a.context_data.current_cost != null) && <DetailRow label="Current cost" value={`$${(Number(a.context_data.current_cost) || 0).toFixed(2)}`} />}
+                              {Boolean(a.context_data.estimated_additional != null) && <DetailRow label="Est. additional" value={`$${(Number(a.context_data.estimated_additional) || 0).toFixed(2)}`} />}
+                              <DetailRow label="Projected total" value={`$${(Number(a.context_data.projected_total) || 0).toFixed(2)}`} />
+                              {Boolean(a.context_data.budget_limit != null) && <DetailRow label="Budget limit" value={`$${(Number(a.context_data.budget_limit) || 0).toFixed(2)}`} />}
                             </div>
                           )}
                         </div>
