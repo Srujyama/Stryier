@@ -425,7 +425,7 @@ export default function ApiGatewayPage() {
                 <Globe size={32} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No API endpoints yet</p>
-              <p className="text-xs mt-1">Create your first endpoint above</p>
+              <p className="text-xs mt-1 max-w-xs mx-auto">Expose your workflows as REST API endpoints. Other apps can call them with a simple HTTP request.</p>
             </div>
           )}
 

@@ -252,7 +252,7 @@ export default function CrmPage() {
       URL.revokeObjectURL(url);
     } catch (e) {
       setExportError((e as Error).message || 'Export failed');
-      console.error('CRM export failed:', e);
+      if (import.meta.env.DEV) console.error('CRM export failed:', e);
     } finally {
       setExporting(false);
     }
@@ -383,7 +383,7 @@ export default function CrmPage() {
                 <UserCircle size={32} className="opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">No contacts yet</p>
-              <p className="text-xs mt-1">Add your first contact to get started</p>
+              <p className="text-xs mt-1 max-w-xs mx-auto">Track customers and leads. Contacts are automatically created when workflows interact with people.</p>
             </div>
           ) : (
             <div className="border rounded-xl overflow-hidden bg-card">
