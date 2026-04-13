@@ -148,6 +148,7 @@ export default function BillingPage() {
   const api = useApi();
 
   // Loading / error state
+  const [pageReady, setPageReady] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingAddon, setLoadingAddon] = useState<string | null>(null);
   const [fetchErrors, setFetchErrors] = useState<FetchError[]>([]);
@@ -246,9 +247,7 @@ export default function BillingPage() {
       }
     };
 
-    fetchSub();
-    fetchAddons();
-    fetchInvoices();
+    Promise.allSettled([fetchSub(), fetchAddons(), fetchInvoices()]).finally(() => setPageReady(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------- Handlers -------
@@ -347,6 +346,24 @@ export default function BillingPage() {
     }
   };
 
+  const handleExportInvoices = useCallback(() => {
+    if (invoices.length === 0) return;
+    const header = 'Description,Date,Amount,Status';
+    const rows = invoices.map(inv => {
+      const desc = inv.description.replace(/"/g, '""');
+      return `"${desc}","${inv.date}","${(inv.amount / 100).toFixed(2)}","${inv.status}"`;
+    });
+    const csv = [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('success', `Exported ${invoices.length} invoice(s) to CSV.`);
+  }, [invoices, showToast]);
+
   // ------- Derived -------
 
   const currentPlan = subscription?.plan || 'free';
@@ -369,17 +386,40 @@ export default function BillingPage() {
 
   // ------- Render -------
 
+  if (!pageReady) {
+    return (
+      <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
+        <div className="mb-8">
+          <div className="flex items-center gap-3 mb-1">
+            <div className="w-10 h-10 rounded-xl bg-muted animate-pulse" />
+            <div className="space-y-2">
+              <div className="h-6 w-24 bg-muted rounded-lg animate-pulse" />
+              <div className="h-4 w-56 bg-muted rounded animate-pulse" />
+            </div>
+          </div>
+        </div>
+        <div className="space-y-6">
+          <div className="h-64 bg-muted rounded-xl animate-pulse" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[1, 2, 3].map(i => <div key={i} className="h-48 bg-muted rounded-xl animate-pulse" />)}
+          </div>
+          <div className="h-40 bg-muted rounded-xl animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
       {/* Toast */}
       {toast && (
-        <div className={cn(
+        <div role="alert" className={cn(
           'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg animate-fade-in border',
           toast.type === 'error'
             ? 'bg-card border-destructive/20 text-destructive'
             : 'bg-card border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
         )}>
-          {toast.type === 'error' ? <X size={14} /> : <Check size={14} />}
+          {toast.type === 'error' ? <X size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
           {toast.message}
         </div>
       )}
@@ -406,7 +446,7 @@ export default function BillingPage() {
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-1">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <CreditCard size={20} className="text-primary" />
+            <CreditCard size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Billing</h1>
@@ -417,9 +457,9 @@ export default function BillingPage() {
 
       {/* Fetch error banner */}
       {fetchErrors.length > 0 && (
-        <div className="mb-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/5">
+        <div role="alert" className="mb-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/5">
           <div className="flex items-start gap-2">
-            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" />
+            <AlertTriangle size={16} className="text-amber-500 mt-0.5 shrink-0" aria-hidden="true" />
             <div className="text-sm">
               <p className="font-medium text-amber-600 dark:text-amber-400 mb-1">Some data could not be loaded</p>
               <ul className="space-y-0.5 text-muted-foreground text-xs">
@@ -429,9 +469,10 @@ export default function BillingPage() {
               </ul>
               <button
                 onClick={() => window.location.reload()}
+                aria-label="Retry loading billing data"
                 className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
               >
-                <RefreshCw size={10} /> Retry
+                <RefreshCw size={10} aria-hidden="true" /> Retry
               </button>
             </div>
           </div>
@@ -449,7 +490,7 @@ export default function BillingPage() {
               <CardTitle>Current Plan</CardTitle>
               {currentPlan !== 'free' && (
                 <Button variant="outline" size="sm" onClick={handleManageBilling} className="transition-colors">
-                  <ExternalLink size={12} /> Manage in Stripe
+                  <ExternalLink size={12} aria-hidden="true" /> Manage in Stripe
                 </Button>
               )}
             </div>
@@ -457,7 +498,7 @@ export default function BillingPage() {
           <CardContent>
             {/* Payment status indicator */}
             <div className={cn('flex items-center gap-3 p-3 rounded-lg border mb-6', statusConfig.color)}>
-              <StatusIcon size={16} />
+              <StatusIcon size={16} aria-hidden="true" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold">{statusConfig.label}</span>
@@ -472,7 +513,7 @@ export default function BillingPage() {
 
             {subscription?.current_period_end && (
               <p className="text-xs text-muted-foreground mb-4 flex items-center gap-1">
-                <Calendar size={10} />
+                <Calendar size={10} aria-hidden="true" />
                 {subscription.cancel_at_period_end ? 'Access ends' : 'Renews'} {formatDate(subscription.current_period_end)}
               </p>
             )}
@@ -516,7 +557,7 @@ export default function BillingPage() {
                 return (
                   <div key={s.label} className="bg-muted/30 rounded-xl p-4 border border-border/50 hover:shadow-sm transition-shadow">
                     <div className="flex items-center gap-1.5 mb-2">
-                      <Icon size={12} className="text-muted-foreground" />
+                      <Icon size={12} className="text-muted-foreground" aria-hidden="true" />
                       <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">{s.label}</p>
                     </div>
                     <p className="text-lg font-bold tracking-tight">
@@ -527,6 +568,7 @@ export default function BillingPage() {
                       <div className="mt-2 space-y-1">
                         <Progress
                           value={pct}
+                          aria-label={`${s.label}: ${s.displayValue} of ${s.limitLabel}`}
                           className={cn('h-1.5', isAtLimit && '[&>div]:bg-red-500', isNearLimit && !isAtLimit && '[&>div]:bg-amber-500')}
                         />
                         {isNearLimit && (
@@ -550,7 +592,7 @@ export default function BillingPage() {
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
-                <TrendingUp size={16} className="text-primary" />
+                <TrendingUp size={16} className="text-primary" aria-hidden="true" />
                 <CardTitle>Cost Projection</CardTitle>
               </div>
               <CardDescription>Estimated cost for the current billing period based on your usage so far</CardDescription>
@@ -580,7 +622,7 @@ export default function BillingPage() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <Activity size={10} />
+                <Activity size={10} aria-hidden="true" />
                 Based on current usage. Final amount may vary depending on usage for the remainder of the period.
               </p>
             </CardContent>
@@ -597,14 +639,18 @@ export default function BillingPage() {
                 <h3 className="text-lg font-semibold mb-1">Upgrade your plan</h3>
                 <p className="text-sm text-muted-foreground">Unlock unlimited workflows, AI models, and more</p>
               </div>
-              <div className="flex items-center gap-2 bg-muted rounded-full p-1">
+              <div className="flex items-center gap-2 bg-muted rounded-full p-1" role="radiogroup" aria-label="Billing frequency">
                 <button
+                  role="radio"
+                  aria-checked={!annual}
                   onClick={() => setAnnual(false)}
                   className={cn('px-3 py-1.5 text-xs rounded-full transition-all', !annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground hover:text-foreground')}
                 >
                   Monthly
                 </button>
                 <button
+                  role="radio"
+                  aria-checked={annual}
                   onClick={() => setAnnual(true)}
                   className={cn('px-3 py-1.5 text-xs rounded-full transition-all flex items-center gap-1', annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground hover:text-foreground')}
                 >
@@ -639,7 +685,7 @@ export default function BillingPage() {
                         {plan.features.map(f => (
                           <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
                             <div className="w-4 h-4 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
-                              <Check size={10} className="text-emerald-600 dark:text-emerald-400" />
+                              <Check size={10} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                             </div>
                             {f}
                           </li>
@@ -655,9 +701,9 @@ export default function BillingPage() {
                         disabled={!!loadingPlan}
                       >
                         {loadingPlan === plan.planKey ? (
-                          <><Loader2 size={14} className="animate-spin" /> Redirecting...</>
+                          <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Redirecting...</>
                         ) : (
-                          <><Crown size={14} /> Upgrade to {plan.name}</>
+                          <><Crown size={14} aria-hidden="true" /> Upgrade to {plan.name}</>
                         )}
                       </Button>
                     </CardContent>
@@ -706,7 +752,7 @@ export default function BillingPage() {
                         {/* Renewal info for active add-ons */}
                         {isActive && addonData?.current_period_end && (
                           <div className="flex items-center gap-1 text-[10px] text-muted-foreground mb-3">
-                            <Calendar size={9} />
+                            <Calendar size={9} aria-hidden="true" />
                             {isCanceling ? 'Access until' : 'Renews'} {formatDate(addonData.current_period_end)}
                           </div>
                         )}
@@ -734,7 +780,7 @@ export default function BillingPage() {
                               onClick={() => handleAddonCheckout(addon.key)}
                               disabled={loadingAddon === addon.key}
                             >
-                              {loadingAddon === addon.key ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add
+                              {loadingAddon === addon.key ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />} Add
                             </Button>
                           )}
                         </div>
@@ -763,7 +809,7 @@ export default function BillingPage() {
                           <p className="text-xs text-muted-foreground mb-3">{addon.desc}</p>
                           {addonData?.current_period_end && (
                             <div className="flex items-center gap-1 text-[10px] text-muted-foreground mb-3">
-                              <Calendar size={9} />
+                              <Calendar size={9} aria-hidden="true" />
                               {isCanceling ? 'Access until' : 'Renews'} {formatDate(addonData.current_period_end)}
                             </div>
                           )}
@@ -803,13 +849,18 @@ export default function BillingPage() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileText size={16} className="text-primary" />
+                <FileText size={16} className="text-primary" aria-hidden="true" />
                 <CardTitle>Billing History</CardTitle>
               </div>
               {invoices.length > 0 && (
-                <Button variant="outline" size="sm" onClick={handleManageBilling} className="transition-colors">
-                  <ExternalLink size={12} /> View all in Stripe
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={handleExportInvoices} className="transition-colors" aria-label="Export invoices as CSV">
+                    <Download size={12} aria-hidden="true" /> Export CSV
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={handleManageBilling} className="transition-colors" aria-label="View all invoices in Stripe">
+                    <ExternalLink size={12} aria-hidden="true" /> View all in Stripe
+                  </Button>
+                </div>
               )}
             </div>
             <CardDescription>Recent invoices and payment history</CardDescription>
@@ -817,25 +868,25 @@ export default function BillingPage() {
           <CardContent>
             {invoicesLoading ? (
               <div className="flex items-center justify-center py-8 text-muted-foreground">
-                <Loader2 size={16} className="animate-spin mr-2" />
+                <Loader2 size={16} className="animate-spin mr-2" aria-hidden="true" />
                 Loading invoices...
               </div>
             ) : invoices.length === 0 ? (
               <div className="text-center py-8">
-                <FileText size={24} className="mx-auto text-muted-foreground/40 mb-2" />
+                <FileText size={24} className="mx-auto text-muted-foreground/40 mb-2" aria-hidden="true" />
                 <p className="text-sm text-muted-foreground">No invoices yet</p>
                 <p className="text-xs text-muted-foreground/60 mt-1">Invoices will appear here after your first payment.</p>
               </div>
             ) : (
               <>
-                <div className="overflow-hidden rounded-lg border border-border">
+                <div className="overflow-hidden rounded-lg border border-border" role="table" aria-label="Billing history">
                   {/* Table header */}
-                  <div className="grid grid-cols-12 gap-2 text-[10px] text-muted-foreground uppercase tracking-widest font-medium px-4 py-2.5 bg-muted/50">
-                    <div className="col-span-4">Description</div>
-                    <div className="col-span-2">Date</div>
-                    <div className="col-span-2 text-right">Amount</div>
-                    <div className="col-span-2 text-center">Status</div>
-                    <div className="col-span-2 text-right">Invoice</div>
+                  <div className="grid grid-cols-12 gap-2 text-[10px] text-muted-foreground uppercase tracking-widest font-medium px-4 py-2.5 bg-muted/50" role="row">
+                    <div className="col-span-4" role="columnheader">Description</div>
+                    <div className="col-span-2" role="columnheader">Date</div>
+                    <div className="col-span-2 text-right" role="columnheader">Amount</div>
+                    <div className="col-span-2 text-center" role="columnheader">Status</div>
+                    <div className="col-span-2 text-right" role="columnheader">Invoice</div>
                   </div>
                   {visibleInvoices.map((inv, idx) => (
                     <div
@@ -865,7 +916,7 @@ export default function BillingPage() {
                             asChild
                           >
                             <a href={inv.pdf_url} target="_blank" rel="noopener noreferrer">
-                              <Download size={10} /> PDF
+                              <Download size={10} aria-hidden="true" /> PDF
                             </a>
                           </Button>
                         ) : (
@@ -878,9 +929,11 @@ export default function BillingPage() {
                 {invoices.length > 5 && (
                   <button
                     onClick={() => setShowAllInvoices(!showAllInvoices)}
+                    aria-expanded={showAllInvoices}
+                    aria-label={showAllInvoices ? 'Show fewer invoices' : `Show all ${invoices.length} invoices`}
                     className="mt-3 text-xs font-medium text-primary hover:underline flex items-center gap-1 mx-auto"
                   >
-                    {showAllInvoices ? <><ChevronUp size={12} /> Show less</> : <><ChevronDown size={12} /> Show all {invoices.length} invoices</>}
+                    {showAllInvoices ? <><ChevronUp size={12} aria-hidden="true" /> Show less</> : <><ChevronDown size={12} aria-hidden="true" /> Show all {invoices.length} invoices</>}
                   </button>
                 )}
               </>
@@ -897,16 +950,16 @@ export default function BillingPage() {
             <CardDescription>What&apos;s included in each plan</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div className="overflow-hidden rounded-lg border border-border" role="table" aria-label="Feature comparison across plans">
               {/* Column headers */}
-              <div className="grid grid-cols-12 gap-2 text-[11px] text-muted-foreground uppercase tracking-widest font-medium px-4 py-3 bg-muted/50">
-                <div className="col-span-4">Feature</div>
+              <div className="grid grid-cols-12 gap-2 text-[11px] text-muted-foreground uppercase tracking-widest font-medium px-4 py-3 bg-muted/50" role="row">
+                <div className="col-span-4" role="columnheader">Feature</div>
                 <div className="col-span-2 text-center">Free</div>
                 <div className="col-span-2 text-center font-bold text-foreground">Cloud</div>
                 <div className="col-span-2 text-center">Self-Hosted</div>
                 <div className="col-span-2 text-center">
                   <span className="flex items-center justify-center gap-1">
-                    <Crown size={10} className="text-amber-500" /> Enterprise
+                    <Crown size={10} className="text-amber-500" aria-hidden="true" /> Enterprise
                   </span>
                 </div>
               </div>
@@ -925,13 +978,14 @@ export default function BillingPage() {
                         v ? (
                           <Check
                             size={14}
+                            aria-hidden="true"
                             className={cn(
                               'mx-auto',
                               i === 1 ? 'text-emerald-600 dark:text-emerald-400' : i === 3 ? 'text-amber-500' : 'text-muted-foreground',
                             )}
                           />
                         ) : (
-                          <X size={14} className="mx-auto text-muted-foreground/40" />
+                          <X size={14} className="mx-auto text-muted-foreground/40" aria-hidden="true" />
                         )
                       ) : (
                         <span className={cn(
@@ -959,7 +1013,7 @@ export default function BillingPage() {
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                    <Crown size={16} className="text-amber-500" />
+                    <Crown size={16} className="text-amber-500" aria-hidden="true" />
                   </div>
                   <p className="font-semibold text-lg">Enterprise Plan</p>
                 </div>
@@ -969,7 +1023,7 @@ export default function BillingPage() {
                 <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                   {['Managed hosting', 'SSO / SAML', '99.9% SLA', 'White-label', 'Dedicated account manager', 'Custom integrations'].map(f => (
                     <span key={f} className="flex items-center gap-1">
-                      <Check size={10} className="text-amber-500" /> {f}
+                      <Check size={10} className="text-amber-500" aria-hidden="true" /> {f}
                     </span>
                   ))}
                 </div>
@@ -981,7 +1035,7 @@ export default function BillingPage() {
                 </div>
                 <a href="mailto:info@stryda.ai?subject=Enterprise%20Plan%20Inquiry">
                   <Button className="bg-amber-500 hover:bg-amber-600 text-white transition-colors">
-                    <Mail size={14} /> Contact Sales
+                    <Mail size={14} aria-hidden="true" /> Contact Sales
                   </Button>
                 </a>
               </div>

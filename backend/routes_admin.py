@@ -11,7 +11,7 @@ from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
@@ -348,4 +348,54 @@ async def admin_status(
         "is_admin": getattr(user, "is_admin", False),
         "addons": addon_list,
         "trial_ends_at": user.trial_ends_at.isoformat() if user.trial_ends_at else None,
+    }
+
+
+@router.get("/users")
+async def list_users(
+    search: str | None = Query(None, description="Search by name or email"),
+    plan: str | None = Query(None, description="Filter by plan (free, starter, pro, enterprise)"),
+    is_admin: bool | None = Query(None, description="Filter by admin status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all users. Admin only."""
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    q = select(User)
+    count_q = select(func.count(User.id))
+
+    if search:
+        pattern = f"%{search}%"
+        search_filter = User.email.ilike(pattern) | User.name.ilike(pattern)
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+    if plan:
+        q = q.where(User.plan == plan)
+        count_q = count_q.where(User.plan == plan)
+    if is_admin is not None:
+        q = q.where(User.is_admin == is_admin)
+        count_q = count_q.where(User.is_admin == is_admin)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(User.created_at.desc()).limit(limit).offset(offset))
+    users = result.scalars().all()
+
+    return {
+        "users": [
+            {
+                "id": u.id,
+                "email": u.email,
+                "name": u.name,
+                "plan": u.plan,
+                "is_admin": getattr(u, "is_admin", False),
+                "created_at": u.created_at.isoformat() if u.created_at else None,
+                "trial_ends_at": u.trial_ends_at.isoformat() if u.trial_ends_at else None,
+            }
+            for u in users
+        ],
+        "total": total,
     }

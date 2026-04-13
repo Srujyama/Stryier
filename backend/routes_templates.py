@@ -1,6 +1,6 @@
 import re
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Workflow
@@ -16,30 +16,36 @@ MAX_CATEGORY_LENGTH = 100
 _ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,64}$")
 
 
-@router.get("", response_model=list[TemplateOut])
+@router.get("")
 async def list_templates(
     category: str = "",
-    limit: int = DEFAULT_LIMIT,
-    offset: int = 0,
+    search: str | None = Query(None, description="Search by template name or description"),
+    limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all public workflow templates."""
-    if limit < 1 or limit > MAX_LIMIT:
-        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
-    if offset < 0:
-        raise HTTPException(status_code=400, detail="offset must be >= 0")
-
+    """List all public workflow templates with search, filter, and pagination."""
     category = (category or "").strip()
     if len(category) > MAX_CATEGORY_LENGTH:
         raise HTTPException(status_code=400, detail=f"category must be at most {MAX_CATEGORY_LENGTH} characters")
 
     query = select(Workflow).where(Workflow.is_template == True)
+    count_q = select(func.count(Workflow.id)).where(Workflow.is_template == True)
+
     if category:
         query = query.where(Workflow.template_category == category)
-    query = query.order_by(Workflow.created_at.desc()).offset(offset).limit(limit)
+        count_q = count_q.where(Workflow.template_category == category)
+    if search:
+        pattern = f"%{search}%"
+        search_filter = Workflow.name.ilike(pattern) | Workflow.description.ilike(pattern)
+        query = query.where(search_filter)
+        count_q = count_q.where(search_filter)
 
+    total = (await db.execute(count_q)).scalar() or 0
+    query = query.order_by(Workflow.created_at.desc()).offset(offset).limit(limit)
     result = await db.execute(query)
-    return [TemplateOut.model_validate(w, from_attributes=True) for w in result.scalars().all()]
+    templates = [TemplateOut.model_validate(w, from_attributes=True) for w in result.scalars().all()]
+    return {"templates": templates, "total": total}
 
 
 @router.post("/{template_id}/clone", response_model=WorkflowOut)

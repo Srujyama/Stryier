@@ -33,9 +33,9 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
   const utilization = budgetLimit > 0 ? (estimatedCost / budgetLimit) * 100 : 0;
 
   return (
-    <div className="absolute top-4 right-4 z-10 bg-card rounded-2xl shadow-2xl border border-border p-4 w-60">
+    <div className="absolute top-4 right-4 z-10 bg-card rounded-2xl shadow-2xl border border-border p-4 w-60" role="region" aria-label="Cost estimate">
       <div className="flex items-center gap-2 mb-3">
-        <DollarSign size={14} className="text-muted-foreground" />
+        <DollarSign size={14} className="text-muted-foreground" aria-hidden="true" />
         <p className="text-xs font-semibold text-foreground">Cost Estimate</p>
       </div>
 
@@ -62,13 +62,15 @@ export default function CostMeter({ nodes, budgetLimit, onBudgetChange }: Props)
         <input
           type="range" min={0.05} max={5} step={0.05} value={budgetLimit}
           onChange={(e) => onBudgetChange(Number(e.target.value))}
+          aria-label={`Budget cap per run: $${budgetLimit.toFixed(2)}`}
+          aria-valuemin={0.05} aria-valuemax={5} aria-valuenow={budgetLimit}
           className="w-full accent-violet-500"
         />
       </div>
 
       {overBudget && (
-        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-1.5 rounded-lg">
-          <AlertTriangle size={10} /> Exceeds budget — auto-pauses for approval
+        <div className="mt-2 flex items-center gap-1.5 text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-1.5 rounded-lg" role="alert">
+          <AlertTriangle size={10} aria-hidden="true" /> Exceeds budget — auto-pauses for approval
         </div>
       )}
 

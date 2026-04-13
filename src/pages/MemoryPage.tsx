@@ -25,6 +25,9 @@ import {
   Lock,
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpDown,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -127,6 +130,7 @@ export default function MemoryPage() {
   const [newType, setNewType] = useState<'user' | 'agent' | 'system'>('user');
   const [newWorkflow, setNewWorkflow] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   /* State — selection & bulk */
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -146,6 +150,11 @@ export default function MemoryPage() {
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  /* State — pagination + sort */
+  const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'relevance' | 'content_length'>('newest');
+  const PAGE_SIZE = 20;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -173,14 +182,18 @@ export default function MemoryPage() {
 
   useEffect(() => {
     setLoading(true);
+    setPage(1);
     fetchMemories();
   }, [fetchMemories]);
+
+  // Reset page when sort changes
+  useEffect(() => { setPage(1); }, [sortBy]);
 
   /* Fetch insights when addon is active */
   useEffect(() => {
     if (!hasAddon) return;
     setInsightsLoading(true);
-    api.memory.insights().then(setInsights).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] insights:', e); }).finally(() => setInsightsLoading(false));
+    api.memory.insights().then(setInsights).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] insights:', e); setError(prev => prev || 'Failed to load memory insights'); }).finally(() => setInsightsLoading(false));
   }, [hasAddon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Handlers ─────────────────────────────────────────────── */
@@ -189,6 +202,7 @@ export default function MemoryPage() {
     if (!guardDemo('create memories')) return;
     if (!newContent.trim()) return;
     setAdding(true);
+    setAddError(null);
     try {
       await api.memory.create({
         content: newContent,
@@ -203,6 +217,7 @@ export default function MemoryPage() {
       setShowAdd(false);
       await fetchMemories();
     } catch (e) {
+      setAddError((e as Error).message || 'Failed to add memory');
       if (import.meta.env.DEV) console.error('Failed to add memory:', e);
     } finally {
       setAdding(false);
@@ -216,7 +231,7 @@ export default function MemoryPage() {
     setConfirmDeleteId(null);
     try {
       await api.memory.delete(id);
-      api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); });
+      api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); setError(prev => prev || 'Failed to refresh stats'); });
     } catch (e) {
       setMemories(prev);
       setError(`Failed to delete memory: ${(e as Error).message || 'Unknown error'}`);
@@ -231,7 +246,7 @@ export default function MemoryPage() {
     try {
       await Promise.all([...selectedIds].map(id => api.memory.delete(id)));
       setSelectedIds(new Set());
-      api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); });
+      api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); setError(prev => prev || 'Failed to refresh stats'); });
     } catch (e) {
       setMemories(prev);
       setError(`Failed to delete ${selectedIds.size} memories: ${(e as Error).message || 'Unknown error'}`);
@@ -312,6 +327,7 @@ export default function MemoryPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
+      setError(`Export failed: ${(e as Error).message || 'Unknown error'}`);
       if (import.meta.env.DEV) console.error('Export failed:', e);
     } finally {
       setExporting(false);
@@ -336,6 +352,7 @@ export default function MemoryPage() {
       setShowImport(false);
       await fetchMemories();
     } catch (e) {
+      setError(`Import failed: ${(e as Error).message || 'Invalid JSON or unknown error'}`);
       if (import.meta.env.DEV) console.error('Import failed:', e);
     } finally {
       setImporting(false);
@@ -374,12 +391,26 @@ export default function MemoryPage() {
   const health = insights ? computeMemoryHealth(insights) : null;
 
   // Determine what memories to display
-  const displayMemories = (searchMode === 'semantic' && semanticResults)
+  const unsortedMemories = (searchMode === 'semantic' && semanticResults)
     ? semanticResults.map(sr => {
         const found = memories.find(m => m.id === sr.id);
         return found ? { ...found, relevance: sr.score } : null;
       }).filter((m): m is MemoryOut => m !== null)
     : memories;
+
+  const displayMemories = [...unsortedMemories].sort((a, b) => {
+    switch (sortBy) {
+      case 'oldest': return (a.created_at || '').localeCompare(b.created_at || '');
+      case 'relevance': return (b.relevance ?? 0) - (a.relevance ?? 0);
+      case 'content_length': return (b.content?.length ?? 0) - (a.content?.length ?? 0);
+      default: return (b.created_at || '').localeCompare(a.created_at || '');
+    }
+  });
+
+  /* ── Pagination ──────────────────────────────────────────── */
+  const totalPages = Math.max(1, Math.ceil(displayMemories.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedMemories = displayMemories.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   /* ── Tag autocomplete for add dialog ──────────────────────── */
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
@@ -417,7 +448,7 @@ export default function MemoryPage() {
             className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center"
             style={{ animation: 'brain-pulse 3s ease-in-out infinite' }}
           >
-            <Brain size={32} className="text-primary" />
+            <Brain size={32} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">Memory</h1>
@@ -433,11 +464,11 @@ export default function MemoryPage() {
           {hasAddon && (
             <>
               <Button variant="outline" size="sm" onClick={() => setShowImport(true)} className="transition-colors">
-                <Upload size={14} /> Import
+                <Upload size={14} aria-hidden="true" /> Import
               </Button>
               <div className="relative group">
                 <Button variant="outline" size="sm" className="transition-colors" disabled={exporting}>
-                  <Download size={14} /> Export <ChevronDown size={12} />
+                  <Download size={14} aria-hidden="true" /> Export <ChevronDown size={12} aria-hidden="true" />
                 </Button>
                 <div className="absolute right-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[120px]">
                   <button onClick={() => handleExport('json')} className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">JSON</button>
@@ -447,7 +478,7 @@ export default function MemoryPage() {
             </>
           )}
           <Button onClick={() => setShowAdd(true)} className="transition-colors">
-            <Plus size={14} /> Add memory
+            <Plus size={14} aria-hidden="true" /> Add memory
           </Button>
         </div>
       </div>
@@ -471,7 +502,7 @@ export default function MemoryPage() {
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
                 <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', s.bg)}>
-                  <s.icon size={18} className={s.color} />
+                  <s.icon size={18} className={s.color} aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-2xl font-semibold tracking-tight">{s.value}</p>
@@ -524,7 +555,7 @@ export default function MemoryPage() {
         <Card className="mb-8 border-primary/20">
           <CardContent className="p-5">
             <div className="flex items-center gap-2 mb-5">
-              <Sparkles size={16} className="text-primary" />
+              <Sparkles size={16} className="text-primary" aria-hidden="true" />
               <h3 className="text-sm font-semibold">Advanced Memory Insights</h3>
               <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary ml-auto">Premium</Badge>
             </div>
@@ -535,7 +566,7 @@ export default function MemoryPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {insights.most_common_tags.slice(0, 6).map((t, i) => (
                     <Badge key={t.tag} variant="secondary" className={cn('text-[10px]', tagColors[i % tagColors.length])}>
-                      <Tag size={8} className="mr-1" />{t.tag} ({t.count})
+                      <Tag size={8} className="mr-1" aria-hidden="true" />{t.tag} ({t.count})
                     </Badge>
                   ))}
                   {insights.most_common_tags.length === 0 && <span className="text-xs text-muted-foreground">No tags yet</span>}
@@ -598,15 +629,15 @@ export default function MemoryPage() {
                 <p className="text-xs text-muted-foreground mb-2 font-medium">Activity (7 days)</p>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground flex items-center gap-1"><Plus size={10} /> Created</span>
+                    <span className="text-muted-foreground flex items-center gap-1"><Plus size={10} aria-hidden="true" /> Created</span>
                     <span className="font-semibold">{insights.recent_activity.created_last_7d}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground flex items-center gap-1"><Search size={10} /> Searched</span>
+                    <span className="text-muted-foreground flex items-center gap-1"><Search size={10} aria-hidden="true" /> Searched</span>
                     <span className="font-semibold">{insights.recent_activity.searched_last_7d}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground flex items-center gap-1"><Activity size={10} /> Avg relevance</span>
+                    <span className="text-muted-foreground flex items-center gap-1"><Activity size={10} aria-hidden="true" /> Avg relevance</span>
                     <span className="font-semibold">{(insights.avg_relevance_score * 100).toFixed(0)}%</span>
                   </div>
                 </div>
@@ -617,7 +648,7 @@ export default function MemoryPage() {
       ) : insightsLoading ? (
         <Card className="mb-8">
           <CardContent className="p-5 flex items-center justify-center gap-2">
-            <Loader2 size={14} className="animate-spin text-muted-foreground" />
+            <Loader2 size={14} className="animate-spin text-muted-foreground" aria-hidden="true" />
             <span className="text-sm text-muted-foreground">Loading insights...</span>
           </CardContent>
         </Card>
@@ -630,7 +661,7 @@ export default function MemoryPage() {
           <CardContent className="p-6 relative">
             <div className="flex items-start gap-5">
               <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-                <Lock size={24} className="text-primary" />
+                <Lock size={24} className="text-primary" aria-hidden="true" />
               </div>
               <div className="flex-1">
                 <h3 className="text-lg font-semibold mb-1">Unlock Advanced Memory</h3>
@@ -647,7 +678,7 @@ export default function MemoryPage() {
                     { icon: Zap, label: 'Real-time Indexing', desc: 'Memories indexed as they are created' },
                   ].map(f => (
                     <div key={f.label} className="flex items-start gap-2 p-2 rounded-lg bg-card/50">
-                      <f.icon size={14} className="text-primary shrink-0 mt-0.5" />
+                      <f.icon size={14} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
                       <div>
                         <p className="text-xs font-medium">{f.label}</p>
                         <p className="text-[10px] text-muted-foreground">{f.desc}</p>
@@ -656,7 +687,7 @@ export default function MemoryPage() {
                   ))}
                 </div>
                 <Button onClick={() => window.location.href = '/billing'} className="transition-colors">
-                  Upgrade to Advanced Memory <ArrowRight size={14} />
+                  Upgrade to Advanced Memory <ArrowRight size={14} aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -667,12 +698,13 @@ export default function MemoryPage() {
       {/* ── Search + Filter ──────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder={searchMode === 'semantic' ? 'Search memories semantically...' : 'Search memories by keyword...'}
             className="pl-9 pr-24"
+            aria-label="Search memories"
           />
           {/* Search mode toggle */}
           {hasAddon && (
@@ -687,23 +719,41 @@ export default function MemoryPage() {
                 )}
               >
                 {searchMode === 'semantic' ? (
-                  <span className="flex items-center gap-1"><Sparkles size={10} /> Semantic</span>
+                  <span className="flex items-center gap-1"><Sparkles size={10} aria-hidden="true" /> Semantic</span>
                 ) : (
-                  <span className="flex items-center gap-1"><Search size={10} /> Keyword</span>
+                  <span className="flex items-center gap-1"><Search size={10} aria-hidden="true" /> Keyword</span>
                 )}
               </button>
             </div>
           )}
         </div>
 
+        {/* Sort */}
+        <div className="relative">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort memories"
+            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+          >
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="relevance">Relevance</option>
+            <option value="content_length">Longest</option>
+          </select>
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
+        </div>
+
         {/* Type filter tabs */}
-        <div className="flex border border-border rounded-md overflow-hidden">
+        <div className="flex border border-border rounded-md overflow-hidden" role="tablist" aria-label="Filter by memory type">
           {(['all', 'user', 'agent', 'system'] as const).map(f => {
             const count = f === 'all' ? stats.total : stats[f];
             return (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
+                role="tab"
+                aria-selected={filter === f}
                 className={cn(
                   'px-3 py-2 text-xs font-medium capitalize transition-colors flex items-center gap-1.5',
                   filter === f ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground hover:bg-accent',
@@ -727,33 +777,33 @@ export default function MemoryPage() {
       {/* Semantic search loading indicator */}
       {semanticLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-          <Loader2 size={14} className="animate-spin" /> Searching with AI...
+          <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Searching with AI...
         </div>
       )}
 
       {/* Semantic search info */}
       {searchMode === 'semantic' && semanticResults && semanticResults.length > 0 && (
         <p className="text-xs text-muted-foreground mb-4 flex items-center gap-1">
-          <Sparkles size={10} className="text-primary" />
+          <Sparkles size={10} className="text-primary" aria-hidden="true" />
           {semanticResults.length} results ranked by semantic relevance
         </p>
       )}
 
       {/* ── Bulk Actions Bar ─────────────────────────────────── */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 mb-4 p-3 bg-muted rounded-lg animate-fade-in">
-          <button onClick={selectAll} className="text-muted-foreground hover:text-foreground transition-colors">
-            {selectedIds.size === memories.length ? <CheckSquare size={16} className="text-primary" /> : <Square size={16} />}
+        <div className="flex items-center gap-3 mb-4 p-3 bg-muted rounded-lg animate-fade-in" role="toolbar" aria-label="Bulk actions">
+          <button onClick={selectAll} aria-label={selectedIds.size === memories.length ? 'Deselect all' : 'Select all'} className="text-muted-foreground hover:text-foreground transition-colors">
+            {selectedIds.size === memories.length ? <CheckSquare size={16} className="text-primary" aria-hidden="true" /> : <Square size={16} aria-hidden="true" />}
           </button>
           <span className="text-sm font-medium">{selectedIds.size} selected</span>
           <div className="flex gap-2 ml-auto">
             {hasAddon && (
               <Button size="sm" variant="outline" onClick={handleExportSelected}>
-                <Download size={12} /> Export
+                <Download size={12} aria-hidden="true" /> Export
               </Button>
             )}
             <Button size="sm" variant="destructive" onClick={handleBulkDelete}>
-              <Trash2 size={12} /> Delete
+              <Trash2 size={12} aria-hidden="true" /> Delete
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Clear</Button>
           </div>
@@ -762,15 +812,15 @@ export default function MemoryPage() {
 
       {/* ── Add Memory Dialog ────────────────────────────────── */}
       {showAdd && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label="Add memory">
           <Card className="w-full max-w-lg">
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2">
-                  <Brain size={18} className="text-primary" />
+                  <Brain size={18} className="text-primary" aria-hidden="true" />
                   <h2 className="text-lg font-semibold">Add memory</h2>
                 </div>
-                <button onClick={() => setShowAdd(false)} className="text-muted-foreground hover:text-foreground transition-colors"><X size={16} /></button>
+                <button onClick={() => setShowAdd(false)} aria-label="Close add memory dialog" className="text-muted-foreground hover:text-foreground transition-colors"><X size={16} aria-hidden="true" /></button>
               </div>
 
               {/* Type selector with descriptions */}
@@ -791,7 +841,7 @@ export default function MemoryPage() {
                         )}
                       >
                         <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center', cfg.bg)}>
-                          <cfg.icon size={16} className={cfg.color} />
+                          <cfg.icon size={16} className={cfg.color} aria-hidden="true" />
                         </div>
                         <span className="text-xs font-medium capitalize">{cfg.label}</span>
                         <span className="text-[9px] text-muted-foreground leading-tight">{cfg.desc}</span>
@@ -831,7 +881,7 @@ export default function MemoryPage() {
                         onClick={() => acceptTagSuggestion(t)}
                         className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors flex items-center gap-2"
                       >
-                        <Tag size={10} className="text-muted-foreground" /> {t}
+                        <Tag size={10} className="text-muted-foreground" aria-hidden="true" /> {t}
                       </button>
                     ))}
                   </div>
@@ -854,7 +904,7 @@ export default function MemoryPage() {
                   <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider mb-2">Preview</p>
                   <div className="flex items-start gap-2">
                     <div className={cn('w-7 h-7 rounded-md flex items-center justify-center shrink-0', typeConfig[newType].bg)}>
-                      {(() => { const Icon = typeConfig[newType].icon; return <Icon size={12} className={typeConfig[newType].color} />; })()}
+                      {(() => { const Icon = typeConfig[newType].icon; return <Icon size={12} className={typeConfig[newType].color} aria-hidden="true" />; })()}
                     </div>
                     <div>
                       <p className="text-sm leading-relaxed">{newContent}</p>
@@ -862,7 +912,7 @@ export default function MemoryPage() {
                         <div className="flex flex-wrap gap-1 mt-1.5">
                           {newTags.split(',').map(t => t.trim()).filter(Boolean).map((t, i) => (
                             <Badge key={t} variant="secondary" className={cn('text-[9px]', tagColors[i % tagColors.length])}>
-                              <Tag size={7} className="mr-0.5" />{t}
+                              <Tag size={7} className="mr-0.5" aria-hidden="true" />{t}
                             </Badge>
                           ))}
                         </div>
@@ -872,9 +922,10 @@ export default function MemoryPage() {
                 </div>
               )}
 
+              {addError && <p role="alert" className="text-xs text-destructive">{addError}</p>}
               <div className="flex gap-2">
                 <Button onClick={handleAdd} disabled={adding || !newContent.trim()} className="flex-1 transition-colors">
-                  {adding ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Brain size={14} /> Save memory</>}
+                  {adding ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Brain size={14} aria-hidden="true" /> Save memory</>}
                 </Button>
                 <Button variant="outline" onClick={() => setShowAdd(false)} className="flex-1 transition-colors">Cancel</Button>
               </div>
@@ -885,15 +936,15 @@ export default function MemoryPage() {
 
       {/* ── Import Dialog ────────────────────────────────────── */}
       {showImport && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label="Import memories">
           <Card className="w-full max-w-lg">
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2">
-                  <Upload size={18} className="text-primary" />
+                  <Upload size={18} className="text-primary" aria-hidden="true" />
                   <h2 className="text-lg font-semibold">Import Memories</h2>
                 </div>
-                <button onClick={() => setShowImport(false)} className="text-muted-foreground hover:text-foreground transition-colors"><X size={16} /></button>
+                <button onClick={() => setShowImport(false)} aria-label="Close import dialog" className="text-muted-foreground hover:text-foreground transition-colors"><X size={16} aria-hidden="true" /></button>
               </div>
 
               <p className="text-sm text-muted-foreground mb-4">
@@ -909,7 +960,7 @@ export default function MemoryPage() {
                   className="hidden"
                 />
                 <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} className="mb-2">
-                  <FileText size={14} /> Choose file
+                  <FileText size={14} aria-hidden="true" /> Choose file
                 </Button>
               </div>
 
@@ -923,7 +974,7 @@ export default function MemoryPage() {
 
               <div className="flex gap-2 mt-4">
                 <Button onClick={handleImport} disabled={importing || !importText.trim()} className="flex-1">
-                  {importing ? <><Loader2 size={14} className="animate-spin" /> Importing...</> : <><Upload size={14} /> Import</>}
+                  {importing ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Importing...</> : <><Upload size={14} aria-hidden="true" /> Import</>}
                 </Button>
                 <Button variant="outline" onClick={() => setShowImport(false)} className="flex-1">Cancel</Button>
               </div>
@@ -960,8 +1011,8 @@ export default function MemoryPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="text-center py-20">
-          <Database size={28} className="text-destructive/30 mx-auto mb-4" />
+        <div className="text-center py-20" role="alert">
+          <Database size={28} className="text-destructive/30 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
           <p className="text-sm text-muted-foreground mb-4">{error}</p>
           <Button onClick={fetchMemories}>Try again</Button>
@@ -969,7 +1020,7 @@ export default function MemoryPage() {
       ) : displayMemories.length === 0 ? (
         <div className="text-center py-20 max-w-md mx-auto">
           <div className="w-16 h-16 bg-muted rounded-2xl flex items-center justify-center mx-auto mb-5">
-            <Brain size={28} className="text-muted-foreground" />
+            <Brain size={28} className="text-muted-foreground" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold mb-2">No memories found{search ? ` for "${search}"` : ''}</h3>
           <p className="text-sm text-muted-foreground mb-6">
@@ -984,7 +1035,7 @@ export default function MemoryPage() {
                 return (
                   <Card key={t}>
                     <CardContent className="p-4">
-                      <cfg.icon size={16} className="text-muted-foreground mb-2" />
+                      <cfg.icon size={16} className="text-muted-foreground mb-2" aria-hidden="true" />
                       <p className="text-xs font-medium mb-1">{cfg.label} Memory</p>
                       <p className="text-[10px] text-muted-foreground">{cfg.desc}</p>
                     </CardContent>
@@ -996,7 +1047,7 @@ export default function MemoryPage() {
         </div>
       ) : (
         <div className="space-y-2">
-          {displayMemories.map((m, i) => {
+          {paginatedMemories.map((m, i) => {
             const cfg = typeConfig[m.type as keyof typeof typeConfig] || typeConfig.user;
             const Icon = cfg.icon;
             const isSelected = selectedIds.has(m.id);
@@ -1018,14 +1069,17 @@ export default function MemoryPage() {
                       {/* Select checkbox */}
                       <button
                         onClick={() => toggleSelect(m.id)}
+                        role="checkbox"
+                        aria-checked={isSelected}
+                        aria-label={`Select memory: ${m.content.slice(0, 40)}`}
                         className="shrink-0 mt-0.5 text-muted-foreground hover:text-foreground transition-colors"
                       >
-                        {isSelected ? <CheckSquare size={16} className="text-primary" /> : <Square size={16} />}
+                        {isSelected ? <CheckSquare size={16} className="text-primary" aria-hidden="true" /> : <Square size={16} aria-hidden="true" />}
                       </button>
 
                       {/* Type icon with colored background */}
                       <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', cfg.bg)}>
-                        <Icon size={18} className={cfg.color} />
+                        <Icon size={18} className={cfg.color} aria-hidden="true" />
                       </div>
 
                       {/* Center: content */}
@@ -1037,7 +1091,7 @@ export default function MemoryPage() {
                           <div className="flex flex-wrap gap-1.5 mb-2">
                             {m.tags.map((t, ti) => (
                               <Badge key={t} variant="secondary" className={cn('text-[10px]', tagColors[ti % tagColors.length])}>
-                                <Tag size={8} className="mr-1" />{t}
+                                <Tag size={8} className="mr-1" aria-hidden="true" />{t}
                               </Badge>
                             ))}
                           </div>
@@ -1046,14 +1100,14 @@ export default function MemoryPage() {
                         {/* Meta row */}
                         <div className="flex items-center gap-3 flex-wrap">
                           <Badge variant="secondary" className={cn('text-[10px]', cfg.pillColor)}>
-                            <Icon size={8} className="mr-1" />{cfg.label}
+                            <Icon size={8} className="mr-1" aria-hidden="true" />{cfg.label}
                           </Badge>
                           <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                            <Clock size={9} />{formatDate(m.created_at)}
+                            <Clock size={9} aria-hidden="true" />{formatDate(m.created_at)}
                           </span>
                           {m.workflow_name && (
                             <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                              <Link size={9} />{m.workflow_name}
+                              <Link size={9} aria-hidden="true" />{m.workflow_name}
                             </span>
                           )}
                         </div>
@@ -1062,8 +1116,8 @@ export default function MemoryPage() {
                       {/* Right: relevance + actions */}
                       <div className="flex flex-col items-end gap-2 shrink-0">
                         {/* Circular relevance indicator */}
-                        <div className="relative w-10 h-10">
-                          <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
+                        <div className="relative w-10 h-10" aria-label={`Relevance: ${relevancePct}%`} role="img">
+                          <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
                             <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2" className="text-muted/50" />
                             <circle
                               cx="18" cy="18" r="15" fill="none"
@@ -1094,8 +1148,9 @@ export default function MemoryPage() {
                                 showingSimilar ? 'text-primary' : 'text-muted-foreground hover:text-primary',
                               )}
                               title="Find similar memories"
+                              aria-label="Find similar memories"
                             >
-                              <Sparkles size={12} />
+                              <Sparkles size={12} aria-hidden="true" />
                             </Button>
                           )}
                           {confirmDeleteId === m.id ? (
@@ -1108,9 +1163,10 @@ export default function MemoryPage() {
                               variant="ghost"
                               size="icon"
                               onClick={() => setConfirmDeleteId(m.id)}
+                              aria-label="Delete memory"
                               className="h-7 w-7 text-muted-foreground hover:text-destructive transition-colors"
                             >
-                              <Trash2 size={12} />
+                              <Trash2 size={12} aria-hidden="true" />
                             </Button>
                           )}
                         </div>
@@ -1124,12 +1180,12 @@ export default function MemoryPage() {
                   <div className="ml-14 mt-1 mb-3 space-y-1 animate-fade-in">
                     {similarLoading ? (
                       <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
-                        <Loader2 size={14} className="animate-spin" /> Finding similar memories...
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Finding similar memories...
                       </div>
                     ) : similarResults.length > 0 ? (
                       <>
                         <p className="text-[10px] text-muted-foreground font-medium px-1 mb-1 flex items-center gap-1">
-                          <Sparkles size={10} className="text-primary" /> Similar memories
+                          <Sparkles size={10} className="text-primary" aria-hidden="true" /> Similar memories
                         </p>
                         {similarResults.map(sr => {
                           const srCfg = typeConfig[sr.type as keyof typeof typeConfig] || typeConfig.user;
@@ -1139,7 +1195,7 @@ export default function MemoryPage() {
                               <CardContent className="p-3">
                                 <div className="flex items-start gap-2">
                                   <div className={cn('w-6 h-6 rounded-md flex items-center justify-center shrink-0', srCfg.bg)}>
-                                    <SrIcon size={12} className={srCfg.color} />
+                                    <SrIcon size={12} className={srCfg.color} aria-hidden="true" />
                                   </div>
                                   <p className="text-xs leading-relaxed flex-1">{sr.content}</p>
                                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1168,6 +1224,39 @@ export default function MemoryPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── Pagination ──────────────────────────────────────── */}
+      {!loading && displayMemories.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-xs text-muted-foreground">
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, displayMemories.length)} of {displayMemories.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
+              <ChevronLeft size={14} aria-hidden="true" />
+            </Button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+              .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                if (idx > 0 && p - (arr[idx - 1]) > 1) acc.push('ellipsis');
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
+                ) : (
+                  <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                    {item}
+                  </Button>
+                )
+              )}
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       )}
     </div>

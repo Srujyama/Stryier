@@ -21,40 +21,44 @@ from audit_helpers import audit_log
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
 
-@router.get("", response_model=list[MemoryOut])
+@router.get("")
 async def list_memories(
-    type: str = "",
-    search: str = "",
-    workflow_id: str = "",
-    limit: int = Query(default=100, le=500),
-    offset: int = 0,
+    type: str = Query("", description="Filter by type (user, agent, system)"),
+    search: str = Query("", description="Search content, workflow name, or tags"),
+    workflow_id: str = Query("", description="Filter by workflow ID"),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List memory entries with optional filters."""
-    query = select(Memory).where(Memory.user_id == user.id)
+    """List memory entries with optional filters, pagination, and total count."""
+    base_filter = [Memory.user_id == user.id]
+    q = select(Memory).where(*base_filter)
+    count_q = select(func.count(Memory.id)).where(*base_filter)
 
     if type and type != "all":
-        query = query.where(Memory.type == type)
+        q = q.where(Memory.type == type)
+        count_q = count_q.where(Memory.type == type)
     if workflow_id:
-        query = query.where(Memory.workflow_id == workflow_id)
+        q = q.where(Memory.workflow_id == workflow_id)
+        count_q = count_q.where(Memory.workflow_id == workflow_id)
     if search:
         search_pattern = f"%{search}%"
-        # Search content, workflow_name, and tags (JSON array stored as text)
-        from sqlalchemy import cast, String
-        query = query.where(
-            or_(
-                Memory.content.ilike(search_pattern),
-                Memory.workflow_name.ilike(search_pattern),
-                cast(Memory.tags, String).ilike(search_pattern),
-            )
+        search_filter = or_(
+            Memory.content.ilike(search_pattern),
+            Memory.workflow_name.ilike(search_pattern),
+            cast(Memory.tags, String).ilike(search_pattern),
         )
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
 
-    query = query.order_by(Memory.created_at.desc()).offset(offset).limit(limit)
-    result = await db.execute(query)
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(
+        q.order_by(Memory.created_at.desc()).offset(offset).limit(limit)
+    )
     memories = result.scalars().all()
 
-    return [
+    items = [
         MemoryOut(
             id=m.id, type=m.type, content=m.content, tags=m.tags or [],
             workflow_id=m.workflow_id, workflow_name=m.workflow_name,
@@ -62,6 +66,7 @@ async def list_memories(
         )
         for m in memories
     ]
+    return {"items": items, "total": total}
 
 
 @router.post("", response_model=MemoryOut)
@@ -117,6 +122,33 @@ async def create_memory(
         workflow_name=memory.workflow_name, relevance=memory.relevance,
         created_at=memory.created_at,
     )
+
+
+# ── Bulk delete memories (must be before /{memory_id} routes) ──
+@router.post("/bulk-delete")
+async def bulk_delete_memories(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ids = payload.get("ids")
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(400, "ids must be a non-empty list")
+    if len(ids) > 500:
+        raise HTTPException(400, "Maximum 500 memories per bulk delete")
+    if not all(isinstance(i, str) for i in ids):
+        raise HTTPException(400, "All ids must be strings")
+
+    result = await db.execute(
+        select(Memory).where(Memory.id.in_(ids), Memory.user_id == user.id)
+    )
+    memories = result.scalars().all()
+    deleted = [m.id for m in memories]
+    for m in memories:
+        await db.delete(m)
+    await db.commit()
+    logger.info("User %s bulk-deleted %d memories", user.id, len(deleted))
+    return {"deleted": deleted, "count": len(deleted)}
 
 
 @router.delete("/{memory_id}")

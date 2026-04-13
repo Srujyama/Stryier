@@ -134,7 +134,7 @@ function Sparkline({ data, color = 'text-primary', className }: { data: number[]
   }).join(' ');
 
   return (
-    <svg width={w} height={h} className={cn('shrink-0', className)} viewBox={`0 0 ${w} ${h}`}>
+    <svg width={w} height={h} className={cn('shrink-0', className)} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Spend trend sparkline">
       <polyline
         points={points}
         fill="none"
@@ -162,7 +162,7 @@ function BudgetEnforcementBadge({ config }: { config: BudgetConfigOut }) {
               ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
               : 'bg-amber-500/10 text-amber-500 border-amber-500/20',
           )}>
-            {isEnforced ? <Shield size={13} /> : <ShieldAlert size={13} />}
+            {isEnforced ? <Shield size={13} aria-hidden="true" /> : <ShieldAlert size={13} aria-hidden="true" />}
             {isEnforced ? 'Budget enforced' : 'Soft limit only'}
           </div>
         </TooltipTrigger>
@@ -200,7 +200,7 @@ function ForecastingCard({
     <Card className={cn(overBudget && 'border-red-500/30')}>
       <CardContent className="p-5">
         <div className="flex items-center gap-2 mb-4">
-          <Gauge size={14} className="text-muted-foreground" />
+          <Gauge size={14} className="text-muted-foreground" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Month-End Forecast</h3>
           {overBudget && (
             <Badge variant="destructive" className="text-[10px] h-5">Over budget</Badge>
@@ -210,7 +210,7 @@ function ForecastingCard({
         <div className="flex items-start gap-6">
           {/* Circular gauge */}
           <div className="relative w-28 h-28 shrink-0">
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+            <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120" role="img" aria-label={`Forecast gauge at ${(ratio * 100).toFixed(0)} percent of budget`}>
               <circle cx="60" cy="60" r="50" fill="none" strokeWidth="10" className="stroke-muted" />
               <circle
                 cx="60" cy="60" r="50"
@@ -261,7 +261,7 @@ function ForecastingCard({
             </div>
             {overBudget && (
               <p className="text-xs text-red-400 flex items-center gap-1">
-                <AlertTriangle size={11} />
+                <AlertTriangle size={11} aria-hidden="true" />
                 At current rate, you will exceed your {f(budgetLimit)} budget by {f(projectedMonthly - budgetLimit)}
               </p>
             )}
@@ -298,11 +298,11 @@ function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend
       <CardContent className="p-5">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
-            <Bell size={14} className="text-muted-foreground" />
+            <Bell size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Budget Alerts</h3>
           </div>
-          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { if (!guardDemo('configure alerts')) return; }}>
-            <Bell size={11} /> Add Alert
+          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { if (!guardDemo('configure alerts')) return; }} aria-label="Add budget alert">
+            <Bell size={11} aria-hidden="true" /> Add Alert
           </Button>
         </div>
 
@@ -319,7 +319,7 @@ function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend
                 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
                 alert.type === 'email' ? 'bg-blue-500/10' : 'bg-purple-500/10',
               )}>
-                {alert.type === 'email' ? <Mail size={14} className="text-blue-500" /> : <MessageSquare size={14} className="text-purple-500" />}
+                {alert.type === 'email' ? <Mail size={14} className="text-blue-500" aria-hidden="true" /> : <MessageSquare size={14} className="text-purple-500" aria-hidden="true" />}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
@@ -335,7 +335,7 @@ function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend
               <div className="text-right shrink-0">
                 {alert.last_triggered ? (
                   <div className="flex items-center gap-1 text-amber-500">
-                    <AlertTriangle size={11} />
+                    <AlertTriangle size={11} aria-hidden="true" />
                     <span className="text-xs">Triggered</span>
                   </div>
                 ) : (
@@ -351,7 +351,7 @@ function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend
           <div className="mt-4 pt-4 border-t border-border">
             <p className="text-xs font-medium text-muted-foreground mb-2">Recent triggers</p>
             <div className="flex items-center gap-3 p-2.5 bg-amber-500/5 rounded-lg">
-              <AlertTriangle size={13} className="text-amber-500 shrink-0" />
+              <AlertTriangle size={13} className="text-amber-500 shrink-0" aria-hidden="true" />
               <div className="flex-1">
                 <p className="text-xs font-medium">Budget threshold reached ({spend.utilization_pct.toFixed(0)}%)</p>
                 <p className="text-[10px] text-muted-foreground">Spending hit {f(spend.total_month_spend)} of {f(spend.budget_limit)}</p>
@@ -400,7 +400,7 @@ function TopCostDriversCard({
     <Card>
       <CardContent className="p-5">
         <div className="flex items-center gap-2 mb-5">
-          <TrendingUp size={14} className="text-muted-foreground" />
+          <TrendingUp size={14} className="text-muted-foreground" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Top Cost Drivers</h3>
           <span className="text-xs text-muted-foreground ml-auto">{ranked.length} of {workflows.length} workflows</span>
         </div>
@@ -475,7 +475,7 @@ function ModelEfficiencyCard({ models, analyticsModels }: {
     <Card>
       <CardContent className="p-5">
         <div className="flex items-center gap-2 mb-5">
-          <Activity size={14} className="text-muted-foreground" />
+          <Activity size={14} className="text-muted-foreground" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Model Efficiency Comparison</h3>
         </div>
 
@@ -497,7 +497,7 @@ function ModelEfficiencyCard({ models, analyticsModels }: {
                       <p className="text-sm font-medium">{m.model}</p>
                       {isRecommended && (
                         <Badge variant="success" className="text-[10px] h-5 gap-1">
-                          <Award size={10} /> Recommended
+                          <Award size={10} aria-hidden="true" /> Recommended
                         </Badge>
                       )}
                     </div>
@@ -563,7 +563,7 @@ function DailySpendChart({
       <Card>
         <CardContent className="p-5">
           <div className="flex items-center gap-2 mb-5">
-            <BarChart3 size={14} className="text-muted-foreground" />
+            <BarChart3 size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Daily Spend</h3>
           </div>
           <p className="text-sm text-muted-foreground text-center py-10">No daily spend data for this period</p>
@@ -584,7 +584,7 @@ function DailySpendChart({
       <CardContent className="p-5">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
-            <BarChart3 size={14} className="text-muted-foreground" />
+            <BarChart3 size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Daily Spend</h3>
             <span className="text-xs text-muted-foreground">{periodLabel(period)}</span>
           </div>
@@ -724,7 +724,7 @@ function AnalyticsUpsell() {
         <Card className="border-primary/30 bg-card shadow-xl max-w-md mx-4">
           <CardContent className="p-8 text-center">
             <div className="w-14 h-14 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center mx-auto mb-5">
-              <Sparkles size={24} className="text-primary" />
+              <Sparkles size={24} className="text-primary" aria-hidden="true" />
             </div>
             <h3 className="text-xl font-semibold mb-2">Unlock Advanced Analytics</h3>
             <p className="text-sm text-muted-foreground mb-6">
@@ -735,13 +735,13 @@ function AnalyticsUpsell() {
               <span className="text-muted-foreground text-sm">/month</span>
             </div>
             <ul className="text-sm text-left space-y-2 mb-6 max-w-xs mx-auto">
-              <li className="flex items-center gap-2"><Zap size={14} className="text-primary shrink-0" /> Spend forecasting with projections</li>
-              <li className="flex items-center gap-2"><BarChart3 size={14} className="text-primary shrink-0" /> Model cost efficiency comparison</li>
-              <li className="flex items-center gap-2"><Target size={14} className="text-primary shrink-0" /> Workflow ROI tracking</li>
-              <li className="flex items-center gap-2"><Download size={14} className="text-primary shrink-0" /> CSV/JSON data exports</li>
+              <li className="flex items-center gap-2"><Zap size={14} className="text-primary shrink-0" aria-hidden="true" /> Spend forecasting with projections</li>
+              <li className="flex items-center gap-2"><BarChart3 size={14} className="text-primary shrink-0" aria-hidden="true" /> Model cost efficiency comparison</li>
+              <li className="flex items-center gap-2"><Target size={14} className="text-primary shrink-0" aria-hidden="true" /> Workflow ROI tracking</li>
+              <li className="flex items-center gap-2"><Download size={14} className="text-primary shrink-0" aria-hidden="true" /> CSV/JSON data exports</li>
             </ul>
             <Button className="w-full" onClick={() => { if (!guardDemo('upgrade plan')) return; }}>
-              <Lock size={14} /> Upgrade to Unlock
+              <Lock size={14} aria-hidden="true" /> Upgrade to Unlock
             </Button>
             <p className="text-[10px] text-muted-foreground mt-3">Also included with Enterprise plan</p>
           </CardContent>
@@ -877,9 +877,9 @@ export default function CostControlPage() {
     return (
       <div className="flex items-center justify-center py-32">
         <div className="text-center max-w-sm">
-          <DollarSign size={24} className="text-destructive mx-auto mb-4" />
+          <DollarSign size={24} className="text-destructive mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
-          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <p className="text-sm text-muted-foreground mb-6" role="alert">{error}</p>
           <Button onClick={loadData}>Try again</Button>
         </div>
       </div>
@@ -912,7 +912,7 @@ export default function CostControlPage() {
       <div className="p-8 lg:p-12 max-w-3xl mx-auto animate-fade-in">
         <div className="text-center py-16">
           <div className="w-14 h-14 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center mx-auto mb-5">
-            <DollarSign size={24} className="text-primary" />
+            <DollarSign size={24} className="text-primary" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground mb-2">Cost Control</h1>
           <p className="text-sm text-muted-foreground max-w-md mx-auto mb-8">
@@ -920,7 +920,7 @@ export default function CostControlPage() {
           </p>
           <div className="flex gap-3 justify-center mb-8">
             <Button variant="outline" onClick={() => setEditBudget(true)}>
-              <Settings size={14} /> Set your budget
+              <Settings size={14} aria-hidden="true" /> Set your budget
             </Button>
           </div>
 
@@ -940,7 +940,7 @@ export default function CostControlPage() {
                 </div>
                 {saveError && <p className="text-xs text-destructive mb-2">{saveError}</p>}
                 <Button onClick={saveBudget} disabled={saving} size="sm" className="w-full">
-                  {saving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save budget</>}
+                  {saving ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={12} aria-hidden="true" /> Save budget</>}
                 </Button>
               </CardContent>
             </Card>
@@ -988,16 +988,16 @@ export default function CostControlPage() {
               <TabsTrigger value="mtd" className="text-xs h-6 px-2.5">MTD</TabsTrigger>
             </TabsList>
           </Tabs>
-          <Button variant="outline" size="sm" onClick={() => setEditBudget(!editBudget)} className="transition-colors">
-            <Settings size={13} /> Settings
+          <Button variant="outline" size="sm" onClick={() => setEditBudget(!editBudget)} aria-expanded={editBudget} aria-label="Toggle budget settings" className="transition-colors">
+            <Settings size={13} aria-hidden="true" /> Settings
           </Button>
         </div>
       </div>
 
       {/* Budget alert */}
       {spend.alert_triggered && (
-        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive flex items-center gap-3">
-          <AlertTriangle size={16} />
+        <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive flex items-center gap-3">
+          <AlertTriangle size={16} aria-hidden="true" />
           <span>Budget alert: you have used {spend.utilization_pct.toFixed(0)}% of your monthly budget.</span>
           <span className="ml-auto text-xs opacity-70">Runs will pause for approval when budget is exceeded.</span>
         </div>
@@ -1008,23 +1008,23 @@ export default function CostControlPage() {
         <Card className="mb-8">
           <CardContent className="p-6">
             <div className="flex items-center gap-2 mb-5">
-              <Settings size={16} className="text-muted-foreground" />
+              <Settings size={16} className="text-muted-foreground" aria-hidden="true" />
               <h3 className="text-sm font-semibold">Budget Settings</h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-5">
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Monthly budget</label>
                 <div className="relative">
-                  <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input type="number" value={newBudget} onChange={e => setNewBudget(Number(e.target.value))} className="pl-8" />
+                  <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input type="number" value={newBudget} onChange={e => setNewBudget(Number(e.target.value))} aria-label="Monthly budget amount in dollars" className="pl-8" />
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-1">Workflows pause when this limit is reached</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Alert threshold</label>
                 <div className="relative">
-                  <Bell size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} className="pl-8" />
+                  <Bell size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} aria-label="Alert threshold percentage" className="pl-8" />
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-1">Get notified at this % of your budget</p>
               </div>
@@ -1032,7 +1032,7 @@ export default function CostControlPage() {
             {saveError && <p className="text-xs text-destructive mb-3">{saveError}</p>}
             <div className="flex gap-2">
               <Button onClick={saveBudget} disabled={saving} size="sm" className="transition-colors">
-                {saving ? <><Loader2 size={12} className="animate-spin" /> Saving...</> : <><Save size={12} /> Save changes</>}
+                {saving ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={12} aria-hidden="true" /> Save changes</>}
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setEditBudget(false)} className="transition-colors">Cancel</Button>
             </div>
@@ -1047,7 +1047,7 @@ export default function CostControlPage() {
           className="justify-start gap-2 h-auto py-3 transition-colors"
           onClick={() => { setEditBudget(true); }}
         >
-          <Settings size={14} className="text-primary" />
+          <Settings size={14} className="text-primary" aria-hidden="true" />
           <div className="text-left">
             <p className="text-sm font-medium">Adjust Budget</p>
             <p className="text-[10px] text-muted-foreground">Change limits & thresholds</p>
@@ -1059,7 +1059,7 @@ export default function CostControlPage() {
           onClick={handleExport}
           disabled={exporting || !hasAddon}
         >
-          <FileText size={14} className="text-blue-500" />
+          <FileText size={14} className="text-blue-500" aria-hidden="true" />
           <div className="text-left">
             <p className="text-sm font-medium">Export Report</p>
             <p className="text-[10px] text-muted-foreground">
@@ -1072,7 +1072,7 @@ export default function CostControlPage() {
           className="justify-start gap-2 h-auto py-3 transition-colors"
           onClick={() => { if (!guardDemo('configure alerts')) return; }}
         >
-          <Bell size={14} className="text-amber-500" />
+          <Bell size={14} className="text-amber-500" aria-hidden="true" />
           <div className="text-left">
             <p className="text-sm font-medium">Set Alert</p>
             <p className="text-[10px] text-muted-foreground">Email & Slack notifications</p>
@@ -1087,7 +1087,7 @@ export default function CostControlPage() {
             setPauseConfirm(false);
           }}
         >
-          <Pause size={14} className="text-red-500" />
+          <Pause size={14} className="text-red-500" aria-hidden="true" />
           <div className="text-left">
             <p className="text-sm font-medium">{pauseConfirm ? 'Confirm Pause?' : 'Pause All'}</p>
             <p className="text-[10px] text-muted-foreground">{pauseConfirm ? 'Click again to confirm' : 'Temporarily stop all spending'}</p>
@@ -1097,10 +1097,10 @@ export default function CostControlPage() {
 
       {/* Export error */}
       {exportError && (
-        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-3 mb-4 text-sm flex items-center gap-2">
-          <AlertTriangle size={14} className="text-destructive shrink-0" />
+        <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-3 mb-4 text-sm flex items-center gap-2">
+          <AlertTriangle size={14} className="text-destructive shrink-0" aria-hidden="true" />
           <span className="text-destructive flex-1">{exportError}</span>
-          <button onClick={() => setExportError(null)} className="text-muted-foreground hover:text-foreground">
+          <button onClick={() => setExportError(null)} className="text-muted-foreground hover:text-foreground" aria-label="Dismiss export error">
             <span className="sr-only">Dismiss</span>×
           </button>
         </div>
@@ -1112,7 +1112,7 @@ export default function CostControlPage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Wallet size={18} className="text-primary" />
+                <Wallet size={18} className="text-primary" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-2xl font-semibold tracking-tight">{f(spend.total_month_spend)}</p>
@@ -1122,7 +1122,7 @@ export default function CostControlPage() {
                     <span className={cn('text-[10px] font-medium flex items-center gap-0.5',
                       analytics.trends.direction === 'up' ? 'text-red-500' : analytics.trends.direction === 'down' ? 'text-emerald-500' : 'text-muted-foreground',
                     )}>
-                      {analytics.trends.direction === 'up' ? <ArrowUpRight size={10} /> : analytics.trends.direction === 'down' ? <ArrowDownRight size={10} /> : null}
+                      {analytics.trends.direction === 'up' ? <ArrowUpRight size={10} aria-hidden="true" /> : analytics.trends.direction === 'down' ? <ArrowDownRight size={10} aria-hidden="true" /> : null}
                       {analytics.trends.week_over_week_change !== 0 ? pct(analytics.trends.week_over_week_change) : ''}
                     </span>
                   )}
@@ -1135,7 +1135,7 @@ export default function CostControlPage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                <Target size={18} className="text-emerald-500" />
+                <Target size={18} className="text-emerald-500" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-2xl font-semibold tracking-tight">{f(spend.budget_remaining)}</p>
@@ -1148,7 +1148,7 @@ export default function CostControlPage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', trendUp ? 'bg-red-500/10' : 'bg-emerald-500/10')}>
-                {trendUp ? <TrendingUp size={18} className="text-red-500" /> : <TrendingDown size={18} className="text-emerald-500" />}
+                {trendUp ? <TrendingUp size={18} className="text-red-500" aria-hidden="true" /> : <TrendingDown size={18} className="text-emerald-500" aria-hidden="true" />}
               </div>
               <div>
                 <p className="text-2xl font-semibold tracking-tight">
@@ -1165,7 +1165,7 @@ export default function CostControlPage() {
               <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center',
                 projectedMonthly > spend.budget_limit ? 'bg-red-500/10' : 'bg-blue-500/10',
               )}>
-                <Activity size={18} className={projectedMonthly > spend.budget_limit ? 'text-red-500' : 'text-blue-500'} />
+                <Activity size={18} className={projectedMonthly > spend.budget_limit ? 'text-red-500' : 'text-blue-500'} aria-hidden="true" />
               </div>
               <div>
                 <p className={cn('text-2xl font-semibold tracking-tight', projectedMonthly > spend.budget_limit && 'text-red-500')}>
@@ -1196,7 +1196,7 @@ export default function CostControlPage() {
           <div className="flex items-center gap-8">
             {/* Semi-circular gauge */}
             <div className="relative w-40 h-24 shrink-0">
-              <svg className="w-full h-full" viewBox="0 0 160 90" overflow="visible">
+              <svg className="w-full h-full" viewBox="0 0 160 90" overflow="visible" role="img" aria-label={`Budget utilization gauge at ${spend.utilization_pct.toFixed(0)} percent`}>
                 {/* Background arc */}
                 <path
                   d="M 10 80 A 70 70 0 0 1 150 80"
@@ -1245,7 +1245,7 @@ export default function CostControlPage() {
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">On exceed</span>
                 <span className="font-medium flex items-center gap-1 text-xs">
-                  <Pause size={10} /> Runs pause for approval
+                  <Pause size={10} aria-hidden="true" /> Runs pause for approval
                 </span>
               </div>
               {analytics && (
@@ -1301,7 +1301,7 @@ export default function CostControlPage() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center gap-2 mb-5">
-              <BarChart3 size={14} className="text-muted-foreground" />
+              <BarChart3 size={14} className="text-muted-foreground" aria-hidden="true" />
               <h3 className="text-sm font-semibold">By Workflow</h3>
             </div>
             {spend.per_workflow.map(w => {
@@ -1332,7 +1332,7 @@ export default function CostControlPage() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center gap-2 mb-5">
-              <Activity size={14} className="text-muted-foreground" />
+              <Activity size={14} className="text-muted-foreground" aria-hidden="true" />
               <h3 className="text-sm font-semibold">By Model</h3>
             </div>
             {spend.per_model.map(m => {
@@ -1383,7 +1383,7 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
   return (
     <div>
       <div className="flex items-center gap-2 mb-6">
-        <Sparkles size={16} className="text-primary" />
+        <Sparkles size={16} className="text-primary" aria-hidden="true" />
         <h2 className="text-lg font-semibold">Advanced Analytics</h2>
         <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">PRO</span>
       </div>
@@ -1422,7 +1422,7 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
       <Card className="mb-8">
         <CardContent className="p-5">
           <div className="flex items-center gap-2 mb-5">
-            <BarChart3 size={14} className="text-muted-foreground" />
+            <BarChart3 size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Model Cost Comparison</h3>
           </div>
           {analytics.model_comparison.length > 0 ? (
@@ -1470,7 +1470,7 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
 function SortIconIndicator({ active, dir }: { active: boolean; dir: SortDir }) {
   return (
     <span className="inline-flex ml-1 opacity-50">
-      {active ? (dir === 'desc' ? <ChevronDown size={12} /> : <ChevronUp size={12} />) : <ChevronDown size={10} />}
+      {active ? (dir === 'desc' ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronUp size={12} aria-hidden="true" />) : <ChevronDown size={10} aria-hidden="true" />}
     </span>
   );
 }
@@ -1482,27 +1482,27 @@ function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
     <Card className="mb-8">
       <CardContent className="p-5">
         <div className="flex items-center gap-2 mb-5">
-          <Target size={14} className="text-muted-foreground" />
+          <Target size={14} className="text-muted-foreground" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Workflow ROI</h3>
         </div>
         {data.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm" role="table">
               <thead>
                 <tr className="border-b border-border text-left">
-                  <th className="pb-2 pr-4 font-medium text-muted-foreground cursor-pointer select-none" onClick={() => toggle('workflow_name')}>
+                  <th className="pb-2 pr-4 font-medium text-muted-foreground cursor-pointer select-none" onClick={() => toggle('workflow_name')} aria-sort={sortKey === 'workflow_name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} aria-label="Sort by workflow name">
                     Workflow<SortIconIndicator active={sortKey === 'workflow_name'} dir={sortDir} />
                   </th>
-                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('total_runs')}>
+                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('total_runs')} aria-sort={sortKey === 'total_runs' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} aria-label="Sort by total runs">
                     Runs<SortIconIndicator active={sortKey === 'total_runs'} dir={sortDir} />
                   </th>
-                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('total_spend')}>
+                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('total_spend')} aria-sort={sortKey === 'total_spend' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} aria-label="Sort by total cost">
                     Total Cost<SortIconIndicator active={sortKey === 'total_spend'} dir={sortDir} />
                   </th>
-                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('avg_cost_per_run')}>
+                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('avg_cost_per_run')} aria-sort={sortKey === 'avg_cost_per_run' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} aria-label="Sort by average cost per run">
                     Avg/Run<SortIconIndicator active={sortKey === 'avg_cost_per_run'} dir={sortDir} />
                   </th>
-                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('success_rate')}>
+                  <th className="pb-2 pr-4 font-medium text-muted-foreground text-right cursor-pointer select-none" onClick={() => toggle('success_rate')} aria-sort={sortKey === 'success_rate' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} aria-label="Sort by success rate">
                     Success<SortIconIndicator active={sortKey === 'success_rate'} dir={sortDir} />
                   </th>
                   <th className="pb-2 font-medium text-muted-foreground text-center">Trend</th>
@@ -1535,9 +1535,9 @@ function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
                       </td>
                       <td className="py-2.5 text-center">
                         {w.cost_trend === 'up' ? (
-                          <ArrowUpRight size={14} className="text-red-500 inline" />
+                          <ArrowUpRight size={14} className="text-red-500 inline" aria-hidden="true" />
                         ) : w.cost_trend === 'down' ? (
-                          <ArrowDownRight size={14} className="text-emerald-500 inline" />
+                          <ArrowDownRight size={14} className="text-emerald-500 inline" aria-hidden="true" />
                         ) : (
                           <span className="text-muted-foreground text-xs">--</span>
                         )}

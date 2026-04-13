@@ -31,7 +31,7 @@ function StarRating({ rating }: { rating: number }) {
   return (
     <div className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map(i => (
-        <Star key={i} size={12}
+        <Star key={i} size={12} aria-hidden="true"
           className={i <= Math.round(rating) ? 'text-amber-400 fill-amber-400' : 'text-muted-foreground/20'}
         />
       ))}
@@ -85,8 +85,8 @@ export default function MarketplacePage() {
     const isInstalled = installedIds.has(l.id);
     return (
       <div className="p-6 max-w-[1400px] mx-auto space-y-6">
-        <button onClick={() => setSelectedListing(null)} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft size={14} /> Back to Marketplace
+        <button onClick={() => setSelectedListing(null)} aria-label="Back to Marketplace" className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft size={14} aria-hidden="true" /> Back to Marketplace
         </button>
 
         <div className="flex gap-8">
@@ -101,7 +101,7 @@ export default function MarketplacePage() {
             <div className="flex items-center gap-4">
               <StarRating rating={l.rating} />
               <span className="text-sm text-muted-foreground flex items-center gap-1">
-                <Download size={12} /> {l.install_count.toLocaleString()} installs
+                <Download size={12} aria-hidden="true" /> {l.install_count.toLocaleString()} installs
               </span>
               <Badge variant="outline" className="rounded-full text-xs">{l.category}</Badge>
             </div>
@@ -115,8 +115,8 @@ export default function MarketplacePage() {
             <div className="text-center">
               <p className="text-3xl font-bold tracking-tight text-foreground">{l.price === 0 ? 'Free' : `$${l.price}`}<span className="text-sm font-normal text-muted-foreground">{l.price > 0 ? '/mo' : ''}</span></p>
             </div>
-            <Button className="w-full rounded-lg" size="lg" onClick={() => handleInstall(l)} disabled={isInstalled}>
-              {isInstalled ? <><Check size={16} className="mr-1.5" /> Installed</> : 'Install'}
+            <Button className="w-full rounded-lg" size="lg" onClick={() => handleInstall(l)} disabled={isInstalled} aria-label={isInstalled ? `${l.name} is installed` : `Install ${l.name}`}>
+              {isInstalled ? <><Check size={16} className="mr-1.5" aria-hidden="true" /> Installed</> : 'Install'}
             </Button>
             <div className="space-y-2 text-xs text-muted-foreground">
               <div className="flex justify-between"><span>Category</span><span className="text-foreground">{l.category}</span></div>
@@ -135,7 +135,7 @@ export default function MarketplacePage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Store size={20} className="text-primary" />
+            <Store size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Marketplace</h1>
@@ -154,26 +154,28 @@ export default function MarketplacePage() {
           {/* Search + Sort */}
           <div className="flex items-center gap-3">
             <div className="relative max-w-md flex-1">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input placeholder="Search marketplace..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-10 rounded-lg" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input placeholder="Search marketplace..." value={search} onChange={e => setSearch(e.target.value)} aria-label="Search marketplace" className="pl-9 h-10 rounded-lg" />
             </div>
             <div className="relative">
-              <Button variant="outline" size="sm" className="h-10 gap-1.5 text-sm rounded-lg" onClick={() => setShowSortMenu(v => !v)}>
-                <ArrowUpDown size={14} />
+              <Button variant="outline" size="sm" className="h-10 gap-1.5 text-sm rounded-lg" onClick={() => setShowSortMenu(v => !v)} aria-label="Sort listings" aria-expanded={showSortMenu} aria-haspopup="listbox">
+                <ArrowUpDown size={14} aria-hidden="true" />
                 {SORT_OPTIONS.find(o => o.key === sortBy)?.label}
               </Button>
               {showSortMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowSortMenu(false)} />
-                  <div className="absolute right-0 top-full mt-1 z-50 bg-popover border border-border rounded-lg shadow-lg py-1 min-w-[180px]">
+                  <div role="listbox" aria-label="Sort options" className="absolute right-0 top-full mt-1 z-50 bg-popover border border-border rounded-lg shadow-lg py-1 min-w-[180px]">
                     {SORT_OPTIONS.map(opt => (
                       <button
                         key={opt.key}
+                        role="option"
+                        aria-selected={sortBy === opt.key}
                         onClick={() => { setSortBy(opt.key); setShowSortMenu(false); }}
                         className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-accent ${sortBy === opt.key ? 'text-foreground font-medium' : 'text-muted-foreground'}`}
                       >
                         {opt.label}
-                        {sortBy === opt.key && <Check size={12} className="inline ml-2" />}
+                        {sortBy === opt.key && <Check size={12} className="inline ml-2" aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
@@ -183,9 +185,9 @@ export default function MarketplacePage() {
           </div>
 
           {/* Category Pills */}
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap" role="tablist" aria-label="Category filter">
             {CATEGORIES.map(cat => (
-              <button key={cat} onClick={() => setSelectedCategory(cat)}
+              <button key={cat} role="tab" aria-selected={selectedCategory === cat} onClick={() => setSelectedCategory(cat)}
                 className={`px-3.5 py-1.5 rounded-full text-sm transition-all duration-150
                   ${selectedCategory === cat
                     ? 'bg-primary text-primary-foreground font-medium shadow-sm'
@@ -200,16 +202,17 @@ export default function MarketplacePage() {
           {!search && selectedCategory === 'All' && (
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <Sparkles size={16} className="text-amber-500" />
+                <Sparkles size={16} className="text-amber-500" aria-hidden="true" />
                 <h2 className="text-lg font-semibold text-foreground">Featured</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 {featured.map(l => (
                   <Card key={l.id} className="rounded-xl hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer overflow-hidden group"
+                    role="link" aria-label={`${l.name} by ${l.author} — ${l.price === 0 ? 'Free' : `$${l.price}/mo`}, ${l.rating} stars`}
                     onClick={() => setSelectedListing(l)}>
                     <div className="p-5 space-y-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-muted/50 border flex items-center justify-center text-2xl group-hover:scale-105 transition-transform">
+                        <div className="w-12 h-12 rounded-xl bg-muted/50 border flex items-center justify-center text-2xl group-hover:scale-105 transition-transform" aria-hidden="true">
                           {l.icon}
                         </div>
                         <div className="flex-1 min-w-0">
@@ -242,10 +245,11 @@ export default function MarketplacePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map(l => (
                 <Card key={l.id} className="rounded-xl hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer overflow-hidden group"
+                  role="link" aria-label={`${l.name} — ${l.category}, ${l.price === 0 ? 'Free' : `$${l.price}/mo`}`}
                   onClick={() => setSelectedListing(l)}>
                   <div className="p-5 space-y-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-xl bg-muted/50 border flex items-center justify-center text-xl group-hover:scale-105 transition-transform">
+                      <div className="w-11 h-11 rounded-xl bg-muted/50 border flex items-center justify-center text-xl group-hover:scale-105 transition-transform" aria-hidden="true">
                         {l.icon}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -258,7 +262,7 @@ export default function MarketplacePage() {
                     <div className="flex items-center justify-between pt-1">
                       <StarRating rating={l.rating} />
                       <span className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Download size={10} /> {l.install_count.toLocaleString()}
+                        <Download size={10} aria-hidden="true" /> {l.install_count.toLocaleString()}
                       </span>
                     </div>
                   </div>
@@ -267,7 +271,7 @@ export default function MarketplacePage() {
               {filtered.length === 0 && (
                 <div className="col-span-3 flex flex-col items-center justify-center py-16 text-muted-foreground">
                   <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-                    <Search size={28} className="opacity-30" />
+                    <Search size={28} className="opacity-30" aria-hidden="true" />
                   </div>
                   <p className="text-sm font-medium">No listings found</p>
                   <p className="text-xs mt-1">Try adjusting your search or category filter</p>
@@ -280,11 +284,11 @@ export default function MarketplacePage() {
         <TabsContent value="my-listings">
           <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
             <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-              <Package size={32} className="opacity-30" />
+              <Package size={32} className="opacity-30" aria-hidden="true" />
             </div>
             <p className="text-sm font-medium">No published listings</p>
             <p className="text-xs mt-1">Create and publish your own integrations</p>
-            <Button size="sm" className="mt-4 rounded-lg"><Plus size={14} className="mr-1.5" /> Create Listing</Button>
+            <Button size="sm" className="mt-4 rounded-lg"><Plus size={14} className="mr-1.5" aria-hidden="true" /> Create Listing</Button>
           </div>
         </TabsContent>
       </Tabs>

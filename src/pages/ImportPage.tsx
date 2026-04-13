@@ -218,10 +218,11 @@ export default function ImportPage() {
       </div>
 
       {/* Step indicator */}
-      <div className="flex items-center gap-2 text-sm mb-8">
+      <nav aria-label="Import wizard steps" className="flex items-center gap-2 text-sm mb-8">
         {steps.map((s, i) => (
           <div key={s} className="flex items-center gap-2">
             <div
+              aria-current={i === step ? 'step' : undefined}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-full transition-colors ${
                 i === step ? 'bg-violet-500/10 text-violet-400 font-medium'
                 : i < step ? 'text-foreground'
@@ -235,25 +236,30 @@ export default function ImportPage() {
               </span>
               {s}
             </div>
-            {i < steps.length - 1 && <ArrowRight size={14} className="text-muted-foreground" />}
+            {i < steps.length - 1 && <ArrowRight size={14} className="text-muted-foreground" aria-hidden="true" />}
           </div>
         ))}
-      </div>
+      </nav>
 
       {/* Step 0: Select Source */}
       {step === 0 && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4" role="radiogroup" aria-label="Import source">
             {SOURCES.map((s) => (
               <Card
                 key={s.key}
-                className={`cursor-pointer transition-all ${source === s.key ? 'border-violet-500 ring-2 ring-violet-500/20' : 'hover:border-muted-foreground/30'}`}
+                role="radio"
+                aria-checked={source === s.key}
+                aria-label={`Import from ${s.label}`}
+                tabIndex={0}
+                onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSource(s.key); } }}
+                className={`cursor-pointer transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${source === s.key ? 'border-violet-500 ring-2 ring-violet-500/20' : 'hover:border-muted-foreground/30'}`}
                 onClick={() => setSource(s.key)}
               >
                 <CardContent className="p-5">
                   <div className="flex items-center gap-3 mb-3">
                     <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
-                      <ArrowLeftRight size={20} className={s.color} />
+                      <ArrowLeftRight size={20} className={s.color} aria-hidden="true" />
                     </div>
                     <h3 className="font-semibold">{s.label}</h3>
                   </div>
@@ -269,14 +275,14 @@ export default function ImportPage() {
           {/* Tagline */}
           <Card className="border-violet-500/20 bg-violet-500/5">
             <CardContent className="p-4 flex items-center gap-3">
-              <Workflow size={18} className="text-violet-400 shrink-0" />
+              <Workflow size={18} className="text-violet-400 shrink-0" aria-hidden="true" />
               <p className="text-sm">{SOURCES.find(s => s.key === source)?.tagline}</p>
             </CardContent>
           </Card>
 
           <div className="flex justify-end">
             <Button onClick={() => setStep(1)}>
-              Next <ArrowRight size={14} className="ml-1.5" />
+              Next <ArrowRight size={14} className="ml-1.5" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -292,14 +298,15 @@ export default function ImportPage() {
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
+            aria-label="Drop zone for JSON file upload"
             className={`border-2 border-dashed rounded-xl p-12 text-center transition-colors ${
               dragOver ? 'border-violet-500 bg-violet-500/5' : 'border-border hover:border-muted-foreground/30'
             }`}
           >
-            <Upload size={32} className="mx-auto text-muted-foreground mb-3" />
+            <Upload size={32} className="mx-auto text-muted-foreground mb-3" aria-hidden="true" />
             <p className="text-sm mb-2">
               {fileName
-                ? <span className="flex items-center justify-center gap-2"><FileJson size={14} className="text-violet-400" /> {fileName} <button onClick={() => { setFileName(''); setJsonData(''); }} className="text-muted-foreground hover:text-foreground"><X size={14} /></button></span>
+                ? <span className="flex items-center justify-center gap-2"><FileJson size={14} className="text-violet-400" /> {fileName} <button onClick={() => { setFileName(''); setJsonData(''); }} aria-label="Remove uploaded file" className="text-muted-foreground hover:text-foreground"><X size={14} /></button></span>
                 : 'Drag and drop your JSON file here'}
             </p>
             <p className="text-xs text-muted-foreground mb-3">or</p>
@@ -310,6 +317,7 @@ export default function ImportPage() {
               ref={fileInputRef}
               type="file"
               accept=".json"
+              aria-label="Upload JSON file"
               className="hidden"
               onChange={handleFileInput}
             />
@@ -317,8 +325,8 @@ export default function ImportPage() {
 
           {/* File error */}
           {fileError && (
-            <div className="flex items-center gap-2 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5">
-              <AlertTriangle size={14} /> {fileError}
+            <div role="alert" className="flex items-center gap-2 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5">
+              <AlertTriangle size={14} aria-hidden="true" /> {fileError}
             </div>
           )}
 
@@ -344,6 +352,7 @@ export default function ImportPage() {
             <label className="text-sm text-muted-foreground mb-1.5 block">Or paste JSON directly</label>
             <Textarea
               placeholder='{"zaps": [...]} or workflow JSON...'
+              aria-label="Paste workflow JSON data"
               className="font-mono text-xs min-h-[200px]"
               value={jsonData}
               onChange={(e) => setJsonData(e.target.value)}
@@ -351,17 +360,17 @@ export default function ImportPage() {
           </div>
 
           {previewError && (
-            <div className="flex items-center gap-2 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5">
-              <AlertTriangle size={14} /> {previewError}
+            <div role="alert" className="flex items-center gap-2 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5">
+              <AlertTriangle size={14} aria-hidden="true" /> {previewError}
             </div>
           )}
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(0)}>
-              <ArrowLeft size={14} className="mr-1.5" /> Back
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
             </Button>
             <Button onClick={handlePreview} disabled={!jsonData.trim() || previewLoading}>
-              {previewLoading ? <><Loader2 size={14} className="animate-spin mr-1.5" /> Analyzing...</> : <>Preview Import <ArrowRight size={14} className="ml-1.5" /></>}
+              {previewLoading ? <><Loader2 size={14} className="animate-spin mr-1.5" aria-hidden="true" /> Analyzing...</> : <>Preview Import <ArrowRight size={14} className="ml-1.5" aria-hidden="true" /></>}
             </Button>
           </div>
         </div>
@@ -401,7 +410,7 @@ export default function ImportPage() {
             <Card className="border-amber-500/20 bg-amber-500/5">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <AlertTriangle size={16} className="text-amber-400" />
+                  <AlertTriangle size={16} className="text-amber-400" aria-hidden="true" />
                   <span className="text-sm font-medium">Warnings</span>
                 </div>
                 <ul className="space-y-1">
@@ -426,7 +435,7 @@ export default function ImportPage() {
                     <span className="flex-1 truncate">{n.original_name}</span>
                     {n.mapped_to && (
                       <>
-                        <ArrowRight size={12} className="text-muted-foreground shrink-0" />
+                        <ArrowRight size={12} className="text-muted-foreground shrink-0" aria-hidden="true" />
                         <span className="text-muted-foreground truncate">{n.mapped_to}</span>
                       </>
                     )}
@@ -444,10 +453,10 @@ export default function ImportPage() {
 
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(1)}>
-              <ArrowLeft size={14} className="mr-1.5" /> Back
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back
             </Button>
             <Button onClick={handleImport} disabled={importing}>
-              {importing ? <><Loader2 size={14} className="animate-spin mr-1.5" /> Importing...</> : <>Confirm Import <Check size={14} className="ml-1.5" /></>}
+              {importing ? <><Loader2 size={14} className="animate-spin mr-1.5" aria-hidden="true" /> Importing...</> : <>Confirm Import <Check size={14} className="ml-1.5" aria-hidden="true" /></>}
             </Button>
           </div>
         </div>
@@ -461,7 +470,7 @@ export default function ImportPage() {
               {importResult.success ? (
                 <>
                   <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-4">
-                    <Check size={24} className="text-emerald-400" />
+                    <Check size={24} className="text-emerald-400" aria-hidden="true" />
                   </div>
                   <h3 className="text-lg font-semibold mb-2">Import Successful</h3>
                   <p className="text-sm text-muted-foreground mb-4">
@@ -472,7 +481,7 @@ export default function ImportPage() {
                   <div className="flex justify-center gap-3">
                     {importResult.workflow_id && (
                       <Button onClick={() => navigate(`/workflows/${importResult.workflow_id}`)}>
-                        Open Workflow <ArrowRight size={14} className="ml-1.5" />
+                        Open Workflow <ArrowRight size={14} className="ml-1.5" aria-hidden="true" />
                       </Button>
                     )}
                     <Button variant="outline" onClick={resetWizard}>
@@ -483,7 +492,7 @@ export default function ImportPage() {
               ) : (
                 <>
                   <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-4">
-                    <AlertTriangle size={24} className="text-red-400" />
+                    <AlertTriangle size={24} className="text-red-400" aria-hidden="true" />
                   </div>
                   <h3 className="text-lg font-semibold mb-2">Import Failed</h3>
                   <p className="text-sm text-muted-foreground mb-2">

@@ -11,7 +11,7 @@ Usage:
 import json
 import logging
 from fastapi import APIRouter, HTTPException, Request, Depends
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Workflow, WorkflowRun, Memory, Chatbot, Agent, PlatformApiKey, new_id
@@ -61,17 +61,26 @@ async def get_api_user(request: Request, db: AsyncSession = Depends(get_db)) -> 
 # ══════════════════════════════════════════════
 
 @router.get("/workflows")
-async def list_workflows(user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db)):
+async def list_workflows(
+    user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db),
+    limit: int = 50, offset: int = 0,
+):
     """List all workflows for the authenticated user."""
+    if limit < 1 or limit > MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be >= 0")
+    base = Workflow.user_id == user.id, Workflow.is_template == False
+    total = (await db.execute(select(func.count(Workflow.id)).where(*base))).scalar() or 0
     result = await db.execute(
-        select(Workflow).where(Workflow.user_id == user.id, Workflow.is_template == False)
+        select(Workflow).where(*base).order_by(Workflow.created_at.desc()).offset(offset).limit(limit)
     )
     workflows = result.scalars().all()
-    return [{
+    return {"workflows": [{
         "id": wf.id, "name": wf.name, "description": wf.description,
         "status": wf.status, "is_active": wf.is_active,
         "trigger_type": wf.trigger_type, "created_at": wf.created_at.isoformat(),
-    } for wf in workflows]
+    } for wf in workflows], "total": total}
 
 
 @router.post("/workflows/{workflow_id}/run")
@@ -124,6 +133,13 @@ async def get_run_status(
     user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db),
 ):
     """Get the status and results of a workflow run."""
+    # Verify workflow belongs to the authenticated user
+    wf_result = await db.execute(
+        select(Workflow).where(Workflow.id == workflow_id, Workflow.user_id == user.id)
+    )
+    if not wf_result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
     result = await db.execute(
         select(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.workflow_id == workflow_id)
     )
@@ -157,16 +173,20 @@ async def list_memories(
         raise HTTPException(status_code=400, detail=f"Invalid type. Must be one of: {', '.join(sorted(VALID_MEMORY_TYPES))}")
     if limit < 1 or limit > MAX_LIMIT:
         raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
-    q = select(Memory).where(Memory.user_id == user.id)
+    base_filter = Memory.user_id == user.id
+    q = select(Memory).where(base_filter)
+    count_q = select(func.count(Memory.id)).where(base_filter)
     if type:
         q = q.where(Memory.type == type)
+        count_q = count_q.where(Memory.type == type)
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(Memory.created_at.desc()).limit(limit)
     result = await db.execute(q)
-    return [{
+    return {"memories": [{
         "id": m.id, "type": m.type, "content": m.content,
         "tags": m.tags, "workflow_name": m.workflow_name,
         "created_at": m.created_at.isoformat(),
-    } for m in result.scalars().all()]
+    } for m in result.scalars().all()], "total": total}
 
 
 @router.post("/memory")
@@ -320,11 +340,12 @@ async def ai_chat(
 @router.get("/chatbots")
 async def list_chatbots(user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db)):
     """List all chatbots."""
+    total = (await db.execute(select(func.count(Chatbot.id)).where(Chatbot.user_id == user.id))).scalar() or 0
     result = await db.execute(select(Chatbot).where(Chatbot.user_id == user.id))
-    return [{
+    return {"chatbots": [{
         "id": cb.id, "name": cb.name, "embed_id": cb.embed_id,
         "model": cb.model, "is_active": cb.is_active,
-    } for cb in result.scalars().all()]
+    } for cb in result.scalars().all()], "total": total}
 
 
 # ══════════════════════════════════════════════
@@ -334,11 +355,12 @@ async def list_chatbots(user: User = Depends(get_api_user), db: AsyncSession = D
 @router.get("/agents")
 async def list_agents(user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db)):
     """List all agents."""
+    total = (await db.execute(select(func.count(Agent.id)).where(Agent.user_id == user.id))).scalar() or 0
     result = await db.execute(select(Agent).where(Agent.user_id == user.id))
-    return [{
+    return {"agents": [{
         "id": ag.id, "name": ag.name, "goal": ag.goal,
         "model": ag.model, "is_active": ag.is_active,
-    } for ag in result.scalars().all()]
+    } for ag in result.scalars().all()], "total": total}
 
 
 @router.post("/agents/{agent_id}/run")
@@ -383,14 +405,22 @@ async def run_agent(
 # ══════════════════════════════════════════════
 
 @router.get("/integrations")
-async def list_integrations():
+async def list_integrations(limit: int = 50, offset: int = 0, category: str | None = None):
     """List all available integrations (no auth required for discovery)."""
+    if limit < 1 or limit > MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be >= 0")
     from integrations_catalog import get_all_apps
     apps = get_all_apps()
-    return [{
+    if category:
+        apps = [a for a in apps if a.category.lower() == category.lower()]
+    total = len(apps)
+    page = apps[offset:offset + limit]
+    return {"integrations": [{
         "id": a.id, "name": a.name, "category": a.category,
         "auth_type": a.auth_type, "action_count": len([ac for ac in a.actions if ac.type == "action"]),
-    } for a in apps]
+    } for a in page], "total": total}
 
 
 # ══════════════════════════════════════════════

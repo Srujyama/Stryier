@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Plus, Loader2, Search, Trash2, ClipboardList, ExternalLink, Sparkles, Clock, ArrowUpDown, Download } from 'lucide-react';
+import { FileText, Plus, Loader2, Search, Trash2, Copy, ClipboardList, ExternalLink, Sparkles, Clock, ArrowUpDown, Download, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
@@ -56,6 +56,7 @@ export default function FormsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,11 +66,18 @@ export default function FormsPage() {
   const [showCopilot, setShowCopilot] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState('');
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 12;
   const navigate = useNavigate();
 
   const handleCopilotGenerate = async () => {
     if (!copilotPrompt.trim()) return;
     setCopilotLoading(true);
+    setCopilotError(null);
     try {
       const config = await apiFetch<Record<string, unknown>>('/api/forms/generate', {
         method: 'POST',
@@ -83,6 +91,7 @@ export default function FormsPage() {
       setCopilotPrompt('');
       navigate(`/forms/${form.id}`);
     } catch (e) {
+      setCopilotError((e as Error).message || 'Failed to generate form');
       if (import.meta.env.DEV) console.error('[Copilot] generate failed:', e);
     } finally {
       setCopilotLoading(false);
@@ -123,6 +132,13 @@ export default function FormsPage() {
       }
     });
 
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  // Reset page on filter/search change
+  useEffect(() => { setPage(1); }, [searchQuery, statusFilter, sortBy]);
+
   const activeCount = items.filter(f => f.is_active).length;
   const inactiveCount = items.filter(f => !f.is_active).length;
 
@@ -161,8 +177,24 @@ export default function FormsPage() {
       setShowCreate(false);
       setNewName('');
       navigate(`/forms/${form.id}`);
+    } catch (e) {
+      setActionError(`Failed to create form: ${(e as Error).message || 'Unknown error'}`);
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleDuplicate = async (form: FormItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!guardDemo('duplicate forms')) return;
+    setDuplicatingId(form.id);
+    try {
+      await apiFetch<FormItem>(`/api/forms/${form.id}/duplicate`, { method: 'POST' });
+      fetchAll();
+    } catch (e) {
+      setError(`Failed to duplicate: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setDuplicatingId(null);
     }
   };
 
@@ -179,8 +211,36 @@ export default function FormsPage() {
     try {
       await apiFetch(`/api/forms/${confirmDeleteId}`, { method: 'DELETE' });
       fetchAll();
+    } catch (e) {
+      setActionError(`Failed to delete form: ${(e as Error).message || 'Unknown error'}`);
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const toggleSelect = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (!guardDemo('delete forms')) return;
+    if (selectedIds.size === 0) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all([...selectedIds].map(id =>
+        apiFetch(`/api/forms/${id}`, { method: 'DELETE' })
+      ));
+      setSelectedIds(new Set());
+      fetchAll();
+    } catch (e) {
+      setActionError(`Bulk delete failed: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -190,7 +250,7 @@ export default function FormsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <FileText size={20} className="text-primary" />
+            <FileText size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Forms</h1>
@@ -200,21 +260,21 @@ export default function FormsPage() {
         <div className="flex items-center gap-2">
           {filteredItems.length > 0 && (
             <Button variant="outline" onClick={handleExportForms} className="gap-1.5">
-              <Download size={14} /> Export ({filteredItems.length})
+              <Download size={14} aria-hidden="true" /> Export ({filteredItems.length})
             </Button>
           )}
           <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-primary" /> AI Copilot
+            <Sparkles size={14} className="text-primary" aria-hidden="true" /> AI Copilot
           </Button>
           <Button onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> New Form
+            <Plus size={14} aria-hidden="true" /> New Form
           </Button>
         </div>
       </div>
 
       {/* Search bar */}
       <div className="relative mb-8">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           value={searchQuery}
           onChange={e => setSearchQuery(e.target.value)}
@@ -247,7 +307,7 @@ export default function FormsPage() {
           ))}
         </div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ArrowUpDown size={12} />
+          <ArrowUpDown size={12} aria-hidden="true" />
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as typeof sortBy)}
@@ -278,7 +338,7 @@ export default function FormsPage() {
               </div>
               <div className="flex gap-2 mt-5">
                 <Button onClick={handleCreate} disabled={creating || !newName.trim()} className="flex-1">
-                  {creating ? <><Loader2 size={14} className="animate-spin" /> Creating...</> : 'Create'}
+                  {creating ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Creating...</> : 'Create'}
                 </Button>
                 <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating} className="flex-1">
                   Cancel
@@ -296,7 +356,7 @@ export default function FormsPage() {
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
-                  <Trash2 size={18} className="text-destructive" />
+                  <Trash2 size={18} className="text-destructive" aria-hidden="true" />
                 </div>
                 <div>
                   <h2 id="delete-form-title" className="text-lg font-semibold">Delete form</h2>
@@ -310,7 +370,7 @@ export default function FormsPage() {
               </p>
               <div className="flex gap-2">
                 <Button variant="destructive" onClick={handleDeleteConfirm} className="flex-1">
-                  <Trash2 size={14} /> Delete
+                  <Trash2 size={14} aria-hidden="true" /> Delete
                 </Button>
                 <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">
                   Cancel
@@ -321,11 +381,21 @@ export default function FormsPage() {
         </div>
       )}
 
+      {/* Action error banner */}
+      {actionError && (
+        <div role="alert" className="flex items-center justify-between px-4 py-3 mb-4 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+          <span>{actionError}</span>
+          <button onClick={() => setActionError(null)} aria-label="Dismiss error" className="p-1 hover:bg-destructive/10 rounded transition-colors">
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Error state */}
       {error && !loading && (
         <div className="text-center py-20">
           <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
-            <FileText size={24} className="text-destructive" />
+            <FileText size={24} className="text-destructive" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold mb-2">Failed to load forms</h3>
           <p className="text-sm text-muted-foreground mb-4">{error}</p>
@@ -358,20 +428,20 @@ export default function FormsPage() {
       ) : items.length === 0 ? (
         /* Empty state */
         <div className="text-center py-20">
-          <FileText size={48} className="text-muted-foreground/20 mx-auto mb-4" />
+          <FileText size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No forms yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
             Create your first form to start collecting data and triggering workflows
           </p>
           <Button onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> Create Form
+            <Plus size={14} aria-hidden="true" /> Create Form
           </Button>
         </div>
       ) : (
         /* Card grid */
         filteredItems.length === 0 ? (
         <div className="text-center py-16">
-          <Search size={32} className="text-muted-foreground/20 mx-auto mb-3" />
+          <Search size={32} className="text-muted-foreground/20 mx-auto mb-3" aria-hidden="true" />
           <p className="text-sm font-medium text-muted-foreground">No forms match your filters</p>
           <p className="text-xs text-muted-foreground/60 mt-1">Try adjusting your search or status filter</p>
           <button
@@ -382,8 +452,26 @@ export default function FormsPage() {
           </button>
         </div>
       ) : (
+        <>
+        {selectedIds.size > 0 && (
+          <div className="flex items-center gap-3 mb-4 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+            <span className="text-sm font-medium">{selectedIds.size} selected</span>
+            <Button size="sm" variant="destructive" onClick={handleBulkDelete} disabled={bulkDeleting} className="gap-1.5 h-7 text-xs">
+              {bulkDeleting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
+              Delete Selected
+            </Button>
+            <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear</button>
+          </div>
+        )}
+        {filteredItems.length > 1 && selectedIds.size === 0 && (
+          <div className="flex items-center mb-3">
+            <button onClick={() => setSelectedIds(new Set(filteredItems.map(f => f.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+              Select all ({filteredItems.length})
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredItems.map((form, i) => (
+          {paginatedItems.map((form, i) => (
             <Card
               key={form.id}
               onClick={() => navigate(`/forms/${form.id}`)}
@@ -393,8 +481,16 @@ export default function FormsPage() {
               {/* Card header */}
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(form.id)}
+                    onChange={() => {/* handled by onClick */}}
+                    onClick={e => toggleSelect(form.id, e)}
+                    aria-label={`Select form ${form.name}`}
+                    className="w-4 h-4 rounded border-border accent-primary shrink-0 cursor-pointer"
+                  />
                   <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                    <FileText size={16} className="text-primary" />
+                    <FileText size={16} className="text-primary" aria-hidden="true" />
                   </div>
                   <h3 className="text-sm font-semibold truncate">{form.name}</h3>
                 </div>
@@ -413,10 +509,10 @@ export default function FormsPage() {
               <div className="border-t border-border pt-3 flex items-center justify-between">
                 <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <ClipboardList size={10} /> {form.submission_count ?? 0} submissions
+                    <ClipboardList size={10} aria-hidden="true" /> {form.submission_count ?? 0} submissions
                   </span>
                   <span className="flex items-center gap-1">
-                    <Clock size={10} /> {formatRelativeTime(form.created_at)}
+                    <Clock size={10} aria-hidden="true" /> {formatRelativeTime(form.created_at)}
                   </span>
                 </div>
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
@@ -431,7 +527,17 @@ export default function FormsPage() {
                     title="Open public form"
                     aria-label={`Open public form ${form.name}`}
                   >
-                    <ExternalLink size={12} />
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => handleDuplicate(form, e)}
+                    disabled={duplicatingId === form.id}
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-muted-foreground/80"
+                    aria-label={`Duplicate form ${form.name}`}
+                  >
+                    {duplicatingId === form.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                   </Button>
                   <Button
                     variant="ghost"
@@ -442,21 +548,55 @@ export default function FormsPage() {
                     title="Delete"
                     aria-label={`Delete form ${form.name}`}
                   >
-                    {deletingId === form.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                    {deletingId === form.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
                   </Button>
                 </div>
               </div>
             </Card>
           ))}
         </div>
+        </>
       ))}
+
+      {/* Pagination */}
+      {!loading && filteredItems.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-xs text-muted-foreground">
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
+              <ChevronLeft size={14} aria-hidden="true" />
+            </Button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+              .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                if (idx > 0 && p - (arr[idx - 1]) > 1) acc.push('ellipsis');
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span key={`e${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
+                ) : (
+                  <Button key={item} variant={item === safePage ? 'default' : 'outline'} size="sm" className="h-7 w-7 p-0 text-xs" onClick={() => setPage(item)}>
+                    {item}
+                  </Button>
+                )
+              )}
+            <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* AI Copilot dialog */}
       {showCopilot && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="copilot-form-title" onClick={() => setShowCopilot(false)}>
           <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles size={16} className="text-primary" />
+              <Sparkles size={16} className="text-primary" aria-hidden="true" />
               <h2 id="copilot-form-title" className="text-sm font-semibold">AI Copilot</h2>
             </div>
             <textarea
@@ -465,9 +605,10 @@ export default function FormsPage() {
               placeholder="Describe the form you want to build..."
               aria-label="Form description for AI Copilot"
               rows={3}
-              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-4"
+              className="w-full px-3 py-2 bg-muted/50 border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring outline-none resize-none mb-2"
             />
-            <div className="flex gap-2">
+            {copilotError && <p role="alert" className="text-xs text-destructive mb-2">{copilotError}</p>}
+            <div className="flex gap-2 mt-2">
               <Button onClick={handleCopilotGenerate} disabled={copilotLoading || !copilotPrompt.trim()} className="flex-1">
                 {copilotLoading ? 'Generating...' : 'Generate'}
               </Button>

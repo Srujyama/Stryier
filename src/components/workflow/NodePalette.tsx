@@ -105,6 +105,7 @@ export default function NodePalette({ onAddNode }: Props) {
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [catalogApps, setCatalogApps] = useState<CatalogApp[]>([]);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const api = useApi();
 
   // Load popular catalog apps to show as draggable nodes
@@ -118,7 +119,7 @@ export default function NodePalette({ onAddNode }: Props) {
         a.actions.some(act => act.type === 'action')
       );
       setCatalogApps(withActions);
-    }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodePalette] catalog load failed:', e); });
+    }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodePalette] catalog load failed:', e); setCatalogError('Failed to load integrations'); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Convert catalog apps to NodeTemplates for the "Connected Apps" category
@@ -156,7 +157,7 @@ export default function NodePalette({ onAddNode }: Props) {
         <button
           onClick={() => setCollapsed(false)}
           className="bg-card rounded-xl shadow-2xl border border-border p-2.5 text-zinc-400 hover:text-foreground transition-colors"
-          title="Show node palette"
+          aria-label="Show node palette"
         >
           <ChevronDown size={16} />
         </button>
@@ -165,10 +166,10 @@ export default function NodePalette({ onAddNode }: Props) {
   }
 
   return (
-    <div className="absolute top-4 left-4 z-10 bg-card rounded-2xl shadow-2xl border border-border w-56">
+    <div className="absolute top-4 left-4 z-10 bg-card rounded-2xl shadow-2xl border border-border w-56" role="region" aria-label="Node palette">
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
         <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Add Node</p>
-        <button onClick={() => setCollapsed(true)} className="text-zinc-600 hover:text-zinc-300 transition-colors">
+        <button onClick={() => setCollapsed(true)} aria-label="Collapse node palette" className="text-zinc-600 hover:text-zinc-300 transition-colors">
           <ChevronUp size={12} />
         </button>
       </div>
@@ -179,9 +180,16 @@ export default function NodePalette({ onAddNode }: Props) {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search nodes..."
+          aria-label="Search workflow nodes"
           className="w-full px-2.5 py-1.5 bg-muted/50 border border-border rounded-lg text-[11px] text-foreground placeholder-zinc-600 focus:ring-1 focus:ring-zinc-500 outline-none"
         />
       </div>
+
+      {catalogError && (
+        <div role="alert" className="mx-2 mt-2 px-2 py-1.5 rounded-lg bg-destructive/10 border border-destructive/20 text-[10px] text-destructive">
+          {catalogError}
+        </div>
+      )}
 
       <div className="p-2 space-y-1 max-h-[calc(100vh-200px)] overflow-y-auto">
         {search.trim() ? (
@@ -220,10 +228,12 @@ export default function NodePalette({ onAddNode }: Props) {
               <div key={cat.key}>
                 <button
                   onClick={() => toggleCategory(cat.key)}
+                  aria-expanded={isExpanded}
+                  aria-label={`${cat.label} category, ${items.length} nodes`}
                   className="w-full flex items-center justify-between px-2 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider hover:text-zinc-300 transition-colors"
                 >
                   <span>{cat.label} <span className="text-zinc-700 font-normal">{items.length}</span></span>
-                  <ChevronDown size={10} className={clsx('transition-transform', isExpanded && 'rotate-180')} />
+                  <ChevronDown size={10} className={clsx('transition-transform', isExpanded && 'rotate-180')} aria-hidden="true" />
                 </button>
                 {isExpanded && (
                   <div className="space-y-0.5">

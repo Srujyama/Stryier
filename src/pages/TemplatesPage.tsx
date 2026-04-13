@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2, MessageSquare, Cpu, Table2, FileText, Search, Zap, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowUpDown, Download } from 'lucide-react';
+import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2, MessageSquare, Cpu, Table2, FileText, Search, Zap, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowUpDown, Download, AlertCircle, RefreshCw } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import type { TemplateOut } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -141,13 +141,17 @@ export default function TemplatesPage() {
   const navigate = useNavigate();
   const api = useApi();
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  const fetchTemplates = () => {
+    setLoading(true);
+    setError(null);
     Promise.all([api.templates.list(), api.templates.categories()])
       .then(([t, c]) => { setWorkflowTemplates(t); setWorkflowCategories(c); })
       .catch((e) => setError((e as Error).message || 'Failed to load templates'))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchTemplates(); }, []);
 
   // Build categories for the selected product type
   const getCategoriesForProduct = (): string[] => {
@@ -281,30 +285,33 @@ export default function TemplatesPage() {
           <p className="text-muted-foreground mt-1">Pre-built templates for workflows, chatbots, agents, tables, and forms</p>
         </div>
         <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             placeholder="Search templates..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="pl-9 w-64"
+            aria-label="Search templates"
           />
         </div>
       </div>
 
       {/* Product type tabs */}
-      <div className="flex gap-1 mb-6 border-b border-border">
+      <div className="flex gap-1 mb-6 border-b border-border" role="tablist" aria-label="Filter by product type">
         {PRODUCT_TABS.map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.key}
+              role="tab"
+              aria-selected={productType === tab.key}
               onClick={() => { setProductType(tab.key); setSelectedCat(''); }}
               className={cn(
                 'flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
                 productType === tab.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
-              <Icon size={14} />
+              <Icon size={14} aria-hidden="true" />
               {tab.label}
               <span className="text-xs text-muted-foreground ml-1">({counts[tab.key]})</span>
             </button>
@@ -314,8 +321,10 @@ export default function TemplatesPage() {
 
       {/* Category filter (within selected product) */}
       {currentCategories.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Filter by category">
           <button
+            role="tab"
+            aria-selected={!selectedCat}
             onClick={() => setSelectedCat('')}
             className={cn(
               'px-3 py-1.5 text-xs font-medium rounded-full transition-colors border',
@@ -327,6 +336,8 @@ export default function TemplatesPage() {
           {currentCategories.map(c => (
             <button
               key={c}
+              role="tab"
+              aria-selected={selectedCat === c}
               onClick={() => setSelectedCat(c)}
               className={cn(
                 'px-3 py-1.5 text-xs font-medium rounded-full transition-colors border capitalize',
@@ -357,18 +368,27 @@ export default function TemplatesPage() {
                 <option value="name">Name A–Z</option>
                 <option value="product">Product type</option>
               </select>
-              <ArrowUpDown size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <ArrowUpDown size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
             </div>
-            <Button variant="outline" size="sm" onClick={handleExportTemplates} className="h-8 gap-1.5 text-xs">
-              <Download size={12} /> Export ({filtered.length})
+            <Button variant="outline" size="sm" onClick={handleExportTemplates} className="h-8 gap-1.5 text-xs" aria-label={`Export ${filtered.length} templates as CSV`}>
+              <Download size={12} aria-hidden="true" /> Export ({filtered.length})
             </Button>
           </div>
         </div>
       )}
 
       {/* Error */}
-      {error && (
-        <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-6 text-sm text-destructive">{error}</div>
+      {error && !loading && (
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-destructive/10 flex items-center justify-center mb-4">
+            <AlertCircle size={28} className="text-destructive" aria-hidden="true" />
+          </div>
+          <p className="text-sm font-medium text-foreground mb-1">Failed to load templates</p>
+          <p className="text-xs text-muted-foreground mb-4 max-w-sm">{error}</p>
+          <Button size="sm" variant="outline" onClick={fetchTemplates} className="rounded-lg">
+            <RefreshCw size={14} className="mr-1.5" aria-hidden="true" /> Try again
+          </Button>
+        </div>
       )}
 
       {/* Templates grid */}
@@ -397,7 +417,7 @@ export default function TemplatesPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20">
-          <BookTemplate size={28} className="text-muted-foreground/30 mx-auto mb-4" />
+          <BookTemplate size={28} className="text-muted-foreground/30 mx-auto mb-4" aria-hidden="true" />
           <p className="text-muted-foreground">{searchQuery ? 'No templates match your search' : 'No templates in this category'}</p>
         </div>
       ) : (
@@ -417,7 +437,7 @@ export default function TemplatesPage() {
                 <CardContent className="p-5">
                   <div className="flex items-center gap-2 mb-3">
                     <Badge className={cn('text-[10px] border', getProductColor(product))}>
-                      <ProductIcon size={10} className="mr-1" />
+                      <ProductIcon size={10} className="mr-1" aria-hidden="true" />
                       {product}
                     </Badge>
                     {category && (
@@ -429,9 +449,9 @@ export default function TemplatesPage() {
 
                   {isWorkflow && nodeCount > 0 && (
                     <div className="flex items-center gap-3 text-xs text-muted-foreground mb-4">
-                      <span className="flex items-center gap-1"><GitBranch size={10} /> {nodeCount} nodes</span>
-                      {aiCount > 0 && <span className="flex items-center gap-1"><Bot size={10} /> {aiCount} AI</span>}
-                      {hitlCount > 0 && <span className="flex items-center gap-1"><Shield size={10} /> {hitlCount} gates</span>}
+                      <span className="flex items-center gap-1"><GitBranch size={10} aria-hidden="true" /> {nodeCount} nodes</span>
+                      {aiCount > 0 && <span className="flex items-center gap-1"><Bot size={10} aria-hidden="true" /> {aiCount} AI</span>}
+                      {hitlCount > 0 && <span className="flex items-center gap-1"><Shield size={10} aria-hidden="true" /> {hitlCount} gates</span>}
                     </div>
                   )}
 
@@ -440,11 +460,12 @@ export default function TemplatesPage() {
                     className="w-full"
                     onClick={() => isWorkflow ? handleCloneWorkflow(t.id) : handleUseStatic(t as any)}
                     disabled={cloning === t.id}
+                    aria-label={isWorkflow ? `Use template ${t.name}` : `Get started with ${t.name}`}
                   >
                     {cloning === t.id ? (
-                      <><Loader2 size={12} className="animate-spin" /> Cloning...</>
+                      <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Cloning...</>
                     ) : (
-                      <><Copy size={12} /> {isWorkflow ? 'Use template' : 'Get started'}</>
+                      <><Copy size={12} aria-hidden="true" /> {isWorkflow ? 'Use template' : 'Get started'}</>
                     )}
                   </Button>
                 </CardContent>
@@ -461,19 +482,19 @@ export default function TemplatesPage() {
               </span>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(1)} title="First page" aria-label="First page">
-                  <ChevronsLeft size={14} />
+                  <ChevronsLeft size={14} aria-hidden="true" />
                 </Button>
                 <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} title="Previous page" aria-label="Previous page">
-                  <ChevronLeft size={14} />
+                  <ChevronLeft size={14} aria-hidden="true" />
                 </Button>
                 <span className="text-xs px-2 text-muted-foreground">
                   Page {safePage} of {totalPages}
                 </span>
                 <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} title="Next page" aria-label="Next page">
-                  <ChevronRight size={14} />
+                  <ChevronRight size={14} aria-hidden="true" />
                 </Button>
                 <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(totalPages)} title="Last page" aria-label="Last page">
-                  <ChevronsRight size={14} />
+                  <ChevronsRight size={14} aria-hidden="true" />
                 </Button>
               </div>
             </div>

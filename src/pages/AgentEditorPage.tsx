@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Save, Play, Settings, Wrench, Activity, Loader2, Bot,
@@ -32,6 +32,8 @@ interface Agent {
   cost_limit: number;
   last_run_at: string | null;
   created_at: string;
+  trigger_type?: string;
+  cron_expression?: string;
 }
 
 interface Integration {
@@ -135,6 +137,8 @@ export default function AgentEditorPage() {
   const [goal, setGoal] = useState('');
   const [instructions, setInstructions] = useState('');
   const [model, setModel] = useState('gpt-4o');
+  const [triggerType, setTriggerType] = useState('manual');
+  const [cronExpression, setCronExpression] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Tools tab
@@ -171,6 +175,14 @@ export default function AgentEditorPage() {
   const [newScope, setNewScope] = useState('');
   const [newDangerousAction, setNewDangerousAction] = useState('');
 
+  // Polling ref (cleanup on unmount to prevent memory leak)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, []);
+
   // UI
   const [activeTab, setActiveTab] = useState<TabId>('configure');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -182,8 +194,9 @@ export default function AgentEditorPage() {
 
   // ── Data fetching ──
 
-  useEffect(() => {
+  const fetchAgent = useCallback(() => {
     if (!id) return;
+    setLoadError('');
     apiFetch<Agent>(`/api/agents/${id}`)
       .then(a => {
         setAgent(a);
@@ -191,16 +204,19 @@ export default function AgentEditorPage() {
         setGoal(a.goal);
         setInstructions(a.instructions || '');
         setModel(a.model || 'gpt-4o');
+        setTriggerType(a.trigger_type || 'manual');
+        setCronExpression(a.cron_expression || '');
         setEnabledTools(a.enabled_tools || []);
         setRequireApproval(a.require_approval ?? true);
         setMaxActions(a.max_actions ?? 10);
         setCostLimit(a.cost_limit ?? 1.0);
       })
       .catch(e => {
-        setLoadError((e as Error).message);
-        setTimeout(() => navigate('/agents'), 2500);
+        setLoadError((e as Error).message || 'Failed to load agent');
       });
-  }, [id, navigate]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { fetchAgent(); }, [fetchAgent]);
 
   const fetchCatalog = useCallback(() => {
     setCatalogLoading(true);
@@ -241,7 +257,7 @@ export default function AgentEditorPage() {
     try {
       const updated = await apiFetch<Agent>(`/api/agents/${id}`, {
         method: 'PUT',
-        body: JSON.stringify({ name, goal, instructions, model }),
+        body: JSON.stringify({ name, goal, instructions, model, trigger_type: triggerType, cron_expression: cronExpression }),
       });
       setAgent(updated);
       showToast('success', 'Agent configuration saved');
@@ -284,15 +300,20 @@ export default function AgentEditorPage() {
       setRuns(prev => [run, ...prev]);
       setSelectedRun(run);
       showToast('success', 'Agent run started');
-      // Poll for updates
-      const pollInterval = setInterval(async () => {
+      // Poll for updates (stored in ref so unmount can clean up)
+      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = setInterval(async () => {
         try {
           const updated = await apiFetch<AgentRun>(`/api/agents/${id}/runs/${run.id}`);
           setRuns(prev => prev.map(r => r.id === updated.id ? updated : r));
           setSelectedRun(prev => prev?.id === updated.id ? updated : prev);
-          if (updated.status !== 'running') clearInterval(pollInterval);
+          if (updated.status !== 'running') {
+            if (pollRef.current) clearInterval(pollRef.current);
+            pollRef.current = null;
+          }
         } catch {
-          clearInterval(pollInterval);
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
         }
       }, 2000);
     } catch (e) {
@@ -436,10 +457,17 @@ export default function AgentEditorPage() {
 
   if (loadError) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <AlertCircle size={28} className="text-destructive mx-auto mb-3" />
-          <p className="text-sm text-muted-foreground">{loadError}</p>
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-sm mx-4">
+          <AlertCircle size={32} className="text-destructive mx-auto mb-4" aria-hidden="true" />
+          <h2 className="text-lg font-semibold mb-2">Failed to load agent</h2>
+          <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
+          <div className="flex justify-center gap-3">
+            <Button onClick={fetchAgent}>Try again</Button>
+            <Button variant="outline" onClick={() => navigate('/agents')}>
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back to Agents
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -523,6 +551,7 @@ export default function AgentEditorPage() {
         <select
           value={model}
           onChange={e => setModel(e.target.value)}
+          aria-label="AI model"
           className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-ring outline-none transition-colors"
         >
           {MODELS.map(m => (
@@ -530,8 +559,67 @@ export default function AgentEditorPage() {
           ))}
         </select>
       </div>
+      {/* Schedule Trigger */}
+      <div>
+        <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">Trigger</label>
+        <select
+          value={triggerType}
+          onChange={e => setTriggerType(e.target.value)}
+          aria-label="Trigger type"
+          className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-ring outline-none transition-colors"
+        >
+          <option value="manual">Manual</option>
+          <option value="schedule">Schedule (Cron)</option>
+          <option value="webhook">Webhook</option>
+          <option value="event">Event</option>
+        </select>
+      </div>
+      {triggerType === 'schedule' && (
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
+            Cron Expression
+          </label>
+          <Input
+            value={cronExpression}
+            onChange={e => setCronExpression(e.target.value)}
+            placeholder="*/30 * * * *"
+            className="font-mono text-sm"
+          />
+          <p className="text-xs text-muted-foreground mt-1.5">
+            {cronExpression === '*/5 * * * *' ? 'Every 5 minutes' :
+             cronExpression === '*/15 * * * *' ? 'Every 15 minutes' :
+             cronExpression === '*/30 * * * *' ? 'Every 30 minutes' :
+             cronExpression === '0 * * * *' ? 'Every hour' :
+             cronExpression === '0 */6 * * *' ? 'Every 6 hours' :
+             cronExpression === '0 0 * * *' ? 'Daily at midnight' :
+             cronExpression === '0 9 * * 1-5' ? 'Weekdays at 9am' :
+             'Standard cron format: minute hour day month weekday'}
+          </p>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {[
+              { label: 'Every 5m', cron: '*/5 * * * *' },
+              { label: 'Every 30m', cron: '*/30 * * * *' },
+              { label: 'Hourly', cron: '0 * * * *' },
+              { label: 'Daily', cron: '0 0 * * *' },
+              { label: 'Weekdays 9am', cron: '0 9 * * 1-5' },
+            ].map(p => (
+              <button
+                key={p.cron}
+                onClick={() => setCronExpression(p.cron)}
+                className={`text-xs px-2 py-1 rounded border transition-colors ${
+                  cronExpression === p.cron
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-muted border-border text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <Button onClick={handleSaveConfig} disabled={saving} className="gap-1.5">
-        {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+        {saving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
         {saving ? 'Saving...' : 'Save Configuration'}
       </Button>
     </div>
@@ -545,11 +633,11 @@ export default function AgentEditorPage() {
         <p className="text-xs text-muted-foreground mb-4">Select which tools this agent can use</p>
         {catalogLoading ? (
           <div className="flex justify-center py-12">
-            <Loader2 size={18} className="animate-spin text-muted-foreground" />
+            <Loader2 size={18} className="animate-spin text-muted-foreground" aria-hidden="true" />
           </div>
         ) : catalog.length === 0 ? (
           <div className="text-center py-12 bg-muted/30 rounded-xl border border-border">
-            <Wrench size={24} className="text-muted-foreground/30 mx-auto mb-3" />
+            <Wrench size={24} className="text-muted-foreground/30 mx-auto mb-3" aria-hidden="true" />
             <p className="text-sm text-muted-foreground">No integrations available</p>
           </div>
         ) : (
@@ -560,6 +648,9 @@ export default function AgentEditorPage() {
                 <button
                   key={integration.id}
                   onClick={() => toggleTool(integration.id)}
+                  role="checkbox"
+                  aria-checked={isEnabled}
+                  aria-label={`${isEnabled ? 'Disable' : 'Enable'} ${integration.name} integration`}
                   className={`relative p-4 rounded-xl border text-left transition-all duration-150 ${
                     isEnabled
                       ? 'border-primary/40 bg-primary/5 shadow-sm shadow-primary/10'
@@ -568,7 +659,7 @@ export default function AgentEditorPage() {
                 >
                   {isEnabled && (
                     <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
-                      <Check size={12} className="text-white" />
+                      <Check size={12} className="text-white" aria-hidden="true" />
                     </div>
                   )}
                   <div className="text-2xl mb-2">{integration.icon || '🔌'}</div>
@@ -588,7 +679,7 @@ export default function AgentEditorPage() {
         {/* Human approval toggle */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Shield size={14} className="text-amber-600 dark:text-amber-400" />
+            <Shield size={14} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <div>
               <p className="text-sm font-medium">Require human approval before actions</p>
               <p className="text-xs text-muted-foreground">Agent will pause and ask before executing tools</p>
@@ -596,6 +687,9 @@ export default function AgentEditorPage() {
           </div>
           <button
             onClick={() => setRequireApproval(!requireApproval)}
+            role="switch"
+            aria-checked={requireApproval}
+            aria-label={requireApproval ? 'Disable human approval' : 'Enable human approval'}
             className={`relative w-11 h-6 rounded-full transition-colors ${
               requireApproval ? 'bg-primary' : 'bg-muted'
             }`}
@@ -610,7 +704,7 @@ export default function AgentEditorPage() {
         <div>
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
-              <Zap size={14} className="text-primary" />
+              <Zap size={14} className="text-primary" aria-hidden="true" />
               <p className="text-sm font-medium">Max actions per run</p>
             </div>
             <span className="text-sm font-mono text-foreground bg-muted px-2 py-0.5 rounded">{maxActions}</span>
@@ -621,6 +715,7 @@ export default function AgentEditorPage() {
             max={20}
             value={maxActions}
             onChange={e => setMaxActions(Number(e.target.value))}
+            aria-label="Max actions per run"
             className="w-full accent-primary"
           />
           <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
@@ -633,7 +728,7 @@ export default function AgentEditorPage() {
         {/* Cost limit */}
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <DollarSign size={14} className="text-emerald-600 dark:text-emerald-400" />
+            <DollarSign size={14} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <p className="text-sm font-medium">Cost limit per run</p>
           </div>
           <div className="flex items-center gap-2">
@@ -650,7 +745,7 @@ export default function AgentEditorPage() {
         </div>
 
         <Button onClick={handleSaveTools} disabled={savingTools} className="gap-1.5">
-          {savingTools ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+          {savingTools ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
           {savingTools ? 'Saving...' : 'Save Tools & Guardrails'}
         </Button>
       </div>
@@ -698,11 +793,11 @@ export default function AgentEditorPage() {
                         className="flex items-center gap-2 group"
                       >
                         <Badge className="bg-primary/15 text-primary border-primary/20 text-[11px] gap-1">
-                          <Wrench size={10} /> {step.tool_name}
+                          <Wrench size={10} aria-hidden="true" /> {step.tool_name}
                         </Badge>
                         {isExpanded
-                          ? <ChevronDown size={12} className="text-muted-foreground" />
-                          : <ChevronRight size={12} className="text-muted-foreground group-hover:text-foreground" />}
+                          ? <ChevronDown size={12} className="text-muted-foreground" aria-hidden="true" />
+                          : <ChevronRight size={12} className="text-muted-foreground group-hover:text-foreground" aria-hidden="true" />}
                       </button>
 
                       {isExpanded && (
@@ -751,7 +846,7 @@ export default function AgentEditorPage() {
       {run.final_answer && (
         <div className="border-t border-primary/20 bg-primary/5 rounded-b-xl p-4">
           <div className="flex items-center gap-2 mb-2">
-            <Bot size={14} className="text-primary" />
+            <Bot size={14} className="text-primary" aria-hidden="true" />
             <span className="text-xs font-semibold text-primary uppercase tracking-wider">Final Answer</span>
           </div>
           <p className="text-sm text-foreground leading-relaxed">{run.final_answer}</p>
@@ -762,7 +857,7 @@ export default function AgentEditorPage() {
       {run.error && (
         <div className="border-t border-red-500/20 bg-red-500/10 rounded-b-xl p-4">
           <div className="flex items-center gap-2 mb-1">
-            <XCircle size={14} className="text-red-600 dark:text-red-400" />
+            <XCircle size={14} className="text-red-600 dark:text-red-400" aria-hidden="true" />
             <span className="text-xs font-semibold text-red-600 dark:text-red-400 uppercase tracking-wider">Error</span>
           </div>
           <p className="text-sm text-red-600 dark:text-red-300 font-mono">{run.error}</p>
@@ -772,13 +867,13 @@ export default function AgentEditorPage() {
       {/* Summary bar */}
       <div className="flex items-center gap-4 px-4 py-3 border-t border-border bg-muted/50 rounded-b-xl text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
-          <DollarSign size={11} /> Total: <span className="font-mono text-foreground">${run.total_cost.toFixed(4)}</span>
+          <DollarSign size={11} aria-hidden="true" /> Total: <span className="font-mono text-foreground">${run.total_cost.toFixed(4)}</span>
         </span>
         <span className="flex items-center gap-1">
-          <Clock size={11} /> Duration: <span className="font-mono text-foreground">{formatDuration(run.total_duration_ms)}</span>
+          <Clock size={11} aria-hidden="true" /> Duration: <span className="font-mono text-foreground">{formatDuration(run.total_duration_ms)}</span>
         </span>
         <span className="flex items-center gap-1">
-          <Activity size={11} /> Steps: <span className="font-mono text-foreground">{run.steps.length}</span>
+          <Activity size={11} aria-hidden="true" /> Steps: <span className="font-mono text-foreground">{run.steps.length}</span>
         </span>
       </div>
     </div>
@@ -797,7 +892,7 @@ export default function AgentEditorPage() {
           disabled={running}
           className="gap-1.5 bg-primary hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25 transition-all"
         >
-          {running ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+          {running ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
           {running ? 'Starting...' : 'Run Agent'}
         </Button>
       </div>
@@ -824,7 +919,7 @@ export default function AgentEditorPage() {
             renderStepTimeline(selectedRun)
           ) : (
             <div className="p-8 text-center">
-              <Loader2 size={18} className="animate-spin text-primary mx-auto mb-2" />
+              <Loader2 size={18} className="animate-spin text-primary mx-auto mb-2" aria-hidden="true" />
               <p className="text-xs text-muted-foreground">Agent is thinking...</p>
             </div>
           )}
@@ -836,11 +931,11 @@ export default function AgentEditorPage() {
         <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Run History</h4>
         {runsLoading && runs.length === 0 ? (
           <div className="flex justify-center py-12">
-            <Loader2 size={18} className="animate-spin text-muted-foreground" />
+            <Loader2 size={18} className="animate-spin text-muted-foreground" aria-hidden="true" />
           </div>
         ) : runs.length === 0 ? (
           <div className="text-center py-12 bg-muted/20 rounded-xl border border-border">
-            <Activity size={24} className="text-muted-foreground/30 mx-auto mb-3" />
+            <Activity size={24} className="text-muted-foreground/30 mx-auto mb-3" aria-hidden="true" />
             <p className="text-sm text-muted-foreground">No runs yet</p>
             <p className="text-xs text-muted-foreground mt-1">Click Run Agent to start</p>
           </div>
@@ -864,17 +959,17 @@ export default function AgentEditorPage() {
                     <Badge variant={cfg.variant} className="text-[10px]">
                       {cfg.label}
                     </Badge>
-                    <ChevronRight size={12} className="text-muted-foreground" />
+                    <ChevronRight size={12} className="text-muted-foreground" aria-hidden="true" />
                   </div>
                   <div className="flex items-center gap-4 text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1">
-                      <Clock size={10} /> {formatDuration(run.total_duration_ms)}
+                      <Clock size={10} aria-hidden="true" /> {formatDuration(run.total_duration_ms)}
                     </span>
                     <span className="flex items-center gap-1">
-                      <DollarSign size={10} /> ${run.total_cost.toFixed(4)}
+                      <DollarSign size={10} aria-hidden="true" /> ${run.total_cost.toFixed(4)}
                     </span>
                     <span className="flex items-center gap-1">
-                      <Activity size={10} /> {run.steps.length} steps
+                      <Activity size={10} aria-hidden="true" /> {run.steps.length} steps
                     </span>
                   </div>
                   <p className="text-[10px] text-muted-foreground mt-1.5">{formatTime(run.started_at)}</p>
@@ -892,7 +987,7 @@ export default function AgentEditorPage() {
       {/* Guardrails */}
       <Card className="p-6">
         <div className="flex items-center gap-2 mb-4">
-          <Eye size={16} className="text-amber-400" />
+          <Eye size={16} className="text-amber-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Guardrails</h3>
         </div>
         <div className="space-y-4">
@@ -904,6 +999,7 @@ export default function AgentEditorPage() {
             </div>
             <button
               onClick={() => setGuardrails(g => ({ ...g, pii_detection_enabled: !g.pii_detection_enabled }))}
+              aria-label={guardrails.pii_detection_enabled ? 'Disable PII detection' : 'Enable PII detection'}
               className={`relative w-11 h-6 rounded-full transition-colors ${guardrails.pii_detection_enabled ? 'bg-amber-500' : 'bg-muted'}`}
             >
               <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${guardrails.pii_detection_enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
@@ -917,6 +1013,7 @@ export default function AgentEditorPage() {
               <select
                 value={guardrails.pii_action}
                 onChange={e => setGuardrails(g => ({ ...g, pii_action: e.target.value as 'warn' | 'redact' | 'block' }))}
+                aria-label="PII detection action"
                 className="w-full px-3 py-2 bg-muted border border-border rounded-lg text-sm text-foreground outline-none"
               >
                 <option value="warn">Warn</option>
@@ -940,7 +1037,7 @@ export default function AgentEditorPage() {
           </div>
 
           <Button onClick={handleSaveGuardrails} disabled={guardrailsSaving} className="gap-1.5">
-            {guardrailsSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            {guardrailsSaving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
             {guardrailsSaving ? 'Saving...' : 'Save Guardrails'}
           </Button>
         </div>
@@ -949,7 +1046,7 @@ export default function AgentEditorPage() {
       {/* Permissions */}
       <Card className="p-6">
         <div className="flex items-center gap-2 mb-4">
-          <Lock size={16} className="text-blue-400" />
+          <Lock size={16} className="text-blue-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Permissions</h3>
         </div>
         <div className="space-y-4">
@@ -960,7 +1057,7 @@ export default function AgentEditorPage() {
               {permissions.permission_scopes.map(scope => (
                 <span key={scope} className="flex items-center gap-1 px-2 py-1 bg-blue-500/15 border border-blue-500/20 text-blue-400 rounded-full text-[11px] font-medium">
                   {scope}
-                  <button onClick={() => removeScope(scope)} className="hover:text-blue-200 transition-colors"><X size={10} /></button>
+                  <button onClick={() => removeScope(scope)} className="hover:text-blue-200 transition-colors" aria-label={`Remove scope ${scope}`}><X size={10} aria-hidden="true" /></button>
                 </span>
               ))}
             </div>
@@ -973,7 +1070,7 @@ export default function AgentEditorPage() {
                 className="text-sm"
               />
               <Button variant="outline" size="sm" onClick={addScope} className="shrink-0 gap-1">
-                <Plus size={12} /> Add
+                <Plus size={12} aria-hidden="true" /> Add
               </Button>
             </div>
           </div>
@@ -985,7 +1082,7 @@ export default function AgentEditorPage() {
               {permissions.dangerous_action_approval.map(action => (
                 <span key={action} className="flex items-center gap-1 px-2 py-1 bg-red-500/15 border border-red-500/20 text-red-400 rounded-full text-[11px] font-medium">
                   {action}
-                  <button onClick={() => removeDangerousAction(action)} className="hover:text-red-200 transition-colors"><X size={10} /></button>
+                  <button onClick={() => removeDangerousAction(action)} className="hover:text-red-200 transition-colors" aria-label={`Remove dangerous action ${action}`}><X size={10} aria-hidden="true" /></button>
                 </span>
               ))}
             </div>
@@ -998,13 +1095,13 @@ export default function AgentEditorPage() {
                 className="text-sm"
               />
               <Button variant="outline" size="sm" onClick={addDangerousAction} className="shrink-0 gap-1">
-                <Plus size={12} /> Add
+                <Plus size={12} aria-hidden="true" /> Add
               </Button>
             </div>
           </div>
 
           <Button onClick={handleSavePermissions} disabled={permissionsSaving} className="gap-1.5">
-            {permissionsSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            {permissionsSaving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}
             {permissionsSaving ? 'Saving...' : 'Save Permissions'}
           </Button>
         </div>
@@ -1013,7 +1110,7 @@ export default function AgentEditorPage() {
       {/* Safety Controls */}
       <Card className="p-6">
         <div className="flex items-center gap-2 mb-4">
-          <ShieldAlert size={16} className="text-red-400" />
+          <ShieldAlert size={16} className="text-red-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Safety Controls</h3>
         </div>
         <div className="space-y-5">
@@ -1032,14 +1129,15 @@ export default function AgentEditorPage() {
               onClick={handleKillSwitch}
               disabled={killLoading}
               variant={safetyStatus.is_killed ? 'outline' : 'destructive'}
+              aria-label={safetyStatus.is_killed ? 'Resume agent' : 'Kill agent'}
               className={`gap-1.5 ${!safetyStatus.is_killed ? 'bg-red-600 hover:bg-red-700 shadow-lg shadow-red-600/25' : ''}`}
             >
               {killLoading ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               ) : safetyStatus.is_killed ? (
-                <Play size={14} />
+                <Play size={14} aria-hidden="true" />
               ) : (
-                <Power size={14} />
+                <Power size={14} aria-hidden="true" />
               )}
               {safetyStatus.is_killed ? 'Resume Agent' : 'Kill Agent'}
             </Button>
@@ -1059,6 +1157,7 @@ export default function AgentEditorPage() {
             <button
               onClick={handleToggleSandbox}
               disabled={sandboxLoading}
+              aria-label={safetyStatus.sandbox_mode ? 'Disable sandbox mode' : 'Enable sandbox mode'}
               className={`relative w-11 h-6 rounded-full transition-colors disabled:opacity-50 ${safetyStatus.sandbox_mode ? 'bg-amber-500' : 'bg-muted'}`}
             >
               <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${safetyStatus.sandbox_mode ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
@@ -1070,12 +1169,12 @@ export default function AgentEditorPage() {
       {/* Export */}
       <Card className="p-6">
         <div className="flex items-center gap-2 mb-4">
-          <FileDown size={16} className="text-zinc-400" />
+          <FileDown size={16} className="text-zinc-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold">Export</h3>
         </div>
         <p className="text-xs text-muted-foreground mb-4">Download this agent configuration as a JSON file for backup or migration.</p>
-        <Button onClick={handleExportAgent} variant="outline" className="gap-1.5">
-          <FileDown size={14} /> Export Agent JSON
+        <Button onClick={handleExportAgent} variant="outline" className="gap-1.5" aria-label="Export agent configuration as JSON">
+          <FileDown size={14} aria-hidden="true" /> Export Agent JSON
         </Button>
       </Card>
     </div>
@@ -1091,12 +1190,13 @@ export default function AgentEditorPage() {
           <button
             onClick={() => navigate('/agents')}
             className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Back to agents"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={18} aria-hidden="true" />
           </button>
 
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Bot size={20} className="text-primary" />
+            <Bot size={20} className="text-primary" aria-hidden="true" />
           </div>
 
           <div className="flex-1 min-w-0">
@@ -1116,7 +1216,7 @@ export default function AgentEditorPage() {
                 ? 'bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400'
                 : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
             }`}>
-              {toast.type === 'error' ? <AlertCircle size={12} /> : <Check size={12} />}
+              {toast.type === 'error' ? <AlertCircle size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
               {toast.message}
             </div>
           )}
@@ -1125,13 +1225,15 @@ export default function AgentEditorPage() {
 
       {/* Tabs */}
       <div className="border-b border-border bg-card/50">
-        <div className="max-w-5xl mx-auto flex gap-0">
+        <div className="max-w-5xl mx-auto flex gap-0" role="tablist" aria-label="Agent editor sections">
           {TABS.map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
                   isActive
@@ -1139,7 +1241,7 @@ export default function AgentEditorPage() {
                     : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
                 }`}
               >
-                <Icon size={14} />
+                <Icon size={14} aria-hidden="true" />
                 {tab.label}
               </button>
             );

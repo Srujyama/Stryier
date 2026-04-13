@@ -32,9 +32,9 @@ export default class ErrorBoundary extends Component<Props, State> {
       if (this.props.fallback) return this.props.fallback;
 
       return (
-        <div className="flex items-center justify-center min-h-[200px] p-8">
+        <div className="flex items-center justify-center min-h-[200px] p-8" role="alert" aria-live="assertive">
           <div className="text-center max-w-md">
-            <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4" aria-hidden="true">
               <AlertTriangle size={20} className="text-destructive" />
             </div>
             <h3 className="text-lg font-semibold mb-2">Something went wrong</h3>
@@ -47,6 +47,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 window.location.reload();
               }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-secondary text-sm font-medium hover:bg-secondary/80 transition-colors"
+              aria-label="Reload page to recover from error"
             >
               <RefreshCcw size={14} /> Reload Page
             </button>

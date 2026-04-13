@@ -1,8 +1,8 @@
 """Notification channels & rules routes — configure multi-channel notification delivery."""
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, NotificationChannel, NotificationRule, new_id
@@ -79,16 +79,59 @@ async def create_channel(
 
 @router.get("")
 async def list_channels(
+    search: str | None = Query(None, description="Search by channel name"),
+    channel_type: str | None = Query(None, description="Filter by channel type (email, slack, webhook, discord, teams)"),
+    is_enabled: bool | None = Query(None, description="Filter by enabled status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all notification channels for the current user."""
-    result = await db.execute(
-        select(NotificationChannel)
-        .where(NotificationChannel.user_id == user.id)
-        .order_by(NotificationChannel.created_at.desc())
+    """List notification channels with search, filter, and pagination."""
+    q = select(NotificationChannel).where(NotificationChannel.user_id == user.id)
+    count_q = select(func.count(NotificationChannel.id)).where(NotificationChannel.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(NotificationChannel.name.ilike(pattern))
+        count_q = count_q.where(NotificationChannel.name.ilike(pattern))
+    if channel_type:
+        q = q.where(NotificationChannel.channel_type == channel_type)
+        count_q = count_q.where(NotificationChannel.channel_type == channel_type)
+    if is_enabled is not None:
+        q = q.where(NotificationChannel.is_enabled == is_enabled)
+        count_q = count_q.where(NotificationChannel.is_enabled == is_enabled)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(NotificationChannel.created_at.desc()).limit(limit).offset(offset))
+    return {"channels": [_channel_to_dict(ch) for ch in result.scalars().all()], "total": total}
+
+
+@router.post("/bulk-delete")
+async def bulk_delete_channels(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple notification channels by ID."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 channels per request")
+    str_ids = [str(i) for i in ids]
+    # Delete rules referencing these channels first
+    await db.execute(
+        delete(NotificationRule).where(NotificationRule.channel_id.in_(str_ids))
     )
-    return [_channel_to_dict(ch) for ch in result.scalars().all()]
+    result = await db.execute(
+        delete(NotificationChannel).where(
+            NotificationChannel.id.in_(str_ids),
+            NotificationChannel.user_id == user.id,
+        )
+    )
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.put("/{channel_id}")
@@ -222,12 +265,15 @@ async def list_rules(
     db: AsyncSession = Depends(get_db),
 ):
     """List all notification rules."""
+    total = (await db.execute(
+        select(func.count(NotificationRule.id)).where(NotificationRule.user_id == user.id)
+    )).scalar() or 0
     result = await db.execute(
         select(NotificationRule)
         .where(NotificationRule.user_id == user.id)
         .order_by(NotificationRule.created_at.desc())
     )
-    return [_rule_to_dict(r) for r in result.scalars().all()]
+    return {"rules": [_rule_to_dict(r) for r in result.scalars().all()], "total": total}
 
 
 @router.put("/rules/{rule_id}")

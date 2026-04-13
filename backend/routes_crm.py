@@ -271,6 +271,43 @@ async def delete_contact(
     return {"ok": True}
 
 
+@router.post("/contacts/bulk-delete")
+async def bulk_delete_contacts(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Bulk delete contacts by list of IDs."""
+    contact_ids = req.get("contact_ids", [])
+    if not isinstance(contact_ids, list):
+        raise HTTPException(status_code=400, detail="contact_ids must be a list")
+    if len(contact_ids) == 0:
+        raise HTTPException(status_code=400, detail="contact_ids list is empty")
+    if len(contact_ids) > 500:
+        raise HTTPException(status_code=400, detail="Maximum 500 contacts per bulk delete")
+    if not all(isinstance(cid, str) for cid in contact_ids):
+        raise HTTPException(status_code=400, detail="All contact_ids must be strings")
+
+    result = await db.execute(
+        select(CrmContact).where(CrmContact.id.in_(contact_ids), CrmContact.user_id == user.id)
+    )
+    contacts = result.scalars().all()
+    deleted = 0
+    for contact in contacts:
+        await db.delete(contact)
+        deleted += 1
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(db=db, user_id=user.id, action="bulk_deleted", resource_type="crm_contact", resource_id=f"batch:{deleted}", resource_name=f"{deleted} contacts")
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for bulk contact delete: {e}")
+
+    return {"deleted": deleted, "requested": len(contact_ids)}
+
+
 @router.post("/contacts/import")
 async def import_contacts(
     req: dict,
@@ -682,6 +719,9 @@ async def contact_timeline(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Contact not found")
 
+    total = (await db.execute(
+        select(func.count(CrmActivity.id)).where(CrmActivity.contact_id == contact_id)
+    )).scalar() or 0
     result = await db.execute(
         select(CrmActivity)
         .where(CrmActivity.contact_id == contact_id)
@@ -689,7 +729,7 @@ async def contact_timeline(
         .limit(limit)
     )
     activities = result.scalars().all()
-    return [_activity_dict(a) for a in activities]
+    return {"activities": [_activity_dict(a) for a in activities], "total": total}
 
 
 # ═══════════════════════════════════════════════
@@ -701,13 +741,16 @@ async def list_pipelines(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    total = (await db.execute(
+        select(func.count(CrmPipeline.id)).where(CrmPipeline.user_id == user.id)
+    )).scalar() or 0
     result = await db.execute(
         select(CrmPipeline)
         .where(CrmPipeline.user_id == user.id)
         .order_by(CrmPipeline.created_at.asc())
     )
     pipelines = result.scalars().all()
-    return [_pipeline_dict(p) for p in pipelines]
+    return {"pipelines": [_pipeline_dict(p) for p in pipelines], "total": total}
 
 
 @router.post("/pipelines")

@@ -16,11 +16,16 @@ import {
   Timer,
   BarChart3,
   Eye,
+  Search,
   MessageSquare,
   User,
   TrendingUp,
   CircleCheck,
   Download,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  ArrowUpDown,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -95,7 +100,11 @@ export default function ApprovalsPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'priority' | 'cost'>('newest');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const [, setTick] = useState(0);
   const api = useApi();
 
@@ -131,6 +140,7 @@ export default function ApprovalsPage() {
       load();
     } catch (e) {
       if (import.meta.env.DEV) console.error('Approval decision failed:', e);
+      setActionError((e as Error).message || 'Failed to process approval');
     } finally { setDecidingId(null); }
   };
 
@@ -148,6 +158,7 @@ export default function ApprovalsPage() {
       load();
     } catch (e) {
       if (import.meta.env.DEV) console.error('Batch decision failed:', e);
+      setActionError((e as Error).message || 'Failed to process batch decision');
     } finally { setBatchDeciding(false); }
   };
 
@@ -163,6 +174,17 @@ export default function ApprovalsPage() {
 
   const filteredItems = useMemo(() => {
     let result = items;
+    // Search filter
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(a =>
+        (a.context_data?.node_label || '').toLowerCase().includes(q) ||
+        (a.context_data?.workflow_name || '').toLowerCase().includes(q) ||
+        (a.reason || '').toLowerCase().includes(q) ||
+        (a.node_id || '').toLowerCase().includes(q) ||
+        (a.notes || '').toLowerCase().includes(q)
+      );
+    }
     if (tab === 'pending') {
       if (filterType === 'budget') result = result.filter(a => a.reason === 'budget_exceeded');
       else if (filterType === 'review') result = result.filter(a => a.reason !== 'budget_exceeded');
@@ -172,8 +194,25 @@ export default function ApprovalsPage() {
       if (filterType === 'budget') result = result.filter(a => a.reason === 'budget_exceeded');
       else if (filterType === 'review') result = result.filter(a => a.reason !== 'budget_exceeded');
     }
+    // Sort
+    const priorityOrder: Record<PriorityLevel, number> = { critical: 0, high: 1, normal: 2 };
+    result = [...result].sort((a, b) => {
+      switch (sortBy) {
+        case 'oldest': return (a.created_at || '').localeCompare(b.created_at || '');
+        case 'priority': return priorityOrder[getPriority(a)] - priorityOrder[getPriority(b)];
+        case 'cost': return (Number(b.context_data?.projected_total) || 0) - (Number(a.context_data?.projected_total) || 0);
+        default: return (b.created_at || '').localeCompare(a.created_at || '');
+      }
+    });
     return result;
-  }, [items, filterType, historyFilter, tab]);
+  }, [items, filterType, historyFilter, tab, searchQuery, sortBy]);
+
+  // Pagination
+  const PAGE_SIZE = 20;
+  useEffect(() => { setPage(1); }, [tab, filterType, historyFilter, searchQuery, sortBy]);
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const selectAll = () => {
     if (selectedIds.size === filteredItems.length) {
@@ -251,7 +290,7 @@ export default function ApprovalsPage() {
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
                 <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', s.bg)}>
-                  <s.icon size={18} className={s.color} />
+                  <s.icon size={18} className={s.color} aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-2xl font-semibold tracking-tight">{s.value}</p>
@@ -278,7 +317,7 @@ export default function ApprovalsPage() {
               <div key={step.label} className="flex items-center gap-2 flex-1 min-w-0">
                 <div className="flex flex-col items-center text-center flex-1 min-w-[80px]">
                   <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mb-2">
-                    <step.icon size={16} className="text-foreground" />
+                    <step.icon size={16} className="text-foreground" aria-hidden="true" />
                   </div>
                   <p className="text-xs font-medium truncate">{step.label}</p>
                   <p className="text-[10px] text-muted-foreground truncate">{step.desc}</p>
@@ -318,12 +357,40 @@ export default function ApprovalsPage() {
         <div className="flex items-center gap-2">
           {filteredItems.length > 0 && (
             <Button variant="outline" size="sm" onClick={handleExportApprovals} aria-label={`Export ${filteredItems.length} approvals as CSV`}>
-              <Download size={12} /> Export ({filteredItems.length})
+              <Download size={12} aria-hidden="true" /> Export ({filteredItems.length})
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} aria-label="Toggle filters">
-            <Filter size={12} /> Filter <ChevronDown size={12} />
+            <Filter size={12} aria-hidden="true" /> Filter <ChevronDown size={12} aria-hidden="true" />
           </Button>
+        </div>
+      </div>
+
+      {/* Search + Sort */}
+      <div className="flex gap-2 mb-6">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <input
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search by workflow, node, reason..."
+            aria-label="Search approvals"
+            className="w-full h-9 pl-9 pr-3 rounded-lg border bg-background text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring transition-all"
+          />
+        </div>
+        <div className="relative">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort approvals"
+            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+          >
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="priority">Priority</option>
+            <option value="cost">Highest Cost</option>
+          </select>
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
         </div>
       </div>
 
@@ -372,15 +439,22 @@ export default function ApprovalsPage() {
           <span className="text-sm font-semibold">{selectedIds.size} selected</span>
           <div className="flex gap-2 ml-auto">
             <Button size="sm" onClick={() => handleBatchDecision('approve')} disabled={batchDeciding}>
-              {batchDeciding ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve Selected ({selectedIds.size})</>}
+              {batchDeciding ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <><CheckCircle2 size={12} aria-hidden="true" /> Approve Selected ({selectedIds.size})</>}
             </Button>
             <Button size="sm" variant="outline" onClick={() => handleBatchDecision('reject')} disabled={batchDeciding}>
-              <XCircle size={12} /> Reject Selected ({selectedIds.size})
+              <XCircle size={12} aria-hidden="true" /> Reject Selected ({selectedIds.size})
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
               Clear
             </Button>
           </div>
+        </div>
+      )}
+
+      {actionError && (
+        <div role="alert" className="flex items-center justify-between px-4 py-3 mb-4 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+          <span>{actionError}</span>
+          <button onClick={() => setActionError(null)} aria-label="Dismiss error" className="p-1 hover:bg-destructive/10 rounded transition-colors"><X size={14} aria-hidden="true" /></button>
         </div>
       )}
 
@@ -421,7 +495,7 @@ export default function ApprovalsPage() {
         </div>
       ) : loadError ? (
         <div className="text-center py-20">
-          <Shield size={28} className="text-destructive/30 mx-auto mb-4" />
+          <Shield size={28} className="text-destructive/30 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">Failed to load</h3>
           <p className="text-sm text-muted-foreground mb-4">{loadError}</p>
           <Button onClick={load}>Try again</Button>
@@ -431,7 +505,7 @@ export default function ApprovalsPage() {
         tab === 'pending' ? (
           <div className="text-center py-20 max-w-md mx-auto">
             <div className="w-20 h-20 bg-emerald-500/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
-              <CircleCheck size={36} className="text-emerald-500" />
+              <CircleCheck size={36} className="text-emerald-500" aria-hidden="true" />
             </div>
             <h3 className="text-xl font-semibold mb-2">All clear</h3>
             <p className="text-sm text-muted-foreground mb-8">
@@ -445,7 +519,7 @@ export default function ApprovalsPage() {
               ].map(item => (
                 <Card key={item.title}>
                   <CardContent className="p-4">
-                    <item.icon size={16} className="text-muted-foreground mb-2" />
+                    <item.icon size={16} className="text-muted-foreground mb-2" aria-hidden="true" />
                     <p className="text-xs font-medium mb-1">{item.title}</p>
                     <p className="text-[10px] text-muted-foreground">{item.desc}</p>
                   </CardContent>
@@ -456,7 +530,7 @@ export default function ApprovalsPage() {
         ) : (
           <div className="text-center py-20 max-w-md mx-auto">
             <div className="w-16 h-16 bg-muted rounded-2xl flex items-center justify-center mx-auto mb-5">
-              <Shield size={28} className="text-muted-foreground" />
+              <Shield size={28} className="text-muted-foreground" aria-hidden="true" />
             </div>
             <h3 className="text-lg font-semibold mb-2">
               {historyFilter !== 'all' ? `No ${historyFilter} approvals` : 'No history yet'}
@@ -470,7 +544,7 @@ export default function ApprovalsPage() {
         )
       ) : (
         <div className="space-y-3">
-          {filteredItems.map((a, i) => {
+          {paginatedItems.map((a, i) => {
             const isPending = a.status === 'pending';
             const isBudget = a.reason === 'budget_exceeded';
             const priority = getPriority(a);
@@ -524,13 +598,13 @@ export default function ApprovalsPage() {
                             isSelected ? 'bg-primary border-primary text-primary-foreground' : 'border-border hover:border-foreground',
                           )}
                         >
-                          {isSelected && <CheckCircle2 size={12} />}
+                          {isSelected && <CheckCircle2 size={12} aria-hidden="true" />}
                         </button>
                       )}
 
                       {/* Expand indicator */}
                       <div className="shrink-0 mt-0.5">
-                        <ChevronRight size={14} className={cn('text-muted-foreground transition-transform', isExpanded && 'rotate-90')} />
+                        <ChevronRight size={14} className={cn('text-muted-foreground transition-transform', isExpanded && 'rotate-90')} aria-hidden="true" />
                       </div>
 
                       <div className="flex-1 min-w-0">
@@ -538,7 +612,7 @@ export default function ApprovalsPage() {
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1 flex-wrap">
-                              {isBudget ? <DollarSign size={14} className="text-amber-500" /> : <Shield size={14} className="text-muted-foreground" />}
+                              {isBudget ? <DollarSign size={14} className="text-amber-500" aria-hidden="true" /> : <Shield size={14} className="text-muted-foreground" aria-hidden="true" />}
                               <p className="text-sm font-medium truncate">{String(a.context_data?.node_label || 'Approval required')}</p>
                               {/* Priority badge */}
                               {isPending && (
@@ -550,7 +624,7 @@ export default function ApprovalsPage() {
                             </div>
                             <div className="flex items-center gap-3 text-xs text-muted-foreground">
                               <span className="flex items-center gap-1">
-                                <Workflow size={10} />
+                                <Workflow size={10} aria-hidden="true" />
                                 {String(a.context_data?.workflow_name || a.run_id.slice(0, 12))}
                               </span>
                               {/* SLA Timer for pending items */}
@@ -560,7 +634,7 @@ export default function ApprovalsPage() {
                                   slaColors[waitTime.level],
                                   slaBgColors[waitTime.level],
                                 )}>
-                                  <Timer size={10} />
+                                  <Timer size={10} aria-hidden="true" />
                                   Waiting {waitTime.text}
                                 </span>
                               )}
@@ -569,7 +643,7 @@ export default function ApprovalsPage() {
                           <div className="flex items-center gap-2 shrink-0 ml-2">
                             {!isPending && (
                               <Badge variant={a.status === 'approved' ? 'success' : a.status === 'rejected' ? 'destructive' : 'secondary'}>
-                                {a.status === 'approved' ? <><CheckCircle2 size={10} /> Approved</> : a.status === 'rejected' ? <><XCircle size={10} /> Rejected</> : a.status}
+                                {a.status === 'approved' ? <><CheckCircle2 size={10} aria-hidden="true" /> Approved</> : a.status === 'rejected' ? <><XCircle size={10} aria-hidden="true" /> Rejected</> : a.status}
                               </Badge>
                             )}
                             <Badge variant={isBudget ? 'warning' : 'secondary'}>{isBudget ? 'Budget' : 'Review'}</Badge>
@@ -600,17 +674,17 @@ export default function ApprovalsPage() {
                         {/* Footer — timestamp + quick actions */}
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Clock size={10} /> {new Date(a.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            <Clock size={10} aria-hidden="true" /> {new Date(a.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                             {/* History: show decision info */}
                             {!isPending && a.decided_by && (
                               <>
                                 <span className="mx-1">·</span>
-                                <User size={10} />
+                                <User size={10} aria-hidden="true" />
                                 <span>{a.decided_by}</span>
                                 {responseTime !== null && (
                                   <>
                                     <span className="mx-1">·</span>
-                                    <Timer size={10} />
+                                    <Timer size={10} aria-hidden="true" />
                                     <span>{responseTime}m response</span>
                                   </>
                                 )}
@@ -620,10 +694,10 @@ export default function ApprovalsPage() {
                           {isPending && !isExpanded && (
                             <div className="flex gap-2">
                               <Button size="sm" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'approve'); }} disabled={decidingId === a.id} className="transition-colors">
-                                {decidingId === a.id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve</>}
+                                {decidingId === a.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <><CheckCircle2 size={12} aria-hidden="true" /> Approve</>}
                               </Button>
                               <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'reject'); }} disabled={decidingId === a.id} className="transition-colors">
-                                <XCircle size={12} /> Reject
+                                <XCircle size={12} aria-hidden="true" /> Reject
                               </Button>
                             </div>
                           )}
@@ -700,7 +774,7 @@ export default function ApprovalsPage() {
                             <div>
                               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Decision Notes</h4>
                               <div className="bg-muted rounded-lg px-3 py-2 flex items-start gap-2">
-                                <MessageSquare size={12} className="text-muted-foreground mt-0.5 shrink-0" />
+                                <MessageSquare size={12} className="text-muted-foreground mt-0.5 shrink-0" aria-hidden="true" />
                                 <p className="text-xs text-foreground">{String(a.context_data.decision_notes)}</p>
                               </div>
                             </div>
@@ -713,7 +787,7 @@ export default function ApprovalsPage() {
                         <div className="border-t border-border pt-4 space-y-3">
                           <div>
                             <label className="text-xs font-medium text-muted-foreground mb-1.5 block flex items-center gap-1">
-                              <MessageSquare size={10} /> Decision note (optional)
+                              <MessageSquare size={10} aria-hidden="true" /> Decision note (optional)
                             </label>
                             <textarea
                               value={decisionNotes[a.id] || ''}
@@ -726,10 +800,10 @@ export default function ApprovalsPage() {
                           </div>
                           <div className="flex gap-2 justify-end">
                             <Button size="sm" onClick={() => handleDecision(a.id, 'approve')} disabled={decidingId === a.id}>
-                              {decidingId === a.id ? <Loader2 size={12} className="animate-spin" /> : <><CheckCircle2 size={12} /> Approve</>}
+                              {decidingId === a.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <><CheckCircle2 size={12} aria-hidden="true" /> Approve</>}
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => handleDecision(a.id, 'reject')} disabled={decidingId === a.id}>
-                              <XCircle size={12} /> Reject
+                              <XCircle size={12} aria-hidden="true" /> Reject
                             </Button>
                           </div>
                         </div>
@@ -740,6 +814,24 @@ export default function ApprovalsPage() {
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {!loading && filteredItems.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-xs text-muted-foreground">
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} aria-label="Previous page">
+              <ChevronLeft size={14} aria-hidden="true" />
+            </Button>
+            <span className="text-xs px-2 text-muted-foreground">Page {safePage} of {totalPages}</span>
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} aria-label="Next page">
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       )}
     </div>

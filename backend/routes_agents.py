@@ -54,22 +54,33 @@ async def list_agents(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    q = select(Agent).where(Agent.user_id == user.id)
+    base_filter = Agent.user_id == user.id
+    q = select(Agent).where(base_filter)
+    count_q = select(func.count(Agent.id)).where(base_filter)
+
     if search:
-        q = q.where(
-            Agent.name.ilike(f"%{search}%") | Agent.goal.ilike(f"%{search}%")
-        )
+        search_filter = Agent.name.ilike(f"%{search}%") | Agent.goal.ilike(f"%{search}%")
+        q = q.where(search_filter)
+        count_q = count_q.where(search_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(Agent.updated_at.desc()).limit(limit).offset(offset)
     result = await db.execute(q)
     agents = result.scalars().all()
 
-    # Attach run counts
+    # Batch run counts in a single query instead of N+1
+    agent_ids = [a.id for a in agents]
+    run_counts: dict[str, int] = {}
+    if agent_ids:
+        rc_result = await db.execute(
+            select(AgentRun.agent_id, func.count(AgentRun.id))
+            .where(AgentRun.agent_id.in_(agent_ids))
+            .group_by(AgentRun.agent_id)
+        )
+        run_counts = dict(rc_result.all())
+
     out = []
     for agent in agents:
-        count_result = await db.execute(
-            select(func.count()).where(AgentRun.agent_id == agent.id)
-        )
-        run_count = count_result.scalar() or 0
         out.append({
             "id": agent.id,
             "name": agent.name,
@@ -91,9 +102,9 @@ async def list_agents(
             "dangerous_action_approval": agent.dangerous_action_approval,
             "created_at": agent.created_at.isoformat(),
             "updated_at": agent.updated_at.isoformat(),
-            "run_count": run_count,
+            "run_count": run_counts.get(agent.id, 0),
         })
-    return out
+    return {"agents": out, "total": total}
 
 
 # ── Create agent ──
@@ -179,30 +190,47 @@ async def list_approvals(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List all agent approval requests for the current user."""
+    """List all agent approval requests for the current user.
+
+    Returns { "approvals": [...], "total": N } for pagination support.
+    """
+    VALID_APPROVAL_STATUSES = {"pending", "approved", "rejected"}
+    if status_filter and status_filter not in VALID_APPROVAL_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status '{status_filter}'. Must be one of: {', '.join(sorted(VALID_APPROVAL_STATUSES))}",
+        )
+
     q = select(AgentApproval).where(AgentApproval.user_id == user.id)
+    count_q = select(func.count(AgentApproval.id)).where(AgentApproval.user_id == user.id)
     if status_filter:
         q = q.where(AgentApproval.status == status_filter)
+        count_q = count_q.where(AgentApproval.status == status_filter)
+
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(AgentApproval.created_at.desc()).limit(limit).offset(offset)
 
     result = await db.execute(q)
     approvals = result.scalars().all()
 
-    return [
-        {
-            "id": a.id,
-            "run_id": a.run_id,
-            "agent_id": a.agent_id,
-            "action_type": a.action_type,
-            "tool_name": a.tool_name,
-            "tool_input": a.tool_input,
-            "status": a.status,
-            "decided_by": a.decided_by,
-            "decided_at": a.decided_at.isoformat() if a.decided_at else None,
-            "created_at": a.created_at.isoformat(),
-        }
-        for a in approvals
-    ]
+    return {
+        "approvals": [
+            {
+                "id": a.id,
+                "run_id": a.run_id,
+                "agent_id": a.agent_id,
+                "action_type": a.action_type,
+                "tool_name": a.tool_name,
+                "tool_input": a.tool_input,
+                "status": a.status,
+                "decided_by": a.decided_by,
+                "decided_at": a.decided_at.isoformat() if a.decided_at else None,
+                "created_at": a.created_at.isoformat(),
+            }
+            for a in approvals
+        ],
+        "total": total,
+    }
 
 
 @router.post("/approvals/{approval_id}")
@@ -251,6 +279,48 @@ async def decide_approval(
         logger.warning(f"Audit log failed: {e}")
 
     return {"id": approval.id, "status": approval.status, "decided_by": approval.decided_by}
+
+
+# ── Bulk delete agents (must be before /{agent_id} routes) ──
+@router.post("/bulk-delete")
+async def bulk_delete_agents(
+    req: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple agents by list of IDs."""
+    agent_ids = req.get("agent_ids", [])
+    if not isinstance(agent_ids, list):
+        raise HTTPException(status_code=400, detail="agent_ids must be a list")
+    if len(agent_ids) == 0:
+        raise HTTPException(status_code=400, detail="agent_ids list is empty")
+    if len(agent_ids) > 100:
+        raise HTTPException(status_code=400, detail="Maximum 100 agents per bulk delete")
+    if not all(isinstance(aid, str) for aid in agent_ids):
+        raise HTTPException(status_code=400, detail="All agent_ids must be strings")
+
+    result = await db.execute(
+        select(Agent).where(Agent.id.in_(agent_ids), Agent.user_id == user.id)
+    )
+    agents = result.scalars().all()
+    deleted = 0
+    for agent in agents:
+        await db.delete(agent)
+        deleted += 1
+    await db.commit()
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="bulk_deleted",
+            resource_type="agent", resource_id=f"batch:{deleted}",
+            resource_name=f"{deleted} agents",
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for bulk agent delete: {e}")
+
+    return {"deleted": deleted, "requested": len(agent_ids)}
 
 
 # ── Get agent with run count ──
@@ -399,6 +469,79 @@ async def update_agent(
     }
 
 
+# ── Duplicate agent ──
+@router.post("/{agent_id}/duplicate")
+async def duplicate_agent(
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user.id)
+    )
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    duplicate = Agent(
+        user_id=user.id,
+        name=f"{agent.name} (Copy)",
+        goal=agent.goal,
+        instructions=agent.instructions,
+        model=agent.model,
+        allowed_integrations=agent.allowed_integrations,
+        allowed_actions=agent.allowed_actions,
+        require_approval=agent.require_approval,
+        max_actions_per_run=agent.max_actions_per_run,
+        max_cost_per_run=agent.max_cost_per_run,
+        trigger_type=agent.trigger_type,
+        cron_expression=agent.cron_expression,
+        is_active=False,
+        guardrails_config=agent.guardrails_config,
+        sandbox_mode=agent.sandbox_mode,
+        permission_scopes=agent.permission_scopes,
+        dangerous_action_approval=agent.dangerous_action_approval,
+    )
+    db.add(duplicate)
+    await db.commit()
+    await db.refresh(duplicate)
+
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="duplicated",
+            resource_type="agent", resource_id=duplicate.id,
+            resource_name=duplicate.name, details={"source_agent_id": agent.id},
+        )
+        await db.commit()
+    except Exception as e:
+        logger.warning(f"Audit log failed for agent duplicate: {e}")
+
+    return {
+        "id": duplicate.id,
+        "name": duplicate.name,
+        "goal": duplicate.goal,
+        "instructions": duplicate.instructions,
+        "model": duplicate.model,
+        "allowed_integrations": duplicate.allowed_integrations,
+        "allowed_actions": duplicate.allowed_actions,
+        "require_approval": duplicate.require_approval,
+        "max_actions_per_run": duplicate.max_actions_per_run,
+        "max_cost_per_run": duplicate.max_cost_per_run,
+        "trigger_type": duplicate.trigger_type,
+        "cron_expression": duplicate.cron_expression,
+        "is_active": duplicate.is_active,
+        "guardrails_config": duplicate.guardrails_config,
+        "sandbox_mode": duplicate.sandbox_mode,
+        "permission_scopes": duplicate.permission_scopes,
+        "kill_switch": duplicate.kill_switch,
+        "dangerous_action_approval": duplicate.dangerous_action_approval,
+        "created_at": duplicate.created_at.isoformat(),
+        "updated_at": duplicate.updated_at.isoformat(),
+        "run_count": 0,
+    }
+
+
 # ── Delete agent ──
 @router.delete("/{agent_id}")
 async def delete_agent(
@@ -520,6 +663,10 @@ async def list_agent_runs(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Agent not found")
 
+    total = (await db.execute(
+        select(func.count(AgentRun.id)).where(AgentRun.agent_id == agent_id)
+    )).scalar() or 0
+
     result = await db.execute(
         select(AgentRun)
         .where(AgentRun.agent_id == agent_id)
@@ -528,20 +675,23 @@ async def list_agent_runs(
         .offset(offset)
     )
     runs = result.scalars().all()
-    return [
-        {
-            "id": r.id,
-            "agent_id": r.agent_id,
-            "status": r.status,
-            "trigger": r.trigger,
-            "total_steps": r.total_steps,
-            "total_tokens": r.total_tokens,
-            "total_cost": r.total_cost,
-            "started_at": r.started_at.isoformat(),
-            "completed_at": r.completed_at.isoformat() if r.completed_at else None,
-        }
-        for r in runs
-    ]
+    return {
+        "runs": [
+            {
+                "id": r.id,
+                "agent_id": r.agent_id,
+                "status": r.status,
+                "trigger": r.trigger,
+                "total_steps": r.total_steps,
+                "total_tokens": r.total_tokens,
+                "total_cost": r.total_cost,
+                "started_at": r.started_at.isoformat(),
+                "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            }
+            for r in runs
+        ],
+        "total": total,
+    }
 
 
 # ── Get run with step log ──
@@ -604,41 +754,50 @@ async def list_agent_action_logs(
         raise HTTPException(status_code=404, detail="Agent not found")
 
     q = select(AgentActionLog).where(AgentActionLog.agent_id == agent_id)
+    count_q = select(func.count(AgentActionLog.id)).where(AgentActionLog.agent_id == agent_id)
     if run_id:
         q = q.where(AgentActionLog.run_id == run_id)
+        count_q = count_q.where(AgentActionLog.run_id == run_id)
     if action_type:
         q = q.where(AgentActionLog.action_type == action_type)
+        count_q = count_q.where(AgentActionLog.action_type == action_type)
     if status:
         q = q.where(AgentActionLog.status == status)
+        count_q = count_q.where(AgentActionLog.status == status)
     if tool_name:
         q = q.where(AgentActionLog.tool_name == tool_name)
+        count_q = count_q.where(AgentActionLog.tool_name == tool_name)
 
+    total = (await db.execute(count_q)).scalar() or 0
     q = q.order_by(AgentActionLog.created_at.desc()).limit(limit).offset(offset)
     result = await db.execute(q)
     logs = result.scalars().all()
 
-    return [
-        {
-            "id": log.id,
-            "run_id": log.run_id,
-            "agent_id": log.agent_id,
-            "step_number": log.step_number,
-            "action_type": log.action_type,
-            "tool_name": log.tool_name,
-            "tool_input": log.tool_input,
-            "tool_output_summary": log.tool_output_summary,
-            "status": log.status,
-            "error_message": log.error_message,
-            "error_category": log.error_category,
-            "duration_ms": log.duration_ms,
-            "cost": log.cost,
-            "input_tokens": log.input_tokens,
-            "output_tokens": log.output_tokens,
-            "model": log.model,
-            "created_at": log.created_at.isoformat(),
-        }
-        for log in logs
-    ]
+    return {
+        "logs": [
+            {
+                "id": log.id,
+                "run_id": log.run_id,
+                "agent_id": log.agent_id,
+                "step_number": log.step_number,
+                "action_type": log.action_type,
+                "tool_name": log.tool_name,
+                "tool_input": log.tool_input,
+                "tool_output_summary": log.tool_output_summary,
+                "status": log.status,
+                "error_message": log.error_message,
+                "error_category": log.error_category,
+                "duration_ms": log.duration_ms,
+                "cost": log.cost,
+                "input_tokens": log.input_tokens,
+                "output_tokens": log.output_tokens,
+                "model": log.model,
+                "created_at": log.created_at.isoformat(),
+            }
+            for log in logs
+        ],
+        "total": total,
+    }
 
 
 # ── Agent Action Stats ──

@@ -3,8 +3,8 @@
 import logging
 import re
 import secrets
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, CustomDomain, new_id
@@ -87,15 +87,56 @@ async def register_domain(
 
 @router.get("")
 async def list_domains(
+    search: str | None = Query(None, description="Search by domain name"),
+    resource_type: str | None = Query(None, description="Filter by resource type"),
+    is_verified: bool | None = Query(None, description="Filter by verification status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    q = select(CustomDomain).where(CustomDomain.user_id == user.id)
+    count_q = select(func.count(CustomDomain.id)).where(CustomDomain.user_id == user.id)
+
+    if search:
+        pattern = f"%{search}%"
+        q = q.where(CustomDomain.domain.ilike(pattern))
+        count_q = count_q.where(CustomDomain.domain.ilike(pattern))
+    if resource_type:
+        if resource_type not in VALID_RESOURCE_TYPES:
+            raise HTTPException(status_code=400, detail=f"Invalid resource_type filter. Must be one of: {', '.join(sorted(VALID_RESOURCE_TYPES))}")
+        q = q.where(CustomDomain.resource_type == resource_type)
+        count_q = count_q.where(CustomDomain.resource_type == resource_type)
+    if is_verified is not None:
+        q = q.where(CustomDomain.is_verified == is_verified)
+        count_q = count_q.where(CustomDomain.is_verified == is_verified)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    result = await db.execute(q.order_by(CustomDomain.created_at.desc()).limit(limit).offset(offset))
+    return {"domains": [_serialize(d) for d in result.scalars().all()], "total": total}
+
+
+@router.post("/bulk-delete")
+async def bulk_delete_domains(
+    payload: dict,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete multiple custom domains by ID."""
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or len(ids) == 0:
+        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
+    if len(ids) > 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 domains per request")
+    str_ids = [str(i) for i in ids]
     result = await db.execute(
-        select(CustomDomain)
-        .where(CustomDomain.user_id == user.id)
-        .order_by(CustomDomain.created_at.desc())
+        delete(CustomDomain).where(
+            CustomDomain.id.in_(str_ids),
+            CustomDomain.user_id == user.id,
+        )
     )
-    return [_serialize(d) for d in result.scalars().all()]
+    await db.commit()
+    return {"deleted": result.rowcount}
 
 
 @router.get("/{domain_id}")

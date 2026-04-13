@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { BarChart3, Plus, GripVertical, Settings, Trash2, X, Save, TrendingUp, Hash, Table2, Activity, Download, Upload, Copy } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -75,7 +75,7 @@ function LineChartWidget({ widget }: { widget: Widget }) {
     <div className="p-4 h-full flex flex-col">
       <p className="text-xs text-muted-foreground mb-3">{widget.title}</p>
       <div className="flex-1">
-        <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none">
+        <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none" role="img" aria-label={`Line chart for ${widget.title}`}>
           <polyline fill="none" stroke="hsl(var(--primary))" strokeWidth="2" points={points} />
           {data.map((v, i) => (
             <circle key={i} cx={(i / (data.length - 1)) * 100} cy={100 - ((v - min) / range) * 80 - 10} r="2" fill="hsl(var(--primary))" />
@@ -93,8 +93,8 @@ function TableWidget({ widget }: { widget: Widget }) {
     <div className="p-4 h-full flex flex-col">
       <p className="text-xs text-muted-foreground mb-3">{widget.title}</p>
       <div className="flex-1 overflow-auto">
-        <table className="w-full text-sm">
-          <thead><tr><th className="text-left pb-2 text-xs">Day</th><th className="text-right pb-2 text-xs">Value</th></tr></thead>
+        <table className="w-full text-sm" role="table">
+          <thead><tr><th scope="col" className="text-left pb-2 text-xs">Day</th><th scope="col" className="text-right pb-2 text-xs">Value</th></tr></thead>
           <tbody>
             {labels.map((l, i) => (
               <tr key={i} className="border-t border-muted"><td className="py-1">{l}</td><td className="text-right py-1">{data[i]}</td></tr>
@@ -131,6 +131,11 @@ export default function DashboardBuilderPage() {
   const [widgets, setWidgets] = useState<Widget[]>([]);
   const [showAddWidget, setShowAddWidget] = useState(false);
   const [editingWidget, setEditingWidget] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 3000);
+  }, []);
 
   const addWidget = (type: WidgetType) => {
     const sources = Object.keys(SAMPLE_DATA);
@@ -186,6 +191,7 @@ export default function DashboardBuilderPage() {
         }
       } catch {
         if (import.meta.env.DEV) console.warn('[DashboardBuilder] Invalid JSON import');
+        showToast('error', 'Invalid JSON file. Please check the format and try again.');
       }
     };
     reader.readAsText(file);
@@ -207,10 +213,18 @@ export default function DashboardBuilderPage() {
 
   return (
     <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+      {toast && (
+        <div role="alert" className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium shadow-lg animate-fade-in ${
+          toast.type === 'error' ? 'bg-destructive/10 border border-destructive/20 text-destructive' : 'bg-primary/10 border border-primary/20 text-primary'
+        }`}>
+          {toast.message}
+          <button onClick={() => setToast(null)} className="ml-2 opacity-60 hover:opacity-100" aria-label="Dismiss">&times;</button>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <BarChart3 size={20} className="text-primary" />
+            <BarChart3 size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard Builder</h1>
@@ -219,11 +233,11 @@ export default function DashboardBuilderPage() {
         </div>
         <div className="flex gap-2">
           {widgets.length > 0 && (
-            <Button size="sm" variant="outline" onClick={handleExport} className="rounded-lg"><Download size={14} className="mr-1.5" /> Export</Button>
+            <Button size="sm" variant="outline" onClick={handleExport} className="rounded-lg"><Download size={14} className="mr-1.5" aria-hidden="true" /> Export</Button>
           )}
-          <Button size="sm" variant="outline" onClick={() => importInputRef.current?.click()} className="rounded-lg"><Upload size={14} className="mr-1.5" /> Import</Button>
-          <input ref={importInputRef} type="file" accept=".json" className="hidden" onChange={handleImport} />
-          <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)} className="rounded-lg"><Plus size={14} className="mr-1.5" /> Add Widget</Button>
+          <Button size="sm" variant="outline" onClick={() => importInputRef.current?.click()} className="rounded-lg"><Upload size={14} className="mr-1.5" aria-hidden="true" /> Import</Button>
+          <input ref={importInputRef} type="file" accept=".json" aria-label="Import dashboard JSON file" className="hidden" onChange={handleImport} />
+          <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)} className="rounded-lg"><Plus size={14} className="mr-1.5" aria-hidden="true" /> Add Widget</Button>
         </div>
       </div>
 
@@ -232,10 +246,10 @@ export default function DashboardBuilderPage() {
           <p className="text-sm font-semibold text-foreground mb-3">Choose Widget Type</p>
           <div className="flex gap-3 flex-wrap">
             {WIDGET_TYPES.map(wt => (
-              <button key={wt.type} onClick={() => addWidget(wt.type)}
+              <button key={wt.type} onClick={() => addWidget(wt.type)} aria-label={`Add ${wt.label} widget`}
                 className="flex flex-col items-center gap-2 p-4 border rounded-xl hover:bg-muted/50 hover:shadow-sm hover:-translate-y-0.5 transition-all duration-200 w-28">
                 <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <wt.icon size={18} className="text-primary" />
+                  <wt.icon size={18} className="text-primary" aria-hidden="true" />
                 </div>
                 <span className="text-xs font-medium">{wt.label}</span>
               </button>
@@ -250,35 +264,35 @@ export default function DashboardBuilderPage() {
           <Card key={w.id} className={`relative group overflow-hidden rounded-xl hover:shadow-md transition-all duration-200 ${w.width === 2 ? 'col-span-2' : ''} ${w.width === 3 ? 'col-span-3' : ''}`}>
             {/* Toolbar on hover */}
             <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button onClick={() => duplicateWidget(w.id)} title="Duplicate widget"
-                className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Copy size={12} /></button>
-              <button onClick={() => setEditingWidget(editingWidget === w.id ? null : w.id)} title="Configure widget"
-                className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Settings size={12} /></button>
-              <button onClick={() => removeWidget(w.id)} title="Remove widget"
-                className="p-1.5 rounded-lg bg-muted/80 hover:bg-destructive/20 hover:text-destructive transition-colors"><Trash2 size={12} /></button>
+              <button onClick={() => duplicateWidget(w.id)} title="Duplicate widget" aria-label={`Duplicate widget ${w.title}`}
+                className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Copy size={12} aria-hidden="true" /></button>
+              <button onClick={() => setEditingWidget(editingWidget === w.id ? null : w.id)} title="Configure widget" aria-label={`Configure widget ${w.title}`}
+                className="p-1.5 rounded-lg bg-muted/80 hover:bg-muted transition-colors"><Settings size={12} aria-hidden="true" /></button>
+              <button onClick={() => removeWidget(w.id)} title="Remove widget" aria-label={`Remove widget ${w.title}`}
+                className="p-1.5 rounded-lg bg-muted/80 hover:bg-destructive/20 hover:text-destructive transition-colors"><Trash2 size={12} aria-hidden="true" /></button>
             </div>
 
             {/* Edit panel */}
             {editingWidget === w.id && (
-              <div className="absolute inset-0 bg-background/95 backdrop-blur-sm z-20 p-4 space-y-3 overflow-auto rounded-xl">
+              <div role="dialog" aria-label={`Configure ${w.title}`} className="absolute inset-0 bg-background/95 backdrop-blur-sm z-20 p-4 space-y-3 overflow-auto rounded-xl">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold">Configure Widget</span>
-                  <button onClick={() => setEditingWidget(null)} className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors"><X size={14} /></button>
+                  <button onClick={() => setEditingWidget(null)} aria-label="Close widget configuration" className="w-6 h-6 rounded-md flex items-center justify-center hover:bg-muted transition-colors"><X size={14} aria-hidden="true" /></button>
                 </div>
                 <div>
                   <label className="text-xs text-muted-foreground">Title</label>
-                  <Input value={w.title} onChange={e => updateWidget(w.id, { title: e.target.value })} className="h-8 mt-1" />
+                  <Input value={w.title} onChange={e => updateWidget(w.id, { title: e.target.value })} aria-label="Widget title" className="h-8 mt-1" />
                 </div>
                 <div>
                   <label className="text-xs text-muted-foreground">Data Source</label>
-                  <select value={w.dataSource} onChange={e => updateWidget(w.id, { dataSource: e.target.value })}
+                  <select value={w.dataSource} onChange={e => updateWidget(w.id, { dataSource: e.target.value })} aria-label="Widget data source"
                     className="w-full h-8 mt-1 rounded border bg-background px-2 text-sm">
                     {Object.keys(SAMPLE_DATA).map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="text-xs text-muted-foreground">Width (columns)</label>
-                  <select value={w.width} onChange={e => updateWidget(w.id, { width: Number(e.target.value) })}
+                  <select value={w.width} onChange={e => updateWidget(w.id, { width: Number(e.target.value) })} aria-label="Widget width in columns"
                     className="w-full h-8 mt-1 rounded border bg-background px-2 text-sm">
                     <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
                   </select>
@@ -294,7 +308,7 @@ export default function DashboardBuilderPage() {
       {widgets.length === 0 && (
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
           <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-            <BarChart3 size={32} className="opacity-40" />
+            <BarChart3 size={32} className="opacity-40" aria-hidden="true" />
           </div>
           <p className="text-sm font-medium">No widgets yet</p>
           <p className="text-xs mt-1">Click "Add Widget" to get started</p>

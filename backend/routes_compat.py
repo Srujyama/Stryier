@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db, async_session
-from models import Workflow, WorkflowRun, new_id
+from models import User, Workflow, WorkflowRun, new_id
+from auth import get_current_user
 from export_engine import export_workflow_as_n8n
 
 logger = logging.getLogger(__name__)
@@ -150,15 +151,16 @@ async def n8n_compat_webhook(
 # ── List workflows in n8n-compatible format ──
 @router.get("/n8n/workflows")
 async def list_workflows_n8n_format(
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all active workflows in n8n-compatible response format.
+    """List the authenticated user's active workflows in n8n-compatible response format.
 
     This enables n8n instances to discover Stryda workflows as if they were
     native n8n workflows, useful for migration tooling.
     """
     result = await db.execute(
-        select(Workflow).where(Workflow.is_active == True).limit(100)
+        select(Workflow).where(Workflow.user_id == user.id, Workflow.is_active == True).limit(100)
     )
     workflows = result.scalars().all()
 

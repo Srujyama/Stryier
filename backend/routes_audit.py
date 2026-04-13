@@ -91,7 +91,6 @@ async def list_audit_logs(
 
     # Enforce retention window
     if retention_days < 365:
-        from datetime import datetime, timezone, timedelta
         cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
         q = q.where(AuditLog.created_at >= cutoff)
     if resource_type:
@@ -103,8 +102,10 @@ async def list_audit_logs(
     result = await db.execute(q)
     logs = result.scalars().all()
 
-    # Get total count
+    # Get total count (must mirror all filters including retention window)
     count_q = select(func.count()).select_from(AuditLog).where(AuditLog.user_id == user.id)
+    if retention_days < 365:
+        count_q = count_q.where(AuditLog.created_at >= cutoff)
     if resource_type:
         count_q = count_q.where(AuditLog.resource_type == resource_type)
     if action:
@@ -135,7 +136,6 @@ async def audit_stats(
     db: AsyncSession = Depends(get_db),
 ):
     """Get audit summary stats."""
-    from datetime import datetime, timezone, timedelta
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=7)

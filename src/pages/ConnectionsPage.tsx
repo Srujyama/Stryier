@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Plug, Search, Check, ExternalLink, X,
+  Plug, Search, Check, ExternalLink, X, AlertCircle,
   Key, ArrowRight, Globe, Loader2, Unplug, RefreshCw,
-  ChevronLeft, ChevronRight, Download,
+  ChevronLeft, ChevronRight, Download, ArrowUpDown,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
@@ -36,6 +36,7 @@ export default function ConnectionsPage() {
   const [connections, setConnections] = useState<AppConnection[]>([]);
   const [categories, setCategories] = useState<CategoryCount[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [connectingId, setConnectingId] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export default function ConnectionsPage() {
   const [apiKeyModal, setApiKeyModal] = useState<CatalogApp | null>(null);
   const [apiKeyValue, setApiKeyValue] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const [sortBy, setSortBy] = useState<'name' | 'category' | 'actions' | 'triggers'>('name');
 
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ type, msg });
@@ -53,6 +55,7 @@ export default function ConnectionsPage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [cats, apps, conns] = await Promise.all([
         integrationsApi.categories(),
@@ -65,7 +68,7 @@ export default function ConnectionsPage() {
     } catch (e) {
       setCatalog([]);
       setConnections([]);
-      showToast('error', 'Failed to load integrations. Please try refreshing.');
+      setLoadError((e as Error).message || 'Failed to load integrations');
       if (import.meta.env.DEV) console.error('[Connections] Load error:', e);
     } finally {
       setLoading(false);
@@ -191,14 +194,49 @@ export default function ConnectionsPage() {
     }
   };
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDisconnecting, setBulkDisconnecting] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDisconnect = async () => {
+    if (!guardDemo('disconnect integrations')) return;
+    if (selectedIds.size === 0) return;
+    setBulkDisconnecting(true);
+    try {
+      await Promise.all([...selectedIds].map(id => integrationsApi.disconnect(id)));
+      showToast('success', `Disconnected ${selectedIds.size} integration${selectedIds.size > 1 ? 's' : ''}`);
+      setSelectedIds(new Set());
+      fetchData();
+    } catch (e) {
+      showToast('error', `Bulk disconnect failed: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setBulkDisconnecting(false);
+    }
+  };
+
   const PAGE_SIZE = 18;
   const [page, setPage] = useState(1);
 
   // Reset page when filters change
-  useEffect(() => { setPage(1); }, [search, activeCategory]);
+  useEffect(() => { setPage(1); }, [search, activeCategory, sortBy]);
 
-  const connectedApps = catalog.filter(a => connectedIds.has(a.id));
-  const allAvailableApps = catalog.filter(a => !connectedIds.has(a.id));
+  const sortApps = (apps: CatalogApp[]) => [...apps].sort((a, b) => {
+    switch (sortBy) {
+      case 'category': return (a.category || '').localeCompare(b.category || '');
+      case 'actions': return (b.action_count ?? 0) - (a.action_count ?? 0);
+      case 'triggers': return (b.trigger_count ?? 0) - (a.trigger_count ?? 0);
+      default: return a.name.localeCompare(b.name);
+    }
+  });
+  const connectedApps = sortApps(catalog.filter(a => connectedIds.has(a.id)));
+  const allAvailableApps = sortApps(catalog.filter(a => !connectedIds.has(a.id)));
 
   const handleExportConnections = () => {
     if (connectedApps.length === 0) return;
@@ -238,7 +276,7 @@ export default function ConnectionsPage() {
           'fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium shadow-lg animate-fade-in bg-card border',
           toast.type === 'success' ? 'border-success/20 text-success' : 'border-destructive/20 text-destructive',
         )}>
-          {toast.type === 'success' ? <Check size={14} /> : <X size={14} />}
+          {toast.type === 'success' ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
           {toast.msg}
         </div>
       )}
@@ -254,18 +292,18 @@ export default function ConnectionsPage() {
                   <h3 id="apikey-modal-title" className="font-semibold">Connect {apiKeyModal.name}</h3>
                   <p className="text-xs text-muted-foreground">Enter your API key to connect</p>
                 </div>
-                <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground"><X size={16} /></button>
+                <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground"><X size={16} aria-hidden="true" /></button>
               </div>
               <Input type="password" value={apiKeyValue} onChange={e => setApiKeyValue(e.target.value)}
                 placeholder="Paste your API key" autoFocus className="mb-3 font-mono" />
               {apiKeyModal.api_key_url && (
                 <a href={apiKeyModal.api_key_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-4">
-                  Get your {apiKeyModal.name} API key <ExternalLink size={10} />
+                  Get your {apiKeyModal.name} API key <ExternalLink size={10} aria-hidden="true" />
                 </a>
               )}
               <div className="flex gap-2">
                 <Button onClick={handleApiKeySubmit} disabled={!apiKeyValue.trim() || connectingId === apiKeyModal.id} className="flex-1">
-                  {connectingId === apiKeyModal.id ? <><Loader2 size={14} className="animate-spin" /> Connecting...</> : <><Key size={14} /> Connect</>}
+                  {connectingId === apiKeyModal.id ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Connecting...</> : <><Key size={14} aria-hidden="true" /> Connect</>}
                 </Button>
                 <Button variant="outline" onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} className="flex-1">Cancel</Button>
               </div>
@@ -278,7 +316,7 @@ export default function ConnectionsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Plug size={20} className="text-primary" />
+            <Plug size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Connections</h1>
@@ -286,26 +324,42 @@ export default function ConnectionsPage() {
           </div>
         </div>
         {connectedApps.length > 0 && (
-          <Button variant="outline" onClick={handleExportConnections} className="gap-1.5">
-            <Download size={14} /> Export ({connectedApps.length})
+          <Button variant="outline" onClick={handleExportConnections} className="gap-1.5" aria-label="Export connections as CSV">
+            <Download size={14} aria-hidden="true" /> Export ({connectedApps.length})
           </Button>
         )}
       </div>
 
-      {/* Search + Categories */}
-      <div className="relative mb-6">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search integrations..." className="pl-9" />
+      {/* Search + Sort */}
+      <div className="flex gap-2 mb-6">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search integrations..." className="pl-9" aria-label="Search integrations" />
+        </div>
+        <div className="relative">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort integrations"
+            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+          >
+            <option value="name">Name A–Z</option>
+            <option value="category">Category</option>
+            <option value="actions">Most Actions</option>
+            <option value="triggers">Most Triggers</option>
+          </select>
+          <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
+        </div>
       </div>
 
       {/* Category tabs */}
-      <div className="flex gap-1 border-b border-border mb-8 overflow-x-auto pb-px">
-        <button onClick={() => setActiveCategory(null)} className={cn(
+      <div className="flex gap-1 border-b border-border mb-8 overflow-x-auto pb-px" role="tablist" aria-label="Integration categories">
+        <button onClick={() => setActiveCategory(null)} role="tab" aria-selected={activeCategory === null} className={cn(
           'px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
           activeCategory === null ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
         )}>All</button>
         {categories.map(cat => (
-          <button key={cat.name} onClick={() => setActiveCategory(cat.name)} className={cn(
+          <button key={cat.name} onClick={() => setActiveCategory(cat.name)} role="tab" aria-selected={activeCategory === cat.name} className={cn(
             'px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
             activeCategory === cat.name ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
           )}>{cat.name} <span className="text-muted-foreground ml-0.5">{cat.count}</span></button>
@@ -334,14 +388,42 @@ export default function ConnectionsPage() {
             </Card>
           ))}
         </div>
+      ) : loadError ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-destructive/10 flex items-center justify-center mb-4">
+            <AlertCircle size={28} className="text-destructive" aria-hidden="true" />
+          </div>
+          <p className="text-sm font-medium text-foreground mb-1">Failed to load integrations</p>
+          <p className="text-xs text-muted-foreground mb-4 max-w-sm">{loadError}</p>
+          <Button size="sm" variant="outline" onClick={() => fetchData()} className="rounded-lg">
+            <RefreshCw size={14} className="mr-1.5" aria-hidden="true" /> Try again
+          </Button>
+        </div>
       ) : (
         <div className="space-y-10">
           {/* Connected */}
           {connectedApps.length > 0 && (
             <section>
               <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-widest mb-4 flex items-center gap-2">
-                <Check size={12} className="text-success" /> Connected ({connectedApps.length})
+                <Check size={12} className="text-success" aria-hidden="true" /> Connected ({connectedApps.length})
               </h2>
+              {selectedIds.size > 0 && (
+                <div className="flex items-center gap-3 mb-4 px-4 py-2.5 rounded-lg bg-primary/5 border border-primary/20 animate-fade-in">
+                  <span className="text-sm font-medium">{selectedIds.size} selected</span>
+                  <Button size="sm" variant="destructive" onClick={handleBulkDisconnect} disabled={bulkDisconnecting} className="gap-1.5 h-7 text-xs" aria-label={`Disconnect ${selectedIds.size} selected connections`}>
+                    {bulkDisconnecting ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Unplug size={12} aria-hidden="true" />}
+                    Disconnect Selected
+                  </Button>
+                  <button onClick={() => setSelectedIds(new Set())} className="text-xs text-muted-foreground hover:text-foreground ml-auto transition-colors">Clear</button>
+                </div>
+              )}
+              {connectedApps.length > 1 && selectedIds.size === 0 && (
+                <div className="flex items-center mb-3">
+                  <button onClick={() => setSelectedIds(new Set(connectedApps.map(a => a.id)))} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+                    Select all ({connectedApps.length})
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {connectedApps.map(app => {
                   const conn = connections.find(c => c.provider === app.id);
@@ -355,6 +437,13 @@ export default function ConnectionsPage() {
                     {/* Card header */}
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(app.id)}
+                          onChange={() => toggleSelect(app.id)}
+                          aria-label={`Select ${app.name}`}
+                          className="w-4 h-4 rounded border-border accent-primary shrink-0 cursor-pointer"
+                        />
                         <AppIcon app={app} />
                         <h3 className="text-sm font-semibold truncate">{app.name}</h3>
                       </div>
@@ -391,12 +480,12 @@ export default function ConnectionsPage() {
                         {(isExpired || expiresSoon) && app.auth_type === 'oauth2' && (
                           <Button variant="ghost" size="sm" onClick={() => handleRefresh(app.id)} disabled={refreshingId === app.id}
                             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" title="Refresh token" aria-label={`Refresh token for ${app.name}`}>
-                            {refreshingId === app.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                            {refreshingId === app.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
                           </Button>
                         )}
                         <Button variant="ghost" size="sm" onClick={() => handleDisconnect(app.id)} disabled={disconnectingId === app.id}
                           className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" title="Disconnect" aria-label={`Disconnect ${app.name}`}>
-                          {disconnectingId === app.id ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />}
+                          {disconnectingId === app.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Unplug size={12} aria-hidden="true" />}
                         </Button>
                       </div>
                     </div>
@@ -410,11 +499,11 @@ export default function ConnectionsPage() {
           {/* Available */}
           <section>
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Globe size={12} /> {activeCategory || 'All apps'} ({allAvailableApps.length})
+              <Globe size={12} aria-hidden="true" /> {activeCategory || 'All apps'} ({allAvailableApps.length})
             </h2>
             {allAvailableApps.length === 0 && (
               <div className="text-center py-20">
-                <Plug size={48} className="text-muted-foreground/20 mx-auto mb-4" />
+                <Plug size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
                 <h3 className="text-lg font-semibold mb-2">No integrations found</h3>
                 <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
                   {search ? `No results for "${search}". Try a different search term.` : 'No integrations available in this category.'}
@@ -444,10 +533,10 @@ export default function ConnectionsPage() {
                       {app.trigger_count > 0 && <Badge variant="info" className="text-[10px]">{app.trigger_count} triggers</Badge>}
                     </div>
                     <Button size="sm" className="h-7 text-xs" onClick={() => handleConnect(app)} disabled={connectingId === app.id}>
-                      {connectingId === app.id ? <><Loader2 size={10} className="animate-spin" /> ...</> :
+                      {connectingId === app.id ? <><Loader2 size={10} className="animate-spin" aria-hidden="true" /> ...</> :
                         app.auth_type === 'oauth2' ? <>Sign in</> :
-                        app.auth_type === 'api_key' ? <><Key size={10} /> Connect</> :
-                        <><ArrowRight size={10} /> Connect</>}
+                        app.auth_type === 'api_key' ? <><Key size={10} aria-hidden="true" /> Connect</> :
+                        <><ArrowRight size={10} aria-hidden="true" /> Connect</>}
                     </Button>
                   </div>
                 </Card>
@@ -462,7 +551,7 @@ export default function ConnectionsPage() {
                 </p>
                 <div className="flex items-center gap-1">
                   <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} aria-label="Previous page">
-                    <ChevronLeft size={14} />
+                    <ChevronLeft size={14} aria-hidden="true" />
                   </Button>
                   {Array.from({ length: totalPages }, (_, i) => i + 1)
                     .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
@@ -481,7 +570,7 @@ export default function ConnectionsPage() {
                       )
                     )}
                   <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)} aria-label="Next page">
-                    <ChevronRight size={14} />
+                    <ChevronRight size={14} aria-hidden="true" />
                   </Button>
                 </div>
               </div>

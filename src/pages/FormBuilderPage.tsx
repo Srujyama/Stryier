@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Save, Loader2, Plus, X, GripVertical, Copy, Check,
+  ArrowLeft, Save, Loader2, Plus, X, GripVertical, Copy, Check, Download,
   Settings, Hammer, Share2, Eye, ChevronDown, ChevronRight, ToggleLeft, ToggleRight,
+  AlertCircle,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { guardDemo } from '../lib/demoGuard';
@@ -116,6 +117,7 @@ export default function FormBuilderPage() {
 
   const [form, setForm] = useState<FormData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('build');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -153,9 +155,10 @@ export default function FormBuilderPage() {
   }, []);
 
   // Load form
-  useEffect(() => {
+  const fetchForm = useCallback(() => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     apiFetch<FormData>(`/api/forms/${id}`)
       .then((f) => {
         setForm(f);
@@ -171,22 +174,24 @@ export default function FormBuilderPage() {
         setSubmissionCount(f.submission_count || 0);
       })
       .catch((e) => {
-        showToast('error', `Failed to load form: ${(e as Error).message}`);
-        setTimeout(() => navigate('/forms'), 2000);
+        setLoadError((e as Error).message || 'Failed to load form');
       })
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { fetchForm(); }, [fetchForm]);
 
   // Load tables and workflows for settings
   useEffect(() => {
     apiFetch<TableItem[]>('/api/tables').then(setTables).catch((e) => {
       if (import.meta.env.DEV) console.error('[FormBuilder] tables:', e);
       setTables([]);
+      showToast('error', 'Failed to load tables for connection');
     });
     apiFetch<WorkflowItem[]>('/api/workflows').then((wfs) => setWorkflows(wfs.map(w => ({ id: w.id, name: w.name })))).catch((e) => {
       if (import.meta.env.DEV) console.error('[FormBuilder] workflows:', e);
       setWorkflows([]);
+      showToast('error', 'Failed to load workflows for connection');
     });
   }, []);
 
@@ -201,6 +206,7 @@ export default function FormBuilderPage() {
       .catch((e) => {
         if (import.meta.env.DEV) console.error('[FormBuilder] submissions:', e);
         setSubmissions([]);
+        showToast('error', 'Failed to load submissions');
       });
   }, [activeTab, id]);
 
@@ -292,6 +298,46 @@ export default function FormBuilderPage() {
     else { setCopiedEmbed(true); setTimeout(() => setCopiedEmbed(false), 2000); }
   };
 
+  const handleExportSubmissions = () => {
+    if (submissions.length === 0) return;
+    const esc = (v: unknown) => {
+      const s = String(v ?? '');
+      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    // Collect all unique keys across submissions
+    const allKeys = Array.from(new Set(submissions.flatMap(s => Object.keys(s.data))));
+    const headers = ['submitted_at', ...allKeys];
+    const rows = submissions.map(s =>
+      [esc(new Date(s.created_at).toLocaleString()), ...allKeys.map(k => esc(s.data[k]))].join(',')
+    );
+    const csv = [headers.map(esc).join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name || 'form'}-submissions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-sm mx-4">
+          <AlertCircle size={32} className="text-destructive mx-auto mb-4" aria-hidden="true" />
+          <h2 className="text-lg font-semibold mb-2">Failed to load form</h2>
+          <p className="text-sm text-muted-foreground mb-6">{loadError}</p>
+          <div className="flex justify-center gap-3">
+            <Button onClick={fetchForm}>Try again</Button>
+            <Button variant="outline" onClick={() => navigate('/forms')}>
+              <ArrowLeft size={14} className="mr-1.5" aria-hidden="true" /> Back to Forms
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (loading || !form) {
     return (
       <div className="min-h-screen bg-background">
@@ -345,8 +391,8 @@ export default function FormBuilderPage() {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <div className="bg-card border-b border-border px-6 py-3 flex items-center gap-4 sticky top-0 z-40">
-        <button onClick={() => navigate('/forms')} className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft size={18} />
+        <button onClick={() => navigate('/forms')} aria-label="Back to forms" className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>
 
         <div className="flex-1 min-w-0">
@@ -356,10 +402,10 @@ export default function FormBuilderPage() {
 
         {/* Toast */}
         {toast && (
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-fade-in ${
+          <div role="alert" className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium animate-fade-in ${
             toast.type === 'error' ? 'bg-destructive/10 border border-destructive/20 text-destructive' : 'bg-primary/10 border border-primary/20 text-primary'
           }`}>
-            {toast.type === 'error' ? <X size={12} /> : <Check size={12} />}
+            {toast.type === 'error' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
             {toast.message}
           </div>
         )}
@@ -369,12 +415,14 @@ export default function FormBuilderPage() {
 
       {/* Tab bar */}
       <div className="border-b border-border bg-card">
-        <div className="max-w-6xl mx-auto px-6 flex gap-0">
+        <div className="max-w-6xl mx-auto px-6 flex gap-0" role="tablist" aria-label="Form builder tabs">
           {TABS.map(tab => {
             const Icon = tab.icon;
             return (
               <button
                 key={tab.key}
+                role="tab"
+                aria-selected={activeTab === tab.key}
                 onClick={() => setActiveTab(tab.key)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.key
@@ -382,7 +430,7 @@ export default function FormBuilderPage() {
                     : 'text-muted-foreground border-transparent hover:text-foreground hover:border-border'
                 }`}
               >
-                <Icon size={14} />
+                <Icon size={14} aria-hidden="true" />
                 {tab.label}
               </button>
             );
@@ -430,8 +478,8 @@ export default function FormBuilderPage() {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <div className="cursor-grab active:cursor-grabbing mt-2 text-muted-foreground hover:text-foreground">
-                          <GripVertical size={14} />
+                        <div className="cursor-grab active:cursor-grabbing mt-2 text-muted-foreground hover:text-foreground" aria-label={`Drag to reorder field ${field.label}`} role="button" tabIndex={0}>
+                          <GripVertical size={14} aria-hidden="true" />
                         </div>
                         <div className="flex-1 space-y-3">
                           <div className="grid grid-cols-2 gap-3">
@@ -449,6 +497,7 @@ export default function FormBuilderPage() {
                               <select
                                 value={field.type}
                                 onChange={e => updateField(idx, { type: e.target.value })}
+                                aria-label={`Field type for ${field.label}`}
                                 className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-ring outline-none"
                               >
                                 {FIELD_TYPES.map(ft => (
@@ -471,13 +520,15 @@ export default function FormBuilderPage() {
                             <div className="flex items-end">
                               <button
                                 onClick={() => updateField(idx, { required: !field.required })}
+                                aria-pressed={field.required}
+                                aria-label={`${field.label} required: ${field.required ? 'yes' : 'no'}`}
                                 className={`flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
                                   field.required
                                     ? 'bg-primary/10 text-primary border border-primary/20'
                                     : 'bg-muted text-muted-foreground border border-border'
                                 }`}
                               >
-                                {field.required ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
+                                {field.required ? <ToggleRight size={14} aria-hidden="true" /> : <ToggleLeft size={14} aria-hidden="true" />}
                                 Required
                               </button>
                             </div>
@@ -499,9 +550,10 @@ export default function FormBuilderPage() {
 
                         <button
                           onClick={() => removeField(idx)}
+                          aria-label={`Remove field ${field.label}`}
                           className="p-1.5 hover:bg-destructive/10 rounded-lg text-muted-foreground hover:text-destructive transition-colors mt-1"
                         >
-                          <X size={14} />
+                          <X size={14} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -509,19 +561,19 @@ export default function FormBuilderPage() {
                 </div>
 
                 <Button variant="outline" onClick={addField} className="w-full mt-4 border-dashed">
-                  <Plus size={14} /> Add Field
+                  <Plus size={14} aria-hidden="true" /> Add Field
                 </Button>
               </div>
 
               <Button onClick={handleSaveBuild} disabled={saving} className="w-full bg-primary hover:bg-primary/90">
-                {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Form</>}
+                {saving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save Form</>}
               </Button>
             </div>
 
             {/* Right: Live Preview */}
             <div className="lg:sticky lg:top-24 lg:self-start">
               <div className="flex items-center gap-2 mb-3">
-                <Eye size={14} className="text-muted-foreground" />
+                <Eye size={14} className="text-muted-foreground" aria-hidden="true" />
                 <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Live Preview</span>
               </div>
               <Card className="overflow-hidden">
@@ -599,6 +651,7 @@ export default function FormBuilderPage() {
                       type="color"
                       value={primaryColor}
                       onChange={e => setPrimaryColor(e.target.value)}
+                      aria-label="Primary color picker"
                       className="w-10 h-10 rounded-lg border border-border cursor-pointer bg-transparent"
                     />
                     <Input value={primaryColor} onChange={e => setPrimaryColor(e.target.value)} placeholder="#3B82F6" className="font-mono w-32" />
@@ -624,6 +677,7 @@ export default function FormBuilderPage() {
                   <select
                     value={connectedTableId}
                     onChange={e => setConnectedTableId(e.target.value)}
+                    aria-label="Connect to table"
                     className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-ring outline-none"
                   >
                     <option value="">None</option>
@@ -638,6 +692,7 @@ export default function FormBuilderPage() {
                   <select
                     value={connectedWorkflowId}
                     onChange={e => setConnectedWorkflowId(e.target.value)}
+                    aria-label="Connect to workflow"
                     className="w-full h-9 px-3 bg-background border border-border rounded-md text-sm text-foreground focus:ring-2 focus:ring-ring outline-none"
                   >
                     <option value="">None</option>
@@ -655,13 +710,15 @@ export default function FormBuilderPage() {
               <h3 className="text-sm font-semibold mb-4">Status</h3>
               <button
                 onClick={() => setIsActive(!isActive)}
+                aria-pressed={isActive}
+                aria-label={`Form status: ${isActive ? 'active' : 'inactive'}`}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg border transition-colors w-full ${
                   isActive
                     ? 'bg-primary/5 border-primary/20 text-primary'
                     : 'bg-muted/50 border-border text-muted-foreground'
                 }`}
               >
-                {isActive ? <ToggleRight size={20} /> : <ToggleLeft size={20} />}
+                {isActive ? <ToggleRight size={20} aria-hidden="true" /> : <ToggleLeft size={20} aria-hidden="true" />}
                 <div className="text-left">
                   <p className="text-sm font-medium">{isActive ? 'Active' : 'Inactive'}</p>
                   <p className="text-[10px] opacity-70">{isActive ? 'Form is live and accepting submissions' : 'Form is paused and not accepting submissions'}</p>
@@ -670,7 +727,7 @@ export default function FormBuilderPage() {
             </div>
 
             <Button onClick={handleSaveSettings} disabled={saving} className="w-full bg-primary hover:bg-primary/90">
-              {saving ? <><Loader2 size={14} className="animate-spin" /> Saving...</> : <><Save size={14} /> Save Settings</>}
+              {saving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save Settings</>}
             </Button>
           </div>
         )}
@@ -687,8 +744,8 @@ export default function FormBuilderPage() {
                 <code className="flex-1 px-3 py-2 bg-muted rounded-lg text-sm text-foreground font-mono truncate border border-border">
                   {formPageUrl}
                 </code>
-                <Button variant="outline" size="sm" onClick={() => copyToClipboard(formPageUrl, 'url')}>
-                  {copiedUrl ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
+                <Button variant="outline" size="sm" onClick={() => copyToClipboard(formPageUrl, 'url')} aria-label="Copy form URL">
+                  {copiedUrl ? <Check size={14} className="text-primary" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                   {copiedUrl ? 'Copied' : 'Copy'}
                 </Button>
               </div>
@@ -705,9 +762,10 @@ export default function FormBuilderPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => copyToClipboard(embedCode, 'embed')}
+                  aria-label="Copy embed code"
                   className="absolute top-2 right-2"
                 >
-                  {copiedEmbed ? <Check size={14} className="text-primary" /> : <Copy size={14} />}
+                  {copiedEmbed ? <Check size={14} className="text-primary" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                 </Button>
               </div>
             </div>
@@ -728,7 +786,14 @@ export default function FormBuilderPage() {
 
             {/* Submission stats */}
             <div>
-              <h3 className="text-sm font-semibold mb-3">Submissions</h3>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold">Submissions</h3>
+                {submissions.length > 0 && (
+                  <Button variant="outline" size="sm" onClick={handleExportSubmissions} className="gap-1.5">
+                    <Download size={12} aria-hidden="true" /> Export CSV
+                  </Button>
+                )}
+              </div>
               <div className="flex items-center gap-6 mb-6">
                 <div className="bg-primary/10 border border-primary/20 rounded-xl px-5 py-4">
                   <p className="text-2xl font-bold text-primary">{submissionCount}</p>
@@ -744,10 +809,12 @@ export default function FormBuilderPage() {
                     <div key={sub.id} className="border border-border rounded-lg overflow-hidden">
                       <button
                         onClick={() => setExpandedSubmission(expandedSubmission === sub.id ? null : sub.id)}
+                        aria-expanded={expandedSubmission === sub.id}
+                        aria-label={`Submission from ${new Date(sub.created_at).toLocaleString()}`}
                         className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-accent/50 transition-colors"
                       >
                         <div className="flex items-center gap-3">
-                          {expandedSubmission === sub.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                          {expandedSubmission === sub.id ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
                           <span className="text-xs text-muted-foreground">
                             {new Date(sub.created_at).toLocaleString()}
                           </span>

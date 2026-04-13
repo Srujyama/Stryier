@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, Edit, Upload, Trash2, FolderOpen, Folder, File, Home, Loader2, AlertCircle, Download } from 'lucide-react';
+import { BookOpen, Plus, Search, ChevronRight, ChevronDown, FileText, Edit, Upload, Trash2, Copy, FolderOpen, Folder, File, Home, Loader2, AlertCircle, Download } from 'lucide-react';
+import { guardDemo } from '../lib/demoGuard';
 import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
@@ -61,6 +62,8 @@ function PageTreeItem({ page, selectedId, onSelect, depth = 0 }: { page: KPage; 
     <div>
       <button
         onClick={() => { onSelect(page); if (hasChildren) setOpen(!open); }}
+        aria-expanded={hasChildren ? open : undefined}
+        aria-label={`${page.title}${hasChildren ? `, ${open ? 'collapse' : 'expand'} folder` : ''}${!page.is_published ? ' (draft)' : ''}`}
         className={`flex items-center gap-2 w-full text-left px-2.5 py-2 rounded-lg text-sm transition-all duration-150
           ${isSelected
             ? 'bg-primary/10 text-primary font-medium'
@@ -69,14 +72,14 @@ function PageTreeItem({ page, selectedId, onSelect, depth = 0 }: { page: KPage; 
         style={{ paddingLeft: `${depth * 16 + 10}px` }}
       >
         {hasChildren ? (
-          open ? <ChevronDown size={12} className="shrink-0 opacity-50" /> : <ChevronRight size={12} className="shrink-0 opacity-50" />
+          open ? <ChevronDown size={12} className="shrink-0 opacity-50" aria-hidden="true" /> : <ChevronRight size={12} className="shrink-0 opacity-50" aria-hidden="true" />
         ) : (
           <span className="w-3 shrink-0" />
         )}
         {hasChildren ? (
-          open ? <FolderOpen size={14} className="shrink-0 text-amber-500/70" /> : <Folder size={14} className="shrink-0 text-amber-500/70" />
+          open ? <FolderOpen size={14} className="shrink-0 text-amber-500/70" aria-hidden="true" /> : <Folder size={14} className="shrink-0 text-amber-500/70" aria-hidden="true" />
         ) : (
-          <File size={14} className="shrink-0 opacity-50" />
+          <File size={14} className="shrink-0 opacity-50" aria-hidden="true" />
         )}
         <span className="truncate">{page.title}</span>
         {!page.is_published && (
@@ -139,7 +142,14 @@ export default function KnowledgePage() {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') setConfirmDeleteId(null); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [confirmDeleteId]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<KPage[]>('/api/knowledge/pages')
@@ -220,6 +230,21 @@ export default function KnowledgePage() {
     }
   };
 
+  const handleDuplicate = async (page: KPage) => {
+    if (!guardDemo('duplicate knowledge pages')) return;
+    setDuplicatingId(page.id);
+    try {
+      const created = await apiFetch<KPage>(`/api/knowledge/pages/${page.id}/duplicate`, {
+        method: 'POST',
+      });
+      setPages(prev => [...prev, created]);
+    } catch (e) {
+      setSaveError(`Failed to duplicate: ${(e as Error).message || 'Unknown error'}`);
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
   const handleDeletePage = async (pageId: string) => {
     setDeletingId(pageId);
     setConfirmDeleteId(null);
@@ -242,10 +267,10 @@ export default function KnowledgePage() {
       <div className="flex items-center justify-center h-[60vh]">
         <div className="text-center max-w-sm">
           <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
-            <BookOpen size={20} className="text-destructive" />
+            <BookOpen size={20} className="text-destructive" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-semibold mb-2">Failed to load knowledge base</h3>
-          <p className="text-sm text-muted-foreground mb-6">{error}</p>
+          <p role="alert" className="text-sm text-muted-foreground mb-6">{error}</p>
           <Button onClick={() => window.location.reload()} variant="outline" size="sm">Try again</Button>
         </div>
       </div>
@@ -260,7 +285,7 @@ export default function KnowledgePage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <BookOpen size={20} className="text-primary" />
+            <BookOpen size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Knowledge Base</h1>
@@ -270,11 +295,11 @@ export default function KnowledgePage() {
         <div className="flex items-center gap-2">
           {pages.length > 0 && (
             <Button size="sm" variant="outline" onClick={handleExportPages} className="rounded-lg gap-1.5">
-              <Download size={14} /> Export ({pages.length})
+              <Download size={14} aria-hidden="true" /> Export ({pages.length})
             </Button>
           )}
           <Button size="sm" onClick={() => setShowNewPage(true)} className="rounded-lg">
-            <Plus size={14} className="mr-1.5" /> New Page
+            <Plus size={14} className="mr-1.5" aria-hidden="true" /> New Page
           </Button>
         </div>
       </div>
@@ -292,24 +317,24 @@ export default function KnowledgePage() {
 
       {/* Save/action error banner */}
       {saveError && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive">
-          <AlertCircle size={14} />
+        <div role="alert" className="flex items-center gap-2 px-4 py-3 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive">
+          <AlertCircle size={14} aria-hidden="true" />
           {saveError}
-          <button onClick={() => setSaveError(null)} className="ml-auto text-destructive/60 hover:text-destructive">&times;</button>
+          <button onClick={() => setSaveError(null)} aria-label="Dismiss error" className="ml-auto text-destructive/60 hover:text-destructive">&times;</button>
         </div>
       )}
 
       {/* Delete confirmation dialog */}
       {confirmDeleteId && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setConfirmDeleteId(null)}>
-          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-knowledge-title" className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
-                  <Trash2 size={18} className="text-destructive" />
+                  <Trash2 size={18} className="text-destructive" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Delete page</h2>
+                  <h2 id="delete-knowledge-title" className="text-lg font-semibold">Delete page</h2>
                   <p className="text-xs text-muted-foreground">
                     {pages.find(p => p.id === confirmDeleteId)?.title || 'This page'}
                   </p>
@@ -320,7 +345,7 @@ export default function KnowledgePage() {
               </p>
               <div className="flex gap-2">
                 <Button variant="destructive" onClick={() => handleDeletePage(confirmDeleteId)} className="flex-1">
-                  <Trash2 size={14} /> Delete
+                  <Trash2 size={14} aria-hidden="true" /> Delete
                 </Button>
                 <Button variant="outline" onClick={() => setConfirmDeleteId(null)} className="flex-1">Cancel</Button>
               </div>
@@ -333,8 +358,8 @@ export default function KnowledgePage() {
         {/* Sidebar -- page tree */}
         <div className="w-64 shrink-0 space-y-3">
           <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search pages..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 h-9 text-sm rounded-lg" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input placeholder="Search pages..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} aria-label="Search knowledge base pages" className="pl-9 h-9 text-sm rounded-lg" />
           </div>
 
           <div className="border rounded-xl p-2 bg-card">
@@ -344,7 +369,7 @@ export default function KnowledgePage() {
                 {searchResults.map(p => (
                   <button key={p.id} onClick={() => { setSelectedPage(p); setSearchQuery(''); }}
                     className="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-muted/50 text-muted-foreground truncate flex items-center gap-2 transition-colors">
-                    <FileText size={14} className="opacity-50 shrink-0" />
+                    <FileText size={14} className="opacity-50 shrink-0" aria-hidden="true" />
                     {p.title}
                   </button>
                 ))}
@@ -353,7 +378,7 @@ export default function KnowledgePage() {
               <div className="space-y-0.5">
                 {tree.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">
-                    <FolderOpen size={24} className="mx-auto mb-2 opacity-30" />
+                    <FolderOpen size={24} className="mx-auto mb-2 opacity-30" aria-hidden="true" />
                     <p className="text-xs">No pages yet</p>
                   </div>
                 )}
@@ -370,7 +395,7 @@ export default function KnowledgePage() {
           {!selectedPage ? (
             <div className="flex flex-col items-center justify-center h-full text-muted-foreground p-8">
               <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-                <FileText size={32} className="opacity-30" />
+                <FileText size={32} className="opacity-30" aria-hidden="true" />
               </div>
               <p className="text-sm font-medium">Select a page to view</p>
               <p className="text-xs mt-1">Choose from the sidebar or create a new page</p>
@@ -381,6 +406,7 @@ export default function KnowledgePage() {
               <textarea
                 value={editContent}
                 onChange={e => setEditContent(e.target.value)}
+                aria-label="Page content in Markdown"
                 className="w-full h-[400px] bg-muted/20 border rounded-xl p-4 text-sm font-mono resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 transition-all"
                 placeholder="Write in Markdown..."
               />
@@ -393,21 +419,21 @@ export default function KnowledgePage() {
             <div>
               {/* Breadcrumb Navigation */}
               {(breadcrumbs.length > 0 || selectedPage) && (
-                <div className="flex items-center gap-1.5 px-6 py-3 border-b bg-muted/20 text-xs">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 px-6 py-3 border-b bg-muted/20 text-xs">
                   <button onClick={() => setSelectedPage(null)} className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
-                    <Home size={12} /> Wiki
+                    <Home size={12} aria-hidden="true" /> Wiki
                   </button>
                   {breadcrumbs.map(b => (
                     <span key={b.id} className="flex items-center gap-1.5">
-                      <ChevronRight size={10} className="text-muted-foreground/50" />
+                      <ChevronRight size={10} className="text-muted-foreground/50" aria-hidden="true" />
                       <button onClick={() => setSelectedPage(b)} className="text-muted-foreground hover:text-foreground transition-colors">
                         {b.title}
                       </button>
                     </span>
                   ))}
-                  <ChevronRight size={10} className="text-muted-foreground/50" />
-                  <span className="text-foreground font-medium">{selectedPage.title}</span>
-                </div>
+                  <ChevronRight size={10} className="text-muted-foreground/50" aria-hidden="true" />
+                  <span className="text-foreground font-medium" aria-current="page">{selectedPage.title}</span>
+                </nav>
               )}
 
               <div className="p-6">
@@ -423,11 +449,14 @@ export default function KnowledgePage() {
                       setEditing(true);
                       setEditTitle(selectedPage.title);
                       setEditContent(selectedPage.content);
-                    }}><Edit size={14} className="mr-1.5" /> Edit</Button>
+                    }}><Edit size={14} className="mr-1.5" aria-hidden="true" /> Edit</Button>
                     <Button size="sm" variant="outline" className="rounded-lg" onClick={() => { setShowNewPage(true); }}>
-                      <Plus size={14} className="mr-1.5" /> Add Child
+                      <Plus size={14} className="mr-1.5" aria-hidden="true" /> Add Child
                     </Button>
-                    <Button size="sm" variant="outline" className="rounded-lg text-muted-foreground hover:text-destructive" onClick={() => setConfirmDeleteId(selectedPage.id)} disabled={deletingId === selectedPage.id}>
+                    <Button size="sm" variant="outline" className="rounded-lg text-muted-foreground hover:text-muted-foreground/80" onClick={() => handleDuplicate(selectedPage)} disabled={duplicatingId === selectedPage.id} aria-label={`Duplicate page ${selectedPage.title}`}>
+                      {duplicatingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" /> : <Copy size={14} />}
+                    </Button>
+                    <Button size="sm" variant="outline" className="rounded-lg text-muted-foreground hover:text-destructive" onClick={() => setConfirmDeleteId(selectedPage.id)} disabled={deletingId === selectedPage.id} aria-label={`Delete page ${selectedPage.title}`}>
                       {deletingId === selectedPage.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     </Button>
                   </div>
@@ -436,7 +465,7 @@ export default function KnowledgePage() {
                   <div className="prose prose-sm prose-invert max-w-none leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(selectedPage.content) }} />
                 ) : (
                   <div className="text-center py-12 text-muted-foreground">
-                    <FileText size={24} className="mx-auto mb-2 opacity-30" />
+                    <FileText size={24} className="mx-auto mb-2 opacity-30" aria-hidden="true" />
                     <p className="text-sm">This page is empty</p>
                     <p className="text-xs mt-1">Click Edit to add content</p>
                   </div>
