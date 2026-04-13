@@ -1080,6 +1080,10 @@ export default function SettingsPage() {
       {/* -- API Keys -- */}
       {activeTab === 'apikeys' && (
         <div className="space-y-6">
+          <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 px-4 py-3 text-sm text-muted-foreground">
+            <p className="font-medium text-foreground mb-1">Which provider should I use?</p>
+            <p>Anthropic Claude is recommended for most use cases — best reasoning and instruction following. OpenAI GPT is a solid alternative. Google Gemini offers the lowest cost.</p>
+          </div>
           {[
             { title: 'Anthropic API Key', desc: 'Powers Claude models (Opus, Sonnet, Haiku)', key: anthropicKey, setKey: setAnthropicKey, saved: anthropicSaved, setSaved: setAnthropicSaved, show: showAnthropic, setShow: setShowAnthropic, testing: anthropicTesting, provider: 'anthropic' as const, placeholder: 'sk-ant-api03-...', link: 'https://console.anthropic.com/settings/keys' },
             { title: 'OpenAI API Key', desc: 'Powers GPT-4.1, GPT-4o, o3, o4-mini', key: openaiKey, setKey: setOpenaiKey, saved: openaiSaved, setSaved: setOpenaiSaved, show: showOpenai, setShow: setShowOpenai, testing: openaiTesting, provider: 'openai' as const, placeholder: 'sk-proj-...', link: 'https://platform.openai.com/api-keys' },

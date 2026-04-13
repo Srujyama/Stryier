@@ -19,30 +19,47 @@ interface TourStep {
 
 const TOURS: Record<string, TourStep[]> = {
   '/dashboard': [
-    { title: 'Your Dashboard', body: 'This is your command center. Stats, recent runs, and pending approvals all live here.', target: 'h1', position: 'bottom' },
-    { title: 'Sidebar Navigation', body: 'Everything you need is in the sidebar. Workflows, chatbots, agents, tables, forms, and more.', target: 'aside', position: 'right' },
-    { title: 'Create Something', body: 'Head to Workflows to build your first automation, or try AI Copilot to generate one from a description.', target: 'aside nav a[href="/workflows"]', position: 'right', action: 'Click Workflows to get started' },
+    { title: 'Welcome to Stryda', body: 'This is your command center. You can see workflow runs, pending approvals, spending, and quick-create shortcuts.', target: 'h1', position: 'bottom' },
+    { title: 'Sidebar Navigation', body: 'All your tools are in the sidebar — workflows, agents, chatbots, tables, forms, CRM, and more. Start with Workflows.', target: 'aside', position: 'right' },
+    { title: 'Quick Create', body: 'Jump straight into building. Click Workflows to create your first AI automation, or browse Templates for pre-built ones.', target: 'aside nav a[href="/workflows"]', position: 'right', action: 'Click Workflows to get started' },
   ],
   '/workflows': [
-    { title: 'Your Workflows', body: 'This is where all your automations live. Each workflow is a pipeline of AI actions, logic, and integrations.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Workflow', body: 'Click this button to create a new blank workflow, or use AI Copilot to generate one automatically.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Workflow or AI Copilot' },
-    { title: 'Templates', body: 'Check out the Templates page in the sidebar for 29 pre-built workflows you can clone and customize.', target: 'aside nav a[href="/templates"]', position: 'right', action: 'Browse templates for inspiration' },
+    { title: 'Your Workflows', body: 'Each workflow is a pipeline: trigger → AI steps → approval gates → actions. They run automatically when triggered.', target: 'h1', position: 'bottom' },
+    { title: 'Create or Clone', body: 'Create a blank workflow, use AI Copilot to generate one from a description, or clone a template.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Workflow to start' },
+    { title: 'Templates Library', body: 'Browse 100+ pre-built workflows — customer support, sales, marketing, engineering. Clone and customize.', target: 'aside nav a[href="/templates"]', position: 'right', action: 'Browse templates' },
+  ],
+  '/workflows/': [
+    { title: 'Workflow Editor', body: 'This is the canvas. Drag nodes from the left panel to build your pipeline. Connect them by dragging between ports.', position: 'bottom' },
+    { title: 'Node Palette', body: 'Triggers start your workflow (webhook, schedule, manual). AI nodes process data. Gates require human approval before continuing.', position: 'right' },
+    { title: 'Configure Nodes', body: 'Click any node to configure it in the right panel. Set the AI model, write prompts, set budgets, and toggle approval requirements.', position: 'left' },
+    { title: 'Run Your Workflow', body: 'Click the Run button in the top-right to test. You can see real-time execution, costs, and approve/reject at approval gates.', position: 'bottom', action: 'Click Run to test your workflow' },
+    { title: 'Cost Estimate', body: 'The cost panel on the right shows estimated per-run costs based on your model choices. Set budget caps to prevent overspending.', position: 'left' },
   ],
   '/chatbots': [
     { title: 'AI Chatbots', body: 'Build chatbots trained on your data. They remember customer history and get smarter over time.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Chatbot', body: 'Click to create one. You will write instructions, add knowledge, customize the look, and get an embed code.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Chatbot to start' },
+    { title: 'Create a Chatbot', body: 'Write instructions, upload knowledge documents, customize colors, and get an embed code for your website.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Chatbot' },
   ],
   '/agents': [
-    { title: 'AI Agents', body: 'Autonomous agents that think, decide, and take actions across your connected apps.', target: 'h1', position: 'bottom' },
-    { title: 'Create an Agent', body: 'Give it a goal, select which tools it can use, set guardrails, and let it work autonomously.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Agent to start' },
+    { title: 'AI Agents', body: 'Autonomous agents that think, decide, and take actions. They can use tools, search the web, read databases, and more.', target: 'h1', position: 'bottom' },
+    { title: 'Create an Agent', body: 'Give it a goal, select which tools it can use, set guardrails (what it can and cannot do), and let it work.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Agent' },
   ],
   '/tables': [
-    { title: 'Tables', body: 'Structured data storage — like spreadsheets that power your automations. Workflows and agents can read and write rows.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Table', body: 'Define columns with types (text, number, email, date, etc.) and start adding records.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Table' },
+    { title: 'Tables', body: 'Structured data storage — like spreadsheets your workflows can read and write. Use them to store leads, orders, tickets, etc.', target: 'h1', position: 'bottom' },
+    { title: 'Create a Table', body: 'Define columns (text, number, email, date, boolean) and start adding records. Connect tables to workflows and forms.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Table' },
   ],
   '/forms': [
-    { title: 'Forms', body: 'Collect data from users and trigger workflows automatically. Each form gets a public URL and embed code.', target: 'h1', position: 'bottom' },
-    { title: 'Create a Form', body: 'Add fields, connect to a table for storage, connect to a workflow for automation.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Form' },
+    { title: 'Forms', body: 'Collect data from users and trigger workflows automatically. Each form gets a shareable public URL.', target: 'h1', position: 'bottom' },
+    { title: 'Create a Form', body: 'Add fields, connect to a table for storage, and optionally trigger a workflow when someone submits.', target: 'button:has(svg)', position: 'bottom', action: 'Click New Form' },
+  ],
+  '/settings': [
+    { title: 'Settings', body: 'Configure your account, add AI provider API keys, manage your team, and set security preferences.', target: 'h1', position: 'bottom' },
+    { title: 'API Keys', body: 'Add your Anthropic, OpenAI, or Google API key to use AI features. Keys are encrypted at rest. You can test them before saving.', position: 'bottom', action: 'Click API Keys tab' },
+  ],
+  '/costs': [
+    { title: 'Cost Control', body: 'Track AI spending across all workflows. See per-run costs, daily/monthly totals, and set budget limits to prevent overspending.', target: 'h1', position: 'bottom' },
+  ],
+  '/approvals': [
+    { title: 'Approvals', body: 'Review and approve/reject AI decisions. When a workflow hits an approval gate, it pauses here until you decide.', target: 'h1', position: 'bottom' },
   ],
 };
 
@@ -53,7 +70,8 @@ export default function DemoTour() {
   const path = location.pathname;
   const tooltipRef = useRef<HTMLDivElement>(null);
 
-  const tourKey = Object.keys(TOURS).find(k => path === k || path.startsWith(k + '/'));
+  // Match longest key first so /workflows/xxx matches /workflows/ (editor tour) not /workflows (list tour)
+  const tourKey = Object.keys(TOURS).sort((a, b) => b.length - a.length).find(k => path === k || path.startsWith(k));
   const steps = tourKey ? TOURS[tourKey] : null;
   const storageKey = `tour_seen_${tourKey}`;
   const [visible, setVisible] = useState(false);
