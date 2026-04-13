@@ -37,8 +37,10 @@ export default function LandingNav() {
         aria-label="Main navigation"
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
         style={{
-          background: scrolled || mobileOpen ? 'var(--lp-nav-bg)' : 'transparent',
-          borderBottom: `1px solid ${scrolled || mobileOpen ? 'var(--lp-nav-border)' : 'transparent'}`,
+          background: 'var(--lp-nav-bg, var(--lp-bg))',
+          borderBottom: '1px solid var(--lp-nav-border, var(--lp-border))',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
         }}
       >
         <div className="max-w-[1080px] mx-auto px-6 h-14 flex items-center justify-between">
