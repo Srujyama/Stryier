@@ -23,7 +23,6 @@ import {
   CircleCheck,
   Download,
   ChevronLeft,
-  ChevronRight,
   X,
   ArrowUpDown,
 } from 'lucide-react';
@@ -178,8 +177,8 @@ export default function ApprovalsPage() {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(a =>
-        (a.context_data?.node_label || '').toLowerCase().includes(q) ||
-        (a.context_data?.workflow_name || '').toLowerCase().includes(q) ||
+        String(a.context_data?.node_label || '').toLowerCase().includes(q) ||
+        String(a.context_data?.workflow_name || '').toLowerCase().includes(q) ||
         (a.reason || '').toLowerCase().includes(q) ||
         (a.node_id || '').toLowerCase().includes(q) ||
         (a.notes || '').toLowerCase().includes(q)
@@ -231,8 +230,8 @@ export default function ApprovalsPage() {
       esc(a.id),
       esc(a.status),
       esc(a.reason),
-      esc(a.context_data?.workflow_name || ''),
-      esc(a.context_data?.node_label || a.node_id || ''),
+      esc(String(a.context_data?.workflow_name || '')),
+      esc(String(a.context_data?.node_label || a.node_id || '')),
       esc(a.decided_by || ''),
       esc(a.notes || ''),
       esc(a.reject_reason || ''),
