@@ -1,255 +1,147 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
-import { ArrowRight, Check, X, Key, Shield, DollarSign, Code, Terminal } from 'lucide-react';
+import { ArrowRight, Check, X, Key, Shield, DollarSign, Cpu, GitBranch, Zap, Bot, Brain, Code } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import LandingNav from './landing/LandingNav';
 import Footer from '../components/common/Footer';
 
-/* ─── intersection reveal ─── */
-function useReveal(threshold = 0.08) {
+function useReveal(t = 0.1) {
   const ref = useRef<HTMLDivElement>(null);
   const [v, setV] = useState(false);
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const obs = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) { setV(true); obs.disconnect(); } },
-      { threshold },
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [threshold]);
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setV(true); o.disconnect(); } }, { threshold: t });
+    o.observe(el); return () => o.disconnect();
+  }, [t]);
   return { ref, v };
 }
 
-function R({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
+function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?: number; className?: string }) {
   const { ref, v } = useReveal();
-  return (
-    <div ref={ref} className={className} style={{
-      opacity: v ? 1 : 0,
-      transform: v ? 'translateY(0)' : 'translateY(20px)',
-      transition: `opacity 0.7s cubic-bezier(0.25,1,0.5,1) ${delay}ms, transform 0.7s cubic-bezier(0.25,1,0.5,1) ${delay}ms`,
-    }}>{children}</div>
-  );
+  return <div ref={ref} className={className} style={{ opacity: v ? 1 : 0, transform: v ? 'none' : 'translateY(8px)', transition: `opacity 0.4s ease ${d}ms, transform 0.4s ease ${d}ms` }}>{children}</div>;
 }
 
-/* ══════════════════════════════════════════════
-   CODE SHOWCASE — animated workflow definition
-══════════════════════════════════════════════ */
-function CodeShowcase() {
-  const [step, setStep] = useState(0);
-  const MAX = 6;
-
-  useEffect(() => {
-    const iv = setInterval(() => setStep(s => (s + 1) % (MAX + 2)), 1200);
-    return () => clearInterval(iv);
-  }, []);
-
-  const lines = [
-    { code: 'workflow "lead-qualifier" {', indent: 0, comment: '' },
-    { code: '  trigger  = webhook("/inbound-leads")', indent: 0, comment: '// any HTTP POST' },
-    { code: '', indent: 0, comment: '' },
-    { code: '  step "score" {', indent: 0, comment: '' },
-    { code: '    model  = "claude-sonnet-4"', indent: 0, comment: '// BYOK — your key' },
-    { code: '    prompt = "Score this lead 1-10: {{lead}}"', indent: 0, comment: '' },
-    { code: '    budget = "$0.02"', indent: 0, comment: '// hard cap per run' },
-    { code: '  }', indent: 0, comment: '' },
-    { code: '', indent: 0, comment: '' },
-    { code: '  step "approve" {', indent: 0, comment: '' },
-    { code: '    type    = "human-in-the-loop"', indent: 0, comment: '// blocks until approved' },
-    { code: '    notify  = ["slack:#sales", "email"]', indent: 0, comment: '' },
-    { code: '    timeout = "4h"', indent: 0, comment: '// auto-reject if no response' },
-    { code: '  }', indent: 0, comment: '' },
-    { code: '', indent: 0, comment: '' },
-    { code: '  step "route" {', indent: 0, comment: '' },
-    { code: '    action = crm.create_contact({{lead}})', indent: 0, comment: '' },
-    { code: '    if     = "approved"', indent: 0, comment: '' },
-    { code: '  }', indent: 0, comment: '' },
-    { code: '}', indent: 0, comment: '' },
-  ];
-
-  // Highlight ranges for each step
-  const highlights: Record<number, number[]> = {
-    0: [0, 1],        // trigger
-    1: [3, 4, 5, 6, 7], // score step (AI)
-    2: [9, 10, 11, 12, 13], // approve step (HITL)
-    3: [15, 16, 17, 18], // route step
-  };
-
-  const activeLines = highlights[step % 4] ?? [];
-
-  const annotations: Record<number, { label: string; color: string }> = {
-    0: { label: 'Webhook trigger', color: '#22c55e' },
-    1: { label: 'AI with budget cap', color: '#8b5cf6' },
-    2: { label: 'Human approval gate', color: '#f59e0b' },
-    3: { label: 'Conditional action', color: '#3b82f6' },
-  };
-
-  const ann = annotations[step % 4];
-
-  return (
-    <div className="cs-shell">
-      <div className="cs-bar">
-        <span className="cs-dots"><i className="csd" /><i className="csd" /><i className="csd" /></span>
-        <span className="cs-title">workflow.stryda</span>
-        {ann && (
-          <span className="cs-badge" style={{ color: ann.color, borderColor: `${ann.color}33`, background: `${ann.color}08` }}>
-            {ann.label}
-          </span>
-        )}
-      </div>
-      <div className="cs-body">
-        {lines.map((line, i) => (
-          <div
-            key={i}
-            className={`cs-line ${activeLines.includes(i) ? 'cs-active' : ''}`}
-            style={{ opacity: activeLines.includes(i) ? 1 : 0.4, transition: 'opacity 0.4s' }}
-          >
-            <span className="cs-num">{i + 1}</span>
-            <span className="cs-code">{line.code}</span>
-            {line.comment && <span className="cs-comment">{line.comment}</span>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ══════════════════════════════════════════════
-   MAIN PAGE
-══════════════════════════════════════════════ */
 export default function LandingPage() {
   const { guestLogin, loading, error, user } = useAuthStore();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (user?.isGuest) navigate('/dashboard');
-  }, [user, navigate]);
-
-  const pillars = [
-    {
-      Icon: Key,
-      title: 'You control the AI',
-      desc: 'Bring your own Anthropic, OpenAI, or Google keys. No markup. Pick your model per node. Your keys are encrypted at rest with Fernet.',
-    },
-    {
-      Icon: Shield,
-      title: 'Humans stay in the loop',
-      desc: 'Drop an approval gate on any workflow step. Get notified on Slack or email. Set timeout policies. AI proposes, you decide.',
-    },
-    {
-      Icon: DollarSign,
-      title: 'Know what you\'re spending',
-      desc: 'Per-run cost tracking with daily and monthly budgets. See token counts, model costs, and accumulated spend in real-time. Kill switch if spend spikes.',
-    },
-  ];
-
-  const comparisonRows = [
-    { feature: 'AI-native workflow engine', zapier: false },
-    { feature: 'Human-in-the-loop approval gates', zapier: false },
-    { feature: 'Per-run cost tracking & budgets', zapier: false },
-    { feature: 'Bring your own API keys (BYOK)', zapier: false },
-    { feature: 'Self-hostable (Docker)', zapier: false },
-    { feature: 'Built-in CRM & agent memory', zapier: false },
-  ];
+  useEffect(() => { if (user?.isGuest) navigate('/dashboard'); }, [user, navigate]);
 
   return (
-    <div className="lp landing-root" role="main">
-      <style>{GLOBAL_CSS}</style>
+    <div className="lp" role="main">
+      <style>{CSS}</style>
       <LandingNav />
 
-      {/* ══════ HERO ══════ */}
-      <section className="lp-hero" aria-label="Hero">
-        <div className="lp-hero-aurora" />
-        <div className="lp-hero-inner">
-          <R>
-            <div className="lp-hero-badge">
-              <Terminal size={13} />
-              <span>Open-source AI workflow engine</span>
-            </div>
-          </R>
-          <R delay={60}>
-            <h1 className="lp-hero-h1">
-              AI workflows with<br />
-              <span className="lp-hero-italic">human guardrails.</span>
-            </h1>
-          </R>
-          <R delay={140}>
-            <p className="lp-hero-sub">
-              Build AI-powered automations with approval gates, cost caps, and BYOK.
-              Ship workflows your team can actually trust.
-            </p>
-          </R>
-          <R delay={200}>
-            <div className="lp-hero-ctas">
-              <button onClick={() => guestLogin()} disabled={loading} className="lp-btn-fill" aria-label="Start building">
-                {loading ? 'Loading...' : 'Start Building'} <ArrowRight size={15} aria-hidden="true" />
-              </button>
-              <Link to="/docs" className="lp-btn-outline" aria-label="Read documentation">
-                <Code size={14} aria-hidden="true" /> Read Docs
-              </Link>
-            </div>
-          </R>
-          {error && <div className="lp-error" role="alert">{error}</div>}
-        </div>
+      {/* Hero */}
+      <section className="h">
+        <R><p className="h-tag">AI Workflow Engine</p></R>
+        <R d={40}>
+          <h1 className="h-t">Build AI workflows.<br/><span className="h-g">Keep humans in control.</span></h1>
+        </R>
+        <R d={80}>
+          <p className="h-s">Approval gates, per-run cost caps, and BYOK.<br className="hide-m"/> Ship automations your team can trust.</p>
+        </R>
+        <R d={120}>
+          <div className="h-c">
+            <button onClick={() => guestLogin()} disabled={loading} className="btn-p">{loading ? 'Loading...' : 'Start Building'} <ArrowRight size={14}/></button>
+            <Link to="/login" className="btn-g">Sign In</Link>
+          </div>
+        </R>
+        {error && <p className="h-err">{error}</p>}
       </section>
 
-      {/* ══════ CODE SHOWCASE ══════ */}
-      <section className="lp-code-section" aria-label="Workflow definition example">
+      {/* Product UI */}
+      <section className="ui-s">
         <R>
-          <div className="lp-code-wrap">
-            <CodeShowcase />
+          <div className="ui-frame">
+            <div className="ui-bar"><div className="ui-dots"><i/><i/><i/></div><span className="ui-url">stryda.ai/workflows/lead-qualifier</span></div>
+            <div className="ui-body">
+              <div className="ui-sidebar">
+                <div className="ui-sb-h">Nodes</div>
+                {['Trigger','AI Action','Approval','Condition','Output'].map(n=>(
+                  <div key={n} className="ui-sb-item">{n}</div>
+                ))}
+              </div>
+              <div className="ui-canvas">
+                <div className="ui-flow">
+                  {[
+                    { icon: Zap, l: 'Webhook', s: '/inbound-leads', c: '#22c55e', st: 'completed' },
+                    { icon: Cpu, l: 'Score Lead', s: 'Claude Sonnet 4 · $0.015', c: '#8b5cf6', st: 'completed' },
+                    { icon: Shield, l: 'Approve', s: 'Waiting · Slack #sales', c: '#f59e0b', st: 'waiting' },
+                    { icon: GitBranch, l: 'Route to CRM', s: 'If approved', c: '#3b82f6', st: 'pending' },
+                  ].map((n,i)=>(
+                    <div key={n.l} className="ui-node-wrap">
+                      <div className={`ui-node ui-node-${n.st}`}>
+                        <div className="ui-node-dot" style={{background:n.c}}/>
+                        <div className="ui-node-icon" style={{color:n.c}}><n.icon size={14}/></div>
+                        <div><div className="ui-node-l">{n.l}</div><div className="ui-node-s">{n.s}</div></div>
+                      </div>
+                      {i<3 && <div className="ui-edge"/>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="ui-panel">
+                <div className="ui-panel-h">Run #f8a3c1</div>
+                <div className="ui-panel-row"><span>Status</span><span className="ui-badge-w">Waiting approval</span></div>
+                <div className="ui-panel-row"><span>Cost</span><span>$0.015</span></div>
+                <div className="ui-panel-row"><span>Tokens</span><span>412 → 318</span></div>
+                <div className="ui-panel-row"><span>Model</span><span>claude-sonnet-4</span></div>
+                <div className="ui-panel-row"><span>Duration</span><span>1.4s</span></div>
+              </div>
+            </div>
           </div>
         </R>
       </section>
 
-      {/* ══════ THREE PILLARS ══════ */}
-      <section className="lp-pillars-section" aria-label="Core capabilities">
-        <R>
-          <p className="lp-section-label">Why Stryda</p>
-          <h2 className="lp-section-h2">Built for teams shipping AI to production</h2>
-        </R>
-        <div className="lp-pillars-grid">
-          {pillars.map((p, i) => (
-            <R key={p.title} delay={i * 80}>
-              <div className="lp-pillar-card">
-                <div className="lp-pillar-icon">
-                  <p.Icon size={20} aria-hidden="true" />
-                </div>
-                <h3 className="lp-pillar-title">{p.title}</h3>
-                <p className="lp-pillar-desc">{p.desc}</p>
+      {/* Pillars */}
+      <section className="p-s">
+        {[
+          { Icon: Key, t: 'Bring your own keys', b: 'Use your Anthropic, OpenAI, or Google keys. No markup. Encrypted at rest.' },
+          { Icon: Shield, t: 'Human-in-the-loop', b: 'Approval gates on any step. Slack & email notifications. Timeout policies.' },
+          { Icon: DollarSign, t: 'Cost control', b: 'Per-run budgets. Real-time token tracking. Kill switch if spend spikes.' },
+        ].map((p,i)=>(
+          <R key={p.t} d={i*50}>
+            <div className="p-card">
+              <div className="p-icon"><p.Icon size={18}/></div>
+              <h3 className="p-t">{p.t}</h3>
+              <p className="p-b">{p.b}</p>
+            </div>
+          </R>
+        ))}
+      </section>
+
+      {/* Features */}
+      <section className="f-s">
+        <R><h2 className="sec-h">Everything in the box</h2></R>
+        <div className="f-grid">
+          {[
+            { icon: GitBranch, t: 'Visual Workflow Builder', d: 'Drag-and-drop. Triggers, AI, conditions, actions.' },
+            { icon: Bot, t: 'Autonomous Agents', d: 'ReAct agents with tool use, memory, guardrails.' },
+            { icon: Cpu, t: 'Chatbot Builder', d: 'Embed AI chatbots. Custom instructions, knowledge base.' },
+            { icon: Brain, t: 'Agent Memory', d: 'Persistent across runs. Tag, search, scope per workflow.' },
+            { icon: Code, t: 'API & Webhooks', d: 'Trigger via HTTP. Full REST API. Custom endpoints.' },
+            { icon: Zap, t: '200+ Integrations', d: 'Slack, Gmail, Notion, HubSpot, Salesforce, GitHub.' },
+          ].map((f,i)=>(
+            <R key={f.t} d={i*30}>
+              <div className="f-item">
+                <f.icon size={15} className="f-icon"/>
+                <div><div className="f-t">{f.t}</div><div className="f-d">{f.d}</div></div>
               </div>
             </R>
           ))}
         </div>
       </section>
 
-      {/* ══════ COMPARISON TABLE ══════ */}
-      <section className="lp-compare-section" aria-label="Feature comparison">
-        <R>
-          <p className="lp-section-label">Compare</p>
-          <h2 className="lp-section-h2">What Zapier can't do</h2>
-        </R>
-        <R delay={100}>
-          <div className="lp-compare-table-wrap">
-            <table className="lp-compare-table">
-              <thead>
-                <tr>
-                  <th className="lp-compare-th lp-compare-th-feature">Feature</th>
-                  <th className="lp-compare-th lp-compare-th-other">Zapier</th>
-                  <th className="lp-compare-th lp-compare-th-stryda">Stryda</th>
-                </tr>
-              </thead>
+      {/* Compare */}
+      <section className="c-s">
+        <R><h2 className="sec-h">What Zapier can't do</h2></R>
+        <R d={60}>
+          <div className="c-wrap">
+            <table className="c-tbl">
+              <thead><tr><th className="c-th">Capability</th><th className="c-th c-thc">Zapier</th><th className="c-th c-thc c-ths">Stryda</th></tr></thead>
               <tbody>
-                {comparisonRows.map(row => (
-                  <tr key={row.feature} className="lp-compare-row">
-                    <td className="lp-compare-td lp-compare-td-feature">{row.feature}</td>
-                    <td className="lp-compare-td lp-compare-td-other">
-                      <X size={16} className="lp-x-mark" aria-hidden="true" />
-                    </td>
-                    <td className="lp-compare-td lp-compare-td-stryda">
-                      <Check size={16} className="lp-check-stryda" aria-hidden="true" />
-                    </td>
-                  </tr>
+                {['AI-native workflow engine','Human approval gates','Per-run cost tracking','Bring your own API keys','Self-hostable (Docker)','Built-in CRM & memory'].map(f=>(
+                  <tr key={f} className="c-tr"><td className="c-td">{f}</td><td className="c-td c-tdc"><X size={14} className="c-x"/></td><td className="c-td c-tdc c-tds"><Check size={14} className="c-ck"/></td></tr>
                 ))}
               </tbody>
             </table>
@@ -257,390 +149,117 @@ export default function LandingPage() {
         </R>
       </section>
 
-      {/* ══════ BOTTOM CTA ══════ */}
-      <section className="lp-cta-section" aria-label="Get started">
-        <div className="lp-cta-glow" />
+      {/* CTA */}
+      <section className="cta">
         <R>
-          <h2 className="lp-cta-h2">Start free. Deploy today.</h2>
-          <p className="lp-cta-sub">No credit card required. Bring your own API keys.</p>
-          <div className="lp-hero-ctas" style={{ justifyContent: 'center' }}>
-            <button onClick={() => guestLogin()} disabled={loading} className="lp-btn-fill lp-btn-fill-glow" aria-label="Get started for free">
-              {loading ? 'Loading...' : 'Get Started'} <ArrowRight size={15} aria-hidden="true" />
-            </button>
+          <h2 className="sec-h">Start free. No credit card.</h2>
+          <div className="h-c" style={{marginTop:'1.5rem'}}>
+            <button onClick={() => guestLogin()} disabled={loading} className="btn-p btn-glow">{loading ? 'Loading...' : 'Get Started'} <ArrowRight size={14}/></button>
           </div>
         </R>
       </section>
 
-      <Footer />
+      <Footer/>
     </div>
   );
 }
 
-/* ══════════════════════════════════════════════
-   CSS
-══════════════════════════════════════════════ */
-const GLOBAL_CSS = `
-/* ─ root ─ */
-.lp {
-  background: var(--lp-bg);
-  color: var(--lp-text);
-  font-family: 'DM Sans', system-ui, sans-serif;
-  overflow-x: hidden;
-}
+const CSS = `
+.lp{background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
 
-/* ─ animations ─ */
-@keyframes auroraShift {
-  0% { filter:blur(80px) hue-rotate(0deg); opacity:0.7; }
-  50% { filter:blur(100px) hue-rotate(12deg); opacity:0.5; }
-  100% { filter:blur(80px) hue-rotate(-8deg); opacity:0.7; }
-}
-
-/* ═══════════════════════
-   HERO
-═══════════════════════ */
-.lp-hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 10rem 1.5rem 4rem;
-  overflow: hidden;
-}
-.lp-hero-aurora {
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background:
-    radial-gradient(ellipse 55% 45% at 25% 50%, rgba(139,92,246, var(--lp-aurora-opacity)) 0%, transparent 70%),
-    radial-gradient(ellipse 45% 40% at 65% 35%, rgba(6,182,212, var(--lp-aurora-opacity)) 0%, transparent 70%),
-    radial-gradient(ellipse 35% 45% at 75% 70%, rgba(245,158,11, var(--lp-aurora-opacity)) 0%, transparent 70%);
-  animation: auroraShift 14s ease-in-out infinite alternate;
-}
-.lp-hero-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 700px;
-  margin: 0 auto;
-}
-.lp-hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--lp-border);
-  background: var(--lp-card-bg);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--lp-text);
-  margin-bottom: 2rem;
-}
-.lp-hero-h1 {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-size: clamp(2.4rem, 5.5vw, 4rem);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
-  color: var(--lp-heading);
-  margin-bottom: 1.25rem;
-}
-.lp-hero-italic {
-  font-style: italic;
-  background: linear-gradient(135deg, #a78bfa 0%, #38bdf8 50%, #fbbf24 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.lp-hero-sub {
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--lp-text);
-  max-width: 500px;
-  margin: 0 auto 2rem;
-}
-.lp-hero-ctas {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.lp-error {
-  background: rgba(239,68,68,0.08);
-  border: 1px solid rgba(239,68,68,0.15);
-  color: #f87171;
-  padding: 10px 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  margin-top: 1.5rem;
-  display: inline-block;
-}
+/* Hero */
+.h{max-width:620px;margin:0 auto;padding:9rem 1.5rem 2.5rem;text-align:center}
+.h-tag{font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:var(--lp-subtle);font-weight:500;margin-bottom:1.2rem}
+.h-t{font-family:'Instrument Serif',Georgia,serif;font-size:clamp(2rem,5vw,3.4rem);font-weight:400;line-height:1.1;letter-spacing:-0.03em;color:var(--lp-heading);margin-bottom:1rem}
+.h-g{font-style:italic;background:linear-gradient(135deg,#a78bfa,#38bdf8 60%,#fbbf24);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.h-s{font-size:15px;line-height:1.6;color:var(--lp-text);max-width:420px;margin:0 auto 1.75rem}
+.hide-m{display:inline}@media(max-width:500px){.hide-m{display:none}}
+.h-c{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.h-err{color:#f87171;font-size:13px;margin-top:1rem}
 
 /* Buttons */
-.lp-btn-fill {
-  display: inline-flex; align-items: center; gap: 8px;
-  background: var(--lp-btn-primary-bg);
-  color: var(--lp-btn-primary-text);
-  font-weight: 500; font-size: 14px;
-  padding: 12px 26px; border-radius: 10px;
-  border: none; cursor: pointer;
-  font-family: 'DM Sans', system-ui, sans-serif;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-}
-.lp-btn-fill:hover {
-  opacity: 0.92;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(0,0,0,0.15);
-}
-.lp-btn-fill:active { transform: translateY(0); }
-.lp-btn-fill:disabled { opacity: 0.5; cursor: not-allowed; }
-.lp-btn-fill-glow { box-shadow: 0 2px 8px rgba(0,0,0,0.1), 0 0 40px rgba(139,92,246,0.12); }
+.btn-p{display:inline-flex;align-items:center;gap:6px;background:var(--lp-btn-primary-bg);color:var(--lp-btn-primary-text);font-weight:500;font-size:13px;padding:10px 22px;border-radius:8px;border:none;cursor:pointer;font-family:inherit;transition:all 0.2s;box-shadow:0 1px 2px rgba(0,0,0,0.06)}
+.btn-p:hover{opacity:0.92;transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,0.1)}
+.btn-p:disabled{opacity:0.5;cursor:not-allowed}
+.btn-glow{box-shadow:0 0 24px rgba(139,92,246,0.08)}
+.btn-g{font-size:13px;color:var(--lp-text);text-decoration:none;padding:10px 18px;border-radius:8px;border:1px solid var(--lp-border);transition:all 0.2s}
+.btn-g:hover{border-color:var(--lp-heading);color:var(--lp-heading);background:var(--lp-card-bg)}
 
-.lp-btn-outline {
-  display: inline-flex; align-items: center; gap: 8px;
-  color: var(--lp-btn-ghost-text);
-  font-weight: 400; font-size: 14px;
-  padding: 12px 26px; border-radius: 10px;
-  cursor: pointer; background: none;
-  border: 1px solid var(--lp-btn-ghost-border);
-  font-family: 'DM Sans', system-ui, sans-serif;
-  transition: all 0.2s ease;
-  text-decoration: none;
-}
-.lp-btn-outline:hover {
-  border-color: var(--lp-heading);
-  color: var(--lp-heading);
-  background: var(--lp-card-bg);
-}
+/* Product UI */
+.ui-s{max-width:960px;margin:0 auto;padding:0 1.5rem 4rem}
+.ui-frame{border:1px solid var(--lp-border);border-radius:12px;overflow:hidden;background:var(--lp-card-bg);box-shadow:0 2px 20px rgba(0,0,0,0.04)}
+.ui-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--lp-border);background:var(--lp-bg)}
+.ui-dots{display:flex;gap:4px}.ui-dots i{width:8px;height:8px;border-radius:50%;background:var(--lp-border);display:block}
+.ui-url{font-size:10px;color:var(--lp-subtle);font-family:monospace}
+.ui-body{display:flex;min-height:260px}
 
-/* ═══════════════════════
-   SECTION SHARED
-═══════════════════════ */
-.lp-section-label {
-  font-size: 11px;
-  color: var(--lp-text);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-weight: 500;
-  margin-bottom: 0.75rem;
-  text-align: center;
-}
-.lp-section-h2 {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
-  font-weight: 400;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-  color: var(--lp-heading);
-  margin-bottom: 1rem;
-  text-align: center;
+.ui-sidebar{width:140px;border-right:1px solid var(--lp-border);padding:12px 10px;flex-shrink:0}
+.ui-sb-h{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);margin-bottom:8px}
+.ui-sb-item{font-size:11px;color:var(--lp-text);padding:5px 8px;border-radius:5px;margin-bottom:2px;cursor:default;transition:background 0.15s}
+.ui-sb-item:hover{background:var(--lp-border)}
+
+.ui-canvas{flex:1;padding:24px 20px;display:flex;align-items:center;justify-content:center}
+.ui-flow{display:flex;align-items:center;gap:0;flex-wrap:wrap;justify-content:center}
+.ui-node-wrap{display:flex;align-items:center}
+.ui-node{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;border:1px solid var(--lp-border);background:var(--lp-bg);position:relative}
+.ui-node-completed{border-color:rgba(34,197,94,0.2)}
+.ui-node-waiting{border-color:rgba(245,158,11,0.3);box-shadow:0 0 12px rgba(245,158,11,0.06)}
+.ui-node-pending{opacity:0.5}
+.ui-node-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.ui-node-icon{flex-shrink:0}
+.ui-node-l{font-size:11px;font-weight:600;color:var(--lp-heading);line-height:1.2}
+.ui-node-s{font-size:9px;color:var(--lp-subtle);line-height:1.3}
+.ui-edge{width:20px;height:1px;background:var(--lp-border);flex-shrink:0}
+
+.ui-panel{width:160px;border-left:1px solid var(--lp-border);padding:12px 10px;flex-shrink:0}
+.ui-panel-h{font-size:10px;font-weight:600;color:var(--lp-heading);margin-bottom:10px;font-family:monospace}
+.ui-panel-row{display:flex;justify-content:space-between;font-size:10px;padding:4px 0;border-bottom:1px solid var(--lp-border)}
+.ui-panel-row span:first-child{color:var(--lp-subtle)}
+.ui-panel-row span:last-child{color:var(--lp-heading);font-weight:500;font-family:monospace;font-size:9px}
+.ui-panel-row:last-child{border-bottom:none}
+.ui-badge-w{background:rgba(245,158,11,0.1);color:#d97706;padding:1px 6px;border-radius:4px;font-size:9px;font-weight:500;font-family:inherit}
+
+@media(max-width:700px){
+  .ui-sidebar,.ui-panel{display:none}
+  .ui-flow{flex-direction:column;gap:6px}
+  .ui-edge{width:1px;height:12px}
 }
 
-/* ═══════════════════════
-   CODE SHOWCASE
-═══════════════════════ */
-.lp-code-section {
-  padding: 0 1.5rem 5rem;
-  max-width: 720px;
-  margin: 0 auto;
-}
-.lp-code-wrap {
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.08), 0 0 80px rgba(139,92,246,0.06);
-}
-.cs-shell {
-  background: #1a1a2e;
-  border: 1px solid rgba(255,255,255,0.06);
-  border-radius: 12px;
-  overflow: hidden;
-  font-family: 'JetBrains Mono','Fira Code','SF Mono', monospace;
-  font-size: 13px;
-}
-.cs-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  background: #151525;
-}
-.cs-dots { display: flex; gap: 5px; }
-.csd { display: block; width: 10px; height: 10px; border-radius: 50%; background: #333; }
-.cs-title { font-size: 11px; color: #666; flex: 1; }
-.cs-badge {
-  font-size: 10px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  border: 1px solid;
-  font-weight: 500;
-  transition: all 0.4s;
-}
-.cs-body { padding: 16px 0; }
-.cs-line {
-  display: flex;
-  align-items: baseline;
-  padding: 1px 16px;
-  line-height: 1.7;
-  transition: opacity 0.4s, background 0.3s;
-}
-.cs-line.cs-active { background: rgba(139,92,246,0.06); }
-.cs-num {
-  width: 28px;
-  flex-shrink: 0;
-  color: #444;
-  font-size: 11px;
-  text-align: right;
-  margin-right: 16px;
-  user-select: none;
-}
-.cs-code { color: #e2e2e8; white-space: pre; }
-.cs-comment { color: #555; margin-left: 16px; font-size: 11px; }
+/* Pillars */
+.p-s{max-width:960px;margin:0 auto;padding:3rem 1.5rem 4rem;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--lp-border);border-radius:10px;overflow:hidden}
+.p-card{background:var(--lp-card-bg);padding:1.75rem 1.5rem;transition:background 0.15s}
+.p-card:hover{background:var(--lp-bg)}
+.p-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(139,92,246,0.07);color:var(--lp-heading);margin-bottom:12px}
+.p-t{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:4px}
+.p-b{font-size:12px;color:var(--lp-text);line-height:1.55}
+@media(max-width:700px){.p-s{grid-template-columns:1fr}}
 
-@media(max-width:640px) {
-  .cs-shell { font-size: 11px; }
-  .cs-line { padding: 1px 8px; }
-  .cs-num { width: 20px; margin-right: 8px; }
-}
+/* Features */
+.f-s{max-width:680px;margin:0 auto;padding:3rem 1.5rem}
+.sec-h{font-family:'Instrument Serif',Georgia,serif;font-size:clamp(1.4rem,2.5vw,1.8rem);font-weight:400;line-height:1.2;letter-spacing:-0.015em;color:var(--lp-heading);text-align:center;margin-bottom:1.5rem}
+.f-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.f-item{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:0.5px solid var(--lp-border);transition:background 0.1s}
+.f-item:hover{background:var(--lp-card-bg)}
+.f-icon{color:var(--lp-subtle);margin-top:1px;flex-shrink:0}
+.f-t{font-size:12px;font-weight:600;color:var(--lp-heading);margin-bottom:1px}
+.f-d{font-size:11px;color:var(--lp-text);line-height:1.45}
+@media(max-width:500px){.f-grid{grid-template-columns:1fr}}
 
-/* ═══════════════════════
-   THREE PILLARS
-═══════════════════════ */
-.lp-pillars-section {
-  padding: 5rem 1.5rem 6rem;
-  max-width: 1080px;
-  margin: 0 auto;
-}
-.lp-pillars-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  background: var(--lp-border);
-  border-radius: 12px;
-  overflow: hidden;
-  margin-top: 2.5rem;
-}
-.lp-pillar-card {
-  background: var(--lp-card-bg);
-  padding: 2rem 1.75rem;
-  transition: all 0.3s cubic-bezier(0.25,1,0.5,1);
-  position: relative;
-}
-.lp-pillar-card:hover {
-  background: var(--lp-shell-bg, var(--lp-card-bg));
-  transform: translateY(-2px);
-  box-shadow: 0 12px 32px rgba(0,0,0,0.06);
-  z-index: 1;
-}
-.lp-pillar-icon {
-  width: 40px; height: 40px;
-  border-radius: 10px;
-  display: flex; align-items: center; justify-content: center;
-  background: rgba(139,92,246,0.08);
-  color: var(--lp-heading);
-  margin-bottom: 16px;
-}
-.lp-pillar-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--lp-heading);
-  margin-bottom: 8px;
-}
-.lp-pillar-desc {
-  font-size: 13px;
-  color: var(--lp-text);
-  line-height: 1.65;
-}
-@media(max-width:768px) { .lp-pillars-grid { grid-template-columns: 1fr; } }
+/* Compare */
+.c-s{max-width:500px;margin:0 auto;padding:3rem 1.5rem}
+.c-wrap{border:1px solid var(--lp-border);border-radius:10px;overflow:hidden;background:var(--lp-card-bg);margin-top:1rem}
+.c-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.c-th{padding:10px 14px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);border-bottom:1px solid var(--lp-border);text-align:left}
+.c-thc{text-align:center;width:18%}
+.c-ths{color:var(--lp-heading);background:rgba(139,92,246,0.04)}
+.c-tr{transition:background 0.1s}.c-tr:hover{background:rgba(139,92,246,0.02)}
+.c-td{padding:9px 14px;border-bottom:1px solid var(--lp-border);color:var(--lp-heading);font-size:12px}
+.c-tdc{text-align:center}
+.c-tds{background:rgba(139,92,246,0.03)}
+.c-tr:last-child .c-td{border-bottom:none}
+.c-x{color:var(--lp-subtle);opacity:0.25}
+.c-ck{color:#8b5cf6}
 
-/* ═══════════════════════
-   COMPARISON TABLE
-═══════════════════════ */
-.lp-compare-section {
-  padding: 5rem 1.5rem 6rem;
-  max-width: 640px;
-  margin: 0 auto;
-}
-.lp-compare-table-wrap {
-  margin-top: 2rem;
-  border: 1px solid var(--lp-border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--lp-card-bg);
-}
-.lp-compare-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-.lp-compare-th {
-  padding: 14px 20px;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--lp-subtle);
-  border-bottom: 1px solid var(--lp-border);
-}
-.lp-compare-th-feature { width: 60%; }
-.lp-compare-th-other { width: 20%; text-align: center; }
-.lp-compare-th-stryda {
-  width: 20%;
-  text-align: center;
-  color: var(--lp-heading);
-  background: rgba(139,92,246,0.04);
-}
-.lp-compare-row { transition: background 0.15s; }
-.lp-compare-row:hover { background: rgba(139,92,246,0.02); }
-.lp-compare-td {
-  padding: 13px 20px;
-  border-bottom: 1px solid var(--lp-border);
-}
-.lp-compare-td-feature {
-  color: var(--lp-heading);
-  font-weight: 400;
-}
-.lp-compare-td-other { text-align: center; }
-.lp-compare-td-stryda {
-  text-align: center;
-  background: rgba(139,92,246,0.03);
-}
-.lp-compare-row:last-child .lp-compare-td { border-bottom: none; }
-.lp-x-mark { color: #9c998f; opacity: 0.35; display: inline-block; }
-.lp-check-stryda { color: #8b5cf6; display: inline-block; }
-
-/* ═══════════════════════
-   BOTTOM CTA
-═══════════════════════ */
-.lp-cta-section {
-  position: relative;
-  padding: 6rem 1.5rem;
-  text-align: center;
-  overflow: hidden;
-  border-top: 1px solid var(--lp-border);
-}
-.lp-cta-glow {
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background:
-    radial-gradient(ellipse 70% 50% at 50% 80%, rgba(139,92,246,0.06) 0%, transparent 60%);
-}
-.lp-cta-h2 {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-size: clamp(1.8rem, 4vw, 2.8rem);
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  color: var(--lp-heading);
-  margin-bottom: 0.75rem;
-  position: relative;
-  z-index: 1;
-}
-.lp-cta-sub {
-  font-size: 14px;
-  color: var(--lp-text);
-  margin-bottom: 2rem;
-  position: relative;
-  z-index: 1;
-}
+/* CTA */
+.cta{padding:4rem 1.5rem;text-align:center;border-top:1px solid var(--lp-border)}
 `;
