@@ -7,6 +7,7 @@ import {
   signOut,
   onAuthStateChanged,
   updateProfile,
+  sendPasswordResetEmail,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
@@ -34,9 +35,11 @@ interface AuthState {
   loading: boolean;
   initializing: boolean;
   error: string | null;
+  resetSent: boolean;
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, name: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   guestLogin: () => Promise<void>;
   logout: () => Promise<void>;
   init: () => () => void;
@@ -63,6 +66,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   loading: false,
   initializing: true,
   error: null,
+  resetSent: false,
 
   init: () => {
     if (listenerRegistered) {
@@ -155,6 +159,20 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
+  resetPassword: async (email) => {
+    log('resetPassword', 'Sending reset email to', email);
+    set({ loading: true, error: null, resetSent: false });
+    try {
+      await sendPasswordResetEmail(auth, email);
+      log('resetPassword', 'Reset email sent to', email);
+      set({ resetSent: true, loading: false });
+    } catch (e: unknown) {
+      const msg = (e as Error).message;
+      log('resetPassword', 'ERROR:', msg);
+      set({ error: msg, loading: false });
+    }
+  },
+
   guestLogin: async () => {
     log('guestLogin', 'Starting anonymous sign-in...');
     set({ loading: true, error: null });
@@ -186,5 +204,5 @@ export const useAuthStore = create<AuthState>((set) => ({
     log('logout', 'Done');
   },
 
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, resetSent: false }),
 }));
