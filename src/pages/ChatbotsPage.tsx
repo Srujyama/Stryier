@@ -109,7 +109,7 @@ export default function ChatbotsPage() {
     if (activeFilter !== null && c.is_active !== activeFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return c.name.toLowerCase().includes(q) || c.instructions.toLowerCase().includes(q);
+      return (c.name || '').toLowerCase().includes(q) || (c.instructions || '').toLowerCase().includes(q);
     }
     return true;
   }).sort((a, b) => {

@@ -177,7 +177,7 @@ export default function CrmPage() {
 
   const filteredContacts = useMemo(() =>
     contacts
-      .filter(c => c.name.toLowerCase().includes(search.toLowerCase()) || c.email.toLowerCase().includes(search.toLowerCase()))
+      .filter(c => (c.name || '').toLowerCase().includes(search.toLowerCase()) || (c.email || '').toLowerCase().includes(search.toLowerCase()) || (c.company_name || '').toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => {
         switch (contactSortBy) {
           case 'name': return a.name.localeCompare(b.name);
