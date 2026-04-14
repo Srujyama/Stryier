@@ -209,7 +209,7 @@ export default function ApiGatewayPage() {
       if (statusFilter === 'inactive' && e.is_active) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
-        return e.name.toLowerCase().includes(q) || e.path.toLowerCase().includes(q);
+        return (e.name || '').toLowerCase().includes(q) || (e.path || '').toLowerCase().includes(q);
       }
       return true;
     })

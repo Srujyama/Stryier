@@ -406,9 +406,9 @@ export default function AuditPage() {
     if (filter) {
       const q = filter.toLowerCase();
       const matchesText =
-        l.resource_name.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q) ||
-        l.resource_type.toLowerCase().includes(q) ||
+        (l.resource_name || '').toLowerCase().includes(q) ||
+        (l.action || '').toLowerCase().includes(q) ||
+        (l.resource_type || '').toLowerCase().includes(q) ||
         (l.user_email?.toLowerCase().includes(q) ?? false);
       if (!matchesText) return false;
     }

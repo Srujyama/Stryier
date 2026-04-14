@@ -260,10 +260,10 @@ function ActiveDeployments({
     .filter(d => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
-      return (d.resource_name || d.resource_id).toLowerCase().includes(q)
-        || d.status.toLowerCase().includes(q)
-        || d.deploy_target.toLowerCase().includes(q)
-        || d.region.toLowerCase().includes(q);
+      return (d.resource_name || d.resource_id || '').toLowerCase().includes(q)
+        || (d.status || '').toLowerCase().includes(q)
+        || (d.deploy_target || '').toLowerCase().includes(q)
+        || (d.region || '').toLowerCase().includes(q);
     })
     .sort((a, b) => {
       switch (sortBy) {

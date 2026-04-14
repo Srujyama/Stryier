@@ -186,7 +186,7 @@ export default function TemplatesPage() {
       const staticFiltered = ALL_STATIC_TEMPLATES
         .filter(t => productType === 'all' || t.product === productType)
         .filter(t => !selectedCat || t.category === selectedCat)
-        .filter(t => !q || t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q));
+        .filter(t => !q || (t.name || '').toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q));
       results.push(...staticFiltered);
     }
 

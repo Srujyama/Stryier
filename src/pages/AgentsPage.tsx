@@ -105,7 +105,7 @@ export default function AgentsPage() {
     if (statusFilter && a.status !== statusFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return a.name.toLowerCase().includes(q) || a.goal.toLowerCase().includes(q);
+      return (a.name || '').toLowerCase().includes(q) || (a.goal || '').toLowerCase().includes(q);
     }
     return true;
   }).sort((a, b) => {

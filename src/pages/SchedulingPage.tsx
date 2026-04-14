@@ -139,7 +139,7 @@ export default function SchedulingPage() {
       if (pageStatusFilter === 'inactive' && p.is_active) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
+        return (p.name || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q) || (p.slug || '').toLowerCase().includes(q);
       }
       return true;
     })
@@ -158,7 +158,7 @@ export default function SchedulingPage() {
       if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return b.guest_name.toLowerCase().includes(q) || b.guest_email.toLowerCase().includes(q);
+        return (b.guest_name || '').toLowerCase().includes(q) || (b.guest_email || '').toLowerCase().includes(q);
       }
       return true;
     });
