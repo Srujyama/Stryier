@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Chatbot, ChatbotConversation, ChatbotFeedback, ChatbotModerationLog, UserProviderKey, new_id
 from auth import get_current_user
-from ai_service import call_ai
+from ai_service import call_ai, check_ai_access
 from moderation import moderate_message
 
 # ── Validation constants ──
@@ -39,7 +39,6 @@ async def generate_chatbot(
     db: AsyncSession = Depends(get_db),
 ):
     """AI generates a chatbot configuration from a description."""
-    from ai_service import check_ai_access
     description = req.get("description", "").strip()
     if not description:
         raise HTTPException(status_code=400, detail="Description is required")
