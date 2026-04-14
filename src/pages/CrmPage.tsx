@@ -168,7 +168,17 @@ export default function CrmPage() {
         setLoadError(prev => prev || 'Failed to load deals');
         return [] as Deal[];
       }),
-    ]).then(([c, co, d]) => { setContacts(c); setCompanies(co); setDeals(d); })
+    ]).then(async ([c, co, d]) => {
+      // Fall back to Firestore demo data for guest/new users
+      if (c.length === 0 || co.length === 0) {
+        try {
+          const { getAllDocs } = await import('../api/firestoreApi');
+          if (c.length === 0) { const firestoreContacts = await getAllDocs<Contact>('contacts'); if (firestoreContacts.length > 0) c = firestoreContacts; }
+          if (co.length === 0) { const firestoreCompanies = await getAllDocs<Company>('companies'); if (firestoreCompanies.length > 0) co = firestoreCompanies; }
+        } catch { /* ignore */ }
+      }
+      setContacts(c); setCompanies(co); setDeals(d);
+    })
       .catch((e) => { setLoadError((e as Error).message || 'Failed to load CRM data'); })
       .finally(() => setLoading(false));
   };

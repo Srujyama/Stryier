@@ -156,6 +156,113 @@ export const DEMO_TEMPLATES: TemplateOut[] = [
   ...EXTRA_TEMPLATES,
 ];
 
+// ── Chatbots ──
+export const DEMO_CHATBOTS = [
+  {
+    id: 'cb-support', name: 'Support Bot', instructions: 'You are a friendly customer support agent for a SaaS company. Answer questions about billing, features, and troubleshooting. Be concise and helpful. If you don\'t know the answer, say so and offer to escalate.',
+    model: 'claude-sonnet-4-20250514', is_active: true, welcome_message: 'Hi! How can I help you today?',
+    knowledge_text: 'Our product has three plans: Free ($0), Cloud ($5/mo), and Self-Hosted ($10/mo). Refunds are available within 30 days. Support hours: Mon-Fri 9am-5pm EST.',
+    primary_color: '#8b5cf6', conversation_count: 47, max_tokens: 1024, temperature: 0.7,
+    created_at: ago(336), updated_at: ago(4),
+  },
+  {
+    id: 'cb-sales', name: 'Sales Assistant', instructions: 'You are a knowledgeable sales assistant. Help visitors understand the product, answer pricing questions, and guide them to the right plan. Be persuasive but honest.',
+    model: 'gpt-4o', is_active: true, welcome_message: 'Welcome! Looking to automate your AI workflows?',
+    knowledge_text: '', primary_color: '#3b82f6', conversation_count: 23, max_tokens: 1024, temperature: 0.8,
+    created_at: ago(200), updated_at: ago(12),
+  },
+  {
+    id: 'cb-internal', name: 'HR Policy Bot', instructions: 'You are an internal HR assistant. Answer employee questions about PTO, benefits, expenses, and company policies. Always cite the relevant policy section.',
+    model: 'claude-sonnet-4-20250514', is_active: false, welcome_message: 'Hi! I can help with HR and policy questions.',
+    knowledge_text: 'PTO: 20 days/year. Sick leave: 10 days. Remote work: up to 3 days/week. Expense limit: $500 without manager approval.',
+    primary_color: '#10b981', conversation_count: 8, max_tokens: 512, temperature: 0.5,
+    created_at: ago(100), updated_at: ago(48),
+  },
+];
+
+// ── Agents ──
+export const DEMO_AGENTS = [
+  {
+    id: 'agent-inbox', name: 'Inbox Monitor', goal: 'Monitor support inbox and auto-triage tickets by urgency and category',
+    instructions: 'Check the support inbox every 15 minutes. Classify each new ticket as bug, feature request, billing, or general. Assign priority (P0-P3) based on keywords and sentiment. Post a summary to #support-triage on Slack.',
+    model: 'claude-sonnet-4-20250514', status: 'idle' as const, enabled_tools: ['email_read', 'slack_post', 'db_query'],
+    require_approval: true, max_actions: 20, cost_limit: 1.00,
+    last_run_at: ago(0.5), created_at: ago(400), trigger_type: 'schedule', cron_expression: '*/15 * * * *',
+  },
+  {
+    id: 'agent-research', name: 'Competitor Researcher', goal: 'Weekly competitive analysis of top 5 competitors',
+    instructions: 'Every Monday, research competitor websites, blogs, and social media for product updates, pricing changes, and new features. Compile a structured report and save to the knowledge base.',
+    model: 'claude-sonnet-4-20250514', status: 'idle' as const, enabled_tools: ['web_search', 'file_write', 'slack_post'],
+    require_approval: false, max_actions: 50, cost_limit: 5.00,
+    last_run_at: ago(48), created_at: ago(300), trigger_type: 'schedule', cron_expression: '0 9 * * 1',
+  },
+];
+
+// ── Tables ──
+export const DEMO_TABLES = [
+  {
+    id: 'tbl-leads', name: 'Customer Leads', description: 'Inbound leads from website and campaigns',
+    fields: [
+      { id: 'f1', name: 'name', type: 'text' },
+      { id: 'f2', name: 'email', type: 'email' },
+      { id: 'f3', name: 'company', type: 'text' },
+      { id: 'f4', name: 'score', type: 'number' },
+      { id: 'f5', name: 'status', type: 'text' },
+    ],
+    row_count: 142, created_at: ago(500), updated_at: ago(2),
+  },
+  {
+    id: 'tbl-feedback', name: 'Product Feedback', description: 'User feedback from surveys and support',
+    fields: [
+      { id: 'f1', name: 'user', type: 'text' },
+      { id: 'f2', name: 'rating', type: 'number' },
+      { id: 'f3', name: 'comment', type: 'text' },
+      { id: 'f4', name: 'category', type: 'text' },
+    ],
+    row_count: 89, created_at: ago(350), updated_at: ago(8),
+  },
+];
+
+// ── Forms ──
+export const DEMO_FORMS = [
+  {
+    id: 'frm-contact', name: 'Contact Us', description: 'Public contact form on the website',
+    slug: 'contact', is_active: true, submission_count: 234,
+    fields: [
+      { id: 'f1', name: 'Name', type: 'text', required: true },
+      { id: 'f2', name: 'Email', type: 'email', required: true },
+      { id: 'f3', name: 'Message', type: 'textarea', required: true },
+    ],
+    created_at: ago(600), updated_at: ago(1),
+  },
+  {
+    id: 'frm-bug', name: 'Bug Report', description: 'Internal bug reporting form',
+    slug: 'bug-report', is_active: true, submission_count: 67,
+    fields: [
+      { id: 'f1', name: 'Title', type: 'text', required: true },
+      { id: 'f2', name: 'Severity', type: 'select', required: true },
+      { id: 'f3', name: 'Steps to Reproduce', type: 'textarea', required: true },
+    ],
+    created_at: ago(400), updated_at: ago(24),
+  },
+];
+
+// ── CRM Contacts ──
+export const DEMO_CONTACTS = [
+  { id: 'ct-1', name: 'Sarah Chen', email: 'sarah@acme.com', phone: '+1-555-0101', company_name: 'Acme Corp', title: 'VP of Engineering', status: 'active', created_at: ago(200) },
+  { id: 'ct-2', name: 'James Wilson', email: 'james@globex.io', phone: '+1-555-0102', company_name: 'Globex Industries', title: 'CTO', status: 'active', created_at: ago(180) },
+  { id: 'ct-3', name: 'Maria Garcia', email: 'maria@techstart.co', phone: '+1-555-0103', company_name: 'TechStart', title: 'Head of Product', status: 'lead', created_at: ago(72) },
+  { id: 'ct-4', name: 'Alex Kim', email: 'alex@dataflow.dev', phone: '', company_name: 'DataFlow', title: 'Senior Engineer', status: 'active', created_at: ago(48) },
+  { id: 'ct-5', name: 'Priya Patel', email: 'priya@cloudnine.io', phone: '+1-555-0105', company_name: 'CloudNine', title: 'CEO', status: 'lead', created_at: ago(24) },
+];
+
+export const DEMO_COMPANIES = [
+  { id: 'co-1', name: 'Acme Corp', domain: 'acme.com', industry: 'SaaS', size: '200-500', contact_count: 1, deal_value: 45000, created_at: ago(200) },
+  { id: 'co-2', name: 'Globex Industries', domain: 'globex.io', industry: 'Manufacturing', size: '1000+', contact_count: 1, deal_value: 120000, created_at: ago(180) },
+  { id: 'co-3', name: 'TechStart', domain: 'techstart.co', industry: 'Startup', size: '10-50', contact_count: 1, deal_value: 8000, created_at: ago(72) },
+];
+
+// ── Memories ──
 export const DEMO_MEMORIES: MemoryOut[] = [
   { id: 'm1', type: 'user', content: 'Acme Corp prefers email over Slack for refund notifications. Contact: sarah@acme.com', tags: ['customer-pref', 'acme-corp'], workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', created_at: ago(2), relevance: 0.95 },
   { id: 'm2', type: 'agent', content: 'Order #4821 was flagged for manual review due to amount exceeding $200. Approved by ops team.', tags: ['refund', 'high-value'], workflow_id: 'wf-refund', workflow_name: 'Customer Refund Agent', created_at: ago(5), relevance: 0.88 },
