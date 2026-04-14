@@ -90,10 +90,17 @@ export default function ChatbotsPage() {
     setLoading(true);
     setError(null);
     apiFetch<Chatbot[] | { items: Chatbot[] }>('/api/chatbots')
-      .then(data => setItems(Array.isArray(data) ? data : data.items ?? []))
+      .then(data => {
+        const list = Array.isArray(data) ? data : data.items ?? [];
+        if (list.length > 0) { setItems(list); return; }
+        // Fall back to Firestore demo data for guest/new users
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<Chatbot>('chatbots')).then(docs => { if (docs.length > 0) setItems(docs); }).catch(() => {});
+      })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load chatbots');
         setItems([]);
+        // Try Firestore fallback
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<Chatbot>('chatbots')).then(docs => { if (docs.length > 0) { setItems(docs); setError(null); } }).catch(() => {});
         if (import.meta.env.DEV) console.error('[Chatbots] fetch failed:', e);
       })
       .finally(() => setLoading(false));

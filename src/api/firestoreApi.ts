@@ -69,7 +69,7 @@ function normalizeDates<T extends Record<string, unknown>>(data: T): T {
 }
 
 /** Get all docs from a user-scoped collection */
-async function getAllDocs<T>(sub: string): Promise<T[]> {
+export async function getAllDocs<T>(sub: string): Promise<T[]> {
   const snap = await getDocs(userCol(sub));
   return snap.docs.map(d => normalizeDates({ id: d.id, ...d.data() }) as T);
 }
@@ -1528,6 +1528,8 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
   const {
     DEMO_WORKFLOWS, DEMO_RUNS, DEMO_APPROVALS,
     DEMO_BUDGET, DEMO_MEMORIES,
+    DEMO_CHATBOTS, DEMO_AGENTS, DEMO_TABLES, DEMO_FORMS,
+    DEMO_CONTACTS, DEMO_COMPANIES,
   } = await import('../stores/demoData');
 
   // Step 4: Seed subcollection data in a batch (no user profile doc in here)
@@ -1545,6 +1547,24 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
   batch.set(doc(db, 'users', uid, 'budget', 'config'), { ...DEMO_BUDGET });
   for (const mem of DEMO_MEMORIES) {
     batch.set(doc(db, 'users', uid, 'memories', mem.id), { ...mem });
+  }
+  for (const cb of DEMO_CHATBOTS) {
+    batch.set(doc(db, 'users', uid, 'chatbots', cb.id), { ...cb });
+  }
+  for (const agent of DEMO_AGENTS) {
+    batch.set(doc(db, 'users', uid, 'agents', agent.id), { ...agent });
+  }
+  for (const tbl of DEMO_TABLES) {
+    batch.set(doc(db, 'users', uid, 'tables', tbl.id), { ...tbl });
+  }
+  for (const frm of DEMO_FORMS) {
+    batch.set(doc(db, 'users', uid, 'forms', frm.id), { ...frm });
+  }
+  for (const ct of DEMO_CONTACTS) {
+    batch.set(doc(db, 'users', uid, 'contacts', ct.id), { ...ct });
+  }
+  for (const co of DEMO_COMPANIES) {
+    batch.set(doc(db, 'users', uid, 'companies', co.id), { ...co });
   }
 
   await batch.commit();

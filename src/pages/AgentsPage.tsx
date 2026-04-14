@@ -87,10 +87,15 @@ export default function AgentsPage() {
     setLoading(true);
     setError(null);
     apiFetch<{ agents: Agent[]; total: number } | Agent[]>('/api/agents')
-      .then(res => setAgents(Array.isArray(res) ? res : res.agents ?? []))
+      .then(res => {
+        const list = Array.isArray(res) ? res : res.agents ?? [];
+        if (list.length > 0) { setAgents(list); return; }
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<Agent>('agents')).then(docs => { if (docs.length > 0) setAgents(docs); }).catch(() => {});
+      })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load agents');
         setAgents([]);
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<Agent>('agents')).then(docs => { if (docs.length > 0) { setAgents(docs); setError(null); } }).catch(() => {});
         if (import.meta.env.DEV) console.error('[AgentsPage] Fetch error:', e);
       })
       .finally(() => setLoading(false));
