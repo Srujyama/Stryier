@@ -80,10 +80,15 @@ export default function TablesPage() {
     setLoading(true);
     setError(null);
     apiFetch<{ tables: TableItem[]; total: number } | TableItem[]>('/api/tables')
-      .then(res => setTables(Array.isArray(res) ? res : res.tables ?? []))
+      .then(res => {
+        const list = Array.isArray(res) ? res : res.tables ?? [];
+        if (list.length > 0) { setTables(list); return; }
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<TableItem>('tables')).then(docs => { if (docs.length > 0) setTables(docs); }).catch(() => {});
+      })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load tables');
         setTables([]);
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<TableItem>('tables')).then(docs => { if (docs.length > 0) { setTables(docs); setError(null); } }).catch(() => {});
         if (import.meta.env.DEV) console.error('[Tables] Fetch error:', e);
       })
       .finally(() => setLoading(false));

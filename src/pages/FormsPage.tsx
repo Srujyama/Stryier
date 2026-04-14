@@ -84,10 +84,15 @@ export default function FormsPage() {
     setLoading(true);
     setError(null);
     apiFetch<{ forms: FormItem[]; total: number } | FormItem[]>('/api/forms')
-      .then(res => setItems(Array.isArray(res) ? res : res.forms ?? []))
+      .then(res => {
+        const list = Array.isArray(res) ? res : res.forms ?? [];
+        if (list.length > 0) { setItems(list); return; }
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<FormItem>('forms')).then(docs => { if (docs.length > 0) setItems(docs); }).catch(() => {});
+      })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load forms');
         setItems([]);
+        import('../api/firestoreApi').then(({ getAllDocs }) => getAllDocs<FormItem>('forms')).then(docs => { if (docs.length > 0) { setItems(docs); setError(null); } }).catch(() => {});
         if (import.meta.env.DEV) console.error('[Forms] Fetch error:', e);
       })
       .finally(() => setLoading(false));
