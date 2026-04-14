@@ -152,7 +152,7 @@ export default function KnowledgePage() {
   const tree = buildTree(pages);
 
   const searchResults = searchQuery.trim()
-    ? pages.filter(p => p.title.toLowerCase().includes(searchQuery.toLowerCase()) || p.content.toLowerCase().includes(searchQuery.toLowerCase()))
+    ? pages.filter(p => (p.title || '').toLowerCase().includes(searchQuery.toLowerCase()) || (p.content || '').toLowerCase().includes(searchQuery.toLowerCase()))
     : [];
 
   const handleExportPages = () => {
