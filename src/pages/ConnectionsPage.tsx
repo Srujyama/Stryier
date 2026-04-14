@@ -44,7 +44,7 @@ export default function ConnectionsPage() {
   const [apiKeyModal, setApiKeyModal] = useState<CatalogApp | null>(null);
   const [apiKeyValue, setApiKeyValue] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [sortBy, setSortBy] = useState<'name' | 'category' | 'actions' | 'triggers'>('name');
 
   const showToast = (type: 'success' | 'error', msg: string) => {

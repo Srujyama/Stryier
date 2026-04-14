@@ -134,7 +134,7 @@ export default function WorkflowEditorPage() {
 
   // Refs for cleanup / race-condition protection
   const mountedRef = useRef(true);
-  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const currentRef = useRef(current);
   currentRef.current = current;
 

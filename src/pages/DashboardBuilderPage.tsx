@@ -133,7 +133,7 @@ export default function DashboardBuilderPage() {
   const [showAddWidget, setShowAddWidget] = useState(false);
   const [editingWidget, setEditingWidget] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
