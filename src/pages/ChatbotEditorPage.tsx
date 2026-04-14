@@ -1349,7 +1349,10 @@ export default function ChatbotEditorPage() {
                     <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Loading...
                   </div>
                 ) : conversations.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-4 text-center">No conversations found.</p>
+                  <div className="text-center py-6">
+                    <p className="text-xs text-muted-foreground">No conversations found.</p>
+                    <p className="text-[10px] text-muted-foreground/60 mt-1">Conversations appear when users chat with your deployed bot. Deploy the chatbot and embed it on your site to start collecting conversations.</p>
+                  </div>
                 ) : (
                   <div className="space-y-2 max-h-[400px] overflow-y-auto">
                     {conversations.map(conv => (

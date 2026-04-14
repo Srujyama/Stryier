@@ -608,6 +608,7 @@ export default function ApiGatewayPage() {
                   <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                     <Activity size={24} className="opacity-30 mb-2" aria-hidden="true" />
                     <p className="text-xs">No invocation logs yet</p>
+                    <p className="text-[10px] text-muted-foreground/60 mt-1 max-w-xs text-center">Logs appear when external services call this endpoint. Use the Try It panel above to send a test request.</p>
                   </div>
                 ) : (
                   logs.map(log => (
