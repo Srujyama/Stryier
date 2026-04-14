@@ -7,13 +7,16 @@ import {
   ShieldAlert, Lock, X, Plus,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
-import { authedFetch as apiFetch } from '../lib/authedFetch';
+import { authedFetch as apiFetch, waitForAuth } from '../lib/authedFetch';
+import { auth } from '../lib/firebase';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { AgentDeployPanel } from '../components/common/IntegrationSnippets';
+
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
 
 // ── Types ──
 
@@ -425,6 +428,7 @@ export default function AgentEditorPage() {
     if (!id || exporting) return;
     setExporting(true);
     try {
+      await waitForAuth();
       const user = auth.currentUser;
       const token = user ? await user.getIdToken() : null;
       const res = await fetch(`${BASE_URL}/api/agents/${id}/export`, {

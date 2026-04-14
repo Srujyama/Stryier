@@ -131,7 +131,7 @@ export default function FormBuilderPage() {
   // Drag state
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
