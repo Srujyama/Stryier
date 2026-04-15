@@ -33,10 +33,52 @@ const frameworks: Framework[] = [
   { name: 'EU AI Act', badge: 'EU', percent: 0, met: 0, total: 36, label: 'requirements', status: 'In Progress', deadline: 'Aug 2, 2026' },
   { name: 'NIST AI RMF', badge: 'NIST', percent: 0, met: 0, total: 50, label: 'controls', status: 'In Progress' },
   { name: 'ISO 42001', badge: 'ISO', percent: 0, met: 0, total: 40, label: 'controls', status: 'In Progress' },
-  { name: 'Colorado SB24-205', badge: 'CO', percent: 0, met: 0, total: 12, label: 'requirements', status: 'In Progress', deadline: 'Jun 30, 2026' },
+  { name: 'Colorado SB24-205', badge: 'CO', percent: 0, met: 0, total: 18, label: 'requirements', status: 'In Progress', deadline: 'Jun 30, 2026' },
   { name: 'SOC 2 Type II', badge: 'SOC2', percent: 0, met: 0, total: 70, label: 'controls', status: 'In Progress' },
   { name: 'GDPR (AI provisions)', badge: 'GDPR', percent: 0, met: 0, total: 20, label: 'requirements', status: 'In Progress' },
 ];
+
+/* Colorado SB24-205 detailed requirements checklist */
+interface Requirement {
+  id: string;
+  section: string;
+  text: string;
+  category: 'developer' | 'deployer' | 'both';
+}
+
+const COLORADO_REQUIREMENTS: Requirement[] = [
+  // Developer obligations
+  { id: 'co-1', section: 'Developer: Documentation', text: 'Provide model card describing system architecture, training objectives, performance benchmarks, and intended uses', category: 'developer' },
+  { id: 'co-2', section: 'Developer: Documentation', text: 'Provide dataset card detailing data origin, structure, curation, and governance', category: 'developer' },
+  { id: 'co-3', section: 'Developer: Documentation', text: 'Document known limitations and harmful use cases', category: 'developer' },
+  { id: 'co-4', section: 'Developer: Documentation', text: 'Document performance evaluation methods for fairness and bias mitigation', category: 'developer' },
+  { id: 'co-5', section: 'Developer: Disclosure', text: 'Notify Colorado AG and all known deployers within 90 days of discovering algorithmic discrimination', category: 'developer' },
+  { id: 'co-6', section: 'Developer: Disclosure', text: 'Make publicly available statement summarizing types of high-risk AI systems developed', category: 'developer' },
+  // Deployer obligations
+  { id: 'co-7', section: 'Deployer: Impact Assessment', text: 'Conduct impact assessment before deployment, annually, and within 90 days of substantial modifications', category: 'deployer' },
+  { id: 'co-8', section: 'Deployer: Impact Assessment', text: 'Document analysis of whether system poses risk of algorithmic discrimination', category: 'deployer' },
+  { id: 'co-9', section: 'Deployer: Impact Assessment', text: 'Document risk mitigation strategies and post-deployment monitoring plan', category: 'deployer' },
+  { id: 'co-10', section: 'Deployer: Risk Management', text: 'Implement risk management policy aligned with NIST AI RMF, ISO 42001, or AG-designated standard', category: 'deployer' },
+  { id: 'co-11', section: 'Deployer: Risk Management', text: 'Document personnel roles, procedures, and post-deployment oversight', category: 'deployer' },
+  { id: 'co-12', section: 'Deployer: Consumer Notice', text: 'Notify consumers in plain language at or before making consequential decisions using AI', category: 'deployer' },
+  { id: 'co-13', section: 'Deployer: Consumer Notice', text: 'Disclosure must include AI system purpose, nature of decision, system description, and contact info', category: 'deployer' },
+  { id: 'co-14', section: 'Deployer: Consumer Rights', text: 'Provide opt-out options for automated profiling', category: 'deployer' },
+  { id: 'co-15', section: 'Deployer: Consumer Rights', text: 'Offer human review of adverse decisions unless delay risks individual safety', category: 'deployer' },
+  { id: 'co-16', section: 'Deployer: Consumer Rights', text: 'Allow consumers to correct personal data used by AI system', category: 'deployer' },
+  { id: 'co-17', section: 'Deployer: Records', text: 'Maintain all assessments, policies, and communications for 3 years after final deployment', category: 'deployer' },
+  { id: 'co-18', section: 'Deployer: Annual Review', text: 'Annually review all high-risk AI deployments and update impact assessments', category: 'deployer' },
+];
+
+/* Framework detail data — maps framework badge to its requirements */
+const FRAMEWORK_DETAILS: Record<string, { description: string; enforcement: string; penalties: string; scope: string; requirements: Requirement[] }> = {
+  CO: {
+    description: 'Colorado Consumer Protections for Artificial Intelligence Act. Requires developers and deployers of high-risk AI systems to use reasonable care to protect consumers from algorithmic discrimination in consequential decisions.',
+    enforcement: 'Enforced by the Colorado Attorney General. 60-day cure period for violations. No private right of action.',
+    penalties: 'Violations classified as unfair trade practice under Colorado Consumer Protection Act. Penalties include injunctive relief and civil penalties.',
+    scope: 'AI systems making or influencing consequential decisions in: employment, education, housing, healthcare, insurance, financial services, government services, legal services.',
+    requirements: COLORADO_REQUIREMENTS,
+  },
+};
 
 /* Events will be populated from real compliance activity */
 const recentEvents: ComplianceEvent[] = [];
