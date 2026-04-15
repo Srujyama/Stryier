@@ -109,6 +109,12 @@ async def init_db():
                 ("escalations", "execution_state", "TEXT DEFAULT '{}'"),
                 ("escalations", "notification_sent", "BOOLEAN DEFAULT 0"),
                 ("escalations", "notification_channels", "TEXT DEFAULT '[]'"),
+                # Audit report columns
+                ("audit_reports", "governance_score", "INTEGER DEFAULT 0"),
+                ("audit_reports", "status", "TEXT DEFAULT 'generated'"),
+                # Slack config columns
+                ("slack_configs", "test_sent", "BOOLEAN DEFAULT 0"),
+                ("slack_configs", "enabled", "BOOLEAN DEFAULT 1"),
             ]
             for table, column, col_type in migrations:
                 try:
