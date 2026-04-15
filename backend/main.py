@@ -72,6 +72,8 @@ from routes_escalations import router as escalations_router
 from routes_ledger import router as ledger_router
 from routes_platform_connectors import router as platform_connectors_router
 from routes_seed import router as seed_router
+from routes_audit_report import router as audit_report_router
+from routes_slack import router as slack_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -288,6 +290,8 @@ app.include_router(escalations_router)
 app.include_router(ledger_router)
 app.include_router(platform_connectors_router)
 app.include_router(seed_router)
+app.include_router(audit_report_router)
+app.include_router(slack_router)
 
 
 @app.get("/api/health")
