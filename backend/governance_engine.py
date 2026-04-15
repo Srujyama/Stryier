@@ -24,10 +24,70 @@ from models import (
     AuthorizationScope,
     Escalation,
     Agent,
+    User,
     new_id,
 )
 
 logger = logging.getLogger(__name__)
+
+# ── Hard rule constants (non-overridable) ──
+
+SELF_MODIFY_ACTIONS = {"modify_own_scope", "modify_scope", "update_scope"}
+
+FINANCIAL_KEYWORDS = {"payment", "refund", "transfer", "payout", "charge", "subscription"}
+
+AGENT_SPAWN_KEYWORDS = {"create_agent", "spawn_agent"}
+
+
+# ── Agent reputation ──
+
+
+def compute_reputation_tier(agent) -> str:
+    """Compute an agent's reputation tier based on compliance_score and total_actions."""
+    score = getattr(agent, "compliance_score", 100)
+    actions = getattr(agent, "total_actions", 0)
+    if actions < 50:
+        return "new"
+    if actions < 200 and score >= 90:
+        return "established"
+    if actions < 500 and score >= 95:
+        return "trusted"
+    if actions < 1000 and score >= 98:
+        return "verified"
+    if actions >= 1000 and score >= 99:
+        return "certified"
+    # Degraded tiers if score drops
+    if score < 70:
+        return "new"  # reset if too many violations
+    if score < 85:
+        return "established"
+    return "trusted"
+
+
+async def _update_agent_reputation(db: AsyncSession, agent, result: str):
+    """Update agent compliance_score, total_actions, total_violations, and reputation_tier."""
+    if not agent:
+        return
+
+    agent.total_actions = (agent.total_actions or 0) + 1
+
+    score = agent.compliance_score if agent.compliance_score is not None else 100
+    if result in ("authorized", "auto_approved"):
+        score = min(100, score + 0.1)
+    elif result == "escalated":
+        pass  # no change
+    elif result == "denied":
+        score -= 1
+        agent.total_violations = (agent.total_violations or 0) + 1
+    elif result == "scope_violation":
+        score -= 5
+        agent.total_violations = (agent.total_violations or 0) + 1
+    elif result == "budget_exceeded":
+        score -= 3
+        agent.total_violations = (agent.total_violations or 0) + 1
+
+    agent.compliance_score = max(0, int(score)) if score == int(score) else max(0, round(score, 1))
+    agent.reputation_tier = compute_reputation_tier(agent)
 
 
 # ── Integrity hashing ──
@@ -171,7 +231,45 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent,
             )
+
+    # ── 1b. Hard rules (non-overridable, checked BEFORE scope evaluation) ──
+
+    # Hard rule 1: Agents cannot modify their own scope
+    if action_type in SELF_MODIFY_ACTIONS:
+        result, reason = "denied", "An agent cannot modify its own authorization scope. This is a permanent architectural constraint."
+        return await _finalize(
+            db, user_id, agent_id, agent_name, action_type, action_detail,
+            result, reason, scope_id, policy_id, cost_estimate, tokens,
+            model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent,
+        )
+
+    # Hard rule 2: Financial money-movement always requires human approval
+    action_category = action_detail.get("category", "").lower() if isinstance(action_detail, dict) else ""
+    action_type_lower = action_type.lower()
+    is_financial = action_category == "financial"
+    has_money_keyword = any(kw in action_type_lower for kw in FINANCIAL_KEYWORDS)
+    force_financial_escalation = is_financial and has_money_keyword
+
+    # Hard rule 3: Delete actions blocked on non-enterprise plans
+    if "delete" in action_type_lower:
+        # Look up user plan
+        user_result = await db.execute(select(User).where(User.id == user_id))
+        user_obj = user_result.scalar_one_or_none()
+        user_plan = (user_obj.plan or "free").lower() if user_obj else "free"
+        if user_plan not in ("enterprise", "compliance"):
+            result, reason = "denied", "Destructive actions require Compliance tier or higher."
+            return await _finalize(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                result, reason, scope_id, policy_id, cost_estimate, tokens,
+                model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent,
+            )
+
+    # Hard rule 4: Agent self-spawning requires approval
+    force_spawn_escalation = any(kw in action_type_lower for kw in AGENT_SPAWN_KEYWORDS)
 
     # ── 2. Find the agent's assigned scope (or user's default scope) ──
     scope = None
@@ -209,6 +307,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent,
         )
 
     scope_id = scope.id
@@ -225,6 +324,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
         )
 
     permission = matched_rule.get("permission", "deny")
@@ -235,6 +335,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
         )
 
     # ── 4. Check per-rule cost limit ──
@@ -253,6 +354,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
         )
 
     # ── 5. Check cost caps (per-run, daily, monthly) ──
@@ -268,6 +370,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
         )
 
     daily_cap = cost_caps.get("daily")
@@ -287,6 +390,7 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
             )
 
     monthly_cap = cost_caps.get("monthly")
@@ -306,6 +410,7 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
             )
 
     # ── 6. Apply permission decision ──
@@ -320,6 +425,26 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+        )
+
+    # ── 6b. Apply hard rule escalation overrides ──
+    if force_financial_escalation or force_spawn_escalation:
+        if force_financial_escalation:
+            result = "escalated"
+            reason = f"Financial money-movement action '{action_type}' always requires human approval"
+        else:
+            result = "escalated"
+            reason = f"Agent spawning action '{action_type}' requires human approval"
+        escalation_id = await _create_escalation(
+            db, user_id, agent_id, agent_name, action_type, action_detail,
+            reason, new_id(),
+        )
+        return await _finalize(
+            db, user_id, agent_id, agent_name, action_type, action_detail,
+            result, reason, scope_id, policy_id, cost_estimate, tokens,
+            model, source_platform, ip_address, start_time, escalation_id,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
         )
 
     # auto_approve — action is authorized
@@ -328,6 +453,7 @@ async def evaluate_action(
         db, user_id, agent_id, agent_name, action_type, action_detail,
         result, reason, scope_id, policy_id, cost_estimate, tokens,
         model, source_platform, ip_address, start_time, escalation_id,
+        agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
     )
 
 
@@ -380,12 +506,26 @@ async def _finalize(
     ip_address: str,
     start_time: float,
     escalation_id: Optional[str],
+    *,
+    agent=None,
+    scope_rules: Optional[list] = None,
+    scope_cost_caps: Optional[dict] = None,
 ) -> dict:
-    """Write the ledger entry, compute integrity hash, commit, and return."""
+    """Write the ledger entry, compute integrity hash, update reputation, commit, and return."""
     duration_ms = int((time.monotonic() - start_time) * 1000)
     entry_id = new_id()
 
     input_hash = compute_input_hash(action_detail)
+
+    # Build scope snapshot for audit integrity
+    scope_snapshot = {}
+    if scope_rules is not None or scope_cost_caps is not None:
+        scope_snapshot = {
+            "scope_id": scope_id,
+            "rules": scope_rules or [],
+            "cost_caps": scope_cost_caps or {},
+            "captured_at": datetime.now(timezone.utc).isoformat(),
+        }
 
     # Build entry dict for integrity hash computation
     entry_dict = {
@@ -418,6 +558,7 @@ async def _finalize(
         integrity_hash=integrity_hash,
         source_platform=source_platform,
         ip_address=ip_address,
+        scope_snapshot=scope_snapshot,
         created_at=entry_dict["created_at"],
     )
     db.add(ledger_entry)
@@ -431,6 +572,9 @@ async def _finalize(
             .where(Escalation.id == escalation_id)
             .values(ledger_entry_id=entry_id)
         )
+
+    # Update agent reputation
+    await _update_agent_reputation(db, agent, result)
 
     await db.commit()
 
