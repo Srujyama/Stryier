@@ -70,6 +70,8 @@ from routes_webhook_governance import router as webhook_governance_router
 from routes_scopes import router as scopes_router
 from routes_escalations import router as escalations_router
 from routes_ledger import router as ledger_router
+from routes_platform_connectors import router as platform_connectors_router
+from routes_seed import router as seed_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -284,6 +286,8 @@ app.include_router(webhook_governance_router)
 app.include_router(scopes_router)
 app.include_router(escalations_router)
 app.include_router(ledger_router)
+app.include_router(platform_connectors_router)
+app.include_router(seed_router)
 
 
 @app.get("/api/health")
