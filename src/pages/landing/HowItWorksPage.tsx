@@ -117,9 +117,10 @@ const CSS = `
 .hw-sub{font-size:15px;line-height:1.6;color:var(--lp-text);max-width:520px;margin:0 auto}
 
 /* Steps */
-.hw-steps{max-width:1080px;margin:0 auto;padding:2rem 2rem 3rem}
-.hw-step{display:flex;gap:14px;padding:16px 0;border-bottom:1px solid var(--lp-border);position:relative}
-.hw-step:last-child{border-bottom:none}
+.hw-steps{max-width:1080px;margin:0 auto;padding:2rem 2rem 3rem;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){.hw-steps{grid-template-columns:1fr}}
+.hw-step{display:flex;gap:14px;padding:20px;border:1px solid var(--lp-border);border-radius:10px;background:var(--lp-card-bg);transition:background 0.15s}
+.hw-step:hover{background:var(--lp-bg)}
 .hw-num{width:28px;height:28px;border-radius:50%;background:rgba(59,130,246,0.08);color:#3b82f6;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px;font-family:monospace}
 .hw-step-body{flex:1;min-width:0}
 .hw-step-t{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:3px}
