@@ -63,6 +63,7 @@ const sections: SectionDef[] = [
     key: 'intelligence',
     label: 'Intelligence',
     items: [
+      { to: '/runs', icon: Activity, label: 'Run Explorer' },
       { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
       { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
       { to: '/memory', icon: Database, label: 'Memory' },
