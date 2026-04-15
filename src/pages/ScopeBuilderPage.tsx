@@ -583,17 +583,35 @@ export default function ScopeBuilderPage() {
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
-      const permissions: Record<string, { level: PermissionLevel; notify_emails?: string[] }> = {};
+      // Convert UI permission toggles to API rules format
+      const rules: { action_type: string; permission: string; cost_limit?: number }[] = [];
       for (const section of sections) {
         for (const perm of section.permissions) {
-          permissions[perm.id] = {
-            level: perm.value,
-            ...(perm.notifyEmails && perm.notifyEmails.length > 0 ? { notify_emails: perm.notifyEmails } : {}),
-          };
+          if (perm.value === 'off') continue; // Skip disabled permissions
+          const permission = perm.value === 'auto' ? 'auto_approve'
+            : perm.value === 'approval' ? 'require_approval'
+            : 'deny';
+          rules.push({
+            action_type: perm.id,
+            permission,
+          });
         }
       }
 
-      const body = JSON.stringify({ name: scopeName, description, permissions });
+      // Add default deny rules for locked permissions
+      if (!rules.find(r => r.action_type === 'delete_records')) {
+        rules.push({ action_type: 'delete_*', permission: 'deny' });
+      }
+      if (!rules.find(r => r.action_type === 'modify_own_scope')) {
+        rules.push({ action_type: 'modify_own_scope', permission: 'deny' });
+      }
+
+      const body = JSON.stringify({
+        name: scopeName,
+        description,
+        rules,
+        cost_caps: { per_run: 5.0, daily: 50.0, monthly: 500.0 },
+      });
 
       if (isEditing) {
         await apiFetch(`/api/governance/scopes/${id}`, { method: 'PUT', body });
@@ -601,7 +619,7 @@ export default function ScopeBuilderPage() {
         await apiFetch('/api/governance/scopes', { method: 'POST', body });
       }
 
-      navigate('/agents');
+      navigate('/dashboard');
     } catch {
       // Error handling — could show toast
     } finally {
