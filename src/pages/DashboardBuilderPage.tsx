@@ -20,11 +20,12 @@ const WIDGET_TYPES: { type: WidgetType; label: string; icon: typeof BarChart3 }[
   { type: 'counter', label: 'Counter', icon: Hash },
 ];
 
+/* Widget data sources — connect to real APIs to populate */
 const SAMPLE_DATA: Record<string, number[]> = {
-  'Workflow Runs': [12, 19, 8, 15, 22, 30, 25],
-  'API Calls': [100, 200, 150, 300, 250, 400, 350],
-  'Contacts Added': [5, 8, 3, 12, 7, 9, 14],
-  'Revenue': [1200, 1800, 900, 2400, 2100, 3000, 2700],
+  'Workflow Runs': [],
+  'API Calls': [],
+  'Contacts Added': [],
+  'Revenue': [],
 };
 
 let widgetIdCounter = 0;

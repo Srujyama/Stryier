@@ -14,18 +14,8 @@ interface Listing {
 
 const CATEGORIES = ['All', 'Automation', 'CRM', 'Analytics', 'Communication', 'DevOps', 'AI/ML', 'Marketing'];
 
-const DEMO_LISTINGS: Listing[] = [
-  { id: '1', name: 'Slack Notifications', description: 'Send workflow notifications to Slack channels with rich formatting and thread support.', category: 'Communication', icon: '\u{1F4AC}', price: 0, rating: 4.8, install_count: 12500, author: 'Stryda Team', is_featured: true, tags: ['slack', 'notifications'] },
-  { id: '2', name: 'Salesforce Sync', description: 'Bi-directional sync between Stryda CRM and Salesforce. Automatically keep contacts, deals, and activities in sync.', category: 'CRM', icon: '\u{2601}\u{FE0F}', price: 29, rating: 4.6, install_count: 3400, author: 'CloudBridge', is_featured: true, tags: ['salesforce', 'crm', 'sync'] },
-  { id: '3', name: 'GitHub Actions Trigger', description: 'Trigger workflows from GitHub events and create issues from workflow results.', category: 'DevOps', icon: '\u{1F419}', price: 0, rating: 4.9, install_count: 8200, author: 'Stryda Team', is_featured: true, tags: ['github', 'ci/cd'] },
-  { id: '4', name: 'GPT-4 Turbo Node', description: 'Add OpenAI GPT-4 Turbo as a step in your workflows with streaming support.', category: 'AI/ML', icon: '\u{1F916}', price: 0, rating: 4.7, install_count: 15000, author: 'Stryda Team', is_featured: false, tags: ['openai', 'gpt', 'ai'] },
-  { id: '5', name: 'HubSpot Integration', description: 'Connect your HubSpot CRM with full contact and deal synchronization.', category: 'CRM', icon: '\u{1F7E0}', price: 19, rating: 4.4, install_count: 2100, author: 'HubSync', is_featured: false, tags: ['hubspot', 'crm'] },
-  { id: '6', name: 'Analytics Dashboard Pack', description: 'Pre-built dashboard widgets for workflow analytics, cost tracking, and performance monitoring.', category: 'Analytics', icon: '\u{1F4CA}', price: 9, rating: 4.5, install_count: 4300, author: 'DataViz Pro', is_featured: false, tags: ['analytics', 'dashboard'] },
-  { id: '7', name: 'Webhook Relay', description: 'Advanced webhook management with retry logic, transformation, and debugging tools.', category: 'Automation', icon: '\u{1F517}', price: 0, rating: 4.3, install_count: 6700, author: 'Stryda Team', is_featured: false, tags: ['webhook', 'automation'] },
-  { id: '8', name: 'Email Campaign Engine', description: 'Build and send email campaigns directly from your workflows with A/B testing.', category: 'Marketing', icon: '\u{1F4E7}', price: 39, rating: 4.2, install_count: 1800, author: 'MailCraft', is_featured: true, tags: ['email', 'marketing'] },
-  { id: '9', name: 'Jira Connector', description: 'Create, update, and track Jira issues from your automation workflows.', category: 'DevOps', icon: '\u{1F537}', price: 0, rating: 4.6, install_count: 5600, author: 'Stryda Team', is_featured: false, tags: ['jira', 'project-management'] },
-  { id: '10', name: 'Stripe Billing Sync', description: 'Sync Stripe invoices, subscriptions, and payment events with your CRM.', category: 'Automation', icon: '\u{1F4B3}', price: 15, rating: 4.7, install_count: 3900, author: 'PaySync', is_featured: false, tags: ['stripe', 'billing'] },
-];
+/* Marketplace listings will be loaded from the backend — no fake data */
+const DEMO_LISTINGS: Listing[] = [];
 
 function StarRating({ rating }: { rating: number }) {
   return (
