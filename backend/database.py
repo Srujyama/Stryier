@@ -121,6 +121,32 @@ async def init_db():
                 ("agents", "identity_hash", "TEXT"),
                 ("agents", "total_actions", "INTEGER DEFAULT 0"),
                 ("agents", "total_violations", "INTEGER DEFAULT 0"),
+                # AccountabilityLedger extra columns
+                ("accountability_ledger", "scope_snapshot", "TEXT DEFAULT '{}'"),
+                ("accountability_ledger", "source_platform", "TEXT DEFAULT ''"),
+                ("accountability_ledger", "ip_address", "TEXT DEFAULT ''"),
+                ("accountability_ledger", "scope_id", "TEXT"),
+                ("accountability_ledger", "policy_id", "TEXT"),
+                ("accountability_ledger", "tokens_used", "INTEGER DEFAULT 0"),
+                ("accountability_ledger", "model_used", "TEXT DEFAULT ''"),
+                ("accountability_ledger", "duration_ms", "INTEGER DEFAULT 0"),
+                ("accountability_ledger", "input_hash", "TEXT DEFAULT ''"),
+                ("accountability_ledger", "authorization_reason", "TEXT DEFAULT ''"),
+                ("accountability_ledger", "agent_name", "TEXT DEFAULT ''"),
+                # Escalation extra columns
+                ("escalations", "decision_notes", "TEXT DEFAULT ''"),
+                ("escalations", "agent_name", "TEXT DEFAULT ''"),
+                ("escalations", "action_detail", "TEXT DEFAULT '{}'"),
+                ("escalations", "expires_at", "TEXT"),
+                ("escalations", "ledger_entry_id", "TEXT DEFAULT ''"),
+                # PlatformConnection extra columns
+                ("platform_connections", "webhook_secret", "TEXT"),
+                ("platform_connections", "scope_id", "TEXT"),
+                ("platform_connections", "discovered_agents", "INTEGER DEFAULT 0"),
+                ("platform_connections", "last_sync_at", "TEXT"),
+                # DiscoveredAgent extra columns
+                ("discovered_agents", "scope_id", "TEXT"),
+                ("discovered_agents", "total_actions", "INTEGER DEFAULT 0"),
             ]
             for table, column, col_type in migrations:
                 try:
