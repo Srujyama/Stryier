@@ -1625,6 +1625,47 @@ class SlackConfig(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+# ── Governance Billing ──
+
+
+class GovernanceSubscription(Base):
+    """Stripe-managed subscription for the AI governance product."""
+    __tablename__ = "governance_subscriptions"
+    __table_args__ = (Index("ix_gov_sub_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, unique=True)
+    plan: Mapped[str] = mapped_column(String(20), default="free")  # free, starter, professional, enterprise
+    stripe_customer_id: Mapped[str] = mapped_column(String(100), default="")
+    stripe_subscription_id: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active, past_due, canceled, trialing
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ai_system_limit: Mapped[int] = mapped_column(Integer, default=3)
+    scope_limit: Mapped[int] = mapped_column(Integer, default=1)
+    audit_retention_days: Mapped[int] = mapped_column(Integer, default=30)
+    features: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+# ── Agency Applications ──
+
+
+class AgencyApplication(Base):
+    """Application from an agency wanting to become a Stryda partner."""
+    __tablename__ = "agency_applications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    agency_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    website: Mapped[str] = mapped_column(String(500), default="")
+    platform: Mapped[str] = mapped_column(String(50), default="")
+    client_count: Mapped[str] = mapped_column(String(50), default="")
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, contacted, approved, rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
     """Compute effective limits by merging base plan limits with active add-ons."""
     base = dict(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"]))

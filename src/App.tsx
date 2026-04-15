@@ -69,6 +69,8 @@ const PoliciesPage = lazyLoad(() => import('./pages/PoliciesPage'));
 const CompliancePage = lazyLoad(() => import('./pages/CompliancePage'));
 const RiskPage = lazyLoad(() => import('./pages/RiskPage'));
 const AiRegistryPage = lazyLoad(() => import('./pages/AiRegistryPage'));
+const AgencyPage = lazyLoad(() => import('./pages/AgencyPage'));
+const ConnectionsSetupPage = lazyLoad(() => import('./pages/ConnectionsSetupPage'));
 
 function Spinner() {
   return (
@@ -128,6 +130,7 @@ export default function App() {
             <Route path="/how-it-works" element={<PublicRoute><HowItWorksPage /></PublicRoute>} />
             <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
             <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
+            <Route path="/agencies" element={<AgencyPage />} />
 
             {/* Protected app */}
             <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
@@ -158,6 +161,7 @@ export default function App() {
               <Route path="compliance" element={<CompliancePage />} />
               <Route path="risk" element={<RiskPage />} />
               <Route path="ai-registry" element={<AiRegistryPage />} />
+              <Route path="connections/setup" element={<ConnectionsSetupPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
