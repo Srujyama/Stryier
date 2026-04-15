@@ -1590,6 +1590,41 @@ class DiscoveredAgent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+# ── Audit Report Models ──
+
+
+class AuditReport(Base):
+    """Generated PDF audit report with integrity verification."""
+    __tablename__ = "audit_reports"
+    __table_args__ = (Index("ix_audit_reports_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    report_type: Mapped[str] = mapped_column(String(20), nullable=False)  # full, executive, agent
+    date_range_start: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    date_range_end: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    total_actions: Mapped[int] = mapped_column(Integer, default=0)
+    total_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    governance_score: Mapped[int] = mapped_column(Integer, default=0)
+    integrity_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA-256 of the PDF content
+    status: Mapped[str] = mapped_column(String(20), default="generated")  # generated, verified, expired
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SlackConfig(Base):
+    """Slack webhook configuration for a user."""
+    __tablename__ = "slack_configs"
+    __table_args__ = (Index("ix_slack_configs_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, unique=True)
+    webhook_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    channel: Mapped[str] = mapped_column(String(255), default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    test_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
     """Compute effective limits by merging base plan limits with active add-ons."""
     base = dict(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"]))
