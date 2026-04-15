@@ -78,7 +78,9 @@ export default function RiskPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [eventFilter, setEventFilter] = useState<string>('all');
 
-  const overallScore = 72;
+  const overallScore = RISK_CATEGORIES.length > 0 && RISK_CATEGORIES.some(c => c.score > 0)
+    ? Math.round(RISK_CATEGORIES.reduce((s, c) => s + c.score, 0) / RISK_CATEGORIES.length)
+    : 0;
 
   const filteredEvents = eventFilter === 'all'
     ? RISK_EVENTS
@@ -137,10 +139,10 @@ export default function RiskPage() {
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/10">
                 <XCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
               </div>
-              <Badge variant="destructive">Urgent</Badge>
+              {RISK_EVENTS.filter(e => e.severity === 'Critical').length > 0 && <Badge variant="destructive">Urgent</Badge>}
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight text-red-600 dark:text-red-400">3</p>
+              <p className="text-3xl font-bold tracking-tight text-red-600 dark:text-red-400">{RISK_EVENTS.filter(e => e.severity === 'Critical').length}</p>
               <p className="text-sm text-muted-foreground mt-1">Critical Issues</p>
             </div>
           </CardContent>
@@ -153,10 +155,10 @@ export default function RiskPage() {
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500/10">
                 <Shield className="h-5 w-5 text-blue-600 dark:text-blue-400" />
               </div>
-              <Badge variant="info">In Progress</Badge>
+              {RISK_EVENTS.filter(e => e.status === 'Investigating' || e.status === 'Under review').length > 0 && <Badge variant="info">In Progress</Badge>}
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight">8</p>
+              <p className="text-3xl font-bold tracking-tight">{RISK_EVENTS.filter(e => e.status === 'Investigating' || e.status === 'Under review').length}</p>
               <p className="text-sm text-muted-foreground mt-1">Open Mitigations</p>
             </div>
           </CardContent>
@@ -169,10 +171,9 @@ export default function RiskPage() {
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-500/10">
                 <Clock className="h-5 w-5 text-violet-600 dark:text-violet-400" />
               </div>
-              <Badge variant="secondary">Upcoming</Badge>
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight">4</p>
+              <p className="text-3xl font-bold tracking-tight">0</p>
               <p className="text-sm text-muted-foreground mt-1">Assessments Due</p>
             </div>
           </CardContent>
