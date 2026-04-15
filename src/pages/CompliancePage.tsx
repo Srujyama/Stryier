@@ -1,234 +1,439 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   FileText, Download, ShieldCheck, Clock, AlertTriangle,
-  CheckCircle2, ChevronRight, Calendar, BarChart3,
+  CheckCircle2, ChevronRight, Calendar, BarChart3, ChevronLeft,
+  Loader2, Circle, CheckCircle, XCircle, MinusCircle, ArrowLeft,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
+import { cn } from '../lib/utils';
+import { authedFetch } from '../lib/authedFetch';
 
 /* ── Types ── */
 
 interface Framework {
+  id: string;
+  framework_key: string;
   name: string;
-  badge: string;
-  percent: number;
-  met: number;
-  total: number;
-  label: string;
-  status: 'Compliant' | 'In Progress';
-  deadline?: string;
+  total_requirements: number;
+  completed_requirements: number;
+  completion_pct: number;
+  status: string;
+  deadline: string | null;
+  last_updated: string;
 }
 
-interface ComplianceEvent {
-  message: string;
-  time: string;
-}
-
-/* ── Data ── */
-
-/* Frameworks — start at 0% until user completes checklist items */
-const frameworks: Framework[] = [
-  { name: 'EU AI Act', badge: 'EU', percent: 0, met: 0, total: 36, label: 'requirements', status: 'In Progress', deadline: 'Aug 2, 2026' },
-  { name: 'NIST AI RMF', badge: 'NIST', percent: 0, met: 0, total: 50, label: 'controls', status: 'In Progress' },
-  { name: 'ISO 42001', badge: 'ISO', percent: 0, met: 0, total: 40, label: 'controls', status: 'In Progress' },
-  { name: 'Colorado SB24-205', badge: 'CO', percent: 0, met: 0, total: 18, label: 'requirements', status: 'In Progress', deadline: 'Jun 30, 2026' },
-  { name: 'SOC 2 Type II', badge: 'SOC2', percent: 0, met: 0, total: 70, label: 'controls', status: 'In Progress' },
-  { name: 'GDPR (AI provisions)', badge: 'GDPR', percent: 0, met: 0, total: 20, label: 'requirements', status: 'In Progress' },
-];
-
-/* Colorado SB24-205 detailed requirements checklist */
 interface Requirement {
   id: string;
   section: string;
-  text: string;
-  category: 'developer' | 'deployer' | 'both';
+  requirement: string;
+  status: 'met' | 'partial' | 'not_met' | 'not_applicable';
+  evidence_notes: string;
+  updated_at: string;
 }
-
-const COLORADO_REQUIREMENTS: Requirement[] = [
-  // Developer obligations
-  { id: 'co-1', section: 'Developer: Documentation', text: 'Provide model card describing system architecture, training objectives, performance benchmarks, and intended uses', category: 'developer' },
-  { id: 'co-2', section: 'Developer: Documentation', text: 'Provide dataset card detailing data origin, structure, curation, and governance', category: 'developer' },
-  { id: 'co-3', section: 'Developer: Documentation', text: 'Document known limitations and harmful use cases', category: 'developer' },
-  { id: 'co-4', section: 'Developer: Documentation', text: 'Document performance evaluation methods for fairness and bias mitigation', category: 'developer' },
-  { id: 'co-5', section: 'Developer: Disclosure', text: 'Notify Colorado AG and all known deployers within 90 days of discovering algorithmic discrimination', category: 'developer' },
-  { id: 'co-6', section: 'Developer: Disclosure', text: 'Make publicly available statement summarizing types of high-risk AI systems developed', category: 'developer' },
-  // Deployer obligations
-  { id: 'co-7', section: 'Deployer: Impact Assessment', text: 'Conduct impact assessment before deployment, annually, and within 90 days of substantial modifications', category: 'deployer' },
-  { id: 'co-8', section: 'Deployer: Impact Assessment', text: 'Document analysis of whether system poses risk of algorithmic discrimination', category: 'deployer' },
-  { id: 'co-9', section: 'Deployer: Impact Assessment', text: 'Document risk mitigation strategies and post-deployment monitoring plan', category: 'deployer' },
-  { id: 'co-10', section: 'Deployer: Risk Management', text: 'Implement risk management policy aligned with NIST AI RMF, ISO 42001, or AG-designated standard', category: 'deployer' },
-  { id: 'co-11', section: 'Deployer: Risk Management', text: 'Document personnel roles, procedures, and post-deployment oversight', category: 'deployer' },
-  { id: 'co-12', section: 'Deployer: Consumer Notice', text: 'Notify consumers in plain language at or before making consequential decisions using AI', category: 'deployer' },
-  { id: 'co-13', section: 'Deployer: Consumer Notice', text: 'Disclosure must include AI system purpose, nature of decision, system description, and contact info', category: 'deployer' },
-  { id: 'co-14', section: 'Deployer: Consumer Rights', text: 'Provide opt-out options for automated profiling', category: 'deployer' },
-  { id: 'co-15', section: 'Deployer: Consumer Rights', text: 'Offer human review of adverse decisions unless delay risks individual safety', category: 'deployer' },
-  { id: 'co-16', section: 'Deployer: Consumer Rights', text: 'Allow consumers to correct personal data used by AI system', category: 'deployer' },
-  { id: 'co-17', section: 'Deployer: Records', text: 'Maintain all assessments, policies, and communications for 3 years after final deployment', category: 'deployer' },
-  { id: 'co-18', section: 'Deployer: Annual Review', text: 'Annually review all high-risk AI deployments and update impact assessments', category: 'deployer' },
-];
-
-/* Framework detail data — maps framework badge to its requirements */
-const FRAMEWORK_DETAILS: Record<string, { description: string; enforcement: string; penalties: string; scope: string; requirements: Requirement[] }> = {
-  CO: {
-    description: 'Colorado Consumer Protections for Artificial Intelligence Act. Requires developers and deployers of high-risk AI systems to use reasonable care to protect consumers from algorithmic discrimination in consequential decisions.',
-    enforcement: 'Enforced by the Colorado Attorney General. 60-day cure period for violations. No private right of action.',
-    penalties: 'Violations classified as unfair trade practice under Colorado Consumer Protection Act. Penalties include injunctive relief and civil penalties.',
-    scope: 'AI systems making or influencing consequential decisions in: employment, education, housing, healthcare, insurance, financial services, government services, legal services.',
-    requirements: COLORADO_REQUIREMENTS,
-  },
-};
-
-/* Events will be populated from real compliance activity */
-const recentEvents: ComplianceEvent[] = [];
 
 /* ── Helpers ── */
 
-function statusVariant(status: Framework['status']): 'success' | 'warning' {
-  return status === 'Compliant' ? 'success' : 'warning';
-}
-
 function progressColor(percent: number): string {
-  if (percent === 100) return 'bg-emerald-500';
-  if (percent >= 90) return 'bg-emerald-400';
-  if (percent >= 80) return 'bg-amber-400';
+  if (percent >= 100) return 'bg-emerald-500';
+  if (percent >= 80) return 'bg-emerald-400';
+  if (percent >= 50) return 'bg-amber-400';
   return 'bg-amber-500';
 }
 
-/* ── Component ── */
+function statusIcon(status: string) {
+  switch (status) {
+    case 'met': return <CheckCircle size={16} className="text-emerald-500" />;
+    case 'partial': return <MinusCircle size={16} className="text-amber-500" />;
+    case 'not_applicable': return <Circle size={16} className="text-zinc-400" />;
+    default: return <XCircle size={16} className="text-red-400" />;
+  }
+}
+
+function statusLabel(status: string) {
+  switch (status) {
+    case 'met': return 'Met';
+    case 'partial': return 'Partial';
+    case 'not_applicable': return 'N/A';
+    default: return 'Not Met';
+  }
+}
+
+const BADGE_MAP: Record<string, string> = {
+  eu_ai_act: 'EU',
+  nist_ai_rmf: 'NIST',
+  iso_42001: 'ISO',
+  colorado_sb24_205: 'CO',
+  soc2: 'SOC2',
+  gdpr: 'GDPR',
+};
+
+const DEADLINE_MAP: Record<string, string> = {
+  eu_ai_act: 'Aug 2, 2026',
+  colorado_sb24_205: 'Jun 30, 2026',
+};
+
+/* ── Framework Detail View ── */
+
+function FrameworkDetail({
+  framework,
+  onBack,
+}: {
+  framework: Framework;
+  onBack: () => void;
+}) {
+  const [requirements, setRequirements] = useState<Requirement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const fetchRequirements = useCallback(async () => {
+    try {
+      const data = await authedFetch<{ requirements: Requirement[] } | Requirement[]>(
+        `/api/governance/compliance/${framework.framework_key}`
+      );
+      const reqs = Array.isArray(data) ? data : (data as { requirements: Requirement[] })?.requirements ?? [];
+      setRequirements(reqs);
+    } catch (e) {
+      console.error('Failed to load requirements:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, [framework.framework_key]);
+
+  useEffect(() => { fetchRequirements(); }, [fetchRequirements]);
+
+  const updateRequirement = async (reqId: string, newStatus: string, notes?: string) => {
+    setUpdatingId(reqId);
+    try {
+      await authedFetch(
+        `/api/governance/compliance/${framework.framework_key}/requirements/${reqId}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ status: newStatus, evidence_notes: notes || '' }),
+        }
+      );
+      setRequirements(prev =>
+        prev.map(r => r.id === reqId ? { ...r, status: newStatus as Requirement['status'] } : r)
+      );
+    } catch (e) {
+      console.error('Failed to update requirement:', e);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const metCount = requirements.filter(r => r.status === 'met').length;
+  const partialCount = requirements.filter(r => r.status === 'partial').length;
+  const completion = requirements.length > 0 ? Math.round((metCount / requirements.length) * 100) : 0;
+
+  // Group requirements by section
+  const sections = new Map<string, Requirement[]>();
+  requirements.forEach(r => {
+    const key = r.section || 'General';
+    if (!sections.has(key)) sections.set(key, []);
+    sections.get(key)!.push(r);
+  });
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Back + Header */}
+      <div className="flex items-center gap-4">
+        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
+          <ArrowLeft size={16} /> Back
+        </Button>
+        <div className="flex-1">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="font-mono text-xs">
+              {BADGE_MAP[framework.framework_key] || framework.framework_key}
+            </Badge>
+            <h2 className="text-xl font-bold">{framework.name}</h2>
+          </div>
+          {DEADLINE_MAP[framework.framework_key] && (
+            <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1">
+              <Calendar size={14} /> Deadline: {DEADLINE_MAP[framework.framework_key]}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Progress summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-foreground">{completion}%</p>
+            <p className="text-xs text-muted-foreground">Complete</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">{metCount}</p>
+            <p className="text-xs text-muted-foreground">Met</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-amber-600 dark:text-amber-400">{partialCount}</p>
+            <p className="text-xs text-muted-foreground">Partial</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 text-center">
+            <p className="text-3xl font-bold text-red-600 dark:text-red-400">
+              {requirements.length - metCount - partialCount}
+            </p>
+            <p className="text-xs text-muted-foreground">Remaining</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Progress value={completion} className={progressColor(completion)} />
+
+      {/* Requirements by section */}
+      {Array.from(sections.entries()).map(([sectionName, reqs]) => (
+        <Card key={sectionName}>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+              {sectionName}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {reqs.map((req) => (
+              <div
+                key={req.id}
+                className={cn(
+                  'flex items-start gap-3 py-3 px-3 rounded-lg transition-colors',
+                  req.status === 'met' && 'bg-emerald-50 dark:bg-emerald-500/5',
+                  updatingId === req.id && 'opacity-50',
+                )}
+              >
+                {/* Status icon */}
+                <div className="mt-0.5 shrink-0">
+                  {updatingId === req.id
+                    ? <Loader2 size={16} className="animate-spin text-muted-foreground" />
+                    : statusIcon(req.status)}
+                </div>
+
+                {/* Requirement text */}
+                <div className="flex-1 min-w-0">
+                  <p className={cn(
+                    'text-sm',
+                    req.status === 'met' ? 'text-muted-foreground line-through' : 'text-foreground',
+                  )}>
+                    {req.requirement}
+                  </p>
+                  {req.evidence_notes && (
+                    <p className="text-xs text-muted-foreground mt-1 italic">
+                      Evidence: {req.evidence_notes}
+                    </p>
+                  )}
+                </div>
+
+                {/* Status toggle buttons */}
+                <div className="flex items-center gap-1 shrink-0">
+                  {['not_met', 'partial', 'met'].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => updateRequirement(req.id, s)}
+                      disabled={updatingId === req.id || req.status === s}
+                      className={cn(
+                        'px-2 py-1 text-xs rounded-md transition-colors',
+                        req.status === s
+                          ? s === 'met' ? 'bg-emerald-500 text-white' : s === 'partial' ? 'bg-amber-500 text-white' : 'bg-red-500/80 text-white'
+                          : 'text-muted-foreground hover:bg-accent',
+                      )}
+                    >
+                      {statusLabel(s)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+/* ── Main Component ── */
 
 export default function CompliancePage() {
+  const [frameworks, setFrameworks] = useState<Framework[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedFramework, setSelectedFramework] = useState<Framework | null>(null);
   const [generating, setGenerating] = useState(false);
 
-  const handleGenerateReport = () => {
+  const fetchFrameworks = useCallback(async () => {
+    try {
+      const data = await authedFetch<{ frameworks: Framework[] } | Framework[]>('/api/governance/compliance');
+      const list = Array.isArray(data) ? data : (data as { frameworks: Framework[] })?.frameworks ?? [];
+      setFrameworks(list);
+    } catch (e) {
+      console.error('Failed to load frameworks:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchFrameworks(); }, [fetchFrameworks]);
+
+  const handleGenerateReport = async () => {
     setGenerating(true);
-    setTimeout(() => setGenerating(false), 2000);
+    try {
+      const res = await fetch('/api/governance/reports/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report_type: 'executive' }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'compliance-report.pdf';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (e) {
+      console.error('Failed to generate report:', e);
+    } finally {
+      setGenerating(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  // Detail view
+  if (selectedFramework) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <FrameworkDetail
+            framework={selectedFramework}
+            onBack={() => { setSelectedFramework(null); fetchFrameworks(); }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-
-        {/* ── Header ── */}
+        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-2">
               <ShieldCheck className="h-8 w-8 text-primary" />
               Compliance
             </h1>
-            <p className="mt-1 text-muted-foreground">
-              Regulatory framework tracking and audit-ready reporting
-            </p>
+            <p className="mt-1 text-muted-foreground">Regulatory framework tracking and audit-ready reporting</p>
           </div>
           <Button onClick={handleGenerateReport} disabled={generating}>
             {generating ? (
-              <>
-                <Clock className="mr-2 h-4 w-4 animate-spin" />
-                Generating...
-              </>
+              <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Generating...</>
             ) : (
-              <>
-                <Download className="mr-2 h-4 w-4" />
-                Generate Report
-              </>
+              <><Download className="mr-2 h-4 w-4" />Generate Report</>
             )}
           </Button>
         </div>
 
-        {/* ── Framework cards ── */}
+        {/* Framework cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {frameworks.map((fw) => (
             <Card
-              key={fw.name}
-              className="rounded-xl border border-border/60 hover:shadow-md transition-shadow"
+              key={fw.id || fw.framework_key}
+              className="rounded-xl border border-border/60 hover:shadow-md hover:border-primary/30 transition-all cursor-pointer"
+              onClick={() => setSelectedFramework(fw)}
             >
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="font-mono text-xs">
-                      {fw.badge}
+                      {BADGE_MAP[fw.framework_key] || fw.framework_key}
                     </Badge>
                     <CardTitle className="text-base font-semibold">{fw.name}</CardTitle>
                   </div>
-                  <Badge variant={statusVariant(fw.status)}>
-                    {fw.status === 'Compliant' ? (
-                      <CheckCircle2 className="mr-1 h-3 w-3" />
-                    ) : (
-                      <Clock className="mr-1 h-3 w-3" />
-                    )}
-                    {fw.status}
+                  <Badge variant={fw.completion_pct >= 100 ? 'success' : 'warning'}>
+                    {fw.completion_pct >= 100 ? <CheckCircle2 className="mr-1 h-3 w-3" /> : <Clock className="mr-1 h-3 w-3" />}
+                    {fw.completion_pct >= 100 ? 'Compliant' : 'In Progress'}
                   </Badge>
                 </div>
               </CardHeader>
-
               <CardContent className="space-y-4">
-                {/* Progress */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Compliance</span>
-                    <span className="font-semibold text-foreground">{fw.percent}%</span>
+                    <span className="font-semibold text-foreground">{Math.round(fw.completion_pct)}%</span>
                   </div>
-                  <Progress value={fw.percent} className={progressColor(fw.percent)} />
+                  <Progress value={fw.completion_pct} className={progressColor(fw.completion_pct)} />
                 </div>
-
-                {/* Requirements met */}
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">
-                    {fw.label.charAt(0).toUpperCase() + fw.label.slice(1)} met
-                  </span>
+                  <span className="text-muted-foreground">Requirements met</span>
                   <span className="font-medium text-foreground">
-                    {fw.met}/{fw.total}
+                    {fw.completed_requirements}/{fw.total_requirements}
                   </span>
                 </div>
-
-                {/* Deadline */}
-                {fw.deadline && (
+                {DEADLINE_MAP[fw.framework_key] && (
                   <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
                     <Calendar className="h-3.5 w-3.5" />
-                    <span>Deadline: {fw.deadline}</span>
+                    <span>Deadline: {DEADLINE_MAP[fw.framework_key]}</span>
                   </div>
                 )}
+                <div className="flex items-center justify-end text-xs text-muted-foreground">
+                  <ChevronRight className="h-4 w-4" /> View requirements
+                </div>
               </CardContent>
             </Card>
           ))}
         </div>
 
-        {/* ── Recent Compliance Events ── */}
-        <Card className="rounded-xl border border-border/60">
-          <CardHeader>
-            <CardTitle className="text-lg font-semibold flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-primary" />
-              Recent Compliance Events
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="divide-y divide-border">
-              {recentEvents.map((event, i) => {
-                const isWarning = event.message.toLowerCase().includes('flagged');
-                return (
-                  <li
-                    key={i}
-                    className="flex items-start sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex items-start gap-3">
-                      {isWarning ? (
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                      ) : (
-                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                      )}
-                      <span className="text-sm text-foreground">{event.message}</span>
-                    </div>
-                    <span className="shrink-0 text-xs text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {event.time}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
+        {frameworks.length === 0 && (
+          <Card className="text-center py-12">
+            <CardContent>
+              <ShieldCheck className="h-12 w-12 mx-auto text-muted-foreground/30 mb-3" />
+              <p className="text-foreground font-medium">No compliance frameworks initialized yet.</p>
+              <p className="text-sm text-muted-foreground mt-1 mb-4">
+                Initialize EU AI Act, NIST AI RMF, ISO 42001, Colorado SB24-205, SOC 2, and GDPR frameworks.
+              </p>
+              <Button onClick={async () => {
+                setLoading(true);
+                try {
+                  await authedFetch('/api/governance/compliance/initialize', { method: 'POST' });
+                  await fetchFrameworks();
+                } catch {
+                  // If initialize fails, try seed
+                  try {
+                    await authedFetch('/api/governance/seed', { method: 'POST' });
+                    await fetchFrameworks();
+                  } catch (e2) {
+                    console.error('Failed to initialize:', e2);
+                  }
+                }
+                setLoading(false);
+              }} className="gap-2">
+                <ShieldCheck size={16} />
+                Initialize Compliance Frameworks
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
