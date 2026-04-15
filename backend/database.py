@@ -115,6 +115,12 @@ async def init_db():
                 # Slack config columns
                 ("slack_configs", "test_sent", "BOOLEAN DEFAULT 0"),
                 ("slack_configs", "enabled", "BOOLEAN DEFAULT 1"),
+                # Agent governance columns (added for governance pivot)
+                ("agents", "compliance_score", "INTEGER DEFAULT 100"),
+                ("agents", "reputation_tier", "TEXT DEFAULT 'new'"),
+                ("agents", "identity_hash", "TEXT"),
+                ("agents", "total_actions", "INTEGER DEFAULT 0"),
+                ("agents", "total_violations", "INTEGER DEFAULT 0"),
             ]
             for table, column, col_type in migrations:
                 try:
