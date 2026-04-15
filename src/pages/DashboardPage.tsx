@@ -219,7 +219,7 @@ export default function DashboardPage() {
   const kpiCards = [
     {
       label: 'Governance Score',
-      value: data.total_runs > 0 ? `${successRate}%` : '94%',
+      value: data.total_runs > 0 ? `${successRate}%` : '—',
       sub: 'compliance posture',
       icon: ShieldCheck,
       iconBg: 'bg-blue-500/10',
@@ -228,7 +228,7 @@ export default function DashboardPage() {
     {
       label: 'Active Policies',
       value: data.total_workflows || 23,
-      sub: data.active_workflows > 0 ? `${data.active_workflows} enforcing` : '23 enforcing',
+      sub: data.active_workflows > 0 ? `${data.active_workflows} enforcing` : 'none yet',
       icon: ScrollText,
       iconBg: 'bg-emerald-500/10',
       iconColor: 'text-emerald-600 dark:text-emerald-400',

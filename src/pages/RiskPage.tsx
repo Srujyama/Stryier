@@ -30,99 +30,18 @@ interface RiskEvent {
   statusVariant: 'destructive' | 'warning' | 'success' | 'info' | 'secondary' | 'default';
 }
 
+/* Risk categories — scores will be computed from real AI system data */
 const RISK_CATEGORIES: RiskCategory[] = [
-  {
-    name: 'Bias & Fairness',
-    score: 78,
-    description: '2 systems flagged for demographic bias',
-    icon: Scale,
-    color: 'text-amber-600 dark:text-amber-400',
-    bg: 'bg-amber-500/10',
-  },
-  {
-    name: 'Data Privacy',
-    score: 85,
-    description: 'PII handling compliant across 94% of systems',
-    icon: Lock,
-    color: 'text-blue-600 dark:text-blue-400',
-    bg: 'bg-blue-500/10',
-  },
-  {
-    name: 'Operational Risk',
-    score: 65,
-    description: '3 agents exceeded runtime limits this week',
-    icon: Activity,
-    color: 'text-orange-600 dark:text-orange-400',
-    bg: 'bg-orange-500/10',
-  },
-  {
-    name: 'Regulatory Compliance',
-    score: 87,
-    description: 'EU AI Act readiness at 87%',
-    icon: Shield,
-    color: 'text-emerald-600 dark:text-emerald-400',
-    bg: 'bg-emerald-500/10',
-  },
-  {
-    name: 'Security',
-    score: 91,
-    description: 'No prompt injection incidents detected',
-    icon: ShieldAlert,
-    color: 'text-green-600 dark:text-green-400',
-    bg: 'bg-green-500/10',
-  },
-  {
-    name: 'Transparency',
-    score: 70,
-    description: '5 systems missing model cards',
-    icon: Eye,
-    color: 'text-violet-600 dark:text-violet-400',
-    bg: 'bg-violet-500/10',
-  },
+  { name: 'Bias & Fairness', score: 0, description: 'No systems assessed yet', icon: Scale, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
+  { name: 'Data Privacy', score: 0, description: 'No systems assessed yet', icon: Lock, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { name: 'Operational Risk', score: 0, description: 'No systems assessed yet', icon: Activity, color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
+  { name: 'Regulatory Compliance', score: 0, description: 'No systems assessed yet', icon: Shield, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  { name: 'Security', score: 0, description: 'No systems assessed yet', icon: ShieldAlert, color: 'text-green-600 dark:text-green-400', bg: 'bg-green-500/10' },
+  { name: 'Transparency', score: 0, description: 'No systems assessed yet', icon: Eye, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
 ];
 
-const RISK_EVENTS: RiskEvent[] = [
-  {
-    id: '1',
-    title: 'Resume Screening Agent flagged for age bias',
-    severity: 'Critical',
-    timeAgo: '3 hours ago',
-    status: 'Investigating',
-    statusVariant: 'destructive',
-  },
-  {
-    id: '2',
-    title: 'Fraud Detection Model drift detected',
-    severity: 'High',
-    timeAgo: '1 day ago',
-    status: 'Mitigated',
-    statusVariant: 'success',
-  },
-  {
-    id: '3',
-    title: 'Sales Agent exceeded $200 budget in single run',
-    severity: 'Medium',
-    timeAgo: '1 day ago',
-    status: 'Policy updated',
-    statusVariant: 'info',
-  },
-  {
-    id: '4',
-    title: 'Content Moderation AI false positive rate spike',
-    severity: 'High',
-    timeAgo: '2 days ago',
-    status: 'Under review',
-    statusVariant: 'warning',
-  },
-  {
-    id: '5',
-    title: 'New model deployment without impact assessment',
-    severity: 'Medium',
-    timeAgo: '3 days ago',
-    status: 'Blocked',
-    statusVariant: 'destructive',
-  },
-];
+/* Risk events will be populated from real audit trail data */
+const RISK_EVENTS: RiskEvent[] = [];
 
 /* ── Helpers ── */
 
