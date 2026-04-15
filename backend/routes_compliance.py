@@ -1,0 +1,426 @@
+"""Compliance Framework API — track regulatory compliance with checklists."""
+
+import logging
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func, and_, desc
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import get_db
+from models import User, ComplianceFramework, ComplianceRequirement, new_id
+from auth import get_current_user
+from audit_helpers import audit_log
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/governance/compliance", tags=["governance-compliance"])
+
+VALID_STATUSES = {"met", "partial", "not_met", "not_applicable"}
+
+# ── Framework definitions with requirements ──
+
+FRAMEWORK_DEFINITIONS = {
+    "eu_ai_act": {
+        "name": "EU AI Act",
+        "requirements": [
+            {"section": "Art. 9", "text": "Risk management system established and maintained throughout AI system lifecycle", "category": "both"},
+            {"section": "Art. 10", "text": "Data governance and management practices for training, validation, and testing datasets", "category": "developer"},
+            {"section": "Art. 11", "text": "Technical documentation drawn up and kept up to date", "category": "developer"},
+            {"section": "Art. 12", "text": "Record-keeping and automatic logging capabilities implemented", "category": "both"},
+            {"section": "Art. 13", "text": "Transparency and provision of information to deployers ensured", "category": "developer"},
+            {"section": "Art. 14", "text": "Human oversight measures designed and implemented", "category": "both"},
+            {"section": "Art. 15", "text": "Accuracy, robustness, and cybersecurity requirements met", "category": "developer"},
+            {"section": "Art. 26", "text": "Deployer obligations: use AI system in accordance with instructions", "category": "deployer"},
+            {"section": "Art. 27", "text": "Fundamental rights impact assessment for high-risk AI systems", "category": "deployer"},
+            {"section": "Art. 50", "text": "Transparency obligations for AI-generated content", "category": "both"},
+        ],
+    },
+    "nist_ai_rmf": {
+        "name": "NIST AI RMF",
+        "requirements": [
+            {"section": "GOVERN 1", "text": "Policies, processes, procedures, and practices for AI risk management are in place and implemented", "category": "general"},
+            {"section": "GOVERN 2", "text": "Accountability structures are in place so that the appropriate teams are empowered and responsible", "category": "general"},
+            {"section": "MAP 1", "text": "Context is established and understood for AI system risk assessment", "category": "general"},
+            {"section": "MAP 2", "text": "Categorization of the AI system is performed to inform risk management", "category": "general"},
+            {"section": "MAP 3", "text": "AI capabilities, targeted usage, goals, and expected benefits are understood", "category": "general"},
+            {"section": "MEASURE 1", "text": "Appropriate methods and metrics are identified and applied for risk measurement", "category": "general"},
+            {"section": "MEASURE 2", "text": "AI systems are evaluated for trustworthy characteristics", "category": "general"},
+            {"section": "MANAGE 1", "text": "AI risks based on assessments and other analytical output are prioritized and responded to", "category": "general"},
+            {"section": "MANAGE 2", "text": "Strategies to maximize AI benefits and minimize negative impacts are planned and implemented", "category": "general"},
+            {"section": "MANAGE 3", "text": "AI risks and benefits from third-party entities are managed", "category": "general"},
+        ],
+    },
+    "iso_42001": {
+        "name": "ISO 42001",
+        "requirements": [
+            {"section": "4.1", "text": "Understanding the organization and its context for AI management", "category": "general"},
+            {"section": "4.2", "text": "Understanding the needs and expectations of interested parties", "category": "general"},
+            {"section": "5.1", "text": "Leadership and commitment to AI management system", "category": "general"},
+            {"section": "5.2", "text": "AI policy established, communicated, and maintained", "category": "general"},
+            {"section": "6.1", "text": "Actions to address risks and opportunities identified and planned", "category": "general"},
+            {"section": "6.2", "text": "AI objectives established and planning to achieve them", "category": "general"},
+            {"section": "7.1", "text": "Resources determined and provided for AI management system", "category": "general"},
+            {"section": "8.1", "text": "Operational planning and control for AI processes", "category": "general"},
+            {"section": "9.1", "text": "Monitoring, measurement, analysis, and evaluation performed", "category": "general"},
+            {"section": "10.1", "text": "Continual improvement of AI management system suitability and effectiveness", "category": "general"},
+        ],
+    },
+    "colorado_sb24_205": {
+        "name": "Colorado SB24-205",
+        "requirements": [
+            # Developer obligations
+            {"section": "DEV-1", "text": "Provide a model card with general information about the AI system, including intended uses and known limitations", "category": "developer"},
+            {"section": "DEV-2", "text": "Provide a dataset card documenting training data sources, composition, and preprocessing steps", "category": "developer"},
+            {"section": "DEV-3", "text": "Provide documentation of known limitations, failure modes, and inappropriate use cases", "category": "developer"},
+            {"section": "DEV-4", "text": "Conduct and document fairness evaluation including testing for algorithmic discrimination", "category": "developer"},
+            {"section": "DEV-5", "text": "Notify the Attorney General of any known or reasonably foreseeable risk of algorithmic discrimination", "category": "developer"},
+            {"section": "DEV-6", "text": "Make available a public summary of the types of high-risk AI systems developed and managed", "category": "developer"},
+            # Deployer obligations
+            {"section": "DEP-1", "text": "Complete an impact assessment before deploying a high-risk AI system for consequential decisions", "category": "deployer"},
+            {"section": "DEP-2", "text": "Conduct a discrimination risk analysis identifying potential algorithmic discrimination risks", "category": "deployer"},
+            {"section": "DEP-3", "text": "Develop and implement a mitigation plan to address identified discrimination risks", "category": "deployer"},
+            {"section": "DEP-4", "text": "Implement a risk management program governing the deployment and use of high-risk AI systems", "category": "deployer"},
+            {"section": "DEP-5", "text": "Document all personnel involved in AI system deployment decisions and their qualifications", "category": "deployer"},
+            {"section": "DEP-6", "text": "Provide consumer notification that an AI system is being used to make consequential decisions", "category": "deployer"},
+            {"section": "DEP-7", "text": "Include specific disclosure details: type of AI system, purpose, contact information, and explanation of the decision", "category": "deployer"},
+            {"section": "DEP-8", "text": "Provide consumers an option to opt out of AI-driven consequential decisions where feasible", "category": "deployer"},
+            {"section": "DEP-9", "text": "Offer opportunity for human review of adverse AI-driven consequential decisions", "category": "deployer"},
+            {"section": "DEP-10", "text": "Allow consumers to correct personal data used by the AI system in decision-making", "category": "deployer"},
+            {"section": "DEP-11", "text": "Retain all records related to high-risk AI system deployments for a minimum of 3 years", "category": "deployer"},
+            {"section": "DEP-12", "text": "Conduct annual review of deployed high-risk AI systems to assess continued compliance and effectiveness", "category": "deployer"},
+        ],
+    },
+    "soc2": {
+        "name": "SOC 2",
+        "requirements": [
+            {"section": "CC1.1", "text": "Control environment: integrity and ethical values demonstrated", "category": "general"},
+            {"section": "CC2.1", "text": "Information and communication: relevant quality information obtained and used", "category": "general"},
+            {"section": "CC3.1", "text": "Risk assessment: objectives specified with sufficient clarity for risk identification", "category": "general"},
+            {"section": "CC4.1", "text": "Monitoring activities: ongoing evaluations and separate evaluations performed", "category": "general"},
+            {"section": "CC5.1", "text": "Control activities: policies and procedures established and deployed", "category": "general"},
+            {"section": "CC6.1", "text": "Logical and physical access controls implemented for AI systems", "category": "general"},
+            {"section": "CC7.1", "text": "System operations: infrastructure, software, and data monitored for anomalies", "category": "general"},
+            {"section": "CC8.1", "text": "Change management: changes to AI systems authorized, designed, and implemented", "category": "general"},
+        ],
+    },
+    "gdpr": {
+        "name": "GDPR",
+        "requirements": [
+            {"section": "Art. 5", "text": "Data processing principles: lawfulness, fairness, transparency, purpose limitation, data minimization", "category": "both"},
+            {"section": "Art. 6", "text": "Lawful basis for processing personal data identified and documented", "category": "both"},
+            {"section": "Art. 13-14", "text": "Information provided to data subjects about automated decision-making including AI", "category": "deployer"},
+            {"section": "Art. 22", "text": "Safeguards for automated individual decision-making including profiling", "category": "deployer"},
+            {"section": "Art. 25", "text": "Data protection by design and by default implemented in AI systems", "category": "developer"},
+            {"section": "Art. 30", "text": "Records of processing activities maintained for AI-related processing", "category": "both"},
+            {"section": "Art. 35", "text": "Data protection impact assessment conducted for high-risk AI processing", "category": "deployer"},
+            {"section": "Art. 44-49", "text": "Cross-border data transfer safeguards for AI training and inference data", "category": "both"},
+        ],
+    },
+}
+
+
+# ── Pydantic schemas ──
+
+class RequirementUpdate(BaseModel):
+    status: Optional[str] = None
+    evidence_notes: Optional[str] = None
+
+
+# ── Helper ──
+
+def _framework_to_dict(f: ComplianceFramework) -> dict:
+    pct = round((f.completed_requirements / f.total_requirements * 100) if f.total_requirements > 0 else 0, 1)
+    return {
+        "id": f.id,
+        "framework_key": f.framework_key,
+        "name": f.name,
+        "total_requirements": f.total_requirements,
+        "completed_requirements": f.completed_requirements,
+        "completion_pct": pct,
+        "status": f.status,
+        "deadline": f.deadline,
+        "last_updated": f.last_updated.isoformat() if f.last_updated else None,
+    }
+
+
+def _req_to_dict(r: ComplianceRequirement) -> dict:
+    return {
+        "id": r.id,
+        "framework_id": r.framework_id,
+        "framework_key": r.framework_key,
+        "section": r.section,
+        "requirement_text": r.requirement_text,
+        "status": r.status,
+        "evidence_notes": r.evidence_notes,
+        "category": r.category,
+        "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+    }
+
+
+async def _recompute_framework_progress(db: AsyncSession, framework: ComplianceFramework):
+    """Recompute completed_requirements and status for a framework."""
+    met_result = await db.execute(
+        select(func.count(ComplianceRequirement.id)).where(
+            ComplianceRequirement.framework_id == framework.id,
+            ComplianceRequirement.status.in_(["met", "not_applicable"]),
+        )
+    )
+    completed = met_result.scalar() or 0
+
+    partial_result = await db.execute(
+        select(func.count(ComplianceRequirement.id)).where(
+            ComplianceRequirement.framework_id == framework.id,
+            ComplianceRequirement.status == "partial",
+        )
+    )
+    partial = partial_result.scalar() or 0
+
+    framework.completed_requirements = completed
+    if completed >= framework.total_requirements:
+        framework.status = "compliant"
+    elif completed > 0 or partial > 0:
+        framework.status = "in_progress"
+    else:
+        framework.status = "not_started"
+    framework.last_updated = datetime.now(timezone.utc)
+
+
+# ── Endpoints ──
+
+@router.get("/stats")
+async def compliance_stats(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Overall compliance statistics."""
+    result = await db.execute(
+        select(ComplianceFramework).where(ComplianceFramework.user_id == user.id)
+    )
+    frameworks = result.scalars().all()
+
+    if not frameworks:
+        return {
+            "total_frameworks": 0,
+            "compliant_count": 0,
+            "in_progress_count": 0,
+            "not_started_count": 0,
+            "overall_completion_pct": 0,
+            "frameworks": [],
+        }
+
+    total_reqs = sum(f.total_requirements for f in frameworks)
+    completed_reqs = sum(f.completed_requirements for f in frameworks)
+
+    return {
+        "total_frameworks": len(frameworks),
+        "compliant_count": sum(1 for f in frameworks if f.status == "compliant"),
+        "in_progress_count": sum(1 for f in frameworks if f.status == "in_progress"),
+        "not_started_count": sum(1 for f in frameworks if f.status == "not_started"),
+        "overall_completion_pct": round((completed_reqs / total_reqs * 100) if total_reqs > 0 else 0, 1),
+        "frameworks": [_framework_to_dict(f) for f in frameworks],
+    }
+
+
+@router.get("")
+async def list_frameworks(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all compliance frameworks with progress."""
+    result = await db.execute(
+        select(ComplianceFramework).where(ComplianceFramework.user_id == user.id).order_by(ComplianceFramework.name)
+    )
+    frameworks = result.scalars().all()
+    return {"frameworks": [_framework_to_dict(f) for f in frameworks]}
+
+
+@router.post("/initialize")
+async def initialize_frameworks(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Initialize all compliance frameworks with default requirements."""
+    created = []
+
+    for key, defn in FRAMEWORK_DEFINITIONS.items():
+        # Check if framework already exists
+        existing = await db.execute(
+            select(ComplianceFramework).where(
+                ComplianceFramework.user_id == user.id,
+                ComplianceFramework.framework_key == key,
+            )
+        )
+        if existing.scalar_one_or_none():
+            continue
+
+        framework = ComplianceFramework(
+            id=new_id(),
+            user_id=user.id,
+            framework_key=key,
+            name=defn["name"],
+            total_requirements=len(defn["requirements"]),
+            completed_requirements=0,
+            status="not_started",
+        )
+        db.add(framework)
+        await db.flush()
+
+        for req_def in defn["requirements"]:
+            req = ComplianceRequirement(
+                id=new_id(),
+                user_id=user.id,
+                framework_id=framework.id,
+                framework_key=key,
+                section=req_def["section"],
+                requirement_text=req_def["text"],
+                category=req_def.get("category", "general"),
+            )
+            db.add(req)
+
+        created.append(key)
+
+    await db.commit()
+
+    await audit_log(db, user.id, "compliance_initialized", "compliance", "", {"frameworks": created}, request)
+    return {"initialized": created, "total": len(created)}
+
+
+@router.get("/{framework_key}")
+async def get_framework(
+    framework_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a single framework with all its requirements."""
+    result = await db.execute(
+        select(ComplianceFramework).where(
+            ComplianceFramework.user_id == user.id,
+            ComplianceFramework.framework_key == framework_key,
+        )
+    )
+    framework = result.scalar_one_or_none()
+    if not framework:
+        raise HTTPException(404, "Framework not found. Initialize frameworks first.")
+
+    reqs_result = await db.execute(
+        select(ComplianceRequirement).where(
+            ComplianceRequirement.framework_id == framework.id,
+        ).order_by(ComplianceRequirement.section)
+    )
+    requirements = reqs_result.scalars().all()
+
+    return {
+        **_framework_to_dict(framework),
+        "requirements": [_req_to_dict(r) for r in requirements],
+    }
+
+
+@router.put("/{framework_key}/requirements/{req_id}")
+async def update_requirement(
+    framework_key: str,
+    req_id: str,
+    body: RequirementUpdate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update a compliance requirement status or evidence."""
+    # Verify framework
+    fw_result = await db.execute(
+        select(ComplianceFramework).where(
+            ComplianceFramework.user_id == user.id,
+            ComplianceFramework.framework_key == framework_key,
+        )
+    )
+    framework = fw_result.scalar_one_or_none()
+    if not framework:
+        raise HTTPException(404, "Framework not found")
+
+    # Get requirement
+    req_result = await db.execute(
+        select(ComplianceRequirement).where(
+            ComplianceRequirement.id == req_id,
+            ComplianceRequirement.framework_id == framework.id,
+            ComplianceRequirement.user_id == user.id,
+        )
+    )
+    requirement = req_result.scalar_one_or_none()
+    if not requirement:
+        raise HTTPException(404, "Requirement not found")
+
+    changes = body.model_dump(exclude_unset=True)
+    if "status" in changes:
+        if changes["status"] not in VALID_STATUSES:
+            raise HTTPException(400, f"Invalid status. Must be one of: {', '.join(VALID_STATUSES)}")
+        requirement.status = changes["status"]
+    if "evidence_notes" in changes:
+        requirement.evidence_notes = changes["evidence_notes"]
+
+    requirement.updated_at = datetime.now(timezone.utc)
+    await db.flush()
+
+    # Recompute framework progress
+    await _recompute_framework_progress(db, framework)
+
+    await db.commit()
+    await db.refresh(requirement)
+    await db.refresh(framework)
+
+    await audit_log(db, user.id, "compliance_requirement_updated", "compliance_requirement", req_id, {
+        "framework": framework_key,
+        "section": requirement.section,
+        "changes": changes,
+    }, request)
+
+    return {
+        "requirement": _req_to_dict(requirement),
+        "framework": _framework_to_dict(framework),
+    }
+
+
+@router.post("/report")
+async def generate_compliance_report(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Generate a compliance report summary."""
+    result = await db.execute(
+        select(ComplianceFramework).where(ComplianceFramework.user_id == user.id)
+    )
+    frameworks = result.scalars().all()
+
+    report_frameworks = []
+    for fw in frameworks:
+        reqs_result = await db.execute(
+            select(ComplianceRequirement).where(ComplianceRequirement.framework_id == fw.id).order_by(ComplianceRequirement.section)
+        )
+        requirements = reqs_result.scalars().all()
+
+        status_counts = {"met": 0, "partial": 0, "not_met": 0, "not_applicable": 0}
+        for r in requirements:
+            status_counts[r.status] = status_counts.get(r.status, 0) + 1
+
+        report_frameworks.append({
+            **_framework_to_dict(fw),
+            "status_breakdown": status_counts,
+            "requirements": [_req_to_dict(r) for r in requirements],
+        })
+
+    total_reqs = sum(f["total_requirements"] for f in report_frameworks)
+    total_met = sum(f["status_breakdown"]["met"] + f["status_breakdown"]["not_applicable"] for f in report_frameworks)
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "summary": {
+            "total_frameworks": len(report_frameworks),
+            "total_requirements": total_reqs,
+            "total_completed": total_met,
+            "overall_completion_pct": round((total_met / total_reqs * 100) if total_reqs > 0 else 0, 1),
+            "compliant_frameworks": sum(1 for f in report_frameworks if f["status"] == "compliant"),
+        },
+        "frameworks": report_frameworks,
+    }

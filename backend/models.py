@@ -1319,6 +1319,140 @@ class MarketplaceInstall(Base):
     listing: Mapped["MarketplaceListing"] = relationship(back_populates="installs")
 
 
+# ── Governance: Policies ──
+
+class GovernancePolicy(Base):
+    """Governance policy with enforcement logic."""
+    __tablename__ = "governance_policies"
+    __table_args__ = (Index("ix_governance_policies_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    policy_type: Mapped[str] = mapped_column(String(50), nullable=False)  # approval, cost_limit, pii_handling, content_filter, rate_limit, timeout
+    severity: Mapped[str] = mapped_column(String(20), default="medium")  # critical, high, medium, low
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # active, draft, disabled
+    enforcement_action: Mapped[str] = mapped_column(String(20), default="block")  # block, pause, alert, log
+    scope: Mapped[str] = mapped_column(String(20), default="all")  # all, workflows, agents, chatbots
+    violation_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class PolicyViolation(Base):
+    """Record of a governance policy violation."""
+    __tablename__ = "policy_violations"
+    __table_args__ = (
+        Index("ix_policy_violations_user", "user_id"),
+        Index("ix_policy_violations_policy", "policy_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    policy_id: Mapped[str] = mapped_column(String(36), ForeignKey("governance_policies.id"), nullable=False)
+    policy_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    system_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    system_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    system_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    violation_details: Mapped[dict] = mapped_column(JSON, default=dict)
+    action_taken: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Governance: Compliance ──
+
+class ComplianceFramework(Base):
+    """Regulatory compliance framework tracking."""
+    __tablename__ = "compliance_frameworks"
+    __table_args__ = (Index("ix_compliance_frameworks_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    framework_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    total_requirements: Mapped[int] = mapped_column(Integer, default=0)
+    completed_requirements: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="not_started")
+    deadline: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    last_updated: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ComplianceRequirement(Base):
+    """Individual requirement within a compliance framework."""
+    __tablename__ = "compliance_requirements"
+    __table_args__ = (
+        Index("ix_compliance_req_user", "user_id"),
+        Index("ix_compliance_req_framework", "framework_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    framework_id: Mapped[str] = mapped_column(String(36), ForeignKey("compliance_frameworks.id"), nullable=False)
+    framework_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    section: Mapped[str] = mapped_column(String(100), nullable=False)
+    requirement_text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="not_met")  # met, partial, not_met, not_applicable
+    evidence_notes: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(20), default="general")  # developer, deployer, both, general
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Governance: Risk Assessment ──
+
+class RiskAssessment(Base):
+    """Risk assessment for an AI system."""
+    __tablename__ = "risk_assessments"
+    __table_args__ = (Index("ix_risk_assessments_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    system_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    system_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    system_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    risk_score: Mapped[int] = mapped_column(Integer, default=0)
+    risk_level: Mapped[str] = mapped_column(String(20), default="low")
+    factors: Mapped[dict] = mapped_column(JSON, default=dict)
+    recommendations: Mapped[list] = mapped_column(JSON, default=list)
+    assessed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+# ── Governance: AI System Registry ──
+
+class AISystemRegistry(Base):
+    """Catalog entry for an AI system."""
+    __tablename__ = "ai_system_registry"
+    __table_args__ = (Index("ix_ai_registry_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    system_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), default="")
+    owner: Mapped[str] = mapped_column(String(255), default="")
+    department: Mapped[str] = mapped_column(String(100), default="")
+    risk_level: Mapped[str] = mapped_column(String(20), default="unassessed")
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    has_guardrails: Mapped[bool] = mapped_column(Boolean, default=False)
+    has_approval_gates: Mapped[bool] = mapped_column(Boolean, default=False)
+    has_budget_cap: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_customer_facing: Mapped[bool] = mapped_column(Boolean, default=False)
+    data_classification: Mapped[str] = mapped_column(String(20), default="internal")
+    compliance_tags: Mapped[list] = mapped_column(JSON, default=list)
+    linked_system_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    last_active_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    registered_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
     """Compute effective limits by merging base plan limits with active add-ons."""
     base = dict(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"]))

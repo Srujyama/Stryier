@@ -61,6 +61,11 @@ from routes_email import router as email_router
 from routes_notification_channels import router as notification_channels_router
 from routes_scheduling import router as scheduling_router
 from routes_marketplace import router as marketplace_router
+from routes_policies import router as policies_router
+from routes_compliance import router as compliance_router
+from routes_risk import router as risk_router
+from routes_registry import router as registry_router
+from routes_governance_dashboard import router as governance_dashboard_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -266,6 +271,11 @@ app.include_router(email_router)
 app.include_router(notification_channels_router)
 app.include_router(scheduling_router)
 app.include_router(marketplace_router)
+app.include_router(policies_router)
+app.include_router(compliance_router)
+app.include_router(risk_router)
+app.include_router(registry_router)
+app.include_router(governance_dashboard_router)
 
 
 @app.get("/api/health")
