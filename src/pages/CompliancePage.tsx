@@ -28,72 +28,18 @@ interface ComplianceEvent {
 
 /* ── Data ── */
 
+/* Frameworks — start at 0% until user completes checklist items */
 const frameworks: Framework[] = [
-  {
-    name: 'EU AI Act',
-    badge: 'EU',
-    percent: 87,
-    met: 31,
-    total: 36,
-    label: 'requirements',
-    status: 'In Progress',
-    deadline: 'Aug 2, 2026',
-  },
-  {
-    name: 'NIST AI RMF',
-    badge: 'NIST',
-    percent: 94,
-    met: 47,
-    total: 50,
-    label: 'controls',
-    status: 'Compliant',
-  },
-  {
-    name: 'ISO 42001',
-    badge: 'ISO',
-    percent: 72,
-    met: 29,
-    total: 40,
-    label: 'controls',
-    status: 'In Progress',
-  },
-  {
-    name: 'Colorado SB24-205',
-    badge: 'CO',
-    percent: 100,
-    met: 12,
-    total: 12,
-    label: 'requirements',
-    status: 'Compliant',
-    deadline: 'Jun 30, 2026',
-  },
-  {
-    name: 'SOC 2 Type II',
-    badge: 'SOC2',
-    percent: 91,
-    met: 64,
-    total: 70,
-    label: 'controls',
-    status: 'In Progress',
-  },
-  {
-    name: 'GDPR (AI provisions)',
-    badge: 'GDPR',
-    percent: 95,
-    met: 19,
-    total: 20,
-    label: 'requirements',
-    status: 'Compliant',
-  },
+  { name: 'EU AI Act', badge: 'EU', percent: 0, met: 0, total: 36, label: 'requirements', status: 'In Progress', deadline: 'Aug 2, 2026' },
+  { name: 'NIST AI RMF', badge: 'NIST', percent: 0, met: 0, total: 50, label: 'controls', status: 'In Progress' },
+  { name: 'ISO 42001', badge: 'ISO', percent: 0, met: 0, total: 40, label: 'controls', status: 'In Progress' },
+  { name: 'Colorado SB24-205', badge: 'CO', percent: 0, met: 0, total: 12, label: 'requirements', status: 'In Progress', deadline: 'Jun 30, 2026' },
+  { name: 'SOC 2 Type II', badge: 'SOC2', percent: 0, met: 0, total: 70, label: 'controls', status: 'In Progress' },
+  { name: 'GDPR (AI provisions)', badge: 'GDPR', percent: 0, met: 0, total: 20, label: 'requirements', status: 'In Progress' },
 ];
 
-const recentEvents: ComplianceEvent[] = [
-  { message: 'EU AI Act documentation updated for Model Registry', time: '2 hours ago' },
-  { message: 'Bias assessment completed for Hiring Agent', time: '5 hours ago' },
-  { message: 'NIST control MAP-2.1 evidence uploaded', time: '1 day ago' },
-  { message: 'Quarterly compliance report generated', time: '2 days ago' },
-  { message: 'New high-risk AI system flagged for review', time: '3 days ago' },
-];
+/* Events will be populated from real compliance activity */
+const recentEvents: ComplianceEvent[] = [];
 
 /* ── Helpers ── */
 
