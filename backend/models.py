@@ -1541,6 +1541,55 @@ class Escalation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+# ── Platform Connector Models ──
+
+
+class PlatformConnection(Base):
+    """Connection between a user's platform account (Zapier/Make/n8n) and Stryda governance."""
+    __tablename__ = "platform_connections"
+    __table_args__ = (Index("ix_platform_connections_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n
+    status: Mapped[str] = mapped_column(String(20), default="connected")  # connected, disconnected, error
+    access_token: Mapped[str | None] = mapped_column(String(500), nullable=True)  # encrypted OAuth token
+    refresh_token: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # unique webhook URL
+    webhook_secret: Mapped[str | None] = mapped_column(String(100), nullable=True)  # HMAC secret
+    discovered_agents: Mapped[int] = mapped_column(Integer, default=0)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # default scope
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class DiscoveredAgent(Base):
+    """An AI agent/workflow discovered on a connected platform."""
+    __tablename__ = "discovered_agents"
+    __table_args__ = (
+        Index("ix_discovered_agents_user", "user_id"),
+        Index("ix_discovered_agents_connection", "connection_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    connection_id: Mapped[str] = mapped_column(String(36), ForeignKey("platform_connections.id"), nullable=False)
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(100), nullable=False)  # Zap ID, scenario ID, workflow ID
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active, inactive, paused
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # assigned governance scope
+    action_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_action_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cost_total: Mapped[float] = mapped_column(Float, default=0.0)
+    risk_level: Mapped[str] = mapped_column(String(20), default="unassessed")
+    metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict)  # platform-specific metadata
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
     """Compute effective limits by merging base plan limits with active add-ons."""
     base = dict(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"]))
