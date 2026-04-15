@@ -74,6 +74,7 @@ from routes_platform_connectors import router as platform_connectors_router
 from routes_seed import router as seed_router
 from routes_audit_report import router as audit_report_router
 from routes_slack import router as slack_router
+from routes_stripe_governance import router as gov_billing_router, agency_router, setup_router as gov_setup_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -292,6 +293,9 @@ app.include_router(platform_connectors_router)
 app.include_router(seed_router)
 app.include_router(audit_report_router)
 app.include_router(slack_router)
+app.include_router(gov_billing_router)
+app.include_router(agency_router)
+app.include_router(gov_setup_router)
 
 
 @app.get("/api/health")
