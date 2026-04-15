@@ -5,7 +5,11 @@ to evaluate agent actions against authorization scopes before execution.
 """
 
 import hashlib
+import hmac
 import logging
+import os
+import time
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -19,6 +23,63 @@ from auth import get_current_user_or_api_key, verify_api_key
 from governance_engine import evaluate_action
 
 logger = logging.getLogger(__name__)
+
+# ── HMAC webhook secret ──
+WEBHOOK_SECRET = os.environ.get("STRYDA_WEBHOOK_SECRET", "")
+
+# ── In-memory rate limiter ──
+# Structure: { agent_id: { "count": int, "window_start": float } }
+_rate_limit_store: dict[str, dict] = {}
+RATE_LIMIT_MAX = 100  # requests per window
+RATE_LIMIT_WINDOW = 60  # seconds
+
+
+def _check_rate_limit(agent_id: str) -> bool:
+    """Check if agent_id has exceeded rate limit. Returns True if allowed, False if exceeded."""
+    now = time.monotonic()
+    entry = _rate_limit_store.get(agent_id)
+
+    if entry is None or (now - entry["window_start"]) > RATE_LIMIT_WINDOW:
+        _rate_limit_store[agent_id] = {"count": 1, "window_start": now}
+        return True
+
+    if entry["count"] >= RATE_LIMIT_MAX:
+        return False
+
+    entry["count"] += 1
+    return True
+
+
+async def _verify_webhook_signature(request: Request, body_bytes: bytes):
+    """Verify HMAC-SHA256 signature and timestamp if headers are present.
+
+    - X-Stryda-Signature: HMAC-SHA256(secret, body) hex digest
+    - X-Stryda-Timestamp: Unix epoch seconds; reject if older than 5 minutes
+    """
+    # Timestamp validation (replay protection)
+    timestamp_header = request.headers.get("X-Stryda-Timestamp")
+    if timestamp_header:
+        try:
+            request_ts = float(timestamp_header)
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=401, detail="Invalid timestamp header")
+        now_ts = datetime.now(timezone.utc).timestamp()
+        if abs(now_ts - request_ts) > 300:  # 5 minutes
+            raise HTTPException(status_code=401, detail="Request timestamp expired (replay protection)")
+
+    # HMAC signature verification
+    signature_header = request.headers.get("X-Stryda-Signature")
+    if signature_header:
+        if not WEBHOOK_SECRET:
+            logger.warning("X-Stryda-Signature provided but STRYDA_WEBHOOK_SECRET not configured")
+            raise HTTPException(status_code=500, detail="Webhook signature verification not configured")
+        expected = hmac.new(
+            WEBHOOK_SECRET.encode(),
+            body_bytes,
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, signature_header):
+            raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
 router = APIRouter(prefix="/api/governance/webhook", tags=["governance-webhook"])
 
@@ -102,6 +163,17 @@ async def ingest_action(
     This is the primary endpoint that external tools call before executing
     any agent action. Returns AUTHORIZED, ESCALATED, or DENIED.
     """
+    # HMAC signature and timestamp verification
+    body_bytes = await request.body()
+    await _verify_webhook_signature(request, body_bytes)
+
+    # Rate limiting per agent
+    if not _check_rate_limit(body.agent_id):
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded for agent {body.agent_id}. Max {RATE_LIMIT_MAX} requests per {RATE_LIMIT_WINDOW}s.",
+        )
+
     user = await _authenticate_webhook(request, db)
     source_platform = _detect_platform(request)
     ip_address = request.client.host if request.client else ""

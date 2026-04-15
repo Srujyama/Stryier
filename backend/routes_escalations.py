@@ -9,6 +9,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select, func, and_, desc
@@ -19,6 +20,42 @@ from models import User, Escalation, AccountabilityLedger, new_id
 from auth import get_current_user
 
 logger = logging.getLogger(__name__)
+
+
+async def _send_escalation_callback(
+    escalation: Escalation,
+    decision: str,
+    note: str,
+):
+    """POST the escalation decision to a callback URL if one exists.
+
+    Checks escalation.action_detail for a 'callback_url' key.
+    Logs success/failure to the audit trail (logger).
+    """
+    action_detail = escalation.action_detail or {}
+    callback_url = action_detail.get("callback_url")
+    if not callback_url:
+        return
+
+    payload = {
+        "decision": decision,
+        "escalation_id": escalation.id,
+        "action_id": escalation.ledger_entry_id,
+        "note": note,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(callback_url, json=payload)
+        logger.info(
+            "Escalation callback sent: escalation=%s url=%s status=%d",
+            escalation.id, callback_url, response.status_code,
+        )
+    except Exception as exc:
+        logger.error(
+            "Escalation callback failed: escalation=%s url=%s error=%s",
+            escalation.id, callback_url, str(exc),
+        )
 
 router = APIRouter(prefix="/api/governance/escalations", tags=["governance-escalations"])
 
@@ -227,6 +264,10 @@ async def approve_escalation(
         "Escalation approved: %s (agent=%s, action=%s) by %s",
         escalation_id, escalation.agent_id[:8], escalation.action_type, user.email,
     )
+
+    # Send callback if configured
+    await _send_escalation_callback(escalation, "approved", body.notes)
+
     return {"escalation": _escalation_to_dict(escalation)}
 
 
@@ -275,4 +316,8 @@ async def reject_escalation(
         "Escalation rejected: %s (agent=%s, action=%s) by %s",
         escalation_id, escalation.agent_id[:8], escalation.action_type, user.email,
     )
+
+    # Send callback if configured
+    await _send_escalation_callback(escalation, "rejected", body.notes)
+
     return {"escalation": _escalation_to_dict(escalation)}

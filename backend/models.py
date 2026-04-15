@@ -469,6 +469,12 @@ class Agent(Base):
     permission_scopes: Mapped[dict] = mapped_column(JSON, default=list)  # ["slack:read", "slack:write", "gmail:send"]
     kill_switch: Mapped[bool] = mapped_column(Boolean, default=False)
     dangerous_action_approval: Mapped[dict] = mapped_column(JSON, default=list)  # ["gmail:send", "http_request"]
+    # Reputation system
+    compliance_score: Mapped[int] = mapped_column(Integer, default=100)
+    reputation_tier: Mapped[str] = mapped_column(String(20), default="new")  # new, established, trusted, verified, certified
+    identity_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)  # SHA-256, computed once at creation
+    total_actions: Mapped[int] = mapped_column(Integer, default=0)
+    total_violations: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -1486,6 +1492,7 @@ class AccountabilityLedger(Base):
     human_reviewer: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, api, manual
     ip_address: Mapped[str] = mapped_column(String(45), default="")
+    scope_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)  # snapshot of scope rules at evaluation time
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
