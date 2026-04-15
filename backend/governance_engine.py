@@ -470,7 +470,7 @@ async def _create_escalation(
     reason: str,
     ledger_entry_id: str,
 ) -> str:
-    """Create an escalation record and return its ID."""
+    """Create an escalation record, send email notification, and return its ID."""
     esc_id = new_id()
     escalation = Escalation(
         id=esc_id,
@@ -485,6 +485,30 @@ async def _create_escalation(
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(escalation)
+
+    # Send escalation email notification (fire-and-forget, don't block governance decision)
+    try:
+        user_result = await db.execute(select(User).where(User.id == user_id))
+        user_obj = user_result.scalar_one_or_none()
+        if user_obj and user_obj.email:
+            import asyncio
+            from governance_emails import send_escalation_email
+            action_summary = json.dumps(action_detail, default=str)[:200] if action_detail else reason
+            base_url = "https://stryda.ai"
+            asyncio.create_task(
+                send_escalation_email(
+                    to_emails=[user_obj.email],
+                    agent_name=agent_name or agent_id,
+                    action_type=action_type,
+                    action_summary=action_summary,
+                    escalation_id=esc_id,
+                    approve_url=f"{base_url}/approvals?escalation={esc_id}",
+                    reject_url=f"{base_url}/approvals?escalation={esc_id}&action=reject",
+                )
+            )
+    except Exception as e:
+        logger.warning(f"Failed to send escalation email: {e}")
+
     return esc_id
 
 
