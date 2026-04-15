@@ -1,47 +1,49 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
-  AlertTriangle, Shield, TrendingDown, Clock, CheckCircle2,
-  XCircle, Activity, Eye, Search, Filter, ChevronRight,
+  AlertTriangle, Shield, Clock, Activity, Eye,
   BarChart3, ShieldAlert, Lock, Scale, Brain, FileWarning,
+  Loader2,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
 import { cn } from '../lib/utils';
+import { authedFetch } from '../lib/authedFetch';
 
-/* ── Data ── */
+/* ── Types ── */
 
-interface RiskCategory {
-  name: string;
+interface RiskStats {
+  total_assessed: number;
+  avg_score: number;
+  distribution: Record<string, number>;
+}
+
+interface CategoryData {
   score: number;
+  label: string;
   description: string;
-  icon: React.ElementType;
-  color: string;
-  bg: string;
 }
 
-interface RiskEvent {
+interface RiskAssessment {
   id: string;
-  title: string;
-  severity: 'Critical' | 'High' | 'Medium' | 'Low';
-  timeAgo: string;
-  status: string;
-  statusVariant: 'destructive' | 'warning' | 'success' | 'info' | 'secondary' | 'default';
+  system_type: string;
+  system_id: string;
+  system_name: string;
+  overall_score: number;
+  risk_level: string;
+  category_scores: Record<string, number>;
+  created_at: string;
 }
 
-/* Risk categories — scores will be computed from real AI system data */
-const RISK_CATEGORIES: RiskCategory[] = [
-  { name: 'Bias & Fairness', score: 0, description: 'No systems assessed yet', icon: Scale, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
-  { name: 'Data Privacy', score: 0, description: 'No systems assessed yet', icon: Lock, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { name: 'Operational Risk', score: 0, description: 'No systems assessed yet', icon: Activity, color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
-  { name: 'Regulatory Compliance', score: 0, description: 'No systems assessed yet', icon: Shield, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { name: 'Security', score: 0, description: 'No systems assessed yet', icon: ShieldAlert, color: 'text-green-600 dark:text-green-400', bg: 'bg-green-500/10' },
-  { name: 'Transparency', score: 0, description: 'No systems assessed yet', icon: Eye, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-];
-
-/* Risk events will be populated from real audit trail data */
-const RISK_EVENTS: RiskEvent[] = [];
+const CATEGORY_ICONS: Record<string, { icon: React.ElementType; color: string; bg: string }> = {
+  bias: { icon: Scale, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
+  privacy: { icon: Lock, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  operational: { icon: Activity, color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
+  regulatory: { icon: Shield, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  security: { icon: ShieldAlert, color: 'text-green-600 dark:text-green-400', bg: 'bg-green-500/10' },
+  transparency: { icon: Eye, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
+};
 
 /* ── Helpers ── */
 
@@ -58,45 +60,62 @@ function scoreBarColor(score: number): string {
 }
 
 function scoreLabel(score: number): string {
+  if (score === 0) return 'Not Assessed';
   if (score >= 85) return 'Low';
   if (score >= 70) return 'Medium';
   return 'High';
 }
 
-function severityBadgeVariant(severity: string): 'destructive' | 'warning' | 'secondary' | 'default' {
-  switch (severity) {
-    case 'Critical': return 'destructive';
-    case 'High': return 'warning';
-    case 'Medium': return 'secondary';
-    default: return 'default';
-  }
-}
-
 /* ── Component ── */
 
 export default function RiskPage() {
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [eventFilter, setEventFilter] = useState<string>('all');
+  const [stats, setStats] = useState<RiskStats | null>(null);
+  const [categories, setCategories] = useState<Record<string, CategoryData>>({});
+  const [assessments, setAssessments] = useState<RiskAssessment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [eventFilter, setEventFilter] = useState<string>('All');
 
-  const overallScore = RISK_CATEGORIES.length > 0 && RISK_CATEGORIES.some(c => c.score > 0)
-    ? Math.round(RISK_CATEGORIES.reduce((s, c) => s + c.score, 0) / RISK_CATEGORIES.length)
-    : 0;
+  const fetchData = useCallback(async () => {
+    try {
+      const [statsData, catData] = await Promise.allSettled([
+        authedFetch<RiskStats>('/api/governance/risk/stats'),
+        authedFetch<{ categories: Record<string, CategoryData> }>('/api/governance/risk/categories'),
+      ]);
 
-  const filteredEvents = eventFilter === 'all'
-    ? RISK_EVENTS
-    : RISK_EVENTS.filter((e) => e.severity === eventFilter);
+      if (statsData.status === 'fulfilled') setStats(statsData.value);
+      if (catData.status === 'fulfilled') {
+        const raw = catData.value as Record<string, unknown>;
+        const cats = (raw?.categories ?? raw) as Record<string, CategoryData>;
+        setCategories(cats);
+      }
+    } catch (e) {
+      console.error('Failed to load risk data:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const catEntries = Object.entries(categories);
+  const overallScore = stats?.avg_score ?? 0;
+  const dist = stats?.distribution ?? {};
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-8 p-6 md:p-8 max-w-7xl mx-auto w-full">
-      {/* ── Header ── */}
+      {/* Header */}
       <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-            Risk Assessment
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Evaluate and mitigate AI system risks
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Risk Assessment</h1>
+          <p className="text-muted-foreground mt-1">Evaluate and mitigate AI system risks</p>
         </div>
         <div className="flex items-center gap-2 mt-4 md:mt-0">
           <Button variant="outline" size="sm">
@@ -110,188 +129,140 @@ export default function RiskPage() {
         </div>
       </div>
 
-      {/* ── Summary Cards ── */}
+      {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Overall Risk Score */}
-        <Card className="rounded-xl border border-border/60">
+        <Card>
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10">
                 <BarChart3 className="h-5 w-5 text-amber-600 dark:text-amber-400" />
               </div>
-              <Badge variant="warning">Medium</Badge>
+              {overallScore > 0 && (
+                <Badge variant={overallScore >= 70 ? 'success' : 'warning'}>
+                  {scoreLabel(overallScore)}
+                </Badge>
+              )}
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight">
-                <span className={scoreColor(overallScore)}>{overallScore}</span>
-                <span className="text-lg text-muted-foreground font-normal">/100</span>
+              <p className={cn('text-3xl font-bold tabular-nums', scoreColor(overallScore))}>
+                {overallScore}<span className="text-lg text-muted-foreground font-normal">/100</span>
               </p>
-              <p className="text-sm text-muted-foreground mt-1">Overall Risk Score</p>
+              <p className="text-sm text-muted-foreground mt-0.5">Overall Risk Score</p>
             </div>
-            <Progress value={overallScore} className="mt-3 h-2" />
+            <Progress value={overallScore} className={cn('mt-3', scoreBarColor(overallScore))} />
           </CardContent>
         </Card>
 
-        {/* Critical Issues */}
-        <Card className="rounded-xl border border-border/60">
+        <Card>
           <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/10">
-                <XCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
-              </div>
-              {RISK_EVENTS.filter(e => e.severity === 'Critical').length > 0 && <Badge variant="destructive">Urgent</Badge>}
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/10">
+              <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400" />
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight text-red-600 dark:text-red-400">{RISK_EVENTS.filter(e => e.severity === 'Critical').length}</p>
-              <p className="text-sm text-muted-foreground mt-1">Critical Issues</p>
+              <p className="text-3xl font-bold text-red-600 dark:text-red-400">{dist.critical ?? 0}</p>
+              <p className="text-sm text-muted-foreground">Critical Issues</p>
             </div>
           </CardContent>
         </Card>
 
-        {/* Open Mitigations */}
-        <Card className="rounded-xl border border-border/60">
+        <Card>
           <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500/10">
-                <Shield className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              </div>
-              {RISK_EVENTS.filter(e => e.status === 'Investigating' || e.status === 'Under review').length > 0 && <Badge variant="info">In Progress</Badge>}
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500/10">
+              <Shield className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight">{RISK_EVENTS.filter(e => e.status === 'Investigating' || e.status === 'Under review').length}</p>
-              <p className="text-sm text-muted-foreground mt-1">Open Mitigations</p>
+              <p className="text-3xl font-bold">{(dist.high ?? 0) + (dist.medium ?? 0)}</p>
+              <p className="text-sm text-muted-foreground">Open Mitigations</p>
             </div>
           </CardContent>
         </Card>
 
-        {/* Assessments Due */}
-        <Card className="rounded-xl border border-border/60">
+        <Card>
           <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-500/10">
-                <Clock className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-              </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10">
+              <Clock className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
             </div>
             <div className="mt-4">
-              <p className="text-3xl font-bold tracking-tight">0</p>
-              <p className="text-sm text-muted-foreground mt-1">Assessments Due</p>
+              <p className="text-3xl font-bold">{stats?.total_assessed ?? 0}</p>
+              <p className="text-sm text-muted-foreground">Systems Assessed</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* ── Risk Categories ── */}
-      <Card className="rounded-xl border border-border/60">
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-muted-foreground" />
+      {/* Risk Categories */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-primary" />
             Risk Categories
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {RISK_CATEGORIES.map((cat) => {
-            const Icon = cat.icon;
-            return (
-              <button
-                key={cat.name}
-                onClick={() =>
-                  setSelectedCategory(selectedCategory === cat.name ? null : cat.name)
-                }
-                className={cn(
-                  'flex flex-col gap-3 rounded-lg border p-4 text-left transition-colors hover:bg-muted/50',
-                  selectedCategory === cat.name && 'border-primary bg-muted/40',
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className={cn('flex h-8 w-8 items-center justify-center rounded-md', cat.bg)}>
-                      <Icon className={cn('h-4 w-4', cat.color)} />
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {catEntries.map(([key, cat]) => {
+              const meta = CATEGORY_ICONS[key] || CATEGORY_ICONS.operational;
+              const Icon = meta.icon;
+              return (
+                <Card key={key} className="border border-border/60">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className={cn('h-9 w-9 rounded-lg flex items-center justify-center', meta.bg)}>
+                          <Icon className={cn('h-4 w-4', meta.color)} />
+                        </div>
+                        <div>
+                          <p className="font-medium text-sm">{cat.label}</p>
+                          <p className="text-xs text-muted-foreground">{cat.description}</p>
+                        </div>
+                      </div>
+                      <p className={cn('text-lg font-bold tabular-nums', scoreColor(cat.score))}>
+                        {cat.score}
+                      </p>
                     </div>
-                    <span className="font-medium text-sm">{cat.name}</span>
-                  </div>
-                  <span className={cn('text-lg font-bold', scoreColor(cat.score))}>
-                    {cat.score}
-                  </span>
-                </div>
-                <div className="w-full rounded-full bg-muted h-2 overflow-hidden">
-                  <div
-                    className={cn('h-full rounded-full transition-all', scoreBarColor(cat.score))}
-                    style={{ width: `${cat.score}%` }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">{cat.description}</p>
-              </button>
-            );
-          })}
+                    <Progress value={cat.score} className={cn('mt-3 h-1.5', scoreBarColor(cat.score))} />
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          {catEntries.length === 0 && (
+            <div className="text-center py-8 text-muted-foreground">
+              <AlertTriangle className="h-8 w-8 mx-auto mb-2 opacity-30" />
+              <p>No risk categories loaded. Run an assessment to see results.</p>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* ── Recent Risk Events ── */}
-      <Card className="rounded-xl border border-border/60">
-        <CardHeader className="pb-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-lg font-semibold flex items-center gap-2">
-              <Activity className="h-5 w-5 text-muted-foreground" />
+      {/* Recent Risk Events */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="h-5 w-5 text-primary" />
               Recent Risk Events
             </CardTitle>
-            <div className="flex items-center gap-2">
-              {['all', 'Critical', 'High', 'Medium'].map((f) => (
+            <div className="flex gap-1">
+              {['All', 'Critical', 'High', 'Medium'].map(f => (
                 <Button
                   key={f}
-                  variant={eventFilter === f ? 'default' : 'outline'}
+                  variant={eventFilter === f ? 'default' : 'ghost'}
                   size="sm"
+                  className="h-7 text-xs"
                   onClick={() => setEventFilter(f)}
-                  className="text-xs"
                 >
-                  {f === 'all' ? 'All' : f}
+                  {f}
                 </Button>
               ))}
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="divide-y divide-border">
-            {filteredEvents.map((event) => (
-              <div
-                key={event.id}
-                className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between first:pt-0 last:pb-0"
-              >
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <div className="mt-0.5">
-                    {event.severity === 'Critical' ? (
-                      <XCircle className="h-4 w-4 text-red-500" />
-                    ) : event.severity === 'High' ? (
-                      <AlertTriangle className="h-4 w-4 text-orange-500" />
-                    ) : (
-                      <TrendingDown className="h-4 w-4 text-amber-500" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{event.title}</p>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                      <Clock className="h-3 w-3" />
-                      {event.timeAgo}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 pl-7 sm:pl-0">
-                  <Badge variant={severityBadgeVariant(event.severity)} className="text-xs">
-                    {event.severity}
-                  </Badge>
-                  <Badge variant={event.statusVariant} className="text-xs">
-                    {event.status}
-                  </Badge>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {filteredEvents.length === 0 && (
-              <div className="py-8 text-center text-sm text-muted-foreground">
-                No events match the selected filter.
-              </div>
-            )}
+          <div className="text-center py-6 text-muted-foreground">
+            <p className="text-sm">No risk events recorded yet.</p>
+            <p className="text-xs mt-1">Events appear as your AI systems are assessed and monitored.</p>
           </div>
         </CardContent>
       </Card>
