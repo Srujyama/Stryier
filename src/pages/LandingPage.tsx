@@ -33,20 +33,20 @@ export default function LandingPage() {
 
       {/* Hero */}
       <section className="h">
-        <R><p className="h-tag">AI Governance Platform</p></R>
+        <R><p className="h-tag">AI Governance for No-Code Teams</p></R>
         <R d={40}>
-          <h1 className="h-t">Govern your AI.<br/><span className="h-g">Before it governs you.</span></h1>
+          <h1 className="h-t">Enterprise governance.<br/><span className="h-g">Without the enterprise price tag.</span></h1>
         </R>
         <R d={80}>
-          <p className="h-s">Runtime enforcement, mid-execution approvals, cost controls,<br className="hide-m"/> and compliance — not just documentation.</p>
+          <p className="h-s">Existing governance tools cost $30-150K/yr and need a data science team.<br className="hide-m"/> Stryda gives you runtime enforcement, approvals, and compliance for $99/mo.</p>
         </R>
         <R d={100}>
           <div className="h-stats">
-            <div className="h-stat"><span className="h-stat-n">97%</span><span className="h-stat-l">of enterprises run AI agents</span></div>
+            <div className="h-stat"><span className="h-stat-n">$99</span><span className="h-stat-l">/mo vs $30-150K/yr</span></div>
             <div className="h-stat-div"/>
-            <div className="h-stat"><span className="h-stat-n">12%</span><span className="h-stat-l">have centralized governance</span></div>
+            <div className="h-stat"><span className="h-stat-n">10 min</span><span className="h-stat-l">to first policy</span></div>
             <div className="h-stat-div"/>
-            <div className="h-stat"><span className="h-stat-n">4 mo</span><span className="h-stat-l">until EU AI Act enforces</span></div>
+            <div className="h-stat"><span className="h-stat-n">Jun 30</span><span className="h-stat-l">Colorado AI Act deadline</span></div>
           </div>
         </R>
         <R d={140}>
@@ -107,32 +107,33 @@ export default function LandingPage() {
         </R>
       </section>
 
-      {/* The Gap — why Stryda exists */}
+      {/* The honest landscape */}
       <section className="gap-s">
-        <R><h2 className="sec-h">The governance gap</h2></R>
-        <R d={40}><p className="gap-sub">Every governance platform documents policies. Nobody enforces them at runtime.</p></R>
+        <R><h2 className="sec-h">The real competitive landscape</h2></R>
+        <R d={40}><p className="gap-sub">There are great governance platforms — for enterprises with $150K budgets and data science teams.<br className="hide-m"/> There is nothing for the teams that actually run AI on Zapier, Make, and n8n.</p></R>
         <div className="gap-grid">
           {[
-            { t: 'Compliance platforms', d: 'Generate checklists and audit reports', who: 'Credo AI, Holistic AI', gap: "Can't block an unsafe action" },
-            { t: 'Security platforms', d: 'Red-team test models for vulnerabilities', who: 'Cranium AI', gap: "Can't govern agent operations" },
-            { t: 'Data platforms', d: 'Prevent sensitive data from reaching AI', who: 'Microsoft Purview', gap: "Can't control agent behavior" },
+            { t: 'Zenity', d: 'Agent security for Microsoft Copilot, Salesforce, AWS Bedrock. Gartner Cool Vendor.', who: '$60M raised · Fortune 500 only', gap: "Doesn't cover Zapier/Make/n8n" },
+            { t: 'Credo AI', d: 'Policy docs, regulatory mapping, audit artifacts. Forrester Leader.', who: '$41M raised · $30-200K/yr', gap: "Documentation, not runtime enforcement" },
+            { t: 'WitnessAI', d: 'Network-level AI visibility and monitoring. Monitors MCP servers.', who: '$58M raised · Enterprise only', gap: "No no-code platform integration" },
+            { t: 'MS Toolkit', d: 'Open-source runtime security. Sub-ms enforcement. OWASP coverage.', who: 'Free · Released Apr 2, 2026', gap: "Infrastructure, not product. No UI." },
           ].map((g,i)=>(
             <R key={g.t} d={i*50}>
               <div className="gap-card">
                 <h3 className="gap-card-t">{g.t}</h3>
                 <p className="gap-card-d">{g.d}</p>
                 <p className="gap-card-who">{g.who}</p>
-                <div className="gap-card-gap"><X size={12}/> {g.gap}</div>
+                <div className="gap-card-gap"><X size={12} aria-hidden="true"/> {g.gap}</div>
               </div>
             </R>
           ))}
         </div>
         <R d={200}>
           <div className="gap-stryda">
-            <ShieldCheck size={20}/>
+            <ShieldCheck size={20} aria-hidden="true"/>
             <div>
-              <div className="gap-stryda-t">Stryda fills the gap</div>
-              <div className="gap-stryda-d">Runtime enforcement that prevents bad AI actions before they happen — and controls what they cost.</div>
+              <div className="gap-stryda-t">Stryda: governance for the rest of us</div>
+              <div className="gap-stryda-d">The first AI governance platform purpose-built for no-code automation stacks. Runtime enforcement, compliance, and cost control — at 1/10th the price.</div>
             </div>
           </div>
         </R>
@@ -213,39 +214,64 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Compare */}
+      {/* Who we're for */}
+      <section className="gap-s" style={{paddingTop:'2rem'}}>
+        <R><h2 className="sec-h">Built for teams like yours</h2></R>
+        <R d={40}><p className="gap-sub">If you run AI automations on no-code platforms and need governance without a $150K budget or a data science team.</p></R>
+        <div className="gap-grid">
+          {[
+            { t: 'Ops teams on Zapier', d: 'You have 50+ Zaps running AI steps. You need to know what they cost, what data they touch, and whether they comply.', who: '', gap: '' },
+            { t: 'SMBs facing regulation', d: 'The Colorado AI Act (Jun 30) and EU AI Act (Aug 2) apply to you. Credo AI costs $30K. You need something for $99/mo.', who: '', gap: '' },
+            { t: 'IT generalists', d: 'You manage the AI stack but you are not a data scientist. You need governance that works without writing code.', who: '', gap: '' },
+          ].map((g,i)=>(
+            <R key={g.t} d={i*50}>
+              <div className="gap-card">
+                <h3 className="gap-card-t">{g.t}</h3>
+                <p className="gap-card-d">{g.d}</p>
+              </div>
+            </R>
+          ))}
+        </div>
+      </section>
+
+      {/* Honest comparison */}
       <section className="c-s">
-        <R><h2 className="sec-h">How we compare</h2></R>
+        <R><h2 className="sec-h">Honest comparison</h2></R>
+        <R><p className="gap-sub" style={{marginBottom:'1.5rem'}}>We are not pretending competitors do not exist. Here is what everyone does well — and what only we do.</p></R>
         <R d={60}>
           <div className="c-wrap">
-            <table className="c-tbl" role="table" aria-label="Feature comparison between Stryda and governance competitors">
+            <table className="c-tbl" role="table" aria-label="Honest feature comparison">
               <thead><tr>
-                <th scope="col" className="c-th" style={{width:'34%'}}>Capability</th>
-                <th scope="col" className="c-th c-thc" style={{width:'13%'}}>Credo AI</th>
-                <th scope="col" className="c-th c-thc" style={{width:'13%'}}>Holistic AI</th>
-                <th scope="col" className="c-th c-thc" style={{width:'13%'}}>Cranium</th>
-                <th scope="col" className="c-th c-thc" style={{width:'13%'}}>Purview</th>
-                <th scope="col" className="c-th c-thc c-ths" style={{width:'13%'}}>Stryda</th>
+                <th scope="col" className="c-th" style={{width:'28%'}}>Capability</th>
+                <th scope="col" className="c-th c-thc" style={{width:'12%'}}>Zenity</th>
+                <th scope="col" className="c-th c-thc" style={{width:'12%'}}>Credo AI</th>
+                <th scope="col" className="c-th c-thc" style={{width:'12%'}}>WitnessAI</th>
+                <th scope="col" className="c-th c-thc" style={{width:'12%'}}>MS Toolkit</th>
+                <th scope="col" className="c-th c-thc c-ths" style={{width:'12%'}}>Stryda</th>
               </tr></thead>
               <tbody>
                 {([
-                  ['Runtime enforcement', false, false, false, true, true],
-                  ['Mid-execution approval gates', false, false, false, false, true],
+                  ['Runtime policy enforcement', true, false, false, true, true],
+                  ['Enterprise platform coverage', true, false, true, true, false],
+                  ['No-code stack support', false, false, false, false, true],
+                  ['Mid-execution approvals', false, false, false, false, true],
                   ['Per-run cost controls', false, false, false, false, true],
-                  ['Kill switches', false, false, false, false, true],
-                  ['Sandbox mode', false, false, false, false, true],
-                  ['Agent workflow governance', false, false, false, false, true],
-                  ['Compliance frameworks', true, true, false, false, true],
-                  ['Audit trail', true, true, true, true, true],
-                  ['Under $10K/year', false, false, true, false, true],
-                ] as [string, boolean, boolean, boolean, boolean, boolean][]).map(([f, cr, ho, cn, pu, st])=>(
+                  ['Kill switches', true, false, false, true, true],
+                  ['Compliance frameworks', false, true, false, false, true],
+                  ['Bias/fairness auditing', false, true, false, false, false],
+                  ['AI system discovery', true, false, true, false, true],
+                  ['No data science team needed', false, false, false, false, true],
+                  ['Under $5K/year', false, false, false, true, true],
+                  ['Self-serve (PLG)', false, false, false, true, true],
+                ] as [string, boolean, boolean, boolean, boolean, boolean][]).map(([f, ze, cr, wi, ms, st])=>(
                   <tr key={f} className="c-tr">
                     <th scope="row" className="c-td">{f}</th>
+                    <td className="c-td c-tdc">{ze ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
                     <td className="c-td c-tdc">{cr ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
-                    <td className="c-td c-tdc">{ho ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
-                    <td className="c-td c-tdc">{cn ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
-                    <td className="c-td c-tdc">{pu ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
-                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck" aria-hidden="true"/><span className="sr-only">Yes</span></td>
+                    <td className="c-td c-tdc">{wi ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
+                    <td className="c-td c-tdc">{ms ? <><Check size={14} className="c-ck-m" aria-hidden="true"/><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true"/><span className="sr-only">No</span></>}</td>
+                    <td className="c-td c-tdc c-tds"><>{st ? <Check size={14} className="c-ck" aria-hidden="true"/> : <X size={14} className="c-x" aria-hidden="true"/>}<span className="sr-only">{st ? 'Yes' : 'No'}</span></>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -257,7 +283,7 @@ export default function LandingPage() {
       {/* CTA */}
       <section className="cta">
         <R>
-          <h2 className="sec-h">EU AI Act enforces August 2, 2026.<br/>Are you ready?</h2>
+          <h2 className="sec-h">Colorado AI Act enforces June 30.<br/>EU AI Act enforces August 2.<br/>Start for free today.</h2>
           <div className="h-c" style={{marginTop:'1.5rem'}}>
             <button onClick={() => guestLogin()} disabled={loading} className="btn-p btn-glow" aria-label={loading ? 'Loading demo' : 'Start governing your AI'}>{loading ? 'Loading...' : 'Start Governing'} <ArrowRight size={14} aria-hidden="true"/></button>
           </div>
