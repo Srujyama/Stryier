@@ -144,9 +144,9 @@ const CSS = `
 .fp-sub{font-size:15px;line-height:1.6;color:var(--lp-text);max-width:520px;margin:0 auto}
 
 /* Feature rows */
-.fp-rows{max-width:1080px;margin:0 auto;padding:2rem 2rem 3rem}
-.fp-row{display:flex;gap:14px;padding:18px 0;border-bottom:1px solid var(--lp-border)}
-.fp-row:last-child{border-bottom:none}
+.fp-rows{max-width:1080px;margin:0 auto;padding:2rem 2rem 3rem;display:flex;flex-direction:column;gap:12px}
+.fp-row{display:flex;gap:14px;padding:20px;border:1px solid var(--lp-border);border-radius:10px;background:var(--lp-card-bg);transition:background 0.15s}
+.fp-row:hover{background:var(--lp-bg)}
 .fp-row-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(59,130,246,0.07);color:var(--lp-heading);flex-shrink:0;margin-top:2px}
 .fp-row-body{flex:1;min-width:0}
 .fp-row-t{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:3px}
