@@ -24,9 +24,9 @@ interface GovernanceDashboard {
   pending_approvals: number;
   total_ai_systems: number;
   high_risk_systems: number;
-  compliance_summary: Record<string, unknown>;
+  compliance_summary: Record<string, unknown> | unknown[];
   recent_violations: Array<Record<string, unknown>>;
-  budget_utilization: number;
+  budget_utilization: number | { utilization_pct?: number; current_spend?: number; monthly_budget?: number };
   risk_distribution: Record<string, number>;
 }
 
@@ -260,9 +260,15 @@ export default function DashboardPage() {
 
       if (dashData.status === 'fulfilled') setDashboard(dashData.value);
       if (scoreData.status === 'fulfilled') setScoreBreakdown(scoreData.value);
-      if (ledgerData.status === 'fulfilled') setLedger(ledgerData.value ?? []);
+      if (ledgerData.status === 'fulfilled') {
+        const raw = ledgerData.value;
+        const entries = Array.isArray(raw) ? raw : (raw as Record<string, unknown>)?.entries;
+        setLedger(Array.isArray(entries) ? entries : []);
+      }
       if (escData.status === 'fulfilled') {
-        const pending = (escData.value ?? []).filter(e => e.status === 'pending');
+        const raw = escData.value;
+        const escArray = Array.isArray(raw) ? raw : (raw as Record<string, unknown>)?.escalations;
+        const pending = (Array.isArray(escArray) ? escArray : []).filter((e: Escalation) => e.status === 'pending');
         setEscalations(pending);
       }
 
@@ -285,7 +291,8 @@ export default function DashboardPage() {
 
   const fetchLedgerLive = useCallback(async () => {
     try {
-      const data = await apiFetch<LedgerEntry[]>('/api/governance/ledger/live');
+      const raw = await apiFetch<LedgerEntry[] | { entries: LedgerEntry[] }>('/api/governance/ledger/live');
+      const data = Array.isArray(raw) ? raw : (raw as { entries: LedgerEntry[] })?.entries ?? [];
       if (data && data.length > 0) {
         setLedger((prev) => {
           const prevIds = new Set(prev.map(e => e.id));
@@ -428,7 +435,7 @@ export default function DashboardPage() {
     {
       label: 'Cost Today',
       value: formatCost(costToday),
-      sub: dashboard?.budget_utilization != null ? `${dashboard.budget_utilization.toFixed(0)}% of budget` : 'tracked spend',
+      sub: dashboard?.budget_utilization != null ? `${(typeof dashboard.budget_utilization === 'number' ? dashboard.budget_utilization : (dashboard.budget_utilization as { utilization_pct?: number })?.utilization_pct ?? 0).toFixed(0)}% of budget` : 'tracked spend',
       icon: DollarSign,
       iconBg: 'bg-emerald-500/10',
       iconColor: 'text-emerald-600 dark:text-emerald-400',
