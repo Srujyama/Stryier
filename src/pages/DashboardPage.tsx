@@ -224,7 +224,7 @@ function LedgerRow({ entry, isNew }: { entry: LedgerEntry; isNew?: boolean }) {
 /* ── Quick Action cards ── */
 
 const QUICK_ACTIONS = [
-  { label: 'Connect Platform', desc: 'Set up integrations', icon: Plug, path: '/connections', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { label: 'Connect Platform', desc: 'Set up integrations', icon: Plug, path: '/connections/setup', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
   { label: 'Create Policy', desc: 'Define governance rules', icon: ScrollText, path: '/policies', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
   { label: 'View Compliance', desc: 'Regulatory frameworks', icon: ShieldCheck, path: '/compliance', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
   { label: 'View Audit Trail', desc: 'Full action history', icon: Shield, path: '/audit', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
@@ -524,7 +524,7 @@ export default function DashboardPage() {
               and compliance frameworks. Start by connecting a platform or defining governance policies.
             </p>
             <div className="flex items-center justify-center gap-3 flex-wrap">
-              <Button onClick={() => navigate('/connections')} className="gap-2">
+              <Button onClick={() => navigate('/connections/setup')} className="gap-2">
                 <Plug size={15} aria-hidden="true" />
                 Connect Platform
               </Button>

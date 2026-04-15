@@ -28,9 +28,11 @@ interface Framework {
 interface Requirement {
   id: string;
   section: string;
-  requirement: string;
+  requirement_text: string;
+  requirement?: string;
   status: 'met' | 'partial' | 'not_met' | 'not_applicable';
   evidence_notes: string;
+  category?: string;
   updated_at: string;
 }
 
@@ -128,10 +130,12 @@ function FrameworkDetail({
   const partialCount = requirements.filter(r => r.status === 'partial').length;
   const completion = requirements.length > 0 ? Math.round((metCount / requirements.length) * 100) : 0;
 
-  // Group requirements by section
+  // Group requirements by category (developer/deployer) or section
   const sections = new Map<string, Requirement[]>();
   requirements.forEach(r => {
-    const key = r.section || 'General';
+    const key = r.category
+      ? r.category.charAt(0).toUpperCase() + r.category.slice(1) + ' Obligations'
+      : r.section || 'General';
     if (!sections.has(key)) sections.set(key, []);
     sections.get(key)!.push(r);
   });
@@ -225,11 +229,12 @@ function FrameworkDetail({
 
                 {/* Requirement text */}
                 <div className="flex-1 min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground mb-0.5">{req.section}</p>
                   <p className={cn(
                     'text-sm',
                     req.status === 'met' ? 'text-muted-foreground line-through' : 'text-foreground',
                   )}>
-                    {req.requirement}
+                    {req.requirement_text || req.requirement || req.section}
                   </p>
                   {req.evidence_notes && (
                     <p className="text-xs text-muted-foreground mt-1 italic">
