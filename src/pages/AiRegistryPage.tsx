@@ -12,6 +12,7 @@ interface AISystem {
   has_guardrails: boolean; has_approval: boolean; has_budget: boolean; last_active: string;
 }
 
+/* Demo data — keep populated so the page looks complete in demos */
 const DEMO_SYSTEMS: AISystem[] = [
   { id: '1', name: 'Customer Support Chatbot', type: 'chatbot', model: 'claude-sonnet-4', risk_level: 'high', owner: 'Sarah Chen', status: 'active', has_guardrails: true, has_approval: true, has_budget: true, last_active: '2 min ago' },
   { id: '2', name: 'Resume Screening Agent', type: 'agent', model: 'gpt-4.1', risk_level: 'critical', owner: 'James Miller', status: 'active', has_guardrails: true, has_approval: true, has_budget: false, last_active: '1 hour ago' },
