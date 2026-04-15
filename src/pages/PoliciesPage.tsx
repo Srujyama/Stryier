@@ -83,7 +83,7 @@ const STATS = [
   { label: 'Active Policies', value: String(DEMO_POLICIES.filter(p => p.status === 'Active').length), icon: ShieldCheck, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
   { label: 'Violations Today', value: String(DEMO_POLICIES.reduce((s, p) => s + p.violations, 0)), icon: AlertTriangle, color: 'text-red-600 dark:text-red-400', bg: 'bg-red-500/10' },
   { label: 'Enforcement Rate', value: DEMO_POLICIES.length > 0 ? '—' : '—', icon: Activity, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { label: 'Policies Pending Review', value: '5', icon: Clock, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
+  { label: 'Policies Pending Review', value: String(DEMO_POLICIES.filter(p => p.status === 'Draft').length), icon: Clock, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
 ];
 
 /* ── Component ── */

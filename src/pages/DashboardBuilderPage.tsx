@@ -48,7 +48,7 @@ function KPIWidget({ widget }: { widget: Widget }) {
 }
 
 function BarChartWidget({ widget }: { widget: Widget }) {
-  const data = SAMPLE_DATA[widget.dataSource] || [10, 20, 15, 25, 18];
+  const data = SAMPLE_DATA[widget.dataSource] || [0];
   const max = Math.max(...data, 1);
   const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].slice(0, data.length);
   return (
@@ -67,7 +67,7 @@ function BarChartWidget({ widget }: { widget: Widget }) {
 }
 
 function LineChartWidget({ widget }: { widget: Widget }) {
-  const data = SAMPLE_DATA[widget.dataSource] || [10, 20, 15, 25, 18, 30, 22];
+  const data = SAMPLE_DATA[widget.dataSource] || [0];
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
   const range = max - min || 1;
