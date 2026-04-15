@@ -12,18 +12,12 @@ interface AISystem {
   has_guardrails: boolean; has_approval: boolean; has_budget: boolean; last_active: string;
 }
 
-/* Demo data — keep populated so the page looks complete in demos */
-const DEMO_SYSTEMS: AISystem[] = [
-  { id: '1', name: 'Customer Support Chatbot', type: 'chatbot', model: 'claude-sonnet-4', risk_level: 'high', owner: 'Sarah Chen', status: 'active', has_guardrails: true, has_approval: true, has_budget: true, last_active: '2 min ago' },
-  { id: '2', name: 'Resume Screening Agent', type: 'agent', model: 'gpt-4.1', risk_level: 'critical', owner: 'James Miller', status: 'active', has_guardrails: true, has_approval: true, has_budget: false, last_active: '1 hour ago' },
-  { id: '3', name: 'Sales Lead Qualifier', type: 'workflow', model: 'claude-sonnet-4', risk_level: 'medium', owner: 'Alex Kim', status: 'active', has_guardrails: true, has_approval: false, has_budget: true, last_active: '5 min ago' },
-  { id: '4', name: 'Content Moderation AI', type: 'agent', model: 'claude-opus-4', risk_level: 'high', owner: 'Priya Patel', status: 'active', has_guardrails: true, has_approval: true, has_budget: true, last_active: '30 sec ago' },
-  { id: '5', name: 'Internal Knowledge Bot', type: 'chatbot', model: 'claude-haiku-4', risk_level: 'low', owner: 'David Park', status: 'active', has_guardrails: true, has_approval: false, has_budget: false, last_active: '10 min ago' },
-  { id: '6', name: 'Fraud Detection Model', type: 'workflow', model: 'gpt-4.1', risk_level: 'critical', owner: 'Maria Garcia', status: 'active', has_guardrails: true, has_approval: true, has_budget: true, last_active: '1 min ago' },
-  { id: '7', name: 'Email Drafting Assistant', type: 'chatbot', model: 'claude-haiku-4', risk_level: 'low', owner: 'Tom Wilson', status: 'active', has_guardrails: false, has_approval: false, has_budget: false, last_active: '3 hours ago' },
-  { id: '8', name: 'Hiring Bias Checker', type: 'agent', model: 'claude-sonnet-4', risk_level: 'high', owner: 'Lisa Zhang', status: 'active', has_guardrails: true, has_approval: true, has_budget: false, last_active: '2 hours ago' },
-  { id: '9', name: 'Expense Categorizer', type: 'workflow', model: 'claude-haiku-4', risk_level: 'low', owner: 'Chris Taylor', status: 'active', has_guardrails: false, has_approval: false, has_budget: true, last_active: '1 day ago' },
-];
+/**
+ * DO NOT ADD FAKE DATA HERE.
+ * The founder explicitly wants NO fake/demo data anywhere in the app.
+ * This array will be populated from real user data via the API.
+ */
+const DEMO_SYSTEMS: AISystem[] = [];
 
 const TYPE_ICON = { workflow: GitBranch, agent: Bot, chatbot: MessageSquare };
 const RISK_COLOR = { critical: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', high: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', medium: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20', low: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
