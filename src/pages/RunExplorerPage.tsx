@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { firestoreWorkflows } from '../api/firestoreApi';
 import type { RunOut, WorkflowOut } from '../api/types';
+import { Card, CardContent } from '../components/ui/card';
+import { Button } from '../components/ui/button';
 
 /* ── status helpers ── */
 
@@ -58,15 +60,15 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
         </div>
         <div className="flex-1 text-left">
           <p className="text-sm font-medium text-zinc-200">{(result.label as string) || nodeId}</p>
-          <p className="text-xs text-zinc-500">{(result.type as string) || 'node'}</p>
+          <p className="text-xs text-muted-foreground">{(result.type as string) || 'node'}</p>
         </div>
         {result.cost != null && (
           <span className="text-xs text-zinc-400 font-mono">${Number(result.cost).toFixed(4)}</span>
         )}
         {result.duration_ms != null && (
-          <span className="text-xs text-zinc-500">{Number(result.duration_ms)}ms</span>
+          <span className="text-xs text-muted-foreground">{Number(result.duration_ms)}ms</span>
         )}
-        {expanded ? <ChevronDown size={14} className="text-zinc-500" /> : <ChevronRight size={14} className="text-zinc-500" />}
+        {expanded ? <ChevronDown size={14} className="text-muted-foreground" /> : <ChevronRight size={14} className="text-muted-foreground" />}
       </button>
       {expanded && (
         <div className="px-4 py-3 border-t border-zinc-800 bg-zinc-900/50">
@@ -87,7 +89,7 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
             </div>
           )}
           {result.model != null && (
-            <div className="flex items-center gap-4 text-xs text-zinc-500">
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
               <span>{'Model: '}<span className="text-zinc-300">{String(result.model)}</span></span>
               {result.input_tokens != null && <span>{`In: ${String(result.input_tokens)} tokens`}</span>}
               {result.output_tokens != null && <span>{`Out: ${String(result.output_tokens)} tokens`}</span>}
@@ -95,7 +97,7 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
           )}
           <details className="mt-2">
             <summary className="text-xs text-zinc-600 cursor-pointer hover:text-zinc-400">Raw JSON</summary>
-            <pre className="text-xs text-zinc-500 bg-zinc-950 rounded p-2 mt-1 overflow-x-auto max-h-40 font-mono">
+            <pre className="text-xs text-muted-foreground bg-zinc-950 rounded p-2 mt-1 overflow-x-auto max-h-40 font-mono">
               {JSON.stringify(result, null, 2)}
             </pre>
           </details>
@@ -109,7 +111,7 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
 
 function ExecutionFlow({ nodeResults, canvasNodes }: { nodeResults: Record<string, unknown>; canvasNodes?: { id: string; data: { label: string; type: string } }[] }) {
   const entries = Object.entries(nodeResults);
-  if (entries.length === 0) return <p className="text-sm text-zinc-500 text-center py-8">No node results recorded for this run.</p>;
+  if (entries.length === 0) return <p className="text-sm text-muted-foreground text-center py-8">No node results recorded for this run.</p>;
 
   // Build node order from canvas if available
   const nodeMap = new Map<string, { label: string; type: string }>();
@@ -156,23 +158,23 @@ function RunDetailPanel({ run, onClose }: { run: RunOut; onClose: () => void }) 
         </div>
         <div className="flex-1">
           <h3 className="font-semibold text-zinc-100">{run.workflow_name || 'Untitled Run'}</h3>
-          <p className="text-xs text-zinc-500">Run {run.id.slice(0, 12)}</p>
+          <p className="text-xs text-muted-foreground">Run {run.id.slice(0, 12)}</p>
         </div>
-        <button onClick={onClose} className="text-zinc-500 hover:text-zinc-300 p-1">✕</button>
+        <button onClick={onClose} className="text-muted-foreground hover:text-zinc-300 p-1">✕</button>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4 px-6 py-4 border-b border-zinc-800">
         <div>
-          <p className="text-xs text-zinc-500">Duration</p>
+          <p className="text-xs text-muted-foreground">Duration</p>
           <p className="text-sm font-medium text-zinc-200">{formatDuration(run.started_at, run.completed_at)}</p>
         </div>
         <div>
-          <p className="text-xs text-zinc-500">Cost</p>
+          <p className="text-xs text-muted-foreground">Cost</p>
           <p className="text-sm font-medium text-zinc-200">${run.total_cost?.toFixed(4) || '0.0000'}</p>
         </div>
         <div>
-          <p className="text-xs text-zinc-500">Tokens</p>
+          <p className="text-xs text-muted-foreground">Tokens</p>
           <p className="text-sm font-medium text-zinc-200">
             {(run.total_input_tokens + run.total_output_tokens).toLocaleString()}
           </p>
@@ -282,7 +284,7 @@ export default function RunExplorerPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
-        <Loader2 size={24} className="animate-spin text-zinc-500" />
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -292,76 +294,83 @@ export default function RunExplorerPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-zinc-100 tracking-tight">Run Explorer</h1>
-          <p className="text-sm text-zinc-500 mt-1">Inspect execution traces, costs, and outputs across all workflows</p>
+          <h1 className="text-2xl font-semibold text-foreground tracking-tight">Run Explorer</h1>
+          <p className="text-sm text-muted-foreground mt-1">Inspect execution traces, costs, and outputs across all workflows</p>
         </div>
-        <button
-          onClick={handleRefresh}
-          className="flex items-center gap-2 px-3 py-2 text-sm text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-lg hover:bg-zinc-800 transition-colors"
-        >
+        <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2">
           <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
           Refresh
-        </button>
+        </Button>
       </div>
 
       {/* Stats cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3">
-          <p className="text-xs text-zinc-500">Total Runs</p>
-          <p className="text-xl font-semibold text-zinc-100">{stats.total}</p>
-        </div>
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3">
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 size={12} className="text-emerald-400" />
-            <p className="text-xs text-zinc-500">Completed</p>
-          </div>
-          <p className="text-xl font-semibold text-emerald-400">{stats.completed}</p>
-        </div>
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3">
-          <div className="flex items-center gap-1.5">
-            <XCircle size={12} className="text-red-400" />
-            <p className="text-xs text-zinc-500">Failed</p>
-          </div>
-          <p className="text-xl font-semibold text-red-400">{stats.failed}</p>
-        </div>
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3">
-          <div className="flex items-center gap-1.5">
-            <Loader2 size={12} className="text-blue-400" />
-            <p className="text-xs text-zinc-500">Running</p>
-          </div>
-          <p className="text-xl font-semibold text-blue-400">{stats.running}</p>
-        </div>
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl px-4 py-3">
-          <div className="flex items-center gap-1.5">
-            <DollarSign size={12} className="text-amber-400" />
-            <p className="text-xs text-zinc-500">Total Cost</p>
-          </div>
-          <p className="text-xl font-semibold text-amber-400">${stats.totalCost.toFixed(2)}</p>
-        </div>
+        <Card>
+          <CardContent className="px-4 py-3">
+            <p className="text-xs text-muted-foreground">Total Runs</p>
+            <p className="text-xl font-semibold text-foreground">{stats.total}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="px-4 py-3">
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
+              <p className="text-xs text-muted-foreground">Completed</p>
+            </div>
+            <p className="text-xl font-semibold text-emerald-600 dark:text-emerald-400">{stats.completed}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="px-4 py-3">
+            <div className="flex items-center gap-1.5">
+              <XCircle size={12} className="text-red-600 dark:text-red-400" />
+              <p className="text-xs text-muted-foreground">Failed</p>
+            </div>
+            <p className="text-xl font-semibold text-red-600 dark:text-red-400">{stats.failed}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="px-4 py-3">
+            <div className="flex items-center gap-1.5">
+              <Loader2 size={12} className="text-blue-600 dark:text-blue-400" />
+              <p className="text-xs text-muted-foreground">Running</p>
+            </div>
+            <p className="text-xl font-semibold text-blue-600 dark:text-blue-400">{stats.running}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="px-4 py-3">
+            <div className="flex items-center gap-1.5">
+              <DollarSign size={12} className="text-amber-600 dark:text-amber-400" />
+              <p className="text-xs text-muted-foreground">Total Cost</p>
+            </div>
+          <p className="text-xl font-semibold text-amber-600 dark:text-amber-400">${stats.totalCost.toFixed(2)}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             placeholder="Search by workflow name or run ID..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm bg-zinc-900 border border-zinc-800 rounded-lg text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-zinc-600"
+            className="w-full pl-9 pr-4 py-2 text-sm bg-card border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
         </div>
         <div className="flex items-center gap-2">
-          <Filter size={14} className="text-zinc-500" />
+          <Filter size={14} className="text-muted-foreground" />
           {['all', 'completed', 'running', 'failed', 'waiting_approval'].map(s => (
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
               className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
                 statusFilter === s
-                  ? 'bg-zinc-700 text-zinc-100'
-                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent'
               }`}
             >
               {s === 'all' ? 'All' : s === 'waiting_approval' ? 'Awaiting' : s.charAt(0).toUpperCase() + s.slice(1)}
@@ -373,11 +382,11 @@ export default function RunExplorerPage() {
       {/* Runs list */}
       {filtered.length === 0 ? (
         <div className="text-center py-16">
-          <Zap size={32} className="mx-auto text-zinc-700 mb-3" />
-          <p className="text-zinc-400 font-medium">
+          <Zap size={32} className="mx-auto text-muted-foreground/50 mb-3" />
+          <p className="text-foreground font-medium">
             {runs.length === 0 ? 'No runs yet' : 'No runs match your filters'}
           </p>
-          <p className="text-sm text-zinc-600 mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             {runs.length === 0
               ? 'Run a workflow or agent to see execution traces here'
               : 'Try adjusting your search or filter criteria'}
@@ -385,23 +394,23 @@ export default function RunExplorerPage() {
           {runs.length === 0 && (
             <button
               onClick={() => navigate('/workflows')}
-              className="mt-4 px-4 py-2 text-sm bg-zinc-800 text-zinc-200 rounded-lg hover:bg-zinc-700 transition-colors"
+              className="mt-4 px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
             >
               Go to Workflows
             </button>
           )}
         </div>
       ) : (
-        <div className="border border-zinc-800 rounded-xl overflow-hidden">
+        <div className="border border-border rounded-xl overflow-hidden">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-900/50">
-                <th className="text-left px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Workflow</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Status</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider hidden sm:table-cell">Duration</th>
-                <th className="text-right px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider hidden md:table-cell">Cost</th>
-                <th className="text-right px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider hidden lg:table-cell">Tokens</th>
-                <th className="text-right px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Started</th>
+              <tr className="border-b border-border bg-muted/50">
+                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Workflow</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Status</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider hidden sm:table-cell">Duration</th>
+                <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider hidden md:table-cell">Cost</th>
+                <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider hidden lg:table-cell">Tokens</th>
+                <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">Started</th>
                 <th className="px-4 py-3 w-10"></th>
               </tr>
             </thead>
@@ -412,12 +421,12 @@ export default function RunExplorerPage() {
                 return (
                   <tr
                     key={run.id}
-                    className="border-b border-zinc-800/50 hover:bg-zinc-900/50 cursor-pointer transition-colors"
+                    className="border-b border-border/50 hover:bg-muted/50 cursor-pointer transition-colors"
                     onClick={() => setSelectedRun(run)}
                   >
                     <td className="px-4 py-3">
-                      <p className="text-sm text-zinc-200 font-medium">{run.workflow_name || 'Untitled'}</p>
-                      <p className="text-xs text-zinc-600 font-mono">{run.id.slice(0, 12)}</p>
+                      <p className="text-sm text-foreground font-medium">{run.workflow_name || 'Untitled'}</p>
+                      <p className="text-xs text-muted-foreground font-mono">{run.id.slice(0, 12)}</p>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium ${cfg.bg} ${cfg.color}`}>
@@ -425,20 +434,20 @@ export default function RunExplorerPage() {
                         {cfg.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-sm text-zinc-400 hidden sm:table-cell">
+                    <td className="px-4 py-3 text-sm text-muted-foreground hidden sm:table-cell">
                       {formatDuration(run.started_at, run.completed_at)}
                     </td>
-                    <td className="px-4 py-3 text-right text-sm text-zinc-400 font-mono hidden md:table-cell">
+                    <td className="px-4 py-3 text-right text-sm text-muted-foreground font-mono hidden md:table-cell">
                       ${(run.total_cost || 0).toFixed(4)}
                     </td>
-                    <td className="px-4 py-3 text-right text-sm text-zinc-500 hidden lg:table-cell">
+                    <td className="px-4 py-3 text-right text-sm text-muted-foreground hidden lg:table-cell">
                       {((run.total_input_tokens || 0) + (run.total_output_tokens || 0)).toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 text-right text-sm text-zinc-500">
+                    <td className="px-4 py-3 text-right text-sm text-muted-foreground">
                       {timeAgo(run.started_at)}
                     </td>
                     <td className="px-4 py-3">
-                      <Eye size={14} className="text-zinc-600 hover:text-zinc-300" />
+                      <Eye size={14} className="text-muted-foreground hover:text-foreground" />
                     </td>
                   </tr>
                 );
