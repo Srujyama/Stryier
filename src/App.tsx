@@ -72,6 +72,7 @@ const AiRegistryPage = lazyLoad(() => import('./pages/AiRegistryPage'));
 const AgencyPage = lazyLoad(() => import('./pages/AgencyPage'));
 const ConnectionsSetupPage = lazyLoad(() => import('./pages/ConnectionsSetupPage'));
 const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
+const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
 
 function Spinner() {
   return (
@@ -165,6 +166,7 @@ export default function App() {
               <Route path="connections/setup" element={<ConnectionsSetupPage />} />
               <Route path="scopes/new" element={<ScopeBuilderPage />} />
               <Route path="scopes/:id/edit" element={<ScopeBuilderPage />} />
+              <Route path="agents/:id/governance" element={<AgentDetailPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
