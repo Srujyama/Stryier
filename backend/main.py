@@ -66,6 +66,10 @@ from routes_compliance import router as compliance_router
 from routes_risk import router as risk_router
 from routes_registry import router as registry_router
 from routes_governance_dashboard import router as governance_dashboard_router
+from routes_webhook_governance import router as webhook_governance_router
+from routes_scopes import router as scopes_router
+from routes_escalations import router as escalations_router
+from routes_ledger import router as ledger_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -276,6 +280,10 @@ app.include_router(compliance_router)
 app.include_router(risk_router)
 app.include_router(registry_router)
 app.include_router(governance_dashboard_router)
+app.include_router(webhook_governance_router)
+app.include_router(scopes_router)
+app.include_router(escalations_router)
+app.include_router(ledger_router)
 
 
 @app.get("/api/health")

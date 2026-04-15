@@ -102,6 +102,13 @@ async def init_db():
                 ("approvals", "reject_reason", "TEXT"),
                 # Audit log integrity hash
                 ("audit_logs", "integrity_hash", "TEXT DEFAULT ''"),
+                # Accountability ledger columns (governance engine)
+                ("accountability_ledger", "output_hash", "TEXT DEFAULT ''"),
+                ("accountability_ledger", "human_reviewer", "TEXT"),
+                # Escalation columns
+                ("escalations", "execution_state", "TEXT DEFAULT '{}'"),
+                ("escalations", "notification_sent", "BOOLEAN DEFAULT 0"),
+                ("escalations", "notification_channels", "TEXT DEFAULT '[]'"),
             ]
             for table, column, col_type in migrations:
                 try:

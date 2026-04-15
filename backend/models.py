@@ -1453,6 +1453,94 @@ class AISystemRegistry(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+# ── Governance Engine Models ──
+
+
+class AccountabilityLedger(Base):
+    """Tamper-evident log of every AI agent action evaluated by the governance engine."""
+    __tablename__ = "accountability_ledger"
+    __table_args__ = (
+        Index("ix_ledger_user_id", "user_id"),
+        Index("ix_ledger_agent_id", "agent_id"),
+        Index("ix_ledger_created_at", "created_at"),
+        Index("ix_ledger_result", "authorization_result"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(255), default="")
+    action_type: Mapped[str] = mapped_column(String(100), nullable=False)  # read, write, delete, send, execute, api_call
+    action_detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    authorization_result: Mapped[str] = mapped_column(String(20), nullable=False)  # authorized, escalated, denied
+    authorization_reason: Mapped[str] = mapped_column(String(500), default="")
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    policy_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    tokens_used: Mapped[int] = mapped_column(Integer, default=0)
+    model_used: Mapped[str] = mapped_column(String(100), default="")
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    input_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of input
+    output_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of output
+    integrity_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of entire entry for tamper detection
+    human_reviewer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, api, manual
+    ip_address: Mapped[str] = mapped_column(String(45), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AuthorizationScope(Base):
+    """Defines what an AI agent is allowed to do — action permissions and cost caps."""
+    __tablename__ = "authorization_scopes"
+    __table_args__ = (Index("ix_scopes_user_id", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    rules: Mapped[dict] = mapped_column(JSON, default=list)
+    # rules format: [
+    #   { "action_type": "crm_read", "permission": "auto_approve" },
+    #   { "action_type": "email_send", "permission": "require_approval" },
+    #   { "action_type": "delete_*", "permission": "deny" },
+    #   { "action_type": "api_call", "permission": "auto_approve", "cost_limit": 5.0 },
+    # ]
+    # permission values: auto_approve, require_approval, deny
+    cost_caps: Mapped[dict] = mapped_column(JSON, default=dict)
+    # { "per_run": 5.0, "daily": 25.0, "monthly": 500.0 }
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class Escalation(Base):
+    """An action that requires human review before execution."""
+    __tablename__ = "escalations"
+    __table_args__ = (
+        Index("ix_escalations_user_id", "user_id"),
+        Index("ix_escalations_status", "status"),
+        Index("ix_escalations_agent_id", "agent_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    ledger_entry_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(255), default="")
+    action_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    action_detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, approved, rejected, expired
+    decided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decision_notes: Mapped[str] = mapped_column(Text, default="")
+    execution_state: Mapped[dict] = mapped_column(JSON, default=dict)  # serialized state for resume
+    notification_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    notification_channels: Mapped[dict] = mapped_column(JSON, default=list)  # ["slack", "email"]
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
     """Compute effective limits by merging base plan limits with active add-ons."""
     base = dict(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"]))
