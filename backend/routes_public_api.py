@@ -508,6 +508,6 @@ async def mcp_tools():
         "server": {
             "name": "stryda",
             "version": "1.0.0",
-            "description": "Stryda — AI workflow platform with memory. Run workflows, search memories, chat with context-aware AI, and trigger autonomous agents.",
+            "description": "Stryda — AI governance platform with runtime enforcement. Govern AI workflows, enforce policies, manage compliance, and control costs.",
         },
     }

@@ -14,10 +14,10 @@ const footerLinks = [
   {
     title: 'Platform',
     links: [
-      { label: 'Workflows', to: '/workflows' },
-      { label: 'Agents', to: '/agents' },
-      { label: 'Chatbots', to: '/chatbots' },
-      { label: 'Templates', to: '/templates' },
+      { label: 'Policy Engine', to: '/policies' },
+      { label: 'Compliance', to: '/compliance' },
+      { label: 'AI Registry', to: '/ai-registry' },
+      { label: 'Risk Assessment', to: '/risk' },
     ],
   },
   {
@@ -45,7 +45,7 @@ export default function Footer() {
               <span className="text-[14px] font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
             </Link>
             <p className="text-xs leading-relaxed max-w-xs" style={{ color: 'var(--lp-text)' }}>
-              AI workflow engine with approval gates, cost caps, and BYOK. Ship automations your team can trust.
+              AI governance platform with runtime enforcement, approval gates, cost controls, and compliance. Govern AI that actually governs.
             </p>
           </div>
 

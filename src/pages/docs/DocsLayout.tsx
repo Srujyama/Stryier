@@ -50,12 +50,12 @@ const sidebarSections: SidebarSection[] = [
     ],
   },
   {
-    title: 'Core Concepts',
+    title: 'Governance',
     items: [
-      { to: '/docs/workflow-builder', label: 'Workflows', icon: Blocks },
-      { to: '/docs/human-in-the-loop', label: 'Human-in-the-Loop', icon: UserCheck },
-      { to: '/docs/cost-control', label: 'Cost Control', icon: DollarSign },
-      { to: '/docs/memory', label: 'Memory', icon: Brain },
+      { to: '/docs/workflow-builder', label: 'Workflows & Policies', icon: Blocks },
+      { to: '/docs/human-in-the-loop', label: 'Approval Gates', icon: UserCheck },
+      { to: '/docs/cost-control', label: 'Cost Governance', icon: DollarSign },
+      { to: '/docs/memory', label: 'Agent Memory', icon: Brain },
     ],
   },
   {

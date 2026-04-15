@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, GitBranch, Shield, DollarSign, Eye,
-  Headphones, TrendingUp, Filter, FileText, Users, Database,
+  ArrowRight, ScrollText, Shield, Eye, FileText,
+  Building2, Stethoscope, Landmark, ShoppingCart, Users, Factory,
 } from 'lucide-react';
 import LandingNav from './LandingNav';
 import Footer from '../../components/common/Footer';
@@ -24,19 +24,19 @@ function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?:
 }
 
 const STEPS = [
-  { num: '01', icon: GitBranch, title: 'Open the canvas', desc: 'Drag trigger, AI, decision, and output nodes onto a visual editor. Connect them with edges. Your workflow takes shape in seconds.', detail: 'No code required. Snap-to-grid. Minimap for large workflows.' },
-  { num: '02', icon: Shield, title: 'Set approval gates', desc: 'Click any node, toggle "Require Human Approval." Choose who gets notified. The engine pauses, serializes state, and waits.', detail: 'Slack + email notifications. Configurable timeouts.' },
-  { num: '03', icon: DollarSign, title: 'Set the budget', desc: 'The cost meter updates live as you add nodes. Set a per-run cap. Exceed it and the agent auto-pauses for human review.', detail: 'Per-run, daily, and monthly budget caps.' },
-  { num: '04', icon: Eye, title: 'Deploy and watch', desc: 'Hit deploy. Your agent is live, controlled, and budgeted. Every run, every approval, every cost visible in real time.', detail: 'Live monitoring. Approval dashboard. Cost analytics.' },
+  { num: '01', icon: ScrollText, title: 'Define your policies', desc: 'Set governance rules: approval requirements, cost limits, data privacy controls, compliance requirements. Use pre-built templates or create custom policies.', detail: 'Policy types: approval, cost, data privacy, content safety, compliance, operational.' },
+  { num: '02', icon: Shield, title: 'Register your AI systems', desc: 'Catalog every AI system in your organization. Classify risk levels, assign owners, and map to regulatory frameworks like EU AI Act.', detail: 'Auto-discovery coming soon. Manual registry with bulk import available now.' },
+  { num: '03', icon: Eye, title: 'Enforce at runtime', desc: 'Policies auto-enforce while AI agents execute. Approvals pause workflows mid-run. Violations are blocked instantly. Cost overruns trigger kill switches.', detail: 'This is what makes Stryda different — enforcement happens during execution, not after.' },
+  { num: '04', icon: FileText, title: 'Audit and report', desc: 'Every AI decision, approval, and action is logged immutably. Generate compliance reports for any regulatory framework with one click.', detail: 'Audit trails are always on. Reports export as PDF or CSV. API access for custom dashboards.' },
 ];
 
 const USE_CASES = [
-  { title: 'Customer support', Icon: Headphones, desc: 'AI triages tickets, drafts responses. Approval gates before sending to customers.' },
-  { title: 'Sales ops', Icon: TrendingUp, desc: 'AI qualifies leads, enriches data. Budget caps on outreach spend.' },
-  { title: 'Content moderation', Icon: Filter, desc: 'AI reviews UGC. Borderline cases routed to human reviewers.' },
-  { title: 'Invoice processing', Icon: FileText, desc: 'AI reads invoices, routes payments. Human approval above threshold.' },
-  { title: 'Employee onboarding', Icon: Users, desc: 'AI generates plans. HR reviews before sending to new hires.' },
-  { title: 'Data enrichment', Icon: Database, desc: 'AI researches companies. Cost tracking per record, auto-pause on spikes.' },
+  { title: 'Financial services', Icon: Landmark, desc: 'Govern AI trading models, fraud detection, and customer service bots. SOC 2 and regulatory audit trails.' },
+  { title: 'Healthcare', Icon: Stethoscope, desc: 'Ensure HIPAA compliance for AI diagnostic tools. Human approval for patient-facing AI decisions.' },
+  { title: 'Enterprise AI teams', Icon: Building2, desc: 'Centralize governance across hundreds of AI systems. Policy enforcement without slowing innovation.' },
+  { title: 'E-commerce', Icon: ShoppingCart, desc: 'Govern recommendation engines, pricing AI, and customer support bots. Cost controls per-transaction.' },
+  { title: 'HR & Recruiting', Icon: Users, desc: 'Bias testing for hiring AI. EU AI Act high-risk compliance. Human oversight for screening decisions.' },
+  { title: 'Manufacturing', Icon: Factory, desc: 'Govern quality control AI, predictive maintenance, and supply chain optimization. Safety-critical approval gates.' },
 ];
 
 export default function HowItWorksPage() {
@@ -49,8 +49,8 @@ export default function HowItWorksPage() {
       {/* Hero */}
       <section className="hw-hero">
         <R><p className="h-tag">How It Works</p></R>
-        <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>From zero to deployed in 5 minutes</h1></R>
-        <R d={80}><p className="hw-sub">Four steps, one canvas, real control.</p></R>
+        <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>Governance in four steps</h1></R>
+        <R d={80}><p className="hw-sub">Define policies, register AI systems, enforce at runtime, audit everything.</p></R>
       </section>
 
       {/* Steps timeline */}
@@ -71,7 +71,7 @@ export default function HowItWorksPage() {
 
       {/* Use cases */}
       <section className="hw-uc">
-        <R><h2 className="sec-h">Built for real work</h2></R>
+        <R><h2 className="sec-h">Built for regulated industries</h2></R>
         <div className="hw-uc-grid">
           {USE_CASES.map((u, i) => (
             <R key={u.title} d={i * 30}>
@@ -88,7 +88,7 @@ export default function HowItWorksPage() {
       {/* CTA */}
       <section className="cta">
         <R>
-          <h2 className="sec-h">See it for yourself.</h2>
+          <h2 className="sec-h">See governance in action.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
             <button onClick={() => guestLogin()} disabled={loading} className="btn-p" aria-label={loading ? 'Loading demo' : 'Try the live demo'}>{loading ? 'Loading...' : 'Try the live demo'} <ArrowRight size={14} aria-hidden="true" /></button>
           </div>
@@ -114,13 +114,13 @@ const CSS = `
 
 /* Hero */
 .hw-hero{max-width:620px;margin:0 auto;padding:9rem 1.5rem 2.5rem;text-align:center}
-.hw-sub{font-size:15px;line-height:1.6;color:var(--lp-text);max-width:420px;margin:0 auto}
+.hw-sub{font-size:15px;line-height:1.6;color:var(--lp-text);max-width:460px;margin:0 auto}
 
 /* Steps */
 .hw-steps{max-width:520px;margin:0 auto;padding:2rem 1.5rem 3rem}
 .hw-step{display:flex;gap:14px;padding:16px 0;border-bottom:1px solid var(--lp-border);position:relative}
 .hw-step:last-child{border-bottom:none}
-.hw-num{width:28px;height:28px;border-radius:50%;background:rgba(139,92,246,0.08);color:#8b5cf6;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px;font-family:monospace}
+.hw-num{width:28px;height:28px;border-radius:50%;background:rgba(59,130,246,0.08);color:#3b82f6;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px;font-family:monospace}
 .hw-step-body{flex:1;min-width:0}
 .hw-step-t{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:3px}
 .hw-step-d{font-size:12px;color:var(--lp-text);line-height:1.55;margin-bottom:4px}
