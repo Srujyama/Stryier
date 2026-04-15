@@ -1,102 +1,233 @@
-import { useState } from 'react';
-import { Layers, Search, Plus, Shield, AlertTriangle, Bot, GitBranch, MessageSquare, ChevronRight, Check, X } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Layers, Search, Plus, Shield, AlertTriangle, Bot, GitBranch,
+  MessageSquare, Check, X, Loader2, Trash2,
+} from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
+import { authedFetch } from '../lib/authedFetch';
+
+/* ── Types ── */
 
 interface AISystem {
-  id: string; name: string; type: 'workflow' | 'agent' | 'chatbot'; model: string;
-  risk_level: 'critical' | 'high' | 'medium' | 'low'; owner: string; status: 'active' | 'inactive' | 'draft';
-  has_guardrails: boolean; has_approval: boolean; has_budget: boolean; last_active: string;
+  id: string;
+  name: string;
+  system_type: string;
+  model: string;
+  risk_level: string;
+  owner: string;
+  status: string;
+  has_guardrails: boolean;
+  has_approval: boolean;
+  has_budget: boolean;
+  last_active: string;
+  created_at: string;
 }
 
-/**
- * DO NOT ADD FAKE DATA HERE.
- * The founder explicitly wants NO fake/demo data anywhere in the app.
- * This array will be populated from real user data via the API.
- */
-const DEMO_SYSTEMS: AISystem[] = [];
+const TYPE_ICON: Record<string, React.ElementType> = {
+  workflow: GitBranch,
+  agent: Bot,
+  chatbot: MessageSquare,
+};
 
-const TYPE_ICON = { workflow: GitBranch, agent: Bot, chatbot: MessageSquare };
-const RISK_COLOR = { critical: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', high: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', medium: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20', low: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
+const RISK_COLOR: Record<string, string> = {
+  critical: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20',
+  high: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+  medium: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+  low: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+};
 
-export default function AiRegistryPage() {
-  const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [riskFilter, setRiskFilter] = useState<string>('all');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+/* ── Register Modal ── */
 
-  const filtered = DEMO_SYSTEMS.filter(s => {
-    if (typeFilter !== 'all' && s.type !== typeFilter) return false;
-    if (riskFilter !== 'all' && s.risk_level !== riskFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (s.name || '').toLowerCase().includes(q) || (s.owner || '').toLowerCase().includes(q) || (s.model || '').toLowerCase().includes(q);
+function RegisterModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [name, setName] = useState('');
+  const [systemType, setSystemType] = useState('agent');
+  const [model, setModel] = useState('claude-3-5-sonnet');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleCreate = async () => {
+    if (!name.trim()) { setError('System name is required'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await authedFetch<Record<string, unknown>>('/api/governance/registry', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name.trim(),
+          system_type: systemType,
+          model,
+          risk_level: 'medium',
+          status: 'active',
+        }),
+      });
+      onCreated();
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
     }
-    return true;
-  });
-
-  const stats = {
-    total: DEMO_SYSTEMS.length,
-    high_risk: DEMO_SYSTEMS.filter(s => s.risk_level === 'critical' || s.risk_level === 'high').length,
-    with_guardrails: DEMO_SYSTEMS.filter(s => s.has_guardrails).length,
-    with_approval: DEMO_SYSTEMS.filter(s => s.has_approval).length,
   };
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative bg-card border border-border rounded-2xl shadow-xl w-full max-w-md mx-4 p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Register AI System</h2>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X size={18} /></button>
+        </div>
+        {error && <p className="text-sm text-red-500 bg-red-500/10 rounded-lg px-3 py-2">{error}</p>}
+        <div className="space-y-3">
+          <div>
+            <label className="text-sm font-medium mb-1 block">System Name</label>
+            <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Customer Support Agent" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-sm font-medium mb-1 block">Type</label>
+              <select value={systemType} onChange={e => setSystemType(e.target.value)}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                <option value="agent">Agent</option>
+                <option value="workflow">Workflow</option>
+                <option value="chatbot">Chatbot</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">Model</label>
+              <select value={model} onChange={e => setModel(e.target.value)}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm">
+                <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
+                <option value="claude-3-opus">Claude 3 Opus</option>
+                <option value="gpt-4o">GPT-4o</option>
+                <option value="gpt-4o-mini">GPT-4o mini</option>
+                <option value="gemini-pro">Gemini Pro</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end gap-3 pt-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleCreate} disabled={saving} className="gap-2">
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+            Register
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Main Component ── */
+
+export default function AiRegistryPage() {
+  const [systems, setSystems] = useState<AISystem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [riskFilter, setRiskFilter] = useState<string>('all');
+  const [showRegister, setShowRegister] = useState(false);
+
+  const fetchSystems = useCallback(async () => {
+    try {
+      const data = await authedFetch<{ systems: AISystem[] } | AISystem[]>('/api/governance/registry');
+      const list = Array.isArray(data) ? data : (data as { systems: AISystem[] })?.systems ?? [];
+      setSystems(list);
+    } catch (e) {
+      console.error('Failed to load registry:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchSystems(); }, [fetchSystems]);
+
+  const handleDelete = async (id: string) => {
+    try {
+      await authedFetch(`/api/governance/registry/${id}`, { method: 'DELETE' });
+      setSystems(prev => prev.filter(s => s.id !== id));
+    } catch (e) {
+      console.error('Failed to delete system:', e);
+    }
+  };
+
+  const filtered = systems.filter(s => {
+    if (search && !s.name.toLowerCase().includes(search.toLowerCase()) && !(s.model || '').toLowerCase().includes(search.toLowerCase())) return false;
+    if (typeFilter !== 'all' && s.system_type !== typeFilter) return false;
+    if (riskFilter !== 'all' && s.risk_level !== riskFilter) return false;
+    return true;
+  });
+
+  const highRisk = systems.filter(s => s.risk_level === 'critical' || s.risk_level === 'high').length;
+  const withGuardrails = systems.filter(s => s.has_guardrails).length;
+  const withApprovals = systems.filter(s => s.has_approval).length;
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 size={24} className="animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6 p-6 max-w-7xl mx-auto">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Layers size={20} className="text-primary" aria-hidden="true" />
+          <div className="p-2 rounded-lg bg-indigo-500/10">
+            <Layers className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">AI Registry</h1>
+            <h1 className="text-2xl font-bold tracking-tight">AI Registry</h1>
             <p className="text-sm text-muted-foreground">Catalog, classify, and track all AI systems in your organization</p>
           </div>
         </div>
-        <Button size="sm" className="rounded-lg"><Plus size={14} className="mr-1.5" aria-hidden="true" /> Register System</Button>
+        <Button className="gap-2" onClick={() => setShowRegister(true)}>
+          <Plus className="h-4 w-4" />
+          Register System
+        </Button>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-4 gap-4">
-        {[
-          { label: 'Total Systems', value: stats.total, icon: Layers, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-          { label: 'High Risk', value: stats.high_risk, icon: AlertTriangle, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
-          { label: 'With Guardrails', value: stats.with_guardrails, icon: Shield, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-          { label: 'With Approvals', value: stats.with_approval, icon: Check, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-        ].map(s => (
-          <Card key={s.label} className="rounded-xl">
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3">
-                <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', s.bg)}>
-                  <s.icon size={18} className={s.color} aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-foreground">{s.value}</p>
-                  <p className="text-xs text-muted-foreground">{s.label}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card><CardContent className="p-5 flex items-center gap-4">
+          <div className="p-2.5 rounded-lg bg-indigo-500/10"><Layers className="h-5 w-5 text-indigo-600 dark:text-indigo-400" /></div>
+          <div><p className="text-sm text-muted-foreground">Total Systems</p><p className="text-2xl font-semibold">{systems.length}</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="p-5 flex items-center gap-4">
+          <div className="p-2.5 rounded-lg bg-red-500/10"><AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400" /></div>
+          <div><p className="text-sm text-muted-foreground">High Risk</p><p className="text-2xl font-semibold">{highRisk}</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="p-5 flex items-center gap-4">
+          <div className="p-2.5 rounded-lg bg-emerald-500/10"><Shield className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /></div>
+          <div><p className="text-sm text-muted-foreground">With Guardrails</p><p className="text-2xl font-semibold">{withGuardrails}</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="p-5 flex items-center gap-4">
+          <div className="p-2.5 rounded-lg bg-blue-500/10"><Check className="h-5 w-5 text-blue-600 dark:text-blue-400" /></div>
+          <div><p className="text-sm text-muted-foreground">With Approvals</p><p className="text-2xl font-semibold">{withApprovals}</p></div>
+        </CardContent></Card>
       </div>
 
-      {/* Filters */}
-      <div className="flex gap-3">
+      {/* Search & Filters */}
+      <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, owner, or model..." className="pl-9" aria-label="Search AI systems" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input placeholder="Search by name, owner, or model..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
         </div>
-        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Filter by type" className="h-9 px-3 rounded-lg border bg-background text-sm">
+        <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+          className="rounded-md border border-border bg-background px-3 py-2 text-sm min-w-[130px]">
           <option value="all">All Types</option>
-          <option value="workflow">Workflows</option>
           <option value="agent">Agents</option>
+          <option value="workflow">Workflows</option>
           <option value="chatbot">Chatbots</option>
         </select>
-        <select value={riskFilter} onChange={e => setRiskFilter(e.target.value)} aria-label="Filter by risk" className="h-9 px-3 rounded-lg border bg-background text-sm">
+        <select value={riskFilter} onChange={e => setRiskFilter(e.target.value)}
+          className="rounded-md border border-border bg-background px-3 py-2 text-sm min-w-[140px]">
           <option value="all">All Risk Levels</option>
           <option value="critical">Critical</option>
           <option value="high">High</option>
@@ -105,62 +236,78 @@ export default function AiRegistryPage() {
         </select>
       </div>
 
-      {/* Registry Table */}
-      <div className="border rounded-xl overflow-hidden bg-card">
-        <table className="w-full text-sm" role="table">
-          <thead>
-            <tr className="border-b bg-muted/30">
-              <th scope="col" className="text-left p-3 pl-4 font-medium text-muted-foreground text-xs uppercase tracking-wider">System</th>
-              <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Type</th>
-              <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Model</th>
-              <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Risk</th>
-              <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Owner</th>
-              <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Controls</th>
-              <th scope="col" className="text-left p-3 font-medium text-muted-foreground text-xs uppercase tracking-wider">Last Active</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map(s => {
-              const TypeIcon = TYPE_ICON[s.type];
-              return (
-                <tr key={s.id} className="border-b last:border-0 hover:bg-muted/20 cursor-pointer transition-colors" onClick={() => setExpandedId(expandedId === s.id ? null : s.id)}>
-                  <td className="p-3 pl-4">
-                    <div className="flex items-center gap-2">
-                      <ChevronRight size={14} className={cn('text-muted-foreground transition-transform', expandedId === s.id && 'rotate-90')} aria-hidden="true" />
-                      <span className="font-medium text-foreground">{s.name}</span>
-                    </div>
+      {/* Systems Table */}
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/50">
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">SYSTEM</th>
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">TYPE</th>
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">MODEL</th>
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">RISK</th>
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">OWNER</th>
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">CONTROLS</th>
+                <th className="text-left font-medium text-muted-foreground px-4 py-3">LAST ACTIVE</th>
+                <th className="text-right font-medium text-muted-foreground px-4 py-3 w-16"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="text-center py-12 text-muted-foreground">
+                    <Layers className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                    <p>{systems.length === 0 ? 'No systems registered yet.' : 'No systems match your filters.'}</p>
+                    <p className="text-xs mt-1">Register AI systems to track and govern them.</p>
                   </td>
-                  <td className="p-3">
-                    <div className="flex items-center gap-1.5">
-                      <TypeIcon size={14} className="text-muted-foreground" aria-hidden="true" />
-                      <span className="capitalize text-muted-foreground">{s.type}</span>
-                    </div>
-                  </td>
-                  <td className="p-3 text-muted-foreground text-xs font-mono">{s.model}</td>
-                  <td className="p-3"><Badge variant="outline" className={cn('text-[10px] capitalize rounded-full', RISK_COLOR[s.risk_level])}>{s.risk_level}</Badge></td>
-                  <td className="p-3 text-muted-foreground">{s.owner}</td>
-                  <td className="p-3">
-                    <div className="flex gap-1">
-                      {s.has_guardrails && <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">Guardrails</Badge>}
-                      {s.has_approval && <Badge variant="outline" className="text-[9px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">Approval</Badge>}
-                      {s.has_budget && <Badge variant="outline" className="text-[9px] bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20">Budget</Badge>}
-                      {!s.has_guardrails && !s.has_approval && !s.has_budget && <span className="text-[10px] text-destructive">No controls</span>}
-                    </div>
-                  </td>
-                  <td className="p-3 text-muted-foreground text-xs">{s.last_active}</td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {filtered.length === 0 && (
-          <div className="text-center py-12 text-muted-foreground">
-            <Layers size={24} className="mx-auto mb-2 opacity-30" aria-hidden="true" />
-            <p className="text-sm font-medium">No systems found</p>
-            <p className="text-xs mt-1">Try adjusting your filters or register a new AI system.</p>
-          </div>
-        )}
-      </div>
+              )}
+              {filtered.map(sys => {
+                const TypeIcon = TYPE_ICON[sys.system_type] || Bot;
+                return (
+                  <tr key={sys.id} className="border-b last:border-b-0 hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-8 w-8 rounded-lg bg-muted/50 flex items-center justify-center">
+                          <TypeIcon className="h-4 w-4 text-muted-foreground" />
+                        </div>
+                        <span className="font-medium">{sys.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 capitalize text-muted-foreground">{sys.system_type}</td>
+                    <td className="px-4 py-3.5 text-muted-foreground font-mono text-xs">{sys.model || '—'}</td>
+                    <td className="px-4 py-3.5">
+                      <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full border capitalize', RISK_COLOR[sys.risk_level] || RISK_COLOR.medium)}>
+                        {sys.risk_level}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-muted-foreground">{sys.owner || '—'}</td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex gap-1.5">
+                        {sys.has_guardrails && <Badge variant="outline" className="text-[10px] py-0">Guardrails</Badge>}
+                        {sys.has_approval && <Badge variant="outline" className="text-[10px] py-0">Approval</Badge>}
+                        {sys.has_budget && <Badge variant="outline" className="text-[10px] py-0">Budget</Badge>}
+                        {!sys.has_guardrails && !sys.has_approval && !sys.has_budget && <span className="text-xs text-muted-foreground">None</span>}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-muted-foreground">
+                      {sys.last_active ? new Date(sys.last_active).toLocaleDateString() : '—'}
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive"
+                        onClick={() => handleDelete(sys.id)}>
+                        <Trash2 size={14} />
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {showRegister && <RegisterModal onClose={() => setShowRegister(false)} onCreated={fetchSystems} />}
     </div>
   );
 }
