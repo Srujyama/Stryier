@@ -232,6 +232,49 @@ html { scroll-behavior: smooth; }
 /* ═══════════════════════════════════════════════════════════════
    Landing page overrides (keeps its own dark treatment)
    ═══════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════
+   Stryda Governance Design System — Extended Palette
+   Used by governance pages (Agent Detail, Ledger, Scopes, etc.)
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  --stryda-bg: #F4F2EC;
+  --stryda-bg2: #ECEAE2;
+  --stryda-surface: #FAFAF7;
+  --stryda-ink: #0C0B09;
+  --stryda-ink2: #4A4840;
+  --stryda-ink3: #8C8A84;
+  --stryda-border: #DDDBD2;
+  --stryda-green: #0A6B3F;
+  --stryda-green-bg: #E8F7EF;
+  --stryda-amber: #8B5500;
+  --stryda-amber-bg: #FEF3DC;
+  --stryda-red: #8B1A1A;
+  --stryda-red-bg: #FDEAEA;
+  --stryda-blue: #1A3D8B;
+  --stryda-blue-bg: #E8EEFA;
+
+  --serif: 'Cormorant Garamond', 'Instrument Serif', Georgia, serif;
+  --sans: 'Instrument Sans', 'DM Sans', system-ui, sans-serif;
+  --mono: 'DM Mono', monospace;
+}
+
+/* Governance slide-in panel animation */
+@keyframes slideInFromRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes slideOutToRight {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+.animate-slide-in-panel {
+  animation: slideInFromRight 0.3s cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+.animate-slide-out-panel {
+  animation: slideOutToRight 0.25s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+
 /* Landing page theme */
 .landing-root {
   --lp-bg: #FAFAF8;

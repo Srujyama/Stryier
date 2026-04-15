@@ -426,3 +426,96 @@ export interface ComplianceRequirement {
   evidence_notes: string;
   updated_at: string;
 }
+
+// ── Governance Agent Registry ──
+
+export type AgentStatus = 'active' | 'paused' | 'suspended';
+export type SourcePlatform = 'zapier' | 'n8n' | 'make' | 'webhook';
+export type ReputationTier = 'new' | 'established' | 'trusted' | 'verified' | 'certified';
+
+export interface GovernanceAgent {
+  id: string;
+  name: string;
+  description: string;
+  status: AgentStatus;
+  source_platform: SourcePlatform;
+  compliance_score: number;
+  reputation_tier: ReputationTier;
+  identity_hash: string;
+  scope_name: string;
+  scope_summary: string;
+  budget: {
+    per_run_cap: number;
+    daily_cap: number;
+    monthly_cap: number;
+    current_daily_spend: number;
+    current_monthly_spend: number;
+  };
+  escalation_contacts: { name: string; email: string; role: string }[];
+  total_runs: number;
+  total_cost: number;
+  first_seen_at: string;
+  created_at: string;
+  updated_at: string;
+  lifetime_actions: number;
+  lifetime_compliance_rate: number;
+  compliance_history: { date: string; score: number; reason: string }[];
+  daily_activity: { date: string; count: number }[];
+}
+
+// ── Governance Ledger ──
+
+export type LedgerResult = 'allowed' | 'denied' | 'escalated' | 'rate_limited' | 'budget_exceeded';
+
+export interface LedgerEntry {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  run_id: string;
+  sequence_number: number;
+  action_type: string;
+  action_category: string;
+  action_detail: Record<string, unknown>;
+  result: LedgerResult;
+  scope_name: string;
+  rule_triggered: string;
+  check_duration_ms: number;
+  cost: number;
+  duration_ms: number;
+  ai_inference?: {
+    model: string;
+    tokens_in: number;
+    tokens_out: number;
+    cost: number;
+    duration_ms: number;
+  };
+  human_review?: {
+    reviewer_name: string;
+    decision: 'approved' | 'rejected';
+    timestamp: string;
+    time_to_decision_ms: number;
+    note: string;
+  };
+  integrity_hash: string;
+  created_at: string;
+}
+
+// ── Governance Escalation ──
+
+export type EscalationStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+
+export interface GovernanceEscalation {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  action_type: string;
+  action_summary: string;
+  action_detail: Record<string, unknown>;
+  scope_rule: string;
+  cost_estimate: number;
+  status: EscalationStatus;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  resolution_time_ms: number | null;
+  created_at: string;
+}
