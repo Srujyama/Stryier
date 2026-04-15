@@ -33,18 +33,18 @@ export default function LandingPage() {
 
       {/* Hero */}
       <section className="h">
-        <R><p className="h-tag">AI Governance for No-Code Teams</p></R>
+        <R><p className="h-tag">AI Agent Accountability Platform</p></R>
         <R d={40}>
-          <h1 className="h-t">Enterprise governance.<br/><span className="h-g">Without the enterprise price tag.</span></h1>
+          <h1 className="h-t">Every AI action.<br/><span className="h-g">Authorized, audited, defensible.</span></h1>
         </R>
         <R d={80}>
-          <p className="h-s">Existing governance tools cost $30-150K/yr and need a data science team.<br className="hide-m"/> Stryda gives you runtime enforcement, approvals, and compliance for $99/mo.</p>
+          <p className="h-s">Your AI agents send emails, modify CRM records, and touch payment data.<br className="hide-m"/> Stryda ensures every action is within scope, every decision is logged, and every escalation reaches a human.</p>
         </R>
         <R d={100}>
           <div className="h-stats">
-            <div className="h-stat"><span className="h-stat-n">$99</span><span className="h-stat-l">/mo vs $30-150K/yr</span></div>
+            <div className="h-stat"><span className="h-stat-n">&lt;100ms</span><span className="h-stat-l">authorization check</span></div>
             <div className="h-stat-div"/>
-            <div className="h-stat"><span className="h-stat-n">10 min</span><span className="h-stat-l">to first policy</span></div>
+            <div className="h-stat"><span className="h-stat-n">SHA-256</span><span className="h-stat-l">tamper-evident ledger</span></div>
             <div className="h-stat-div"/>
             <div className="h-stat"><span className="h-stat-n">Jun 30</span><span className="h-stat-l">Colorado AI Act deadline</span></div>
           </div>
@@ -110,7 +110,7 @@ export default function LandingPage() {
       {/* The honest landscape */}
       <section className="gap-s">
         <R><h2 className="sec-h">The real competitive landscape</h2></R>
-        <R d={40}><p className="gap-sub">There are great governance platforms — for enterprises with $150K budgets and data science teams.<br className="hide-m"/> There is nothing for the teams that actually run AI on Zapier, Make, and n8n.</p></R>
+        <R d={40}><p className="gap-sub">Enterprise governance platforms were built for data science teams managing ML models in production.<br className="hide-m"/> Nobody built accountability infrastructure for the teams running AI agents on Zapier, Make, and n8n.</p></R>
         <div className="gap-grid">
           {[
             { t: 'Zenity', d: 'Agent security for Microsoft Copilot, Salesforce, AWS Bedrock. Gartner Cool Vendor.', who: '$60M raised · Fortune 500 only', gap: "Doesn't cover Zapier/Make/n8n" },
@@ -133,7 +133,7 @@ export default function LandingPage() {
             <ShieldCheck size={20} aria-hidden="true"/>
             <div>
               <div className="gap-stryda-t">Stryda: governance for the rest of us</div>
-              <div className="gap-stryda-d">The first AI governance platform purpose-built for no-code automation stacks. Runtime enforcement, compliance, and cost control — at 1/10th the price.</div>
+              <div className="gap-stryda-d">The first AI accountability platform purpose-built for no-code automation stacks. Runtime authorization, tamper-evident audit trails, and compliance — accessible to teams of any size.</div>
             </div>
           </div>
         </R>
@@ -221,7 +221,7 @@ export default function LandingPage() {
         <div className="gap-grid">
           {[
             { t: 'Ops teams on Zapier', d: 'You have 50+ Zaps running AI steps. You need to know what they cost, what data they touch, and whether they comply.', who: '', gap: '' },
-            { t: 'SMBs facing regulation', d: 'The Colorado AI Act (Jun 30) and EU AI Act (Aug 2) apply to you. Credo AI costs $30K. You need something for $99/mo.', who: '', gap: '' },
+            { t: 'SMBs facing regulation', d: 'The Colorado AI Act (Jun 30) and EU AI Act (Aug 2) apply to you. You need authorization scopes, audit trails, and compliance reporting — without hiring a governance team.', who: '', gap: '' },
             { t: 'IT generalists', d: 'You manage the AI stack but you are not a data scientist. You need governance that works without writing code.', who: '', gap: '' },
           ].map((g,i)=>(
             <R key={g.t} d={i*50}>

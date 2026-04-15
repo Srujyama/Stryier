@@ -38,64 +38,48 @@ interface SectionDef {
 
 const sections: SectionDef[] = [
   {
-    key: 'governance',
-    label: 'Governance',
+    key: 'govern',
+    label: 'Govern',
     items: [
       { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-      { to: '/policies', icon: ScrollText, label: 'Policies' },
+      { to: '/agents', icon: Cpu, label: 'Agents' },
+      { to: '/scopes/new', icon: Shield, label: 'Authorization Scopes' },
+      { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
+    ],
+  },
+  {
+    key: 'audit',
+    label: 'Audit',
+    items: [
+      { to: '/audit', icon: BookOpen, label: 'Ledger' },
+      { to: '/runs', icon: Activity, label: 'Run Explorer' },
+      { to: '/dashboard-builder', icon: BarChart3, label: 'Reports & Exports' },
+    ],
+  },
+  {
+    key: 'comply',
+    label: 'Comply',
+    items: [
       { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
       { to: '/risk', icon: AlertTriangle, label: 'Risk Assessment' },
+      { to: '/policies', icon: ScrollText, label: 'Policies' },
       { to: '/ai-registry', icon: Layers, label: 'AI Registry' },
     ],
   },
   {
-    key: 'operations',
-    label: 'Operations',
+    key: 'connect',
+    label: 'Connect',
     items: [
-      { to: '/workflows', icon: GitBranch, label: 'Workflows' },
-      { to: '/agents', icon: Cpu, label: 'Agents' },
-      { to: '/approvals', icon: Shield, label: 'Approvals' },
+      { to: '/connections/setup', icon: Plug, label: 'Connections' },
       { to: '/costs', icon: DollarSign, label: 'Cost Control' },
-      { to: '/chatbots', icon: MessageSquare, label: 'Chatbots' },
     ],
   },
   {
-    key: 'intelligence',
-    label: 'Intelligence',
+    key: 'settings',
+    label: 'Settings',
     items: [
-      { to: '/runs', icon: Activity, label: 'Run Explorer' },
-      { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
-      { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
-      { to: '/memory', icon: Database, label: 'Memory' },
-      { to: '/dashboard-builder', icon: BarChart3, label: 'Reports' },
-    ],
-  },
-  {
-    key: 'data',
-    label: 'Data',
-    items: [
-      { to: '/tables', icon: Table2, label: 'Tables' },
-      { to: '/forms', icon: FileText, label: 'Forms' },
-      { to: '/crm', icon: Users, label: 'CRM' },
-    ],
-  },
-  {
-    key: 'platform',
-    label: 'Platform',
-    items: [
-      { to: '/marketplace', icon: Store, label: 'Marketplace' },
-      { to: '/api-gateway', icon: Globe, label: 'API Gateway' },
-      { to: '/connections', icon: Plug, label: 'Connections' },
-      { to: '/templates', icon: BookTemplate, label: 'Templates' },
-      { to: '/import', icon: ArrowLeftRight, label: 'Import' },
-    ],
-  },
-  {
-    key: 'admin',
-    label: 'Admin',
-    items: [
-      { to: '/billing', icon: CreditCard, label: 'Billing' },
       { to: '/settings', icon: Settings, label: 'Settings' },
+      { to: '/billing', icon: CreditCard, label: 'Billing' },
     ],
   },
 ];
