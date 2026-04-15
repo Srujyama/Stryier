@@ -48,90 +48,8 @@ type PolicyType =
 
 type EnforcementAction = 'Block' | 'Pause' | 'Alert' | 'Kill';
 
-/* ── Demo Data ── */
-
-const DEMO_POLICIES: Policy[] = [
-  {
-    id: 'pol-001',
-    name: 'Customer-facing AI requires human approval',
-    type: 'Approval',
-    scope: 'All customer agents',
-    enforcement: 'Block',
-    status: 'Active',
-    violations: 0,
-    lastUpdated: '2026-04-12',
-  },
-  {
-    id: 'pol-002',
-    name: 'No AI spend over $50 without manager approval',
-    type: 'Cost',
-    scope: 'All workflows',
-    enforcement: 'Pause',
-    status: 'Active',
-    violations: 7,
-    lastUpdated: '2026-04-10',
-  },
-  {
-    id: 'pol-003',
-    name: 'PII must be redacted before AI processing',
-    type: 'Data Privacy',
-    scope: 'All systems',
-    enforcement: 'Block',
-    status: 'Active',
-    violations: 3,
-    lastUpdated: '2026-04-13',
-  },
-  {
-    id: 'pol-004',
-    name: 'EU AI Act high-risk systems require documentation',
-    type: 'Compliance',
-    scope: 'High-risk systems',
-    enforcement: 'Alert',
-    status: 'Active',
-    violations: 12,
-    lastUpdated: '2026-04-08',
-  },
-  {
-    id: 'pol-005',
-    name: 'Agent runtime limited to 5 minutes',
-    type: 'Operational',
-    scope: 'Autonomous agents',
-    enforcement: 'Kill',
-    status: 'Active',
-    violations: 2,
-    lastUpdated: '2026-04-11',
-  },
-  {
-    id: 'pol-006',
-    name: 'Content must pass toxicity filter',
-    type: 'Content Safety',
-    scope: 'Chatbots',
-    enforcement: 'Block',
-    status: 'Active',
-    violations: 0,
-    lastUpdated: '2026-04-14',
-  },
-  {
-    id: 'pol-007',
-    name: 'Model outputs require bias check for hiring',
-    type: 'Fairness',
-    scope: 'HR workflows',
-    enforcement: 'Pause',
-    status: 'Draft',
-    violations: 0,
-    lastUpdated: '2026-04-09',
-  },
-  {
-    id: 'pol-008',
-    name: 'Weekly governance report to compliance team',
-    type: 'Reporting',
-    scope: 'Organization',
-    enforcement: 'Alert',
-    status: 'Active',
-    violations: 0,
-    lastUpdated: '2026-04-07',
-  },
-];
+/* Policies are loaded from Firestore — no hardcoded demo data */
+const DEMO_POLICIES: Policy[] = [];
 
 /* ── Style Maps ── */
 
@@ -162,9 +80,9 @@ const STATUS_STYLES: Record<string, string> = {
 /* ── Stats ── */
 
 const STATS = [
-  { label: 'Active Policies', value: '23', icon: ShieldCheck, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { label: 'Violations Today', value: '3', icon: AlertTriangle, color: 'text-red-600 dark:text-red-400', bg: 'bg-red-500/10' },
-  { label: 'Enforcement Rate', value: '98.7%', icon: Activity, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { label: 'Active Policies', value: String(DEMO_POLICIES.filter(p => p.status === 'Active').length), icon: ShieldCheck, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  { label: 'Violations Today', value: String(DEMO_POLICIES.reduce((s, p) => s + p.violations, 0)), icon: AlertTriangle, color: 'text-red-600 dark:text-red-400', bg: 'bg-red-500/10' },
+  { label: 'Enforcement Rate', value: DEMO_POLICIES.length > 0 ? '—' : '—', icon: Activity, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
   { label: 'Policies Pending Review', value: '5', icon: Clock, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
 ];
 

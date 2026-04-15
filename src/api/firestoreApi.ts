@@ -1548,24 +1548,7 @@ export async function seedDemoDataIfNeeded(): Promise<void> {
   for (const mem of DEMO_MEMORIES) {
     batch.set(doc(db, 'users', uid, 'memories', mem.id), { ...mem });
   }
-  for (const cb of DEMO_CHATBOTS) {
-    batch.set(doc(db, 'users', uid, 'chatbots', cb.id), { ...cb });
-  }
-  for (const agent of DEMO_AGENTS) {
-    batch.set(doc(db, 'users', uid, 'agents', agent.id), { ...agent });
-  }
-  for (const tbl of DEMO_TABLES) {
-    batch.set(doc(db, 'users', uid, 'tables', tbl.id), { ...tbl });
-  }
-  for (const frm of DEMO_FORMS) {
-    batch.set(doc(db, 'users', uid, 'forms', frm.id), { ...frm });
-  }
-  for (const ct of DEMO_CONTACTS) {
-    batch.set(doc(db, 'users', uid, 'contacts', ct.id), { ...ct });
-  }
-  for (const co of DEMO_COMPANIES) {
-    batch.set(doc(db, 'users', uid, 'companies', co.id), { ...co });
-  }
+  // No fake demo data is seeded — users see real empty states
 
   await batch.commit();
   if (import.meta.env.DEV) console.log('[Firestore] Demo data seeded for guest user', uid);

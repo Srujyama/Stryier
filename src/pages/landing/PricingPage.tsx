@@ -187,14 +187,14 @@ const CSS = `
 .h-tag{font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:var(--lp-subtle);font-weight:500;margin-bottom:1.2rem}
 .sec-h{font-family:'Instrument Serif',Georgia,serif;font-size:clamp(1.4rem,2.5vw,1.8rem);font-weight:400;line-height:1.2;letter-spacing:-0.015em;color:var(--lp-heading);text-align:center;margin-bottom:1.5rem}
 .h-c{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
-.cta{padding:4rem 1.5rem;text-align:center;border-top:1px solid var(--lp-border)}
+.cta{padding:4rem 2rem;text-align:center;border-top:1px solid var(--lp-border)}
 
 /* Hero */
-.pp-hero{max-width:620px;margin:0 auto;padding:9rem 1.5rem 2rem;text-align:center}
-.pp-sub{font-size:15px;color:var(--lp-text);max-width:400px;margin:0 auto}
+.pp-hero{max-width:680px;margin:0 auto;padding:9rem 2rem 2rem;text-align:center}
+.pp-sub{font-size:15px;color:var(--lp-text);max-width:420px;margin:0 auto}
 
 /* Plans grid */
-.pp-plans{max-width:900px;margin:0 auto;padding:2rem 1.5rem 3rem}
+.pp-plans{max-width:1080px;margin:0 auto;padding:2rem 2rem 3rem}
 .pp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:700px){.pp-grid{grid-template-columns:1fr}}
 
@@ -213,7 +213,7 @@ const CSS = `
 .pp-ck{color:#22c55e;margin-top:2px;flex-shrink:0}
 
 /* Comparison table */
-.c-s{max-width:600px;margin:0 auto;padding:3rem 1.5rem}
+.c-s{max-width:1080px;margin:0 auto;padding:3rem 2rem}
 .c-wrap{border:1px solid var(--lp-border);border-radius:10px;overflow:hidden;background:var(--lp-card-bg);margin-top:1rem}
 .c-tbl{width:100%;border-collapse:collapse;font-size:13px}
 .c-th{padding:10px 14px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);border-bottom:1px solid var(--lp-border);text-align:left}
@@ -229,7 +229,7 @@ const CSS = `
 .c-ck-m{color:var(--lp-subtle);opacity:0.5}
 
 /* Add-ons */
-.pp-addons{max-width:680px;margin:0 auto;padding:3rem 1.5rem}
+.pp-addons{max-width:1080px;margin:0 auto;padding:3rem 2rem}
 .pp-ao-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--lp-border);border-radius:10px;overflow:hidden}
 @media(max-width:600px){.pp-ao-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:400px){.pp-ao-grid{grid-template-columns:1fr}}
@@ -242,7 +242,7 @@ const CSS = `
 .pp-ao-desc{font-size:11px;color:var(--lp-text);line-height:1.45}
 
 /* FAQ */
-.pp-faq{max-width:560px;margin:0 auto;padding:3rem 1.5rem}
+.pp-faq{max-width:1080px;margin:0 auto;padding:3rem 2rem}
 .pp-faq-list{display:flex;flex-direction:column;gap:6px}
 .pp-fq{border:1px solid var(--lp-border);border-radius:8px;padding:12px 14px;cursor:pointer;transition:border-color 0.2s}
 .pp-fq:hover{border-color:var(--lp-heading)}
