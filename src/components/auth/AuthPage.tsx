@@ -28,10 +28,10 @@ export default function AuthPage() {
   };
 
   const features = [
-    { icon: GitBranch, label: 'Visual workflow builder', color: '#8b5cf6' },
-    { icon: Shield, label: 'Human-in-the-loop gates', color: '#6366f1' },
-    { icon: DollarSign, label: 'Real-time cost control', color: '#a78bfa' },
-    { icon: Database, label: 'Persistent agent memory', color: '#8b5cf6' },
+    { icon: Shield, label: 'Runtime policy enforcement', color: '#8b5cf6' },
+    { icon: GitBranch, label: 'Mid-execution approval gates', color: '#6366f1' },
+    { icon: DollarSign, label: 'AI cost governance', color: '#a78bfa' },
+    { icon: Database, label: 'Compliance automation', color: '#8b5cf6' },
   ];
 
   return (
@@ -279,9 +279,9 @@ export default function AuthPage() {
 
         {/* Center content */}
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] font-medium mb-6" style={{ color: '#8b5cf6' }}>AI Workflow Platform</p>
+          <p className="text-[11px] uppercase tracking-[0.2em] font-medium mb-6" style={{ color: '#8b5cf6' }}>AI Governance Platform</p>
           <h2 className="font-bold leading-[1.1] mb-8" style={{ fontSize: 'clamp(2rem, 3vw, 3.2rem)', fontFamily: 'Georgia, serif', fontStyle: 'italic', color: 'var(--lp-heading)' }}>
-            Build AI workflows<br />your team actually<br />trusts.
+            Govern your AI<br />before it<br />governs you.
           </h2>
           <div>
             {features.map((f, i) => (
@@ -443,7 +443,7 @@ export default function AuthPage() {
                   {mode === 'login' ? 'Welcome back' : 'Create account'}
                 </h1>
                 <p className="text-sm mb-7" style={{ color: 'var(--lp-subtle)' }}>
-                  {mode === 'login' ? 'Sign in to your workspace' : 'Start building AI workflows'}
+                  {mode === 'login' ? 'Sign in to your workspace' : 'Start governing your AI'}
                 </p>
 
                 {error && (

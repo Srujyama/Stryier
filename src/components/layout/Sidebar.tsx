@@ -5,6 +5,7 @@ import {
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
   MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
   Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
+  ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -37,13 +38,35 @@ interface SectionDef {
 
 const sections: SectionDef[] = [
   {
-    key: 'core',
-    label: 'Core',
+    key: 'governance',
+    label: 'Governance',
     items: [
       { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/policies', icon: ScrollText, label: 'Policies' },
+      { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
+      { to: '/risk', icon: AlertTriangle, label: 'Risk Assessment' },
+      { to: '/ai-registry', icon: Layers, label: 'AI Registry' },
+    ],
+  },
+  {
+    key: 'operations',
+    label: 'Operations',
+    items: [
       { to: '/workflows', icon: GitBranch, label: 'Workflows' },
       { to: '/agents', icon: Cpu, label: 'Agents' },
+      { to: '/approvals', icon: Shield, label: 'Approvals' },
+      { to: '/costs', icon: DollarSign, label: 'Cost Control' },
       { to: '/chatbots', icon: MessageSquare, label: 'Chatbots' },
+    ],
+  },
+  {
+    key: 'intelligence',
+    label: 'Intelligence',
+    items: [
+      { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
+      { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
+      { to: '/memory', icon: Database, label: 'Memory' },
+      { to: '/dashboard-builder', icon: BarChart3, label: 'Reports' },
     ],
   },
   {
@@ -56,21 +79,13 @@ const sections: SectionDef[] = [
     ],
   },
   {
-    key: 'tools',
-    label: 'Tools',
-    items: [
-      { to: '/email', icon: Mail, label: 'Email' },
-      { to: '/scheduling', icon: Calendar, label: 'Scheduling' },
-      { to: '/knowledge', icon: BookOpen, label: 'Knowledge' },
-      { to: '/dashboard-builder', icon: BarChart3, label: 'Dashboards' },
-    ],
-  },
-  {
     key: 'platform',
     label: 'Platform',
     items: [
       { to: '/marketplace', icon: Store, label: 'Marketplace' },
       { to: '/api-gateway', icon: Globe, label: 'API Gateway' },
+      { to: '/connections', icon: Plug, label: 'Connections' },
+      { to: '/templates', icon: BookTemplate, label: 'Templates' },
       { to: '/import', icon: ArrowLeftRight, label: 'Import' },
     ],
   },
@@ -78,12 +93,6 @@ const sections: SectionDef[] = [
     key: 'admin',
     label: 'Admin',
     items: [
-      { to: '/approvals', icon: Shield, label: 'Approvals' },
-      { to: '/costs', icon: DollarSign, label: 'Cost Control' },
-      { to: '/memory', icon: Database, label: 'Memory' },
-      { to: '/templates', icon: BookTemplate, label: 'Templates' },
-      { to: '/connections', icon: Plug, label: 'Connections' },
-      { to: '/audit', icon: ClipboardList, label: 'Audit Trail' },
       { to: '/billing', icon: CreditCard, label: 'Billing' },
       { to: '/settings', icon: Settings, label: 'Settings' },
     ],

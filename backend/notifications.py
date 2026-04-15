@@ -99,7 +99,7 @@ async def _send_email(to: str, subject: str, body: str):
                 Open Stryda
             </a>
         </p>
-        <p style="margin-top: 32px; font-size: 12px; color: #9ca3af;">Stryda - AI Agent Workflow Platform</p>
+        <p style="margin-top: 32px; font-size: 12px; color: #9ca3af;">Stryda - AI Governance Platform</p>
     </div>
     """
 

@@ -97,12 +97,12 @@ function Callout({ type = 'info', title, children }: { type?: 'info' | 'tip' | '
 /* ── Data ── */
 
 const quickLinks = [
-  { to: '/docs/workflow-builder', icon: Blocks, title: 'Workflow Builder', description: 'Visual drag-and-drop editor with 8+ node types for composing AI pipelines.' },
-  { to: '/docs/human-in-the-loop', icon: UserCheck, title: 'Human-in-the-Loop', description: 'Add approval gates to any step. Review and edit AI outputs before they ship.' },
-  { to: '/docs/cost-control', icon: DollarSign, title: 'Cost Control', description: 'Per-run and monthly budget caps with real-time spend tracking and alerts.' },
-  { to: '/docs/api', icon: Code2, title: 'API Reference', description: 'REST API covering all 6 products with code examples in cURL, JS, and Python.' },
+  { to: '/docs/workflow-builder', icon: Blocks, title: 'Workflows & Policies', description: 'Visual workflow builder with governance policy enforcement at every step.' },
+  { to: '/docs/human-in-the-loop', icon: UserCheck, title: 'Approval Gates', description: 'Mid-execution human approval with configurable escalation and timeout policies.' },
+  { to: '/docs/cost-control', icon: DollarSign, title: 'Cost Governance', description: 'Per-run, per-agent, and per-team budget controls with automatic enforcement.' },
+  { to: '/docs/api', icon: Code2, title: 'API Reference', description: 'REST API for governance, policies, compliance, and runtime enforcement.' },
   { to: '/docs/integrations', icon: Plug, title: 'Integrations', description: '223 integrations across 27 categories including Slack, email, CRM, and more.' },
-  { to: '/docs/templates', icon: LayoutTemplate, title: 'Templates', description: '29 pre-built workflows with optimized prompts and cost estimates.' },
+  { to: '/docs/templates', icon: LayoutTemplate, title: 'Templates', description: 'Pre-built governance policy templates and workflow patterns.' },
 ];
 
 const products = [
@@ -177,9 +177,9 @@ export default function GettingStarted() {
           Stryda Documentation
         </h1>
         <p className="mt-4 text-lg text-muted-foreground leading-relaxed max-w-2xl">
-          Build, deploy, and manage AI-powered automations with 6 products, 22 AI models from
-          Anthropic, OpenAI, and Google, and 223 integrations. This guide covers everything from
-          your first workflow to advanced API usage.
+          AI governance with runtime enforcement. Define policies, enforce at execution, control costs,
+          and maintain compliance across all your AI systems. This guide covers everything from
+          governance setup to advanced API usage.
         </p>
       </div>
 
@@ -187,32 +187,32 @@ export default function GettingStarted() {
       <section className="space-y-5">
         <h2 className="text-2xl font-semibold text-foreground">What is Stryda?</h2>
         <p className="text-muted-foreground leading-relaxed">
-          Stryda is an AI workflow automation platform. Instead of writing brittle glue code between
-          LLM calls, you compose workflows visually, deploy chatbots with one script tag, run
-          autonomous agents with tool access, and store structured data in tables and forms -- all
-          from a single platform with built-in cost control, human approval gates, and semantic memory.
+          Stryda is an AI governance platform with runtime enforcement. While other platforms document
+          what your AI policies should be, Stryda enforces them during execution — mid-run approval gates,
+          kill switches, cost controls, and compliance automation. Build workflows, deploy agents, and
+          ensure every AI action is governed, auditable, and cost-controlled.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
             {
-              icon: Zap,
-              title: '6 Products',
-              desc: 'Workflows, Chatbots, Agents, Tables, Forms, Memory',
+              icon: Shield,
+              title: 'Runtime Governance',
+              desc: 'Policies, approval gates, kill switches, sandbox mode',
               color: 'text-violet-400',
               bg: 'bg-violet-500/10',
             },
             {
-              icon: Brain,
-              title: '22 AI Models',
-              desc: 'Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro, and more',
+              icon: Zap,
+              title: 'Compliance Ready',
+              desc: 'EU AI Act, NIST AI RMF, ISO 42001, SOC 2, HIPAA',
               color: 'text-blue-400',
               bg: 'bg-blue-500/10',
             },
             {
-              icon: Shield,
-              title: 'Production-Ready',
-              desc: 'HITL gates, budget caps, audit trail, API keys, webhooks',
+              icon: Brain,
+              title: 'Cost Control',
+              desc: 'Per-run, per-agent, per-team budgets with enforcement',
               color: 'text-emerald-400',
               bg: 'bg-emerald-500/10',
             },

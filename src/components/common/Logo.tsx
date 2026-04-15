@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 
 /**
  * Single source of truth for the Stryda brand mark.
- * Use everywhere: landing, nav, sidebar, auth, docs, footer.
+ * AI Governance Platform.
  */
 
 interface LogoIconProps {
@@ -13,20 +13,15 @@ interface LogoIconProps {
 export function LogoIcon({ size = 28, className = '' }: LogoIconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className}>
-      {/* Top node */}
-      <rect x="22" y="4" width="20" height="16" rx="4" fill="#3b82f6" />
-      {/* Trunk */}
-      <path d="M32 20V30" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      {/* Crossbar */}
-      <path d="M14 30H50" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      {/* Left branch */}
-      <path d="M14 30V40" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      {/* Right branch */}
-      <path d="M50 30V40" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      {/* Bottom-left node */}
-      <rect x="4" y="40" width="20" height="16" rx="4" fill="#06b6d4" />
-      {/* Bottom-right node */}
-      <rect x="40" y="40" width="20" height="16" rx="4" fill="#7c3aed" />
+      {/* Shield body */}
+      <path d="M32 4L8 16V32C8 44 18 54 32 60C46 54 56 44 56 32V16L32 4Z" fill="none" stroke="#3b82f6" strokeWidth="3" />
+      {/* Inner shield fill */}
+      <path d="M32 10L14 19V32C14 41 22 49 32 54C42 49 50 41 50 32V19L32 10Z" fill="rgba(59,130,246,0.08)" />
+      {/* Checkmark */}
+      <path d="M22 32L29 39L42 24" stroke="#3b82f6" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Pulse dots */}
+      <circle cx="14" cy="14" r="3" fill="#06b6d4" />
+      <circle cx="50" cy="14" r="3" fill="#7c3aed" />
     </svg>
   );
 }

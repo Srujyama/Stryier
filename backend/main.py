@@ -1,7 +1,7 @@
 """
-Stryda — AI Agent Workflow Platform
+Stryda — AI Governance Platform
 Backend server: FastAPI + SQLite + Claude AI
-Serves both the API and the built React frontend.
+Runtime enforcement, approval gates, cost governance, and compliance.
 """
 
 import os
