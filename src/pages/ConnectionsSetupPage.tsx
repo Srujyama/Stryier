@@ -123,12 +123,12 @@ export default function ConnectionsSetupPage() {
   const platformInfo = platform ? PLATFORMS.find(p => p.id === platform) : null;
 
   return (
-    <div className="min-h-screen bg-[#050508] text-zinc-300 p-6">
+    <div className="min-h-screen bg-background text-foreground p-6">
       <div className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-xl font-semibold text-white mb-1">Connect Your Platform</h1>
-          <p className="text-sm text-zinc-500">Set up governance for your automation platform in a few steps.</p>
+          <h1 className="text-xl font-semibold text-foreground mb-1">Connect Your Platform</h1>
+          <p className="text-sm text-muted-foreground">Set up governance for your automation platform in a few steps.</p>
         </div>
 
         {/* Progress */}
@@ -137,19 +137,19 @@ export default function ConnectionsSetupPage() {
             <div key={label} className="flex items-center gap-2 flex-1">
               <div className={cn(
                 'w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium shrink-0 transition-all',
-                i < stepIndex ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                i === stepIndex ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' :
-                'bg-zinc-800 text-zinc-600 border border-zinc-700/50'
+                i < stepIndex ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' :
+                i === stepIndex ? 'bg-primary/10 text-primary border border-primary/30' :
+                'bg-muted text-muted-foreground border border-border'
               )}>
                 {i < stepIndex ? <Check size={12} /> : i + 1}
               </div>
               <span className={cn(
                 'text-xs hidden sm:block',
-                i === stepIndex ? 'text-zinc-300' : 'text-zinc-600'
+                i === stepIndex ? 'text-foreground' : 'text-muted-foreground'
               )}>{label}</span>
               {i < 3 && <div className={cn(
                 'flex-1 h-px',
-                i < stepIndex ? 'bg-emerald-500/30' : 'bg-zinc-800'
+                i < stepIndex ? 'bg-emerald-500/30' : 'bg-border'
               )} />}
             </div>
           ))}
@@ -162,7 +162,7 @@ export default function ConnectionsSetupPage() {
               <button
                 key={p.id}
                 onClick={() => handleSelectPlatform(p.id)}
-                className="w-full flex items-center gap-4 p-5 rounded-xl border border-zinc-800 bg-zinc-900/50 hover:border-zinc-600 hover:bg-zinc-900 transition-all text-left group"
+                className="w-full flex items-center gap-4 p-5 rounded-xl border border-border bg-card hover:border-primary/30 hover:shadow-md transition-all text-left group"
               >
                 <div
                   className="w-14 h-14 rounded-xl flex items-center justify-center shrink-0"
@@ -171,10 +171,10 @@ export default function ConnectionsSetupPage() {
                   {p.icon}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-white mb-1">{p.name}</div>
-                  <div className="text-xs text-zinc-500 leading-relaxed">{p.desc}</div>
+                  <div className="text-sm font-medium text-foreground mb-1">{p.name}</div>
+                  <div className="text-xs text-muted-foreground leading-relaxed">{p.desc}</div>
                 </div>
-                <ArrowRight size={16} className="text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0" />
+                <ArrowRight size={16} className="text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
               </button>
             ))}
           </div>
@@ -185,14 +185,14 @@ export default function ConnectionsSetupPage() {
           <div className="space-y-6">
             <button
               onClick={handleBack}
-              className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
               <ArrowLeft size={12} /> Back
             </button>
 
             {loading ? (
               <div className="flex items-center justify-center py-16">
-                <Loader2 size={20} className="animate-spin text-zinc-500" />
+                <Loader2 size={20} className="animate-spin text-muted-foreground" />
               </div>
             ) : error ? (
               <div className="p-4 rounded-lg bg-red-500/5 border border-red-500/20 text-sm text-red-400">
@@ -201,22 +201,22 @@ export default function ConnectionsSetupPage() {
             ) : instructions ? (
               <>
                 {/* Webhook URL */}
-                <Card className="bg-zinc-900/50 border-zinc-800">
+                <Card className="bg-card border-border">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-sm text-white">Your Webhook URL</CardTitle>
-                    <CardDescription className="text-xs text-zinc-500">
+                    <CardTitle className="text-sm text-foreground">Your Webhook URL</CardTitle>
+                    <CardDescription className="text-xs text-muted-foreground">
                       Use this URL in your {instructions.name} configuration.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center gap-2">
-                      <code className="flex-1 text-xs bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-emerald-400 font-mono overflow-x-auto">
+                      <code className="flex-1 text-xs bg-zinc-950 border border-border rounded-lg px-3 py-2.5 text-emerald-400 font-mono overflow-x-auto">
                         {instructions.webhook_url}
                       </code>
                       <Button
                         size="sm"
                         variant="outline"
-                        className="shrink-0 border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+                        className="shrink-0 border-zinc-700 bg-muted hover:bg-zinc-700 text-foreground"
                         onClick={() => handleCopy(instructions.webhook_url)}
                       >
                         {copied ? <Check size={12} /> : <Copy size={12} />}
@@ -228,29 +228,29 @@ export default function ConnectionsSetupPage() {
                 {/* Steps */}
                 <div className="space-y-3">
                   {instructions.steps.map((s, i) => (
-                    <div key={i} className="flex gap-3 p-4 rounded-lg border border-zinc-800 bg-zinc-900/30">
+                    <div key={i} className="flex gap-3 p-4 rounded-lg border border-border bg-muted/30">
                       <div className="w-6 h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-xs text-blue-400 shrink-0 mt-0.5">
                         {i + 1}
                       </div>
                       <div>
-                        <div className="text-sm font-medium text-white mb-1">{s.title}</div>
-                        <div className="text-xs text-zinc-500 leading-relaxed">{s.description}</div>
+                        <div className="text-sm font-medium text-foreground mb-1">{s.title}</div>
+                        <div className="text-xs text-muted-foreground leading-relaxed">{s.description}</div>
                       </div>
                     </div>
                   ))}
                 </div>
 
                 {/* Code snippet */}
-                <Card className="bg-zinc-900/50 border-zinc-800">
+                <Card className="bg-card border-border">
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between">
-                      <CardTitle className="text-sm text-white flex items-center gap-2">
-                        <Code2 size={14} className="text-zinc-500" /> Configuration
+                      <CardTitle className="text-sm text-foreground flex items-center gap-2">
+                        <Code2 size={14} className="text-muted-foreground" /> Configuration
                       </CardTitle>
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 text-xs text-zinc-500 hover:text-zinc-300"
+                        className="h-7 text-xs text-muted-foreground hover:text-foreground"
                         onClick={() => handleCopy(instructions.code_snippet)}
                       >
                         <Copy size={10} className="mr-1" /> Copy
@@ -258,7 +258,7 @@ export default function ConnectionsSetupPage() {
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <pre className="text-xs bg-zinc-950 border border-zinc-800 rounded-lg p-4 overflow-x-auto text-zinc-400 font-mono leading-relaxed whitespace-pre-wrap">
+                    <pre className="text-xs bg-zinc-950 border border-border rounded-lg p-4 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">
                       {instructions.code_snippet}
                     </pre>
                   </CardContent>
@@ -267,7 +267,7 @@ export default function ConnectionsSetupPage() {
                 <div className="flex justify-end">
                   <Button
                     onClick={() => setStep('verify')}
-                    className="bg-blue-600 hover:bg-blue-500 text-white"
+                    className="bg-blue-600 hover:bg-blue-500 text-foreground"
                   >
                     Next: Verify Connection <ArrowRight size={14} className="ml-1" />
                   </Button>
@@ -282,12 +282,12 @@ export default function ConnectionsSetupPage() {
           <div className="space-y-6">
             <button
               onClick={handleBack}
-              className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
               <ArrowLeft size={12} /> Back
             </button>
 
-            <Card className="bg-zinc-900/50 border-zinc-800">
+            <Card className="bg-card border-border">
               <CardContent className="pt-6">
                 <div className="text-center space-y-4">
                   {platformInfo && (
@@ -299,8 +299,8 @@ export default function ConnectionsSetupPage() {
                     </div>
                   )}
                   <div>
-                    <h3 className="text-sm font-medium text-white mb-1">Test your connection</h3>
-                    <p className="text-xs text-zinc-500">
+                    <h3 className="text-sm font-medium text-foreground mb-1">Test your connection</h3>
+                    <p className="text-xs text-muted-foreground">
                       Click the button below to verify that {platformInfo?.name} can reach your Stryda webhook.
                     </p>
                   </div>
@@ -309,7 +309,7 @@ export default function ConnectionsSetupPage() {
                     <Button
                       onClick={handleVerify}
                       disabled={verifying}
-                      className="bg-blue-600 hover:bg-blue-500 text-white"
+                      className="bg-blue-600 hover:bg-blue-500 text-foreground"
                     >
                       {verifying ? (
                         <>
@@ -331,7 +331,7 @@ export default function ConnectionsSetupPage() {
                       </div>
                       <Button
                         onClick={() => setStep('done')}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white w-full"
+                        className="bg-emerald-600 hover:bg-emerald-500 text-foreground w-full"
                       >
                         Continue <ArrowRight size={14} className="ml-1" />
                       </Button>
@@ -344,13 +344,13 @@ export default function ConnectionsSetupPage() {
                         <AlertCircle size={16} className="text-red-400" />
                         <span className="text-sm text-red-400">Connection failed</span>
                       </div>
-                      <p className="text-xs text-zinc-500">
+                      <p className="text-xs text-muted-foreground">
                         Make sure your webhook URL is correct and your {platformInfo?.name} workflow is active.
                       </p>
                       <Button
                         onClick={handleVerify}
                         variant="outline"
-                        className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                        className="border-zinc-700 text-foreground hover:bg-muted"
                       >
                         <RefreshCw size={14} className="mr-1.5" /> Retry
                       </Button>
@@ -365,15 +365,15 @@ export default function ConnectionsSetupPage() {
         {/* Step 4: Done */}
         {step === 'done' && (
           <div className="space-y-6">
-            <Card className="bg-zinc-900/50 border-zinc-800">
+            <Card className="bg-card border-border">
               <CardContent className="pt-6">
                 <div className="text-center space-y-4">
                   <div className="w-16 h-16 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto">
                     <CheckCircle2 size={28} className="text-emerald-400" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-white mb-1">You're all set!</h3>
-                    <p className="text-sm text-zinc-500">
+                    <h3 className="text-lg font-semibold text-foreground mb-1">You're all set!</h3>
+                    <p className="text-sm text-muted-foreground">
                       Your {platformInfo?.name} account is connected to Stryda governance.
                     </p>
                   </div>
@@ -383,17 +383,17 @@ export default function ConnectionsSetupPage() {
 
             {/* Discovered agents */}
             {discoveredAgents.length > 0 && (
-              <Card className="bg-zinc-900/50 border-zinc-800">
+              <Card className="bg-card border-border">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm text-white">Discovered Agents</CardTitle>
-                  <CardDescription className="text-xs text-zinc-500">
+                  <CardTitle className="text-sm text-foreground">Discovered Agents</CardTitle>
+                  <CardDescription className="text-xs text-muted-foreground">
                     These automations were detected. They have been assigned the default governance scope.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2">
                     {discoveredAgents.map(agent => (
-                      <div key={agent} className="flex items-center gap-3 p-3 rounded-lg border border-zinc-800 bg-zinc-950/50">
+                      <div key={agent} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-zinc-950/50">
                         <div
                           className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                           style={{ background: `${platformInfo?.color}12`, color: platformInfo?.color }}
@@ -401,8 +401,8 @@ export default function ConnectionsSetupPage() {
                           {platformInfo?.icon ? <Zap size={14} /> : <Globe size={14} />}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm text-white truncate">{agent}</div>
-                          <div className="text-xs text-zinc-600">{platformInfo?.name} automation</div>
+                          <div className="text-sm text-foreground truncate">{agent}</div>
+                          <div className="text-xs text-muted-foreground">{platformInfo?.name} automation</div>
                         </div>
                         <Badge variant="outline" className="border-emerald-500/30 text-emerald-400 text-[10px]">
                           Governed
@@ -417,7 +417,7 @@ export default function ConnectionsSetupPage() {
             <div className="flex gap-3">
               <Button
                 variant="outline"
-                className="flex-1 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                className="flex-1 border-zinc-700 text-foreground hover:bg-muted"
                 onClick={() => {
                   setStep('choose');
                   setPlatform(null);
@@ -429,7 +429,7 @@ export default function ConnectionsSetupPage() {
                 Connect Another Platform
               </Button>
               <Button
-                className="flex-1 bg-blue-600 hover:bg-blue-500 text-white"
+                className="flex-1 bg-blue-600 hover:bg-blue-500 text-foreground"
                 onClick={() => window.location.href = '/connections'}
               >
                 Go to Connections <ArrowRight size={14} className="ml-1" />
