@@ -29,6 +29,7 @@ import {
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
 import type { ApprovalOut } from '../api/client';
+import { authedFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
@@ -128,12 +129,51 @@ export default function ApprovalsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [pRaw, allRaw]: [any, any] = await Promise.all([api.approvals.listPending(), api.approvals.listAll()]);
+      // Fetch both workflow approvals AND governance escalations
+      const [pRaw, allRaw, escRaw]: [any, any, any] = await Promise.all([
+        api.approvals.listPending(),
+        api.approvals.listAll(),
+        authedFetch<{ escalations: any[] }>('/api/governance/escalations').catch(() => ({ escalations: [] })),
+      ]);
       if (!mountedRef.current) return;
       const p: ApprovalOut[] = Array.isArray(pRaw) ? pRaw : pRaw.items ?? [];
       const all: ApprovalOut[] = Array.isArray(allRaw) ? allRaw : allRaw.items ?? [];
-      setPending(p);
-      setHistory(all.filter(a => a.status !== 'pending'));
+
+      // Convert governance escalations to ApprovalOut format
+      const escalations = (escRaw?.escalations ?? []) as any[];
+      const govApprovals: ApprovalOut[] = escalations.map((esc: any) => ({
+        id: esc.id,
+        workflow_id: '',
+        workflow_name: esc.agent_name || 'AI Agent',
+        run_id: esc.ledger_entry_id || '',
+        node_id: esc.action_type || '',
+        node_label: esc.action_type?.replace(/_/g, ' ') || '',
+        reason: esc.reason || 'Governance escalation',
+        status: esc.status === 'pending' ? 'pending' : esc.status === 'approved' ? 'approved' : 'rejected',
+        decided_by: esc.decided_by || null,
+        decided_at: esc.decided_at || null,
+        created_at: esc.created_at,
+        context_data: {
+          workflow_name: esc.agent_name,
+          action_type: esc.action_type,
+          ...esc.action_detail,
+          _governance_escalation: true,
+          _escalation_id: esc.id,
+        },
+        timeout_seconds: 86400,
+      }));
+
+      // Merge: governance escalations + workflow approvals (deduplicate by ID)
+      const existingIds = new Set(p.map(a => a.id));
+      const newGovPending = govApprovals.filter(g => g.status === 'pending' && !existingIds.has(g.id));
+      const mergedPending = [...newGovPending, ...p];
+
+      const histExistingIds = new Set(all.map(a => a.id));
+      const newGovHistory = govApprovals.filter(g => g.status !== 'pending' && !histExistingIds.has(g.id));
+      const mergedHistory = [...all, ...newGovHistory].filter(a => a.status !== 'pending');
+
+      setPending(mergedPending);
+      setHistory(mergedHistory);
     } catch (e) {
       if (!mountedRef.current) return;
       setLoadError((e as Error).message || 'Failed to load approvals');
@@ -148,7 +188,18 @@ export default function ApprovalsPage() {
     setDecidingId(id);
     try {
       const notes = decisionNotes[id]?.trim() || undefined;
-      await api.approvals.decide(id, action, notes);
+      // Check if this is a governance escalation
+      const item = pending.find(p => p.id === id);
+      const isGovEscalation = item?.context_data?._governance_escalation;
+      if (isGovEscalation) {
+        const endpoint = action === 'approve' ? 'approve' : 'reject';
+        await authedFetch(`/api/governance/escalations/${id}/${endpoint}`, {
+          method: 'POST',
+          body: JSON.stringify({ notes: notes || '' }),
+        });
+      } else {
+        await api.approvals.decide(id, action, notes);
+      }
       if (!mountedRef.current) return;
       setSelectedIds(prev => { const next = new Set(prev); next.delete(id); return next; });
       setDecisionNotes(prev => { const next = { ...prev }; delete next[id]; return next; });
@@ -169,6 +220,14 @@ export default function ApprovalsPage() {
     try {
       await Promise.all([...selectedIds].map(id => {
         const notes = decisionNotes[id]?.trim() || undefined;
+        const item = pending.find(p => p.id === id);
+        if (item?.context_data?._governance_escalation) {
+          const endpoint = action === 'approve' ? 'approve' : 'reject';
+          return authedFetch(`/api/governance/escalations/${id}/${endpoint}`, {
+            method: 'POST',
+            body: JSON.stringify({ notes: notes || '' }),
+          });
+        }
         return api.approvals.decide(id, action, notes);
       }));
       if (!mountedRef.current) return;
