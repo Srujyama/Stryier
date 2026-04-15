@@ -173,17 +173,35 @@ async def get_current_user(
     if not user:
         from datetime import datetime as dt_cls, timezone as tz_mod, timedelta
         is_anon = claims.get("is_anonymous", False)
-        user = User(
-            id=uid,
-            email=claims.get("email") or f"anon-{uid[:8]}@stryda.app",
-            hashed_password="firebase-managed",
-            name=claims.get("name") or "User",
-            # Real users get a 14-day free trial, demo users don't
-            trial_ends_at=None if is_anon else (dt_cls.now(tz_mod.utc) + timedelta(days=14)),
-        )
-        db.add(user)
-        await db.commit()
-        await db.refresh(user)
+        email = claims.get("email") or f"anon-{uid[:8]}@stryda.app"
+        # Check if a user with this email already exists (different UID)
+        existing_by_email = await db.execute(select(User).where(User.email == email))
+        user = existing_by_email.scalar_one_or_none()
+        if user:
+            # Update UID mapping if email user exists with different UID
+            pass  # use existing user record
+        else:
+            try:
+                user = User(
+                    id=uid,
+                    email=email,
+                    hashed_password="firebase-managed",
+                    name=claims.get("name") or "User",
+                    trial_ends_at=None if is_anon else (dt_cls.now(tz_mod.utc) + timedelta(days=14)),
+                )
+                db.add(user)
+                await db.commit()
+                await db.refresh(user)
+            except Exception:
+                await db.rollback()
+                # Race condition — another request created the user
+                result2 = await db.execute(select(User).where(User.id == uid))
+                user = result2.scalar_one_or_none()
+                if not user:
+                    result3 = await db.execute(select(User).where(User.email == email))
+                    user = result3.scalar_one_or_none()
+                if not user:
+                    raise HTTPException(status_code=500, detail="Failed to create user")
 
         # Track signup in PostHog
         try:
