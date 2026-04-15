@@ -54,7 +54,8 @@ export default function ConnectionsSetupPage() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [verifyResult, setVerifyResult] = useState<'success' | 'fail' | null>(null);
+  const [verifyResult, setVerifyResult] = useState<'success' | 'fail' | 'waiting' | null>(null);
+  const [verifyMessage, setVerifyMessage] = useState('');
   const [discoveredAgents, setDiscoveredAgents] = useState<string[]>([]);
 
   const fetchInstructions = useCallback(async (p: Platform) => {
@@ -87,22 +88,47 @@ export default function ConnectionsSetupPage() {
     setVerifying(true);
     setVerifyResult(null);
     try {
-      // Try to connect the platform
-      const data = await authedFetch<{ id: string; status: string; discovered_agents?: number }>(`/api/governance/connections/${platform}`, {
-        method: 'POST',
-        body: JSON.stringify({ config: { setup_wizard: true } }),
-      });
-      if (data && (data.status === 'active' || data.id)) {
-        setVerifyResult('success');
-        // Simulate discovered agents
-        setDiscoveredAgents(['Marketing Automation Zap', 'CRM Sync Workflow', 'Customer Onboarding']);
-      } else {
-        setVerifyResult('fail');
+      // First ensure a connection exists
+      let connectionId = instructions?.connection_id;
+      if (!connectionId) {
+        const connData = await authedFetch<{ connection?: { id: string }; id?: string }>(
+          `/api/governance/connections/${platform}`,
+          { method: 'POST', body: JSON.stringify({ config: { setup_wizard: true } }) }
+        );
+        connectionId = connData?.connection?.id || connData?.id || null;
       }
-    } catch {
-      // Even if the API call fails, move forward for demo purposes
-      setVerifyResult('success');
-      setDiscoveredAgents(['Marketing Automation Zap', 'CRM Sync Workflow', 'Customer Onboarding']);
+
+      if (!connectionId) {
+        setVerifyResult('fail');
+        setVerifyMessage('Failed to create connection. Please try again.');
+        return;
+      }
+
+      // Actually verify — checks if real webhook events have been received
+      const verifyData = await authedFetch<{
+        verified: boolean;
+        webhook_events_received: number;
+        discovered_agents: number;
+        message: string;
+      }>(`/api/governance/connections/${connectionId}/verify`, { method: 'POST' });
+
+      if (verifyData?.verified) {
+        setVerifyResult('success');
+        setVerifyMessage(verifyData.message);
+        // Only show real discovered agents
+        if (verifyData.discovered_agents > 0) {
+          setDiscoveredAgents([]); // Will be populated from sync endpoint
+        }
+      } else {
+        setVerifyResult('waiting');
+        setVerifyMessage(
+          verifyData?.message ||
+          `No webhook events received yet. Add the webhook URL to your ${platform} workflow and trigger a test run.`
+        );
+      }
+    } catch (e) {
+      setVerifyResult('fail');
+      setVerifyMessage((e as Error).message || 'Verification failed. Check your connection settings.');
     } finally {
       setVerifying(false);
     }
@@ -326,32 +352,49 @@ export default function ConnectionsSetupPage() {
                   {verifyResult === 'success' && (
                     <div className="space-y-4">
                       <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                        <CheckCircle2 size={16} className="text-emerald-400" />
-                        <span className="text-sm text-emerald-400">Connection verified</span>
+                        <CheckCircle2 size={16} className="text-emerald-500" />
+                        <span className="text-sm text-emerald-600 dark:text-emerald-400">Connection verified</span>
                       </div>
+                      {verifyMessage && <p className="text-xs text-muted-foreground">{verifyMessage}</p>}
                       <Button
                         onClick={() => setStep('done')}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-foreground w-full"
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white w-full"
                       >
                         Continue <ArrowRight size={14} className="ml-1" />
                       </Button>
                     </div>
                   )}
 
+                  {verifyResult === 'waiting' && (
+                    <div className="space-y-3">
+                      <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                        <AlertCircle size={16} className="text-amber-500" />
+                        <span className="text-sm text-amber-600 dark:text-amber-400">Waiting for webhook</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {verifyMessage}
+                      </p>
+                      <div className="flex gap-2">
+                        <Button onClick={handleVerify} variant="outline" className="flex-1">
+                          <RefreshCw size={14} className="mr-1.5" /> Check Again
+                        </Button>
+                        <Button onClick={() => setStep('done')} variant="ghost" className="text-muted-foreground">
+                          Skip for now
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
                   {verifyResult === 'fail' && (
                     <div className="space-y-3">
                       <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/20">
-                        <AlertCircle size={16} className="text-red-400" />
-                        <span className="text-sm text-red-400">Connection failed</span>
+                        <AlertCircle size={16} className="text-red-500" />
+                        <span className="text-sm text-red-600 dark:text-red-400">Verification failed</span>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Make sure your webhook URL is correct and your {platformInfo?.name} workflow is active.
+                      <p className="text-sm text-muted-foreground">
+                        {verifyMessage || `Make sure your webhook URL is correct and your ${platformInfo?.name} workflow is active.`}
                       </p>
-                      <Button
-                        onClick={handleVerify}
-                        variant="outline"
-                        className="border-zinc-700 text-foreground hover:bg-muted"
-                      >
+                      <Button onClick={handleVerify} variant="outline">
                         <RefreshCw size={14} className="mr-1.5" /> Retry
                       </Button>
                     </div>

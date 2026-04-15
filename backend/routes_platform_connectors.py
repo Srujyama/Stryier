@@ -667,3 +667,66 @@ async def get_setup_instructions(
                 "return [{ json: response }];"
             ),
         }
+
+
+@router.post("/{connection_id}/verify")
+async def verify_connection(
+    connection_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify a platform connection by checking if any webhook events have been received.
+
+    Returns honest status — does NOT fake success. The connection must have
+    actually received at least one webhook event from the platform.
+    """
+    from models import AccountabilityLedger
+
+    result = await db.execute(
+        select(PlatformConnection).where(
+            and_(
+                PlatformConnection.id == connection_id,
+                PlatformConnection.user_id == user.id,
+            )
+        )
+    )
+    conn = result.scalar_one_or_none()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    # Check if ANY ledger entries came through this connection's webhook
+    ledger_count = await db.execute(
+        select(func.count()).select_from(AccountabilityLedger).where(
+            and_(
+                AccountabilityLedger.user_id == user.id,
+                AccountabilityLedger.source_platform == conn.platform,
+            )
+        )
+    )
+    event_count = ledger_count.scalar() or 0
+
+    # Check for discovered agents
+    agent_count = await db.execute(
+        select(func.count()).select_from(DiscoveredAgent).where(
+            DiscoveredAgent.connection_id == connection_id,
+        )
+    )
+    discovered = agent_count.scalar() or 0
+
+    verified = event_count > 0
+
+    return {
+        "connection_id": connection_id,
+        "platform": conn.platform,
+        "verified": verified,
+        "webhook_events_received": event_count,
+        "discovered_agents": discovered,
+        "status": conn.status,
+        "message": (
+            f"Connection verified — {event_count} events received from {conn.platform}"
+            if verified
+            else f"No webhook events received yet from {conn.platform}. "
+                 f"Make sure you've added the webhook URL to your {conn.platform} "
+                 f"workflow and triggered at least one test run."
+        ),
+    }
