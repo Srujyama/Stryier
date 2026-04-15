@@ -354,3 +354,75 @@ export interface PlatformKeyOut {
   last_used_at: string | null;
   created_at: string;
 }
+
+// ── Governance ──
+
+export interface GovernancePolicy {
+  id: string;
+  name: string;
+  description: string;
+  type: 'approval' | 'cost_limit' | 'pii_handling' | 'content_filter' | 'rate_limit' | 'timeout';
+  config: Record<string, unknown>;
+  status: 'active' | 'draft' | 'disabled';
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  attached_to: { type: 'workflow' | 'agent' | 'chatbot'; id: string; name: string }[];
+  violation_count: number;
+  last_triggered_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GovernanceScore {
+  overall: number;
+  policy_compliance: number;
+  approval_responsiveness: number;
+  cost_governance: number;
+  guardrail_coverage: number;
+  active_policies: number;
+  violations_this_week: number;
+  pending_approvals: number;
+  total_ai_systems: number;
+  high_risk_systems: number;
+}
+
+export interface RiskAssessment {
+  id: string;
+  system_type: 'workflow' | 'agent' | 'chatbot';
+  system_id: string;
+  system_name: string;
+  risk_score: number;
+  risk_level: 'critical' | 'high' | 'medium' | 'low';
+  factors: {
+    data_sensitivity: number;
+    autonomy_level: number;
+    cost_exposure: number;
+    customer_facing: boolean;
+    has_guardrails: boolean;
+    has_approval_gates: boolean;
+    has_budget_cap: boolean;
+  };
+  recommendations: string[];
+  assessed_at: string;
+}
+
+export interface ComplianceFramework {
+  id: string;
+  name: string;
+  short_name: string;
+  description: string;
+  total_requirements: number;
+  completed_requirements: number;
+  partial_requirements: number;
+  status: 'compliant' | 'partial' | 'non_compliant' | 'not_started';
+  last_updated: string;
+}
+
+export interface ComplianceRequirement {
+  id: string;
+  framework_id: string;
+  section: string;
+  requirement: string;
+  status: 'met' | 'partial' | 'not_met' | 'not_applicable';
+  evidence_notes: string;
+  updated_at: string;
+}

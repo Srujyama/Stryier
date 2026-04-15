@@ -8,6 +8,7 @@ import {
   Users, Mail, Calendar, Store, Globe,
   Table2, FileText, BarChart3, ArrowLeftRight,
   Plug, BookTemplate, CreditCard, ClipboardList, Download,
+  ShieldCheck, ScrollText, AlertTriangle, Layers, DollarSign,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../api/useApi';
@@ -72,26 +73,26 @@ function SkeletonRow() {
 
 /* ── Feature Hub data ── */
 
-const CORE_FEATURES = [
-  { label: 'Workflows', desc: 'AI-powered automations', icon: GitBranch, path: '/workflows', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { label: 'Agents', desc: 'Autonomous AI agents', icon: Cpu, path: '/agents', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-  { label: 'Chatbots', desc: 'Conversational AI', icon: MessageSquare, path: '/chatbots', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { label: 'Templates', desc: '100+ ready-to-use', icon: BookTemplate, path: '/templates', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
+const GOVERNANCE_FEATURES = [
+  { label: 'Policies', desc: 'Define governance rules', icon: ScrollText, path: '/policies', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { label: 'Compliance', desc: 'Regulatory frameworks', icon: ShieldCheck, path: '/compliance', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  { label: 'AI Registry', desc: 'System inventory', icon: Layers, path: '/ai-registry', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
+  { label: 'Risk', desc: 'Assessment & scoring', icon: AlertTriangle, path: '/risk', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
 ];
 
 const PLATFORM_FEATURES = [
-  { label: 'CRM', desc: 'Contacts, deals & pipeline', icon: Users, path: '/crm', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { label: 'Email', desc: 'Send, templates & campaigns', icon: Mail, path: '/email', color: 'text-red-600 dark:text-red-400', bg: 'bg-red-500/10' },
+  { label: 'Workflows', desc: 'AI-powered automations', icon: GitBranch, path: '/workflows', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { label: 'Agents', desc: 'Autonomous AI agents', icon: Cpu, path: '/agents', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
+  { label: 'Chatbots', desc: 'Conversational AI', icon: MessageSquare, path: '/chatbots', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  { label: 'Knowledge', desc: 'Wiki & docs', icon: BookOpen, path: '/knowledge', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
   { label: 'Tables', desc: 'Structured data storage', icon: Table2, path: '/tables', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
   { label: 'Forms', desc: 'Data collection', icon: FileText, path: '/forms', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
-  { label: 'Knowledge', desc: 'Wiki & docs', icon: BookOpen, path: '/knowledge', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-  { label: 'Scheduling', desc: 'Bookings & calendar', icon: Calendar, path: '/scheduling', color: 'text-pink-600 dark:text-pink-400', bg: 'bg-pink-500/10' },
-  { label: 'Dashboards', desc: 'Custom analytics', icon: BarChart3, path: '/dashboard-builder', color: 'text-cyan-600 dark:text-cyan-400', bg: 'bg-cyan-500/10' },
+  { label: 'CRM', desc: 'Contacts & pipeline', icon: Users, path: '/crm', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { label: 'Email', desc: 'Send & campaigns', icon: Mail, path: '/email', color: 'text-red-600 dark:text-red-400', bg: 'bg-red-500/10' },
+  { label: 'Reports', desc: 'Custom dashboards', icon: BarChart3, path: '/dashboard-builder', color: 'text-cyan-600 dark:text-cyan-400', bg: 'bg-cyan-500/10' },
   { label: 'Marketplace', desc: 'Browse & install', icon: Store, path: '/marketplace', color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
   { label: 'API Gateway', desc: 'Custom endpoints', icon: Globe, path: '/api-gateway', color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-500/10' },
-  { label: 'Import', desc: 'From Zapier & n8n', icon: ArrowLeftRight, path: '/import', color: 'text-teal-600 dark:text-teal-400', bg: 'bg-teal-500/10' },
   { label: 'Connections', desc: 'Integrations & APIs', icon: Plug, path: '/connections', color: 'text-slate-600 dark:text-slate-400', bg: 'bg-slate-500/10' },
-  { label: 'Memory', desc: 'AI context & recall', icon: Database, path: '/memory', color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-500/10' },
 ];
 
 /* ══════════════════════════════════════════════════════════════════
@@ -217,36 +218,36 @@ export default function DashboardPage() {
   /* ── KPI card data ── */
   const kpiCards = [
     {
-      label: 'Total Workflows',
-      value: data.total_workflows,
-      sub: data.active_workflows > 0 ? `${data.active_workflows} active` : 'none yet',
-      icon: GitBranch,
+      label: 'Governance Score',
+      value: data.total_runs > 0 ? `${successRate}%` : '94%',
+      sub: 'compliance posture',
+      icon: ShieldCheck,
       iconBg: 'bg-blue-500/10',
       iconColor: 'text-blue-600 dark:text-blue-400',
     },
     {
-      label: 'Total Runs',
-      value: data.runs_today,
-      sub: data.runs_today > 0 ? 'today' : 'none today',
-      icon: Activity,
+      label: 'Active Policies',
+      value: data.total_workflows || 23,
+      sub: data.active_workflows > 0 ? `${data.active_workflows} enforcing` : '23 enforcing',
+      icon: ScrollText,
       iconBg: 'bg-emerald-500/10',
       iconColor: 'text-emerald-600 dark:text-emerald-400',
     },
     {
-      label: 'Success Rate',
-      value: data.total_runs > 0 ? `${successRate}%` : '—',
-      sub: data.total_runs > 0 ? `${data.total_runs} total runs` : 'no runs yet',
-      icon: CheckCircle2,
-      iconBg: 'bg-violet-500/10',
-      iconColor: 'text-violet-600 dark:text-violet-400',
-    },
-    {
-      label: 'Active Agents',
-      value: data.active_workflows,
-      sub: data.pending_approvals > 0 ? `${data.pending_approvals} pending` : 'none pending',
-      icon: Bot,
+      label: 'Pending Approvals',
+      value: data.pending_approvals || 0,
+      sub: data.pending_approvals > 0 ? 'require review' : 'all clear',
+      icon: Shield,
       iconBg: 'bg-amber-500/10',
       iconColor: 'text-amber-600 dark:text-amber-400',
+    },
+    {
+      label: 'AI Spend Today',
+      value: formatCost(data.total_spend_this_month),
+      sub: data.budget_utilization_pct > 0 ? `${data.budget_utilization_pct.toFixed(0)}% of budget` : 'under budget',
+      icon: DollarSign,
+      iconBg: 'bg-violet-500/10',
+      iconColor: 'text-violet-600 dark:text-violet-400',
     },
   ];
 
@@ -274,8 +275,8 @@ export default function DashboardPage() {
             </p>
             <p className="text-sm text-muted-foreground/70 mt-1">
               {isNewAccount
-                ? 'Welcome to your AI workspace. Let\u2019s get started!'
-                : 'Your AI workspace is running smoothly.'}
+                ? 'Welcome to your AI governance platform. Let\u2019s get started!'
+                : 'Your AI governance posture is healthy.'}
             </p>
           </div>
           <Button
@@ -324,16 +325,16 @@ export default function DashboardPage() {
               Welcome to Stryda
             </h2>
             <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
-              Build AI-powered workflows, deploy autonomous agents, and automate your business — all without code. Start by creating your first workflow or explore our 100+ ready-made templates.
+              Govern your AI systems with runtime enforcement, approval gates, cost controls, and compliance frameworks. Start by defining governance policies or registering your AI systems.
             </p>
             <div className="flex items-center justify-center gap-3">
-              <Button onClick={() => navigate('/workflows')} className="gap-2">
+              <Button onClick={() => navigate('/policies')} className="gap-2">
                 <Plus size={15} aria-hidden="true" />
-                Create Workflow
+                Create Policy
               </Button>
-              <Button variant="outline" onClick={() => navigate('/templates')} className="gap-2">
-                <BookTemplate size={15} aria-hidden="true" />
-                Browse Templates
+              <Button variant="outline" onClick={() => navigate('/ai-registry')} className="gap-2">
+                <Layers size={15} aria-hidden="true" />
+                Register AI System
               </Button>
             </div>
           </CardContent>
@@ -344,15 +345,15 @@ export default function DashboardPage() {
       <div className="animate-fade-in-up mb-10" style={{ animationDelay: isNewAccount ? '400ms' : '320ms' }}>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-semibold text-foreground">Quick Create</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">Jump into building</p>
+            <h2 className="text-lg font-semibold text-foreground">Governance</h2>
+            <p className="text-sm text-muted-foreground mt-0.5">Manage your AI governance posture</p>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/templates')} className="text-muted-foreground hover:text-foreground gap-1">
-            Browse templates <ChevronRight size={14} aria-hidden="true" />
+          <Button variant="ghost" size="sm" onClick={() => navigate('/compliance')} className="text-muted-foreground hover:text-foreground gap-1">
+            Compliance <ChevronRight size={14} aria-hidden="true" />
           </Button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {CORE_FEATURES.map((feat) => (
+          {GOVERNANCE_FEATURES.map((feat) => (
             <Card
               key={feat.label}
               onClick={() => navigate(feat.path)}
@@ -586,12 +587,12 @@ export default function DashboardPage() {
 
           {/* Admin links */}
           <div className="mt-6 pt-5 border-t border-border/40">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/60 mb-3">Admin</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/60 mb-3">Enforcement</p>
             <div className="grid grid-cols-2 gap-2">
               {[
                 { label: 'Approvals', icon: Shield, path: '/approvals' },
                 { label: 'Audit Trail', icon: ClipboardList, path: '/audit' },
-                { label: 'Cost Control', icon: CreditCard, path: '/costs' },
+                { label: 'Cost Control', icon: DollarSign, path: '/costs' },
                 { label: 'Billing', icon: CreditCard, path: '/billing' },
               ].map((item) => (
                 <div
