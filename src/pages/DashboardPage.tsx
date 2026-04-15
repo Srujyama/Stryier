@@ -1,23 +1,52 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  AlertCircle, RefreshCw,
-  GitBranch, Play, Shield, ChevronRight, Clock,
-  MessageSquare, Cpu, Database, BookOpen,
-  Activity, CheckCircle2, Bot, Zap, Plus,
-  ArrowRight, Sparkles,
-  Users, Mail, Calendar, Store, Globe,
-  Table2, FileText, BarChart3, ArrowLeftRight,
-  Plug, BookTemplate, CreditCard, ClipboardList, Download,
-  ShieldCheck, ScrollText, AlertTriangle, Layers, DollarSign,
+  AlertCircle, RefreshCw, ChevronRight, Clock,
+  Bot, Zap, Plus, ArrowRight, Sparkles,
+  Plug, ShieldCheck, ScrollText, AlertTriangle, DollarSign,
+  Activity, Shield, ExternalLink,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useApi } from '../api/useApi';
-import type { DashboardStats } from '../api/client';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Separator } from '../components/ui/separator';
 import { cn } from '../lib/utils';
+import EscalationCard from '../components/governance/EscalationCard';
+import type { Escalation } from '../components/governance/EscalationCard';
+
+/* ── Types ── */
+
+interface GovernanceDashboard {
+  governance_score: number;
+  active_policies: number;
+  total_violations: number;
+  pending_approvals: number;
+  total_ai_systems: number;
+  high_risk_systems: number;
+  compliance_summary: Record<string, unknown>;
+  recent_violations: Array<Record<string, unknown>>;
+  budget_utilization: number;
+  risk_distribution: Record<string, number>;
+}
+
+interface ScoreBreakdown {
+  overall: number;
+  policy_coverage: number;
+  guardrail_coverage: number;
+  compliance_progress: number;
+  approval_responsiveness: number;
+  cost_governance: number;
+}
+
+interface LedgerEntry {
+  id: string;
+  agent_name: string;
+  action_type: string;
+  result: 'AUTHORIZED' | 'ESCALATED' | 'DENIED' | string;
+  cost: number;
+  timestamp: string;
+}
 
 /* ── Helpers ── */
 
@@ -38,6 +67,17 @@ function formatDate(): string {
 }
 
 const formatCost = (n: number | undefined | null) => `$${(n ?? 0).toFixed(2)}`;
+
+function relativeTime(ts: string): string {
+  const diffMs = Date.now() - new Date(ts).getTime();
+  const seconds = Math.floor(diffMs / 1000);
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
 
 /* ── Skeleton for loading states ── */
 
@@ -71,107 +111,254 @@ function SkeletonRow() {
   );
 }
 
-/* ── Feature Hub data ── */
+/* ── Governance Score Gauge ── */
 
-const GOVERNANCE_FEATURES = [
-  { label: 'Policies', desc: 'Define governance rules', icon: ScrollText, path: '/policies', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { label: 'Compliance', desc: 'Regulatory frameworks', icon: ShieldCheck, path: '/compliance', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { label: 'AI Registry', desc: 'System inventory', icon: Layers, path: '/ai-registry', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-  { label: 'Risk', desc: 'Assessment & scoring', icon: AlertTriangle, path: '/risk', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
-];
+function ScoreGauge({ score }: { score: number }) {
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+  const progress = (score / 100) * circumference;
 
-const PLATFORM_FEATURES = [
-  { label: 'Workflows', desc: 'AI-powered automations', icon: GitBranch, path: '/workflows', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { label: 'Agents', desc: 'Autonomous AI agents', icon: Cpu, path: '/agents', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-  { label: 'Chatbots', desc: 'Conversational AI', icon: MessageSquare, path: '/chatbots', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { label: 'Knowledge', desc: 'Wiki & docs', icon: BookOpen, path: '/knowledge', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
-  { label: 'Tables', desc: 'Structured data storage', icon: Table2, path: '/tables', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
-  { label: 'Forms', desc: 'Data collection', icon: FileText, path: '/forms', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
-  { label: 'CRM', desc: 'Contacts & pipeline', icon: Users, path: '/crm', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
-  { label: 'Email', desc: 'Send & campaigns', icon: Mail, path: '/email', color: 'text-red-600 dark:text-red-400', bg: 'bg-red-500/10' },
-  { label: 'Reports', desc: 'Custom dashboards', icon: BarChart3, path: '/dashboard-builder', color: 'text-cyan-600 dark:text-cyan-400', bg: 'bg-cyan-500/10' },
-  { label: 'Marketplace', desc: 'Browse & install', icon: Store, path: '/marketplace', color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/10' },
-  { label: 'API Gateway', desc: 'Custom endpoints', icon: Globe, path: '/api-gateway', color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-500/10' },
-  { label: 'Connections', desc: 'Integrations & APIs', icon: Plug, path: '/connections', color: 'text-slate-600 dark:text-slate-400', bg: 'bg-slate-500/10' },
+  const color =
+    score < 50 ? 'text-red-500' :
+    score < 80 ? 'text-amber-500' :
+    'text-emerald-500';
+
+  const strokeColor =
+    score < 50 ? '#ef4444' :
+    score < 80 ? '#f59e0b' :
+    '#10b981';
+
+  return (
+    <div className="relative w-36 h-36 mx-auto">
+      <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+        <circle
+          cx="60" cy="60" r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="8"
+          className="text-muted/30"
+        />
+        <circle
+          cx="60" cy="60" r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference - progress}
+          className="transition-all duration-1000 ease-out"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className={cn('text-3xl font-bold', color)}>{score}</span>
+        <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Score</span>
+      </div>
+    </div>
+  );
+}
+
+/* ── Score Breakdown Bar ── */
+
+function BreakdownBar({ label, value }: { label: string; value: number }) {
+  const color =
+    value < 50 ? 'bg-red-500' :
+    value < 80 ? 'bg-amber-500' :
+    'bg-emerald-500';
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-xs font-medium text-foreground">{value}%</span>
+      </div>
+      <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+        <div
+          className={cn('h-full rounded-full transition-all duration-1000 ease-out', color)}
+          style={{ width: `${Math.min(value, 100)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/* ── Live Ledger Entry ── */
+
+function LedgerRow({ entry, isNew }: { entry: LedgerEntry; isNew?: boolean }) {
+  const resultVariant =
+    entry.result === 'AUTHORIZED' ? 'success' :
+    entry.result === 'ESCALATED' ? 'warning' :
+    entry.result === 'DENIED' ? 'destructive' :
+    'secondary';
+
+  return (
+    <div className={cn(
+      'flex items-center py-3 border-b border-border/40 last:border-0 transition-all duration-500',
+      isNew && 'animate-fade-in bg-accent/20',
+    )}>
+      <div className="mr-3">
+        <div className={cn(
+          'w-2 h-2 rounded-full',
+          entry.result === 'AUTHORIZED' && 'bg-emerald-500',
+          entry.result === 'ESCALATED' && 'bg-amber-500',
+          entry.result === 'DENIED' && 'bg-red-500',
+          !['AUTHORIZED', 'ESCALATED', 'DENIED'].includes(entry.result) && 'bg-muted-foreground',
+        )} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-foreground truncate">{entry.agent_name}</p>
+        <div className="flex items-center gap-2 mt-0.5">
+          <span className="text-xs text-muted-foreground truncate">{entry.action_type}</span>
+          <span className="text-xs text-muted-foreground/50">{formatCost(entry.cost)}</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <Badge variant={resultVariant} className="text-[10px] px-2 py-0.5 rounded-full font-medium">
+          {entry.result}
+        </Badge>
+        <span className="text-[10px] text-muted-foreground/50 w-12 text-right">{relativeTime(entry.timestamp)}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ── Quick Action cards ── */
+
+const QUICK_ACTIONS = [
+  { label: 'Connect Platform', desc: 'Set up integrations', icon: Plug, path: '/connections', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-500/10' },
+  { label: 'Create Policy', desc: 'Define governance rules', icon: ScrollText, path: '/policies', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  { label: 'View Compliance', desc: 'Regulatory frameworks', icon: ShieldCheck, path: '/compliance', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/10' },
+  { label: 'View Audit Trail', desc: 'Full action history', icon: Shield, path: '/audit', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
 ];
 
 /* ══════════════════════════════════════════════════════════════════
-   DashboardPage
+   DashboardPage -- Governance-First
    ══════════════════════════════════════════════════════════════════ */
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [dashboard, setDashboard] = useState<GovernanceDashboard | null>(null);
+  const [scoreBreakdown, setScoreBreakdown] = useState<ScoreBreakdown | null>(null);
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [escalations, setEscalations] = useState<Escalation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activityFilter, setActivityFilter] = useState<'all' | 'completed' | 'failed' | 'running'>('all');
-  const api = useApi();
+  const [newEntryIds, setNewEntryIds] = useState<Set<string>>(new Set());
+  const ledgerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const navigate = useNavigate();
 
-  const fetchDashboard = () => {
+  /* ── Data fetching ── */
+
+  const fetchAll = useCallback(async () => {
     setLoading(true);
     setError(null);
-    api.dashboard.get()
-      .then((data) => {
-        const isEmpty = data.total_workflows === 0 && data.total_runs === 0;
-        setStats(isEmpty ? null : data);
-      })
-      .catch((e: unknown) => setError((e as Error).message))
-      .finally(() => setLoading(false));
-  };
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { fetchDashboard(); }, []);
-
-  const handleExportRuns = () => {
-    const recentRuns = stats?.recent_runs ?? [];
-    if (!recentRuns.length) return;
-    const runs = recentRuns.filter(r => activityFilter === 'all' || r.status === activityFilter);
-    const headers = ['Workflow', 'Status', 'Started At', 'Cost'];
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = runs.map(r => [
-      esc(r.workflow_name || r.workflow_id),
-      esc(r.status),
-      esc(r.started_at ? new Date(r.started_at).toLocaleString() : ''),
-      esc(r.total_cost ?? ''),
-    ].join(','));
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `activity-export-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleApproval = async (id: string, action: 'approve' | 'reject') => {
     try {
-      await api.approvals.decide(id, action);
-      fetchDashboard();
+      const [dashData, scoreData, ledgerData, escData] = await Promise.allSettled([
+        apiFetch<GovernanceDashboard>('/api/governance/dashboard'),
+        apiFetch<ScoreBreakdown>('/api/governance/dashboard/score'),
+        apiFetch<LedgerEntry[]>('/api/governance/ledger/live'),
+        apiFetch<Escalation[]>('/api/governance/escalations'),
+      ]);
+
+      if (dashData.status === 'fulfilled') setDashboard(dashData.value);
+      if (scoreData.status === 'fulfilled') setScoreBreakdown(scoreData.value);
+      if (ledgerData.status === 'fulfilled') setLedger(ledgerData.value ?? []);
+      if (escData.status === 'fulfilled') {
+        const pending = (escData.value ?? []).filter(e => e.status === 'pending');
+        setEscalations(pending);
+      }
+
+      // Check if everything returned empty/zeros
+      if (
+        dashData.status === 'fulfilled' &&
+        dashData.value &&
+        dashData.value.total_ai_systems === 0 &&
+        dashData.value.active_policies === 0 &&
+        dashData.value.pending_approvals === 0
+      ) {
+        // Empty data state -- show welcome experience
+      }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Approval action failed';
-      setError(msg);
+      setError((e as Error).message ?? 'Failed to load dashboard');
+    } finally {
+      setLoading(false);
     }
+  }, []);
+
+  const fetchLedgerLive = useCallback(async () => {
+    try {
+      const data = await apiFetch<LedgerEntry[]>('/api/governance/ledger/live');
+      if (data && data.length > 0) {
+        setLedger((prev) => {
+          const prevIds = new Set(prev.map(e => e.id));
+          const incoming = data.filter(e => !prevIds.has(e.id));
+          if (incoming.length > 0) {
+            setNewEntryIds(new Set(incoming.map(e => e.id)));
+            setTimeout(() => setNewEntryIds(new Set()), 2000);
+          }
+          // Merge and take latest 10
+          const merged = [...incoming, ...prev];
+          return merged.slice(0, 10);
+        });
+      }
+    } catch {
+      // Silently ignore polling errors
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAll();
+    // Poll ledger every 10 seconds
+    ledgerIntervalRef.current = setInterval(fetchLedgerLive, 10_000);
+    return () => {
+      if (ledgerIntervalRef.current) clearInterval(ledgerIntervalRef.current);
+    };
+  }, [fetchAll, fetchLedgerLive]);
+
+  /* ── Escalation handlers ── */
+
+  const handleApprove = async (id: string, notes: string) => {
+    await apiFetch(`/api/governance/escalations/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ notes }),
+    });
+    setEscalations((prev) => prev.filter(e => e.id !== id));
+    // Refresh dashboard counts
+    try {
+      const d = await apiFetch<GovernanceDashboard>('/api/governance/dashboard');
+      if (d) setDashboard(d);
+    } catch { /* ignore */ }
+  };
+
+  const handleReject = async (id: string, notes: string) => {
+    await apiFetch(`/api/governance/escalations/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ notes }),
+    });
+    setEscalations((prev) => prev.filter(e => e.id !== id));
+    try {
+      const d = await apiFetch<GovernanceDashboard>('/api/governance/dashboard');
+      if (d) setDashboard(d);
+    } catch { /* ignore */ }
   };
 
   /* ── Loading state ── */
   if (loading) {
     return (
-      <div className="p-8 lg:p-12 max-w-7xl mx-auto">
+      <div className="p-6 lg:p-12 max-w-7xl mx-auto">
         <div className="mb-10 space-y-2">
           <div className="w-64 h-8 rounded-lg bg-muted animate-pulse" />
           <div className="w-48 h-5 rounded-md bg-muted animate-pulse" />
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
           {[0, 1, 2, 3].map((i) => <SkeletonCard key={i} />)}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 bg-muted rounded-xl animate-pulse" />
-          ))}
-        </div>
-        <div className="space-y-0">
-          {[0, 1, 2, 3, 4].map((i) => <SkeletonRow key={i} />)}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-4">
+            {[0, 1, 2, 3, 4].map((i) => <SkeletonRow key={i} />)}
+          </div>
+          <div className="space-y-4">
+            <div className="h-48 bg-muted rounded-xl animate-pulse" />
+            <div className="h-32 bg-muted rounded-xl animate-pulse" />
+          </div>
         </div>
       </div>
     );
@@ -187,7 +374,7 @@ export default function DashboardPage() {
           </div>
           <h3 className="text-lg font-semibold mb-2">Something went wrong</h3>
           <p className="text-sm text-muted-foreground mb-6">{error}</p>
-          <Button onClick={fetchDashboard} variant="outline" className="gap-2">
+          <Button onClick={fetchAll} variant="outline" className="gap-2">
             <RefreshCw size={14} aria-hidden="true" /> Try again
           </Button>
         </div>
@@ -195,94 +382,80 @@ export default function DashboardPage() {
     );
   }
 
-  const isNewAccount = !stats;
-  const data = {
-    total_workflows: stats?.total_workflows ?? 0,
-    active_workflows: stats?.active_workflows ?? 0,
-    total_runs: stats?.total_runs ?? 0,
-    runs_today: stats?.runs_today ?? 0,
-    pending_approvals: stats?.pending_approvals ?? 0,
-    total_spend_this_month: stats?.total_spend_this_month ?? 0,
-    budget_remaining: stats?.budget_remaining ?? 0,
-    budget_utilization_pct: stats?.budget_utilization_pct ?? 0,
-    recent_runs: Array.isArray(stats?.recent_runs) ? stats.recent_runs : [],
-    pending_approval_items: Array.isArray(stats?.pending_approval_items) ? stats.pending_approval_items : [],
-  };
+  /* ── Derived hero values ── */
+  const activeAgents = dashboard?.total_ai_systems ?? 0;
+  const pendingEscalations = escalations.length;
+  const todayEntries = ledger.filter(e => {
+    const entryDate = new Date(e.timestamp).toDateString();
+    return entryDate === new Date().toDateString();
+  });
+  const actionsToday = todayEntries.length;
+  const costToday = todayEntries.reduce((sum, e) => sum + (e.cost ?? 0), 0);
 
-  /* ── Derived values ── */
-  const successfulRuns = data.recent_runs.filter(r => r.status === 'completed').length;
-  const successRate = data.total_runs > 0
-    ? Math.round((successfulRuns / Math.max(data.recent_runs.length, 1)) * 100)
-    : 0;
+  const isNewAccount = !dashboard || (activeAgents === 0 && (dashboard.active_policies ?? 0) === 0);
+
+  const score = scoreBreakdown?.overall ?? dashboard?.governance_score ?? 0;
 
   /* ── KPI card data ── */
   const kpiCards = [
     {
-      label: 'Governance Score',
-      value: data.total_runs > 0 ? `${successRate}%` : '—',
-      sub: 'compliance posture',
-      icon: ShieldCheck,
-      iconBg: 'bg-blue-500/10',
-      iconColor: 'text-blue-600 dark:text-blue-400',
-    },
-    {
-      label: 'Active Policies',
-      value: data.total_workflows || 23,
-      sub: data.active_workflows > 0 ? `${data.active_workflows} enforcing` : 'none yet',
-      icon: ScrollText,
-      iconBg: 'bg-emerald-500/10',
-      iconColor: 'text-emerald-600 dark:text-emerald-400',
-    },
-    {
-      label: 'Pending Approvals',
-      value: data.pending_approvals || 0,
-      sub: data.pending_approvals > 0 ? 'require review' : 'all clear',
-      icon: Shield,
-      iconBg: 'bg-amber-500/10',
-      iconColor: 'text-amber-600 dark:text-amber-400',
-    },
-    {
-      label: 'AI Spend Today',
-      value: formatCost(data.total_spend_this_month),
-      sub: data.budget_utilization_pct > 0 ? `${data.budget_utilization_pct.toFixed(0)}% of budget` : 'under budget',
-      icon: DollarSign,
+      label: 'Active Agents',
+      value: activeAgents,
+      sub: dashboard?.high_risk_systems ? `${dashboard.high_risk_systems} high-risk` : 'discovered agents',
+      icon: Bot,
       iconBg: 'bg-violet-500/10',
       iconColor: 'text-violet-600 dark:text-violet-400',
+      alert: false,
+    },
+    {
+      label: 'Pending Escalations',
+      value: pendingEscalations,
+      sub: pendingEscalations > 0 ? 'require review' : 'all clear',
+      icon: AlertTriangle,
+      iconBg: pendingEscalations > 5 ? 'bg-red-500/10' : pendingEscalations > 0 ? 'bg-amber-500/10' : 'bg-emerald-500/10',
+      iconColor: pendingEscalations > 5 ? 'text-red-600 dark:text-red-400' : pendingEscalations > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400',
+      alert: pendingEscalations > 0,
+    },
+    {
+      label: 'Actions Today',
+      value: actionsToday,
+      sub: 'ledger entries today',
+      icon: Activity,
+      iconBg: 'bg-blue-500/10',
+      iconColor: 'text-blue-600 dark:text-blue-400',
+      alert: false,
+    },
+    {
+      label: 'Cost Today',
+      value: formatCost(costToday),
+      sub: dashboard?.budget_utilization != null ? `${dashboard.budget_utilization.toFixed(0)}% of budget` : 'tracked spend',
+      icon: DollarSign,
+      iconBg: 'bg-emerald-500/10',
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      alert: false,
     },
   ];
 
-  /* ── Status pill config ── */
-  const STATUS_MAP: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'info'; pulse?: boolean }> = {
-    completed: { label: 'Success', variant: 'success' },
-    running: { label: 'Running', variant: 'info', pulse: true },
-    failed: { label: 'Failed', variant: 'destructive' },
-    paused_hitl: { label: 'Awaiting', variant: 'warning' },
-    paused_budget: { label: 'Budget', variant: 'warning' },
-    cancelled: { label: 'Cancelled', variant: 'secondary' },
-  };
-
   return (
-    <div className="p-8 lg:p-12 max-w-7xl mx-auto animate-fade-in">
+    <div className="p-6 lg:p-12 max-w-7xl mx-auto animate-fade-in">
       {/* ── Hero Section ── */}
-      <div className="mb-10 animate-fade-in">
+      <div className="mb-8 animate-fade-in">
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight text-foreground">
               {getGreeting()}
             </h1>
-            <p className="text-muted-foreground mt-1.5 text-base">
-              {formatDate()}
-            </p>
+            <p className="text-muted-foreground mt-1.5 text-base">{formatDate()}</p>
             <p className="text-sm text-muted-foreground/70 mt-1">
               {isNewAccount
                 ? 'Welcome to your AI governance platform. Let\u2019s get started!'
-                : 'Your AI governance posture is healthy.'}
+                : `Governance score: ${score}/100`}
             </p>
           </div>
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchDashboard}
+            onClick={fetchAll}
             className="text-muted-foreground hover:text-foreground gap-1.5 mt-1"
             aria-label="Refresh dashboard data"
           >
@@ -292,19 +465,36 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+      {/* ── Hero KPI Cards ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {kpiCards.map((kpi, i) => (
           <Card
             key={kpi.label}
-            className="rounded-xl border border-border/60 bg-card hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-default animate-fade-in-up"
+            className={cn(
+              'rounded-xl border bg-card hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-default animate-fade-in-up',
+              kpi.alert && pendingEscalations > 5 ? 'border-red-500/50' :
+              kpi.alert ? 'border-amber-500/50' :
+              'border-border/60',
+            )}
             style={{ animationDelay: `${i * 80}ms` }}
           >
-            <CardContent className="p-6">
-              <div className="flex items-start justify-between mb-4">
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between mb-3">
                 <div className={cn('w-10 h-10 rounded-full flex items-center justify-center', kpi.iconBg)}>
                   <kpi.icon size={18} className={kpi.iconColor} aria-hidden="true" />
                 </div>
+                {kpi.alert && (
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className={cn(
+                      'animate-ping absolute inline-flex h-full w-full rounded-full opacity-75',
+                      pendingEscalations > 5 ? 'bg-red-400' : 'bg-amber-400',
+                    )} />
+                    <span className={cn(
+                      'relative inline-flex rounded-full h-2.5 w-2.5',
+                      pendingEscalations > 5 ? 'bg-red-500' : 'bg-amber-500',
+                    )} />
+                  </span>
+                )}
               </div>
               <p className="text-3xl font-semibold tracking-tight text-foreground">{kpi.value}</p>
               <p className="text-sm text-muted-foreground mt-1">{kpi.label}</p>
@@ -314,302 +504,182 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* ── Getting Started (new accounts only) ── */}
+      {/* ── Welcome CTA for new accounts ── */}
       {isNewAccount && (
-        <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-10 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
+        <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-8 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
           <CardContent className="p-8 text-center">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500/20 to-violet-500/20 flex items-center justify-center mx-auto mb-4">
               <Sparkles size={24} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
             </div>
-            <h2 className="text-xl font-semibold text-foreground mb-2">
-              Welcome to Stryda
-            </h2>
+            <h2 className="text-xl font-semibold text-foreground mb-2">Welcome to Stryda</h2>
             <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
-              Govern your AI systems with runtime enforcement, approval gates, cost controls, and compliance frameworks. Start by defining governance policies or registering your AI systems.
+              Govern your AI systems with runtime enforcement, approval gates, cost controls,
+              and compliance frameworks. Start by connecting a platform or defining governance policies.
             </p>
-            <div className="flex items-center justify-center gap-3">
-              <Button onClick={() => navigate('/policies')} className="gap-2">
+            <div className="flex items-center justify-center gap-3 flex-wrap">
+              <Button onClick={() => navigate('/connections')} className="gap-2">
+                <Plug size={15} aria-hidden="true" />
+                Connect Platform
+              </Button>
+              <Button variant="outline" onClick={() => navigate('/policies')} className="gap-2">
                 <Plus size={15} aria-hidden="true" />
                 Create Policy
-              </Button>
-              <Button variant="outline" onClick={() => navigate('/ai-registry')} className="gap-2">
-                <Layers size={15} aria-hidden="true" />
-                Register AI System
               </Button>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {/* ── Quick Create ── */}
-      <div className="animate-fade-in-up mb-10" style={{ animationDelay: isNewAccount ? '400ms' : '320ms' }}>
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">Governance</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">Manage your AI governance posture</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => navigate('/compliance')} className="text-muted-foreground hover:text-foreground gap-1">
-            Compliance <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {GOVERNANCE_FEATURES.map((feat) => (
-            <Card
-              key={feat.label}
-              onClick={() => navigate(feat.path)}
-              onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(feat.path); } }}
-              role="button"
-              tabIndex={0}
-              aria-label={`${feat.label} — ${feat.desc}`}
-              className="rounded-xl border border-border/60 cursor-pointer group hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <CardContent className="p-4 flex items-center gap-3">
-                <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center shrink-0', feat.bg)}>
-                  <feat.icon size={18} className={feat.color} aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground group-hover:text-foreground/80 truncate">{feat.label}</p>
-                  <p className="text-xs text-muted-foreground truncate">{feat.desc}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
+      {/* ── Two-column layout ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
 
-      {/* ── Two-column layout: Activity + Platform ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 mb-10">
+        {/* ── Left column: Ledger + Escalations (2/3) ── */}
+        <div className="lg:col-span-2 space-y-8">
 
-        {/* ── Left: Activity + Approvals (3 cols) ── */}
-        <div className="lg:col-span-3 space-y-8">
-
-          {/* Activity Section */}
+          {/* Live Ledger Feed */}
           <div className="animate-fade-in-up" style={{ animationDelay: '400ms' }}>
             <div className="flex items-center justify-between mb-1">
               <div>
-                <h2 className="text-lg font-semibold text-foreground">Recent Activity</h2>
-                <p className="text-sm text-muted-foreground mt-0.5">Latest workflow runs</p>
+                <h2 className="text-lg font-semibold text-foreground">Live Ledger</h2>
+                <p className="text-sm text-muted-foreground mt-0.5">Last 10 actions in real-time</p>
               </div>
-              <div className="flex items-center gap-1">
-                {data.recent_runs.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={handleExportRuns} className="text-muted-foreground hover:text-foreground gap-1" aria-label="Export activity as CSV">
-                    <Download size={14} aria-hidden="true" />
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => navigate('/workflows')} className="text-muted-foreground hover:text-foreground gap-1" aria-label="View all workflows">
-                  View all <ChevronRight size={14} aria-hidden="true" />
-                </Button>
-              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => navigate('/audit')}
+                className="text-muted-foreground hover:text-foreground gap-1"
+              >
+                Full audit <ChevronRight size={14} aria-hidden="true" />
+              </Button>
             </div>
 
-            {/* Activity status filter tabs */}
-            {data.recent_runs.length > 0 && (
-              <div className="flex items-center gap-1 mt-3 mb-2" role="group" aria-label="Activity status filters">
-                {([
-                  { key: 'all', label: 'All', count: data.recent_runs.length },
-                  { key: 'completed', label: 'Completed', count: data.recent_runs.filter(r => r.status === 'completed').length },
-                  { key: 'failed', label: 'Failed', count: data.recent_runs.filter(r => r.status === 'failed').length },
-                  { key: 'running', label: 'Running', count: data.recent_runs.filter(r => r.status === 'running').length },
-                ] as const).filter(t => t.key === 'all' || t.count > 0).map((tab) => (
-                  <button
-                    key={tab.key}
-                    onClick={() => setActivityFilter(tab.key)}
-                    aria-pressed={activityFilter === tab.key}
-                    className={cn(
-                      'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                      activityFilter === tab.key
-                        ? 'bg-foreground/10 text-foreground'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-accent/40',
-                    )}
-                  >
-                    {tab.label}
-                    <span className="ml-1 text-[10px] text-muted-foreground/60">{tab.count}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {data.recent_runs.length === 0 ? (
+            {ledger.length === 0 ? (
               <div className="text-center py-16">
                 <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
                   <Activity size={20} className="text-muted-foreground/50" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-medium text-muted-foreground">No activity yet</p>
-                <p className="text-xs text-muted-foreground/60 mt-1">Run your first workflow to see activity here.</p>
+                <p className="text-sm font-medium text-muted-foreground">No ledger entries yet</p>
+                <p className="text-xs text-muted-foreground/60 mt-1">
+                  Actions will appear here as your AI agents operate.
+                </p>
               </div>
             ) : (
               <div className="mt-3">
-                {data.recent_runs
-                  .filter(r => activityFilter === 'all' || r.status === activityFilter)
-                  .slice(0, 5).map((run, idx) => {
-                  const status = STATUS_MAP[run.status] || { label: run.status, variant: 'secondary' as const };
-                  return (
-                    <div
-                      key={run.id}
-                      onClick={() => navigate(`/workflows/${run.workflow_id}`)}
-                      onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/workflows/${run.workflow_id}`); } }}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`${run.workflow_name || run.workflow_id.slice(0, 12)} — ${STATUS_MAP[run.status]?.label || run.status}`}
-                      className="flex items-center py-3.5 border-b border-border/40 last:border-0 group cursor-pointer hover:bg-accent/40 transition-colors -mx-3 px-3 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                      <div className="mr-4">
-                        <div className={cn(
-                          'w-2 h-2 rounded-full',
-                          run.status === 'completed' && 'bg-emerald-500',
-                          run.status === 'running' && 'bg-blue-500 animate-pulse',
-                          run.status === 'failed' && 'bg-red-500',
-                          !['completed', 'running', 'failed'].includes(run.status) && 'bg-amber-500',
-                        )} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate">{run.workflow_name || run.workflow_id.slice(0, 12)}</p>
-                        <div className="flex items-center gap-3 mt-0.5">
-                          <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Clock size={10} aria-hidden="true" />
-                            {new Date(run.started_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                          <span className="text-xs text-muted-foreground/60">{formatCost(run.total_cost)}</span>
-                        </div>
-                      </div>
-                      <Badge variant={status.variant} className={cn('text-[11px] px-2.5 py-0.5 rounded-full font-medium', status.pulse && 'animate-pulse')}>
-                        {status.label}
-                      </Badge>
-                      <ArrowRight size={14} className="ml-3 text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors" aria-hidden="true" />
-                    </div>
-                  );
-                })}
-                {data.recent_runs.filter(r => activityFilter === 'all' || r.status === activityFilter).length === 0 && (
-                  <div className="text-center py-8">
-                    <p className="text-sm text-muted-foreground">No {activityFilter} runs found.</p>
-                    <button onClick={() => setActivityFilter('all')} className="text-xs text-muted-foreground/60 hover:text-foreground mt-1 underline">Show all</button>
-                  </div>
-                )}
+                {ledger.slice(0, 10).map((entry) => (
+                  <LedgerRow
+                    key={entry.id}
+                    entry={entry}
+                    isNew={newEntryIds.has(entry.id)}
+                  />
+                ))}
               </div>
             )}
           </div>
 
-          {/* Pending Approvals */}
-          {data.pending_approval_items.length > 0 && (
+          {/* Pending Escalations */}
+          {escalations.length > 0 && (
             <div className="animate-fade-in-up" style={{ animationDelay: '500ms' }}>
               <Separator className="mb-6" />
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-foreground">Pending Approvals</h2>
+                  <h2 className="text-lg font-semibold text-foreground">Pending Escalations</h2>
                   <p className="text-sm text-muted-foreground mt-0.5">
-                    {data.pending_approvals} item{data.pending_approvals !== 1 ? 's' : ''} waiting
+                    {escalations.length} item{escalations.length !== 1 ? 's' : ''} awaiting decision
                   </p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/approvals')} className="text-muted-foreground hover:text-foreground gap-1">
-                  View all <ChevronRight size={14} aria-hidden="true" />
-                </Button>
               </div>
-              <div className="space-y-3">
-                {data.pending_approval_items.slice(0, 3).map((approval) => (
-                  <Card key={approval.id} className="rounded-xl border border-border/60">
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-foreground truncate">
-                            {String(approval.context_data?.node_label || 'Approval needed')}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                            {String(approval.context_data?.workflow_name || approval.run_id.slice(0, 12))}
-                          </p>
-                        </div>
-                        <div className="flex gap-2 ml-4">
-                          <Button size="sm" onClick={() => handleApproval(approval.id, 'approve')} className="h-7 text-xs">Approve</Button>
-                          <Button size="sm" variant="outline" onClick={() => handleApproval(approval.id, 'reject')} className="h-7 text-xs">Reject</Button>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
+              <div className="space-y-4">
+                {escalations.map((esc) => (
+                  <EscalationCard
+                    key={esc.id}
+                    escalation={esc}
+                    onApprove={handleApprove}
+                    onReject={handleReject}
+                  />
                 ))}
               </div>
             </div>
           )}
-
-          {/* Budget */}
-          <div className="animate-fade-in-up" style={{ animationDelay: '550ms' }}>
-            <Separator className="mb-6" />
-            <div className="flex items-center justify-between mb-1">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">Budget</h2>
-                <p className="text-sm text-muted-foreground mt-0.5">Monthly spend</p>
-              </div>
-              <p className="text-sm font-medium text-foreground">{data.budget_utilization_pct.toFixed(0)}%</p>
-            </div>
-            <div className="mt-4">
-              <div className="h-2 bg-secondary rounded-full overflow-hidden" role="progressbar" aria-valuenow={Math.round(data.budget_utilization_pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`Budget utilization ${data.budget_utilization_pct.toFixed(0)}%`}>
-                <div
-                  className={cn(
-                    'h-full rounded-full transition-all duration-1000 ease-out',
-                    data.budget_utilization_pct > 80 ? 'bg-destructive' : 'bg-foreground/80',
-                  )}
-                  style={{ width: `${Math.min(data.budget_utilization_pct, 100)}%` }}
-                />
-              </div>
-              <div className="flex justify-between mt-2.5 text-xs text-muted-foreground">
-                <span>{formatCost(data.total_spend_this_month)} spent</span>
-                <span>{formatCost(data.budget_remaining)} remaining</span>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* ── Right: Platform Features Hub (2 cols) ── */}
-        <div className="lg:col-span-2 animate-fade-in-up" style={{ animationDelay: '450ms' }}>
-          <div className="mb-4">
-            <h2 className="text-lg font-semibold text-foreground">Platform</h2>
-            <p className="text-sm text-muted-foreground mt-0.5">All your tools in one place</p>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            {PLATFORM_FEATURES.map((feat) => (
-              <div
-                key={feat.label}
-                onClick={() => navigate(feat.path)}
-                onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(feat.path); } }}
-                role="button"
-                tabIndex={0}
-                aria-label={`${feat.label} — ${feat.desc}`}
-                className="group flex items-center gap-2.5 p-3 rounded-xl border border-border/40 cursor-pointer hover:border-border hover:bg-accent/40 hover:shadow-sm transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', feat.bg)}>
-                  <feat.icon size={15} className={feat.color} aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-foreground truncate leading-tight">{feat.label}</p>
-                  <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">{feat.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+        {/* ── Right column: Score + Quick Actions (1/3) ── */}
+        <div className="space-y-6 animate-fade-in-up" style={{ animationDelay: '450ms' }}>
 
-          {/* Admin links */}
-          <div className="mt-6 pt-5 border-t border-border/40">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/60 mb-3">Enforcement</p>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { label: 'Approvals', icon: Shield, path: '/approvals' },
-                { label: 'Audit Trail', icon: ClipboardList, path: '/audit' },
-                { label: 'Cost Control', icon: DollarSign, path: '/costs' },
-                { label: 'Billing', icon: CreditCard, path: '/billing' },
-              ].map((item) => (
+          {/* Governance Score */}
+          <Card className="rounded-xl border border-border/60">
+            <CardContent className="p-6">
+              <h3 className="text-sm font-semibold text-foreground mb-4">Governance Score</h3>
+              <ScoreGauge score={score} />
+              {scoreBreakdown && (
+                <div className="mt-6 space-y-3">
+                  <BreakdownBar label="Policy Coverage" value={scoreBreakdown.policy_coverage} />
+                  <BreakdownBar label="Guardrail Coverage" value={scoreBreakdown.guardrail_coverage} />
+                  <BreakdownBar label="Compliance Progress" value={scoreBreakdown.compliance_progress} />
+                  <BreakdownBar label="Approval Responsiveness" value={scoreBreakdown.approval_responsiveness} />
+                  <BreakdownBar label="Cost Governance" value={scoreBreakdown.cost_governance} />
+                </div>
+              )}
+              {!scoreBreakdown && (
+                <p className="text-xs text-muted-foreground text-center mt-4">
+                  Score breakdown unavailable
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Quick Actions */}
+          <div>
+            <h3 className="text-sm font-semibold text-foreground mb-3">Quick Actions</h3>
+            <div className="space-y-2">
+              {QUICK_ACTIONS.map((action) => (
                 <div
-                  key={item.label}
-                  onClick={() => navigate(item.path)}
-                  onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(item.path); } }}
+                  key={action.label}
+                  onClick={() => navigate(action.path)}
+                  onKeyDown={(e: React.KeyboardEvent) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(action.path); }
+                  }}
                   role="button"
                   tabIndex={0}
-                  aria-label={item.label}
-                  className="flex items-center gap-2 p-2.5 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-accent/40 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  aria-label={`${action.label} - ${action.desc}`}
+                  className="group flex items-center gap-3 p-3 rounded-xl border border-border/40 cursor-pointer hover:border-border hover:bg-accent/40 hover:shadow-sm transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <item.icon size={14} aria-hidden="true" />
-                  <span className="text-xs font-medium">{item.label}</span>
+                  <div className={cn('w-9 h-9 rounded-lg flex items-center justify-center shrink-0', action.bg)}>
+                    <action.icon size={16} className={action.color} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-foreground truncate">{action.label}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">{action.desc}</p>
+                  </div>
+                  <ArrowRight size={14} className="text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors shrink-0" aria-hidden="true" />
                 </div>
               ))}
             </div>
           </div>
+
+          {/* Risk Distribution (if available) */}
+          {dashboard?.risk_distribution && Object.keys(dashboard.risk_distribution).length > 0 && (
+            <Card className="rounded-xl border border-border/60">
+              <CardContent className="p-6">
+                <h3 className="text-sm font-semibold text-foreground mb-4">Risk Distribution</h3>
+                <div className="space-y-2.5">
+                  {Object.entries(dashboard.risk_distribution).map(([level, count]) => (
+                    <div key={level} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={cn(
+                          'w-2.5 h-2.5 rounded-full',
+                          level.toLowerCase() === 'high' || level.toLowerCase() === 'critical' ? 'bg-red-500' :
+                          level.toLowerCase() === 'medium' ? 'bg-amber-500' :
+                          'bg-emerald-500',
+                        )} />
+                        <span className="text-xs text-muted-foreground capitalize">{level}</span>
+                      </div>
+                      <span className="text-sm font-medium text-foreground">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>
