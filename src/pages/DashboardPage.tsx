@@ -429,7 +429,7 @@ export default function DashboardPage() {
       iconBg: 'bg-violet-500/10',
       iconColor: 'text-violet-600 dark:text-violet-400',
       alert: false,
-      link: '/agents',
+      link: '/ai-registry',
     },
     {
       label: 'Pending Escalations',
@@ -586,9 +586,9 @@ export default function DashboardPage() {
                 <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
                   <Activity size={20} className="text-muted-foreground/50" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-medium text-muted-foreground">No ledger entries yet</p>
+                <p className="text-sm font-medium text-muted-foreground">Waiting for your first agent action</p>
                 <p className="text-xs text-muted-foreground/60 mt-1">
-                  Actions will appear here as your AI agents operate.
+                  Connect a platform above to start seeing real-time governance data here.
                 </p>
               </div>
             ) : (
@@ -637,20 +637,40 @@ export default function DashboardPage() {
           <Card className="rounded-xl border border-border/60">
             <CardContent className="p-6">
               <h3 className="text-sm font-semibold text-foreground mb-4">Governance Score</h3>
-              <ScoreGauge score={score} />
-              {scoreBreakdown && (
-                <div className="mt-6 space-y-3">
-                  <BreakdownBar label="Policy Coverage" value={scoreBreakdown.policy_coverage} />
-                  <BreakdownBar label="Guardrail Coverage" value={scoreBreakdown.guardrail_coverage} />
-                  <BreakdownBar label="Compliance Progress" value={scoreBreakdown.compliance_progress} />
-                  <BreakdownBar label="Approval Responsiveness" value={scoreBreakdown.approval_responsiveness} />
-                  <BreakdownBar label="Cost Governance" value={scoreBreakdown.cost_governance} />
+              {isNewAccount ? (
+                <div className="text-center py-6">
+                  <div className="relative w-36 h-36 mx-auto mb-4">
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                      <circle cx="60" cy="60" r={54} fill="none" stroke="currentColor" strokeWidth="8" className="text-muted/30" />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-2xl font-bold text-muted-foreground">--</span>
+                      <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Score</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Connect an agent to start tracking</p>
+                  <Button variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => navigate('/connections/setup')}>
+                    <Plug size={13} aria-hidden="true" /> Connect Platform
+                  </Button>
                 </div>
-              )}
-              {!scoreBreakdown && (
-                <p className="text-xs text-muted-foreground text-center mt-4">
-                  Score breakdown unavailable
-                </p>
+              ) : (
+                <>
+                  <ScoreGauge score={score} />
+                  {scoreBreakdown && (
+                    <div className="mt-6 space-y-3">
+                      <BreakdownBar label="Policy Coverage" value={scoreBreakdown.policy_coverage} />
+                      <BreakdownBar label="Guardrail Coverage" value={scoreBreakdown.guardrail_coverage} />
+                      <BreakdownBar label="Compliance Progress" value={scoreBreakdown.compliance_progress} />
+                      <BreakdownBar label="Approval Responsiveness" value={scoreBreakdown.approval_responsiveness} />
+                      <BreakdownBar label="Cost Governance" value={scoreBreakdown.cost_governance} />
+                    </div>
+                  )}
+                  {!scoreBreakdown && (
+                    <p className="text-xs text-muted-foreground text-center mt-4">
+                      Score breakdown unavailable
+                    </p>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

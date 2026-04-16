@@ -298,7 +298,7 @@ export default function AgentDetailPage() {
         <p style={{ color: 'var(--stryda-ink2)', fontFamily: 'var(--sans)' }}>
           {error || 'Agent not found'}
         </p>
-        <Link to="/agents">
+        <Link to="/ai-registry">
           <Button variant="outline" size="sm" className="gap-1.5">
             <ArrowLeft size={14} /> Back to Agents
           </Button>

@@ -498,5 +498,207 @@ class TestComplianceFrameworks(unittest.TestCase):
                                f"{key} has zero requirements")
 
 
+class TestPolicyPacks(unittest.TestCase):
+    """Verify policy packs are comprehensive and correctly structured."""
+
+    def test_all_packs_exist(self):
+        from routes_policy_packs import POLICY_PACKS
+        expected = ["eu_ai_act", "nist_ai_rmf", "iso_42001", "soc2", "gdpr", "runtime_safety", "agentic_governance"]
+        for key in expected:
+            self.assertIn(key, POLICY_PACKS, f"Missing policy pack: {key}")
+
+    def test_pack_policy_counts(self):
+        from routes_policy_packs import POLICY_PACKS
+        total = sum(len(p["policies"]) for p in POLICY_PACKS.values())
+        self.assertGreaterEqual(total, 30, f"Expected 30+ policies across all packs, got {total}")
+
+    def test_each_policy_has_required_fields(self):
+        from routes_policy_packs import POLICY_PACKS
+        required = {"name", "description", "policy_type", "severity", "enforcement_action", "config", "scope"}
+        for pack_key, pack in POLICY_PACKS.items():
+            for i, policy in enumerate(pack["policies"]):
+                for field in required:
+                    self.assertIn(field, policy,
+                                  f"Pack '{pack_key}' policy #{i} missing '{field}'")
+
+    def test_enforcement_actions_are_valid(self):
+        from routes_policy_packs import POLICY_PACKS
+        valid = {"block", "pause", "alert", "log"}
+        for pack_key, pack in POLICY_PACKS.items():
+            for policy in pack["policies"]:
+                self.assertIn(policy["enforcement_action"], valid,
+                              f"Pack '{pack_key}' policy '{policy['name']}' has invalid enforcement: {policy['enforcement_action']}")
+
+    def test_policy_types_are_handled_in_engine(self):
+        """Verify every policy_type used in packs has a handler in evaluate_policies."""
+        from routes_policy_packs import POLICY_PACKS
+        root = os.path.join(os.path.dirname(__file__), '..', 'backend')
+        with open(os.path.join(root, 'governance_engine.py'), 'r') as f:
+            engine_source = f.read()
+
+        all_types = set()
+        for pack in POLICY_PACKS.values():
+            for policy in pack["policies"]:
+                all_types.add(policy["policy_type"])
+
+        for ptype in all_types:
+            self.assertIn(f'policy.policy_type == "{ptype}"', engine_source,
+                          f"Policy type '{ptype}' is used in packs but has no handler in evaluate_policies()")
+
+    def test_stryda_unique_packs_exist(self):
+        """Verify Stryda has packs Credo AI cannot offer (runtime enforcement)."""
+        from routes_policy_packs import POLICY_PACKS
+        self.assertIn("runtime_safety", POLICY_PACKS)
+        self.assertIn("agentic_governance", POLICY_PACKS)
+        # These should have no framework (Stryda-unique)
+        self.assertIsNone(POLICY_PACKS["runtime_safety"]["framework"])
+        self.assertIsNone(POLICY_PACKS["agentic_governance"]["framework"])
+
+
+class TestRiskAssessmentDimensions(unittest.TestCase):
+    """Verify risk assessment covers all 8 dimensions."""
+
+    def test_all_dimensions_in_scoring(self):
+        from routes_risk import _compute_risk_score
+        info = {
+            "name": "Test",
+            "has_guardrails": False,
+            "has_approval": False,
+            "has_budget": False,
+            "has_scope": False,
+            "has_kill_switch": False,
+            "has_audit_trail": True,
+            "has_compliance_tags": False,
+            "customer_facing": True,
+            "data_classification": "restricted",
+            "autonomy_level": "high",
+        }
+        score, factors, recommendations = _compute_risk_score(info)
+
+        expected_dimensions = [
+            "bias_fairness", "privacy", "security", "transparency",
+            "operational", "regulatory", "autonomy", "data_sensitivity",
+        ]
+        for dim in expected_dimensions:
+            self.assertIn(dim, factors, f"Missing risk dimension: {dim}")
+
+    def test_max_risk_scenario(self):
+        from routes_risk import _compute_risk_score
+        worst_case = {
+            "name": "Worst Case",
+            "has_guardrails": False,
+            "has_approval": False,
+            "has_budget": False,
+            "has_scope": False,
+            "has_kill_switch": False,
+            "has_audit_trail": False,
+            "has_compliance_tags": False,
+            "customer_facing": True,
+            "data_classification": "restricted",
+            "autonomy_level": "high",
+        }
+        score, factors, recommendations = _compute_risk_score(worst_case)
+        self.assertGreater(score, 70, "Worst-case scenario should be high risk")
+        self.assertGreater(len(recommendations), 5, "Should have many recommendations")
+
+    def test_low_risk_scenario(self):
+        from routes_risk import _compute_risk_score
+        best_case = {
+            "name": "Best Case",
+            "has_guardrails": True,
+            "has_approval": True,
+            "has_budget": True,
+            "has_scope": True,
+            "has_kill_switch": True,
+            "has_audit_trail": True,
+            "has_compliance_tags": True,
+            "customer_facing": False,
+            "data_classification": "public",
+            "autonomy_level": "low",
+        }
+        score, factors, recommendations = _compute_risk_score(best_case)
+        self.assertLess(score, 10, "Best-case scenario should be very low risk")
+
+
+class TestGovernanceEnforcementCoverage(unittest.TestCase):
+    """Verify governance enforcement covers workflows, not just agents."""
+
+    def test_workflow_governance_integration(self):
+        """Verify engine.py calls evaluate_policies for AI workflow nodes."""
+        root = os.path.join(os.path.dirname(__file__), '..', 'backend')
+        with open(os.path.join(root, 'engine.py'), 'r') as f:
+            source = f.read()
+        self.assertIn("evaluate_policies", source,
+                       "engine.py must call evaluate_policies for workflow governance")
+        self.assertIn('system_type="workflow"', source,
+                       "engine.py must pass system_type='workflow' to evaluate_policies")
+
+    def test_pii_detection_integration(self):
+        """Verify governance engine uses real PII detection, not just substring matching."""
+        root = os.path.join(os.path.dirname(__file__), '..', 'backend')
+        with open(os.path.join(root, 'governance_engine.py'), 'r') as f:
+            source = f.read()
+        self.assertIn("from guardrails import detect_pii", source,
+                       "governance_engine must import real PII detection from guardrails")
+
+    def test_compliance_policy_handler_exists(self):
+        """Verify compliance policy type has enforcement code."""
+        root = os.path.join(os.path.dirname(__file__), '..', 'backend')
+        with open(os.path.join(root, 'governance_engine.py'), 'r') as f:
+            source = f.read()
+        self.assertIn('policy.policy_type == "compliance"', source,
+                       "governance_engine must handle compliance policy type")
+
+    def test_auto_kill_switch_exists(self):
+        """Verify auto-kill switch is implemented for repeated violations."""
+        root = os.path.join(os.path.dirname(__file__), '..', 'backend')
+        with open(os.path.join(root, 'governance_engine.py'), 'r') as f:
+            source = f.read()
+        self.assertIn("agent_obj.kill_switch = True", source,
+                       "governance_engine must implement auto-kill switch")
+
+
+class TestPIIDetection(unittest.TestCase):
+    """Verify PII detection from guardrails actually works."""
+
+    def test_detect_email(self):
+        from guardrails import detect_pii
+        matches = detect_pii("Send to john@example.com please")
+        types = [m.type for m in matches]
+        self.assertIn("email", types)
+
+    def test_detect_ssn(self):
+        from guardrails import detect_pii
+        matches = detect_pii("SSN is 123-45-6789")
+        types = [m.type for m in matches]
+        self.assertIn("ssn", types)
+
+    def test_detect_credit_card(self):
+        from guardrails import detect_pii
+        matches = detect_pii("Card number: 4111-1111-1111-1111")
+        types = [m.type for m in matches]
+        self.assertIn("credit_card", types)
+
+    def test_detect_phone(self):
+        from guardrails import detect_pii
+        matches = detect_pii("Call me at (555) 123-4567")
+        types = [m.type for m in matches]
+        self.assertIn("phone", types)
+
+    def test_redact_pii(self):
+        from guardrails import redact_pii
+        text = "Email: test@example.com, SSN: 123-45-6789"
+        redacted = redact_pii(text)
+        self.assertNotIn("test@example.com", redacted)
+        self.assertNotIn("123-45-6789", redacted)
+        self.assertIn("[REDACTED_EMAIL]", redacted)
+        self.assertIn("[REDACTED_SSN]", redacted)
+
+    def test_clean_text_no_matches(self):
+        from guardrails import detect_pii
+        matches = detect_pii("This is a clean sentence with no PII.")
+        self.assertEqual(len(matches), 0)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

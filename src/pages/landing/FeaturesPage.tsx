@@ -64,6 +64,7 @@ const CAPS = [
 ];
 
 export default function FeaturesPage() {
+  useEffect(() => { document.title = 'Features — Stryda AI Agent Governance'; return () => { document.title = 'Stryda — AI Agent Accountability Platform'; }; }, []);
   return (
     <div className="lp" role="main">
       <style>{CSS}</style>
