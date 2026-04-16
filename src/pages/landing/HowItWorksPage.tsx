@@ -99,7 +99,9 @@ export default function HowItWorksPage() {
 }
 
 const CSS = `
-.lp{background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
+.lp{
+  --lp-bg:#FAFAF8;--lp-card-bg:#FFFFFF;--lp-heading:#0C0B09;--lp-text:#3A3832;--lp-subtle:#6B6960;--lp-border:#DDDBD2;--lp-btn-primary-bg:#0C0B09;--lp-btn-primary-text:#FAFAF8;
+  background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
 
 .btn-p{display:inline-flex;align-items:center;gap:6px;background:var(--lp-btn-primary-bg);color:var(--lp-btn-primary-text);font-weight:500;font-size:13px;padding:10px 22px;border-radius:8px;border:none;cursor:pointer;font-family:inherit;transition:all 0.2s;box-shadow:0 1px 2px rgba(0,0,0,0.06)}
 .btn-p:hover{opacity:0.92;transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,0.1)}
