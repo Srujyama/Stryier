@@ -9,6 +9,7 @@ import hmac
 import logging
 import os
 import time
+import collections
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -48,6 +49,36 @@ def _check_rate_limit(agent_id: str) -> bool:
 
     entry["count"] += 1
     return True
+
+
+# ── Idempotency cache ──
+# Prevents duplicate processing when the same webhook fires twice.
+# Stores: { idempotency_key: { "result": dict, "expires": float } }
+_IDEMPOTENCY_TTL = 300  # 5 minutes
+_idempotency_cache: collections.OrderedDict = collections.OrderedDict()
+
+
+def _check_idempotency(key: Optional[str]) -> Optional[dict]:
+    """Return cached result if key exists and hasn't expired, else None."""
+    if not key:
+        return None
+    now = time.monotonic()
+    entry = _idempotency_cache.get(key)
+    if entry and entry["expires"] > now:
+        return entry["result"]
+    # Expired — remove it
+    _idempotency_cache.pop(key, None)
+    return None
+
+
+def _store_idempotency(key: Optional[str], result: dict):
+    """Cache a result for the given idempotency key."""
+    if not key:
+        return
+    _idempotency_cache[key] = {"result": result, "expires": time.monotonic() + _IDEMPOTENCY_TTL}
+    # Evict old entries (keep max 10k)
+    while len(_idempotency_cache) > 10_000:
+        _idempotency_cache.popitem(last=False)
 
 
 async def _verify_webhook_signature(request: Request, body_bytes: bytes):
@@ -91,9 +122,10 @@ class WebhookIngestRequest(BaseModel):
     agent_id: str = Field(..., min_length=1, description="ID of the agent performing the action")
     action_type: str = Field(..., min_length=1, description="Action type (e.g., crm_read, email_send, delete_contact)")
     action_detail: dict = Field(default_factory=dict, description="Structured detail about the action")
-    cost_estimate: float = Field(default=0.0, ge=0, description="Estimated cost in USD")
+    cost_estimate: float = Field(default=0.0, ge=0, le=10000, description="Estimated cost in USD (max $10,000 per action)")
     model: str = Field(default="", description="AI model being used")
     tokens: int = Field(default=0, ge=0, description="Estimated token count")
+    idempotency_key: Optional[str] = Field(default=None, description="Unique key to prevent duplicate processing. Same key returns cached result.")
 
 
 class WebhookIngestResponse(BaseModel):
@@ -167,6 +199,11 @@ async def ingest_action(
     body_bytes = await request.body()
     await _verify_webhook_signature(request, body_bytes)
 
+    # Idempotency check — return cached result for duplicate requests
+    cached = _check_idempotency(body.idempotency_key)
+    if cached is not None:
+        return cached
+
     # Rate limiting per agent
     if not _check_rate_limit(body.agent_id):
         raise HTTPException(
@@ -191,13 +228,18 @@ async def ingest_action(
         ip_address=ip_address,
     )
 
-    return WebhookIngestResponse(
+    response = WebhookIngestResponse(
         result=result["result"],
         reason=result["reason"],
         ledger_entry_id=result["ledger_entry_id"],
         escalation_id=result.get("escalation_id"),
         duration_ms=result.get("duration_ms", 0),
     )
+
+    # Cache result for idempotency
+    _store_idempotency(body.idempotency_key, response.model_dump())
+
+    return response
 
 
 @router.get("/test")
