@@ -20,12 +20,14 @@ const WIDGET_TYPES: { type: WidgetType; label: string; icon: typeof BarChart3 }[
   { type: 'counter', label: 'Counter', icon: Hash },
 ];
 
-/* Widget data sources — connect to real APIs to populate */
+/* Widget data sources — demo data for visualization */
 const SAMPLE_DATA: Record<string, number[]> = {
-  'Workflow Runs': [],
-  'API Calls': [],
-  'Contacts Added': [],
-  'Revenue': [],
+  'Workflow Runs': [42, 56, 38, 71, 63, 89, 74],
+  'API Calls': [120, 145, 98, 167, 134, 201, 178],
+  'Escalations': [3, 5, 2, 7, 4, 6, 3],
+  'Cost ($)': [12, 18, 9, 24, 15, 31, 22],
+  'Agents Active': [8, 8, 9, 9, 10, 10, 12],
+  'Approvals': [5, 8, 3, 12, 7, 9, 6],
 };
 
 let widgetIdCounter = 0;
@@ -129,8 +131,17 @@ function renderWidget(widget: Widget) {
   }
 }
 
+const STORAGE_KEY = 'stryda-dashboard-widgets';
+
+function loadWidgets(): Widget[] {
+  try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : []; } catch { return []; }
+}
+function saveWidgets(widgets: Widget[]) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(widgets)); } catch { /* ignore */ }
+}
+
 export default function DashboardBuilderPage() {
-  const [widgets, setWidgets] = useState<Widget[]>([]);
+  const [widgets, setWidgets] = useState<Widget[]>(() => loadWidgets());
   const [showAddWidget, setShowAddWidget] = useState(false);
   const [editingWidget, setEditingWidget] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -141,6 +152,9 @@ export default function DashboardBuilderPage() {
     toastTimerRef.current = setTimeout(() => setToast(null), 3000);
   }, []);
   useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
+
+  // Persist widgets to localStorage
+  useEffect(() => { saveWidgets(widgets); }, [widgets]);
 
   const addWidget = (type: WidgetType) => {
     const sources = Object.keys(SAMPLE_DATA);
@@ -226,23 +240,23 @@ export default function DashboardBuilderPage() {
           <button onClick={() => setToast(null)} className="ml-2 opacity-60 hover:opacity-100" aria-label="Dismiss">&times;</button>
         </div>
       )}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
             <BarChart3 size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard Builder</h1>
-            <p className="text-sm text-muted-foreground">Create custom dashboards with drag-and-drop widgets</p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Dashboard Builder</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">Create custom dashboards with charts and widgets</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {widgets.length > 0 && (
             <Button size="sm" variant="outline" onClick={handleExport} className="rounded-lg"><Download size={14} className="mr-1.5" aria-hidden="true" /> Export</Button>
           )}
           <Button size="sm" variant="outline" onClick={() => importInputRef.current?.click()} className="rounded-lg"><Upload size={14} className="mr-1.5" aria-hidden="true" /> Import</Button>
           <input ref={importInputRef} type="file" accept=".json" aria-label="Import dashboard JSON file" className="hidden" onChange={handleImport} />
-          <Button size="sm" variant="outline" onClick={() => setShowAddWidget(!showAddWidget)} className="rounded-lg"><Plus size={14} className="mr-1.5" aria-hidden="true" /> Add Widget</Button>
+          <Button size="sm" onClick={() => setShowAddWidget(!showAddWidget)} className="rounded-lg"><Plus size={14} className="mr-1.5" aria-hidden="true" /> Add Widget</Button>
         </div>
       </div>
 
@@ -264,9 +278,9 @@ export default function DashboardBuilderPage() {
       )}
 
       {/* Widget grid */}
-      <div className="grid grid-cols-3 gap-4 auto-rows-[200px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 auto-rows-[200px]">
         {widgets.map(w => (
-          <Card key={w.id} className={`relative group overflow-hidden rounded-xl hover:shadow-md transition-all duration-200 ${w.width === 2 ? 'col-span-2' : ''} ${w.width === 3 ? 'col-span-3' : ''}`}>
+          <Card key={w.id} className={`relative group overflow-hidden rounded-xl hover:shadow-md transition-all duration-200 ${w.width === 2 ? 'sm:col-span-2' : ''} ${w.width === 3 ? 'sm:col-span-2 lg:col-span-3' : ''}`}>
             {/* Toolbar on hover */}
             <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <button onClick={() => duplicateWidget(w.id)} title="Duplicate widget" aria-label={`Duplicate widget ${w.title}`}
@@ -315,8 +329,26 @@ export default function DashboardBuilderPage() {
           <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
             <BarChart3 size={32} className="opacity-40" aria-hidden="true" />
           </div>
-          <p className="text-sm font-medium">No widgets yet</p>
-          <p className="text-xs mt-1 max-w-xs mx-auto">Build custom dashboards with charts, stats, and tables. Add widgets to visualize workflow runs, costs, approval rates, and more.</p>
+          <p className="text-sm font-medium text-foreground">No widgets yet</p>
+          <p className="text-xs mt-1 max-w-xs mx-auto text-center mb-4">Build custom dashboards with charts, stats, and tables. Visualize workflow runs, costs, approval rates, and more.</p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => setShowAddWidget(true)} className="gap-1.5">
+              <Plus size={14} aria-hidden="true" /> Add Widget
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => {
+              const quickStart: Widget[] = [
+                { id: newWidgetId(), type: 'kpi', title: 'Workflow Runs', col: 0, row: 0, width: 1, height: 1, dataSource: 'Workflow Runs', config: {} },
+                { id: newWidgetId(), type: 'kpi', title: 'Active Agents', col: 1, row: 0, width: 1, height: 1, dataSource: 'Agents Active', config: {} },
+                { id: newWidgetId(), type: 'kpi', title: 'Cost Today', col: 2, row: 0, width: 1, height: 1, dataSource: 'Cost ($)', config: {} },
+                { id: newWidgetId(), type: 'bar_chart', title: 'Weekly Runs', col: 0, row: 1, width: 2, height: 1, dataSource: 'Workflow Runs', config: {} },
+                { id: newWidgetId(), type: 'line_chart', title: 'API Usage', col: 2, row: 1, width: 1, height: 1, dataSource: 'API Calls', config: {} },
+              ];
+              setWidgets(quickStart);
+              showToast('success', 'Quick-start dashboard created');
+            }} className="gap-1.5">
+              <Save size={14} aria-hidden="true" /> Quick Start
+            </Button>
+          </div>
         </div>
       )}
     </div>

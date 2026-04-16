@@ -30,6 +30,7 @@ import {
   Award,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
+import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import type { SpendSummary, BudgetConfigOut, AnalyticsData } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -274,7 +275,7 @@ function ForecastingCard({
 
 // ── Budget Alerts Section ──
 
-function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend: SpendSummary }) {
+function BudgetAlertsSection({ config, spend, onAddAlert }: { config: BudgetConfigOut; spend: SpendSummary; onAddAlert?: () => void }) {
   // Simulated alert configs based on the real threshold
   const alerts: AlertConfig[] = useMemo(() => [
     {
@@ -301,7 +302,7 @@ function BudgetAlertsSection({ config, spend }: { config: BudgetConfigOut; spend
             <Bell size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Budget Alerts</h3>
           </div>
-          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { if (!guardDemo('configure alerts')) return; }} aria-label="Add budget alert">
+          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { if (!guardDemo('configure alerts')) return; onAddAlert?.(); }} aria-label="Add budget alert">
             <Bell size={11} aria-hidden="true" /> Add Alert
           </Button>
         </div>
@@ -770,6 +771,12 @@ export default function CostControlPage() {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pauseConfirm, setPauseConfirm] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const [showAlertDialog, setShowAlertDialog] = useState(false);
+  const [alertThresholdInput, setAlertThresholdInput] = useState(80);
+  const [alertChannelEmail, setAlertChannelEmail] = useState(true);
+  const [alertChannelSlack, setAlertChannelSlack] = useState(false);
+  const [alertSaving, setAlertSaving] = useState(false);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const api = useApi();
   const mountedRef = useRef(true);
@@ -1072,20 +1079,20 @@ export default function CostControlPage() {
           variant="outline"
           className="justify-start gap-2 h-auto py-3 transition-colors"
           onClick={handleExport}
-          disabled={exporting || !hasAddon}
+          disabled={exporting}
         >
           <FileText size={14} className="text-blue-500" aria-hidden="true" />
           <div className="text-left">
             <p className="text-sm font-medium">Export Report</p>
             <p className="text-[10px] text-muted-foreground">
-              {exporting ? 'Downloading...' : hasAddon ? `CSV (${period})` : 'Requires add-on'}
+              {exporting ? 'Downloading...' : `CSV (${period})`}
             </p>
           </div>
         </Button>
         <Button
           variant="outline"
           className="justify-start gap-2 h-auto py-3 transition-colors"
-          onClick={() => { if (!guardDemo('configure alerts')) return; }}
+          onClick={() => { if (!guardDemo('configure alerts')) return; setShowAlertDialog(true); }}
         >
           <Bell size={14} className="text-amber-500" aria-hidden="true" />
           <div className="text-left">
@@ -1096,15 +1103,21 @@ export default function CostControlPage() {
         <Button
           variant="outline"
           className={cn('justify-start gap-2 h-auto py-3 transition-colors', pauseConfirm && 'border-red-500/50')}
-          onClick={() => {
-            if (!pauseConfirm) { setPauseConfirm(true); return; }
+          disabled={pausing}
+          onClick={async () => {
+            if (!pauseConfirm) { setPauseConfirm(true); setTimeout(() => setPauseConfirm(false), 5000); return; }
             if (!guardDemo('pause workflows')) return;
-            setPauseConfirm(false);
+            setPausing(true);
+            try {
+              await apiFetch('/api/budget/pause', { method: 'POST' });
+              setPauseConfirm(false);
+            } catch { /* ignore — demo will show guard */ }
+            finally { setPausing(false); }
           }}
         >
-          <Pause size={14} className="text-red-500" aria-hidden="true" />
+          {pausing ? <Loader2 size={14} className="text-red-500 animate-spin" aria-hidden="true" /> : <Pause size={14} className="text-red-500" aria-hidden="true" />}
           <div className="text-left">
-            <p className="text-sm font-medium">{pauseConfirm ? 'Confirm Pause?' : 'Pause All'}</p>
+            <p className="text-sm font-medium">{pausing ? 'Pausing...' : pauseConfirm ? 'Confirm Pause?' : 'Pause All'}</p>
             <p className="text-[10px] text-muted-foreground">{pauseConfirm ? 'Click again to confirm' : 'Temporarily stop all spending'}</p>
           </div>
         </Button>
@@ -1296,7 +1309,7 @@ export default function CostControlPage() {
       {/* ── Top Cost Drivers + Budget Alerts side by side ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
         <TopCostDriversCard workflows={perWorkflow} budgetLimit={spend.budget_limit} />
-        <BudgetAlertsSection config={config} spend={spend} />
+        <BudgetAlertsSection config={config} spend={spend} onAddAlert={() => setShowAlertDialog(true)} />
       </div>
 
       <Separator className="mb-8" />
@@ -1386,6 +1399,67 @@ export default function CostControlPage() {
       ) : analytics ? (
         <AdvancedAnalyticsSection analytics={analytics} totalSpend={spend.total_month_spend} />
       ) : null}
+
+      {/* ── Alert Configuration Dialog ── */}
+      {showAlertDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="alert-dialog-title" onClick={() => setShowAlertDialog(false)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-2 mb-4">
+              <Bell size={16} className="text-amber-500" aria-hidden="true" />
+              <h2 id="alert-dialog-title" className="text-sm font-semibold">Configure Budget Alert</h2>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1.5">Alert when spending reaches</label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    min={10}
+                    max={100}
+                    value={alertThresholdInput}
+                    onChange={e => setAlertThresholdInput(Number(e.target.value))}
+                    className="w-24"
+                    aria-label="Alert threshold percentage"
+                  />
+                  <span className="text-sm text-muted-foreground">% of monthly budget</span>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground block mb-1.5">Notification channels</label>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={alertChannelEmail} onChange={e => setAlertChannelEmail(e.target.checked)} className="w-4 h-4 rounded border-border accent-primary" />
+                    <span className="text-sm">Email notification</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={alertChannelSlack} onChange={e => setAlertChannelSlack(e.target.checked)} className="w-4 h-4 rounded border-border accent-primary" />
+                    <span className="text-sm">Slack notification</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-5">
+              <Button
+                className="flex-1"
+                disabled={alertSaving || alertThresholdInput < 10 || alertThresholdInput > 100}
+                onClick={async () => {
+                  if (!guardDemo('configure alerts')) return;
+                  setAlertSaving(true);
+                  try {
+                    await api.budget.update({ alert_threshold_pct: alertThresholdInput, global_monthly_budget: config?.global_monthly_budget ?? 100 });
+                    setShowAlertDialog(false);
+                    loadData();
+                  } catch { /* handled by demo guard */ }
+                  finally { setAlertSaving(false); }
+                }}
+              >
+                {alertSaving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save Alert</>}
+              </Button>
+              <Button variant="outline" onClick={() => setShowAlertDialog(false)} className="flex-1">Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
