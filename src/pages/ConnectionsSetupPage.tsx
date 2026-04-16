@@ -14,12 +14,22 @@ type Step = 'choose' | 'connect' | 'verify' | 'done';
 
 interface SetupInstructions {
   platform: string;
-  name: string;
-  steps: { title: string; description: string }[];
-  code_snippet: string;
+  name?: string;
+  // Backend returns steps as string[] OR {title,description}[] — handle both
+  steps?: (string | { title: string; description: string })[];
+  code_snippet?: string;
   webhook_url: string;
+  webhook_secret?: string;
   connection_id: string | null;
   connected: boolean;
+  error?: string;
+  // Zapier-specific nested sections
+  zaps?: { steps: string[]; code_snippet: string; description: string; [key: string]: unknown };
+  zapier_agents?: { steps: string[]; description: string; limitations: string[]; system_prompt_snippet: string; [key: string]: unknown };
+  // n8n-specific
+  escalation_callback?: { description: string; steps: string[] };
+  integration_quality?: string;
+  description?: string;
 }
 
 const PLATFORMS: { id: Platform; name: string; icon: React.ReactNode; color: string; desc: string }[] = [
@@ -376,44 +386,120 @@ export default function ConnectionsSetupPage() {
                   </CardContent>
                 </Card>
 
-                {/* Steps */}
-                <div className="space-y-3">
-                  {instructions.steps.map((s, i) => (
-                    <div key={i} className="flex gap-3 p-4 rounded-lg border border-border bg-muted/30">
-                      <div className="w-6 h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-xs text-blue-400 shrink-0 mt-0.5">
-                        {i + 1}
-                      </div>
-                      <div>
-                        <div className="text-sm font-medium text-foreground mb-1">{s.title}</div>
-                        <div className="text-xs text-muted-foreground leading-relaxed">{s.description}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                {/* Steps — handle Zapier split (zaps/zapier_agents sections) or flat steps array */}
+                {(() => {
+                  // Resolve steps: Zapier has nested sections, others have flat array
+                  const resolvedSteps: string[] = instructions.zaps?.steps
+                    || (instructions.steps || []).map(s => typeof s === 'string' ? s : s.title || '')
+                    || [];
+                  const resolvedSnippet: string = instructions.zaps?.code_snippet || instructions.code_snippet || '';
 
-                {/* Code snippet */}
-                <Card className="bg-card border-border">
-                  <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-sm text-foreground flex items-center gap-2">
-                        <Code2 size={14} className="text-muted-foreground" /> Configuration
-                      </CardTitle>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                        onClick={() => handleCopy(instructions.code_snippet)}
-                      >
-                        <Copy size={10} className="mr-1" /> Copy
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <pre className="text-xs bg-zinc-950 border border-border rounded-lg p-4 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">
-                      {instructions.code_snippet}
-                    </pre>
-                  </CardContent>
-                </Card>
+                  return (
+                    <>
+                      {/* Description if available */}
+                      {(instructions.zaps?.description || instructions.description) && (
+                        <Card className="bg-card border-border">
+                          <CardContent className="py-4">
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                              {instructions.zaps?.description || instructions.description}
+                            </p>
+                          </CardContent>
+                        </Card>
+                      )}
+
+                      {/* Steps */}
+                      {resolvedSteps.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Setup Steps</h3>
+                          {resolvedSteps.map((stepText, i) => (
+                            <div key={i} className="flex gap-3 p-3 rounded-lg border border-border bg-muted/30">
+                              <div className="w-6 h-6 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-xs text-blue-400 shrink-0 mt-0.5">
+                                {i + 1}
+                              </div>
+                              <p className="text-sm text-foreground leading-relaxed">{stepText.replace(/^\d+\.\s*/, '')}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Code snippet */}
+                      {resolvedSnippet && instructions.connected && (
+                        <Card className="bg-card border-border">
+                          <CardHeader className="pb-2">
+                            <div className="flex items-center justify-between">
+                              <CardTitle className="text-sm text-foreground flex items-center gap-2">
+                                <Code2 size={14} className="text-muted-foreground" /> Configuration
+                              </CardTitle>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs text-muted-foreground hover:text-foreground"
+                                onClick={() => handleCopy(resolvedSnippet)}
+                              >
+                                <Copy size={10} className="mr-1" /> Copy
+                              </Button>
+                            </div>
+                          </CardHeader>
+                          <CardContent>
+                            <pre className="text-xs bg-zinc-950 border border-border rounded-lg p-4 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">
+                              {resolvedSnippet}
+                            </pre>
+                          </CardContent>
+                        </Card>
+                      )}
+
+                      {/* Zapier Agents section */}
+                      {instructions.zapier_agents && instructions.connected && (
+                        <Card className="bg-card border-border border-amber-500/20">
+                          <CardHeader className="pb-2">
+                            <CardTitle className="text-sm text-foreground flex items-center gap-2">
+                              <AlertCircle size={14} className="text-amber-500" /> Zapier Agents (Autonomous)
+                            </CardTitle>
+                            <CardDescription className="text-xs text-muted-foreground">
+                              {instructions.zapier_agents.description}
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            <div className="space-y-1">
+                              {instructions.zapier_agents.steps.map((s, i) => (
+                                <p key={i} className="text-xs text-muted-foreground">{s}</p>
+                              ))}
+                            </div>
+                            {instructions.zapier_agents.limitations && (
+                              <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/10">
+                                <p className="text-xs font-medium text-amber-500 mb-1">Limitations</p>
+                                {instructions.zapier_agents.limitations.map((l, i) => (
+                                  <p key={i} className="text-xs text-muted-foreground">• {l}</p>
+                                ))}
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+                      )}
+
+                      {/* n8n escalation callback */}
+                      {instructions.escalation_callback && instructions.connected && (
+                        <Card className="bg-card border-border border-emerald-500/20">
+                          <CardHeader className="pb-2">
+                            <CardTitle className="text-sm text-foreground flex items-center gap-2">
+                              <Check size={14} className="text-emerald-500" /> Escalation Callbacks (Pause & Resume)
+                            </CardTitle>
+                            <CardDescription className="text-xs text-muted-foreground">
+                              {instructions.escalation_callback.description}
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="space-y-1">
+                              {instructions.escalation_callback.steps.map((s, i) => (
+                                <p key={i} className="text-xs text-muted-foreground">{s}</p>
+                              ))}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      )}
+                    </>
+                  );
+                })()}
 
                 <div className="flex justify-end">
                   <Button
