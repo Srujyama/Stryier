@@ -127,6 +127,7 @@ export interface ApprovalOut {
 export interface BudgetConfigOut {
   id: string;
   global_monthly_budget: number;
+  global_daily_budget?: number;
   alert_threshold_pct: number;
   current_month_spend: number;
 }

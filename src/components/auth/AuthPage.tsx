@@ -461,9 +461,8 @@ export default function AuthPage() {
                             return (
                               <div
                                 key={level}
-                                className="h-1 flex-1 rounded-full transition-colors duration-300"
+                                className={level <= strength ? `h-1 flex-1 rounded-full transition-colors duration-300 ${colors[strength - 1]}` : 'h-1 flex-1 rounded-full transition-colors duration-300'}
                                 style={{ background: level <= strength ? undefined : 'var(--lp-border)' }}
-                                {...(level <= strength ? { className: `h-1 flex-1 rounded-full transition-colors duration-300 ${colors[strength - 1]}` } : {})}
                               />
                             );
                           })}
