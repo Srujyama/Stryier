@@ -40,7 +40,10 @@ sessionStorage.removeItem('chunk_reload');
 
 // Remove server-rendered SEO content after React mounts (prevents duplicate content)
 const ssrContent = document.getElementById('ssr-content');
-if (ssrContent) ssrContent.remove();
+if (ssrContent) {
+  ssrContent.style.display = 'none';
+  ssrContent.remove();
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
