@@ -284,7 +284,16 @@ export default function PricingPage() {
 }
 
 const CSS = `
-.lp{background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
+.lp{
+  --lp-bg:#FAFAF8;
+  --lp-card-bg:#FFFFFF;
+  --lp-heading:#0C0B09;
+  --lp-text:#3A3832;
+  --lp-subtle:#6B6960;
+  --lp-border:#DDDBD2;
+  --lp-btn-primary-bg:#0C0B09;
+  --lp-btn-primary-text:#FAFAF8;
+  background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
 
 .btn-p{display:inline-flex;align-items:center;gap:6px;background:var(--lp-btn-primary-bg);color:var(--lp-btn-primary-text);font-weight:500;font-size:13px;padding:10px 22px;border-radius:8px;border:none;cursor:pointer;font-family:inherit;transition:all 0.2s;box-shadow:0 1px 2px rgba(0,0,0,0.06);text-decoration:none}
 .btn-p:hover{opacity:0.92;transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,0.1)}
@@ -301,15 +310,15 @@ const CSS = `
 .pp-sub{font-size:15px;color:var(--lp-text);max-width:420px;margin:0 auto}
 
 /* Toggle */
-.pp-toggle-section{display:flex;justify-content:center;padding:0 2rem 1.5rem}
-.pp-toggle{display:inline-flex;align-items:center;gap:2px;background:var(--lp-card-bg);border:1px solid var(--lp-border);border-radius:10px;padding:3px}
-.pp-toggle-btn{font-size:12px;font-weight:500;padding:7px 16px;border:none;border-radius:8px;cursor:pointer;background:transparent;color:var(--lp-text);font-family:inherit;transition:all 0.2s;display:inline-flex;align-items:center;gap:6px}
-.pp-toggle-active{background:var(--lp-heading);color:var(--lp-bg);font-weight:600}
+.pp-toggle-section{display:flex;justify-content:center;padding:0 2rem 2rem}
+.pp-toggle{display:inline-flex;align-items:center;gap:2px;background:#F0EDE8;border:1px solid #D4D1CA;border-radius:10px;padding:3px;box-shadow:0 1px 2px rgba(0,0,0,0.04)}
+.pp-toggle-btn{font-size:13px;font-weight:500;padding:8px 20px;border:none;border-radius:8px;cursor:pointer;background:transparent;color:var(--lp-text);font-family:inherit;transition:all 0.2s;display:inline-flex;align-items:center;gap:6px}
+.pp-toggle-active{background:var(--lp-heading);color:var(--lp-bg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.1)}
 .pp-save-badge{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background:#22c55e;color:#fff;padding:2px 6px;border-radius:4px;line-height:1}
 
 /* Plans grid */
-.pp-plans{max-width:1080px;margin:0 auto;padding:1rem 2rem 3rem}
-.pp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+.pp-plans{max-width:960px;margin:0 auto;padding:1rem 2rem 3rem}
+.pp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
 @media(max-width:700px){
   .pp-grid{grid-template-columns:1fr}
   .pp-card-governance{order:-1}
