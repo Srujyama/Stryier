@@ -844,7 +844,7 @@ export default function CostControlPage() {
   };
 
   if (loading) return (
-    <div className="p-8 lg:p-12 max-w-[1400px] mx-auto animate-fade-in">
+    <div className="p-4 sm:p-8 lg:p-12 max-w-[1400px] mx-auto animate-fade-in">
       {/* Header skeleton */}
       <div className="flex items-center justify-between mb-8">
         <div className="space-y-2">
@@ -924,7 +924,7 @@ export default function CostControlPage() {
   // ── Welcome state for users with no spend data ──
   if (isNewUser) {
     return (
-      <div className="p-8 lg:p-12 max-w-3xl mx-auto animate-fade-in">
+      <div className="p-4 sm:p-8 lg:p-12 max-w-3xl mx-auto animate-fade-in">
         <div className="text-center py-16">
           <div className="w-14 h-14 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center mx-auto mb-5">
             <DollarSign size={24} className="text-primary" aria-hidden="true" />
@@ -981,7 +981,7 @@ export default function CostControlPage() {
   }
 
   return (
-    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+    <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
       {/* ── Header with enforcement badge & period selector ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div className="flex items-start gap-4">

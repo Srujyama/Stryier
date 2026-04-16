@@ -211,11 +211,11 @@ function LedgerRow({ entry, isNew }: { entry: LedgerEntry; isNew?: boolean }) {
           <span className="text-xs text-muted-foreground/50">{formatCost(entry.cost)}</span>
         </div>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <Badge variant={resultVariant} className="text-[10px] px-2 py-0.5 rounded-full font-medium">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <Badge variant={resultVariant} className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full font-medium">
           {entry.result}
         </Badge>
-        <span className="text-[10px] text-muted-foreground/50 w-12 text-right">{relativeTime(entry.timestamp)}</span>
+        <span className="text-[10px] text-muted-foreground/50 w-10 sm:w-12 text-right hidden sm:inline">{relativeTime(entry.timestamp)}</span>
       </div>
     </div>
   );
@@ -350,15 +350,15 @@ export default function DashboardPage() {
   /* ── Loading state ── */
   if (loading) {
     return (
-      <div className="p-6 lg:p-12 max-w-7xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto">
         <div className="mb-10 space-y-2">
-          <div className="w-64 h-8 rounded-lg bg-muted animate-pulse" />
-          <div className="w-48 h-5 rounded-md bg-muted animate-pulse" />
+          <div className="w-48 sm:w-64 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="w-36 sm:w-48 h-5 rounded-md bg-muted animate-pulse" />
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-10">
           {[0, 1, 2, 3].map((i) => <SkeletonCard key={i} />)}
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
           <div className="lg:col-span-2 space-y-4">
             {[0, 1, 2, 3, 4].map((i) => <SkeletonRow key={i} />)}
           </div>
@@ -444,15 +444,15 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="p-6 lg:p-12 max-w-7xl mx-auto animate-fade-in">
+    <div className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto animate-fade-in">
       {/* ── Hero Section ── */}
-      <div className="mb-8 animate-fade-in">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+      <div className="mb-6 sm:mb-8 animate-fade-in">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
               {getGreeting()}
             </h1>
-            <p className="text-muted-foreground mt-1.5 text-base">{formatDate()}</p>
+            <p className="text-muted-foreground mt-1.5 text-sm sm:text-base">{formatDate()}</p>
             <p className="text-sm text-muted-foreground/70 mt-1">
               {isNewAccount
                 ? 'Welcome to your AI governance platform. Let\u2019s get started!'
@@ -463,17 +463,17 @@ export default function DashboardPage() {
             variant="outline"
             size="sm"
             onClick={fetchAll}
-            className="text-muted-foreground hover:text-foreground gap-1.5 mt-1"
+            className="text-muted-foreground hover:text-foreground gap-1.5 mt-1 shrink-0"
             aria-label="Refresh dashboard data"
           >
             <RefreshCw size={13} aria-hidden="true" />
-            Refresh
+            <span className="hidden sm:inline">Refresh</span>
           </Button>
         </div>
       </div>
 
       {/* ── Hero KPI Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
         {kpiCards.map((kpi, i) => (
           <Card
             key={kpi.label}
@@ -485,9 +485,9 @@ export default function DashboardPage() {
             )}
             style={{ animationDelay: `${i * 80}ms` }}
           >
-            <CardContent className="p-5">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex items-start justify-between mb-3">
-                <div className={cn('w-10 h-10 rounded-full flex items-center justify-center', kpi.iconBg)}>
+                <div className={cn('w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center', kpi.iconBg)}>
                   <kpi.icon size={18} className={kpi.iconColor} aria-hidden="true" />
                 </div>
                 {kpi.alert && (
@@ -503,7 +503,7 @@ export default function DashboardPage() {
                   </span>
                 )}
               </div>
-              <p className="text-3xl font-semibold tracking-tight text-foreground">{kpi.value}</p>
+              <p className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">{kpi.value}</p>
               <p className="text-sm text-muted-foreground mt-1">{kpi.label}</p>
               <p className="text-xs text-muted-foreground/60 mt-0.5">{kpi.sub}</p>
             </CardContent>
@@ -513,8 +513,8 @@ export default function DashboardPage() {
 
       {/* ── Welcome CTA for new accounts ── */}
       {isNewAccount && (
-        <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-8 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
-          <CardContent className="p-8 text-center">
+        <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-6 sm:mb-8 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
+          <CardContent className="p-5 sm:p-8 text-center">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500/20 to-violet-500/20 flex items-center justify-center mx-auto mb-4">
               <Sparkles size={24} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
             </div>
@@ -538,7 +538,7 @@ export default function DashboardPage() {
       )}
 
       {/* ── Two-column layout ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 mb-6 sm:mb-8">
 
         {/* ── Left column: Ledger + Escalations (2/3) ── */}
         <div className="lg:col-span-2 space-y-8">

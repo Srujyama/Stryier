@@ -253,52 +253,52 @@ export default function AgentsPage() {
   };
 
   return (
-    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+    <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
       <AiKeyGate>{null}</AiKeyGate>
       {/* Page header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
             <Bot size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
-            <p className="text-sm text-muted-foreground">Autonomous AI teammates that act across your apps</p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Agents</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">Autonomous AI teammates that act across your apps</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {sortedFilteredAgents.length > 0 && (
-            <Button variant="outline" onClick={handleExportAgents} className="gap-1.5">
-              <Download size={14} aria-hidden="true" /> Export ({sortedFilteredAgents.length})
+            <Button variant="outline" size="sm" onClick={handleExportAgents} className="gap-1.5">
+              <Download size={14} aria-hidden="true" /> <span className="hidden sm:inline">Export</span> ({sortedFilteredAgents.length})
             </Button>
           )}
-          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-primary" aria-hidden="true" /> AI Copilot
+          <Button variant="outline" size="sm" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
+            <Sparkles size={14} className="text-primary" aria-hidden="true" /> <span className="hidden sm:inline">AI</span> Copilot
           </Button>
-          <Button onClick={() => setShowCreate(true)} className="gap-1.5">
+          <Button size="sm" onClick={() => setShowCreate(true)} className="gap-1.5">
             <Plus size={14} aria-hidden="true" /> New Agent
           </Button>
         </div>
       </div>
 
       {/* Search + Sort */}
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
         <div className="relative flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search agents by name or goal..."
+            placeholder="Search agents..."
             aria-label="Search agents"
             className="pl-9"
           />
         </div>
-        <div className="relative">
+        <div className="relative shrink-0">
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as typeof sortBy)}
             aria-label="Sort agents"
-            className="h-9 pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
+            className="h-9 w-full sm:w-auto pl-8 pr-3 rounded-lg border bg-background text-sm text-foreground appearance-none cursor-pointer hover:border-muted-foreground/50 transition-colors"
           >
             <option value="newest">Newest</option>
             <option value="name">Name A–Z</option>
@@ -422,7 +422,7 @@ export default function AgentsPage() {
 
       {/* Loading state */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <Card key={i} className="rounded-xl border p-5 space-y-3">
               <div className="flex items-center gap-3">
@@ -474,7 +474,7 @@ export default function AgentsPage() {
             </button>
           </div>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {filteredAgents.length === 0 && sortedFilteredAgents.length === 0 && (
             <div className="col-span-full text-center py-12 text-muted-foreground">
               <Search size={32} className="mx-auto mb-3 opacity-30" aria-hidden="true" />
@@ -520,11 +520,11 @@ export default function AgentsPage() {
 
                 {/* Card footer */}
                 <div className="border-t border-border pt-3 flex items-center justify-between">
-                  <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                  <div className="flex items-center gap-2 sm:gap-3 text-[11px] text-muted-foreground flex-wrap">
                     <span className="flex items-center gap-1">
                       <Clock size={10} aria-hidden="true" /> {formatRelativeTime(agent.last_run_at)}
                     </span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 hidden sm:flex">
                       <Cpu size={10} aria-hidden="true" /> {agent.model || 'gpt-4o'}
                     </span>
                     <span className="flex items-center gap-1">

@@ -395,7 +395,7 @@ export default function BillingPage() {
 
   if (!pageReady) {
     return (
-      <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
+      <div className="p-4 sm:p-6 max-w-[1400px] mx-auto animate-fade-in">
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-1">
             <div className="w-10 h-10 rounded-xl bg-muted animate-pulse" />
@@ -417,7 +417,7 @@ export default function BillingPage() {
   }
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
+    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto animate-fade-in">
       {/* Toast */}
       {toast && (
         <div role="alert" className={cn(

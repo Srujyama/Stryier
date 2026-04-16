@@ -632,7 +632,7 @@ export default function ScopeBuilderPage() {
 
   if (loading) {
     return (
-      <div className="p-6 lg:p-12 max-w-7xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto">
         <div className="space-y-4">
           <div className="w-64 h-8 rounded-lg bg-muted animate-pulse" />
           <div className="w-96 h-5 rounded-md bg-muted animate-pulse" />
@@ -653,7 +653,7 @@ export default function ScopeBuilderPage() {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="p-6 lg:p-12 max-w-7xl mx-auto animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto animate-fade-in">
         {/* ── Header ── */}
         <div className="mb-8">
           <button
