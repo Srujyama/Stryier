@@ -55,8 +55,8 @@ class AppDefinition:
     base_url: str = ""
     # Available actions and triggers
     actions: list[AppAction] = field(default_factory=list)
-    # Whether this app is available (some are "coming soon")
-    is_available: bool = True
+    # Whether this app has a working execution handler (False = "coming soon")
+    is_available: bool = False
     is_popular: bool = False
 
 
@@ -69,7 +69,7 @@ APP_CATALOG: list[AppDefinition] = [
     AppDefinition(
         id="slack", name="Slack", description="Send messages, create channels, manage notifications",
         category="Communication", icon_url="https://cdn.simpleicons.org/slack", color="#4A154B",
-        auth_type="oauth2", is_popular=True,
+        auth_type="oauth2", is_popular=True, is_available=True,
         api_key_url="https://api.slack.com/apps",
         oauth_authorize_url="https://slack.com/oauth/v2/authorize",
         oauth_token_url="https://slack.com/api/oauth.v2.access",
@@ -98,7 +98,7 @@ APP_CATALOG: list[AppDefinition] = [
     AppDefinition(
         id="discord", name="Discord", description="Send messages, manage servers, create channels",
         category="Communication", icon_url="https://cdn.simpleicons.org/discord", color="#5865F2",
-        auth_type="oauth2", is_popular=True,
+        auth_type="oauth2", is_popular=True, is_available=True,
         api_key_url="https://discord.com/developers/applications",
         oauth_authorize_url="https://discord.com/api/oauth2/authorize",
         oauth_token_url="https://discord.com/api/oauth2/token",
@@ -161,7 +161,7 @@ APP_CATALOG: list[AppDefinition] = [
     AppDefinition(
         id="gmail", name="Gmail", description="Send emails, read inbox, manage labels",
         category="Email", icon_url="https://cdn.simpleicons.org/gmail", color="#EA4335",
-        auth_type="oauth2", is_popular=True,
+        auth_type="oauth2", is_popular=True, is_available=True,
         api_key_url="https://console.cloud.google.com/apis/credentials",
         oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
         oauth_token_url="https://oauth2.googleapis.com/token",
@@ -181,7 +181,7 @@ APP_CATALOG: list[AppDefinition] = [
     AppDefinition(
         id="outlook", name="Microsoft Outlook", description="Send emails, manage calendar, read inbox",
         category="Email", icon_url="https://cdn.simpleicons.org/microsoftoutlook", color="#0078D4",
-        auth_type="oauth2",
+        auth_type="oauth2", is_available=True,
         api_key_url="https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps",
         oauth_authorize_url="https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
         oauth_token_url="https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -229,7 +229,7 @@ APP_CATALOG: list[AppDefinition] = [
     AppDefinition(
         id="google_sheets", name="Google Sheets", description="Read, write, and update spreadsheet data",
         category="Productivity", icon_url="https://cdn.simpleicons.org/googlesheets", color="#34A853",
-        auth_type="oauth2", is_popular=True,
+        auth_type="oauth2", is_popular=True, is_available=True,
         api_key_url="https://console.cloud.google.com/apis/credentials",
         oauth_authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
         oauth_token_url="https://oauth2.googleapis.com/token",
