@@ -145,6 +145,15 @@ function formatDate(iso: string | undefined | null): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function trialDaysLeft(periodEnd: string | null | undefined): number | null {
+  if (!periodEnd) return null;
+  const end = new Date(periodEnd).getTime();
+  if (isNaN(end)) return null;
+  const diff = end - Date.now();
+  if (diff <= 0) return 0;
+  return Math.ceil(diff / 86400000);
+}
+
 function paymentStatusConfig(status: string) {
   switch (status) {
     case 'active':
@@ -446,7 +455,43 @@ export default function BillingPage() {
               )}
             </div>
 
-            {subscription?.current_period_end && (
+            {/* Trial countdown */}
+            {subscription?.status === 'trialing' && (() => {
+              const days = trialDaysLeft(subscription.current_period_end);
+              if (days === null) return null;
+              const pct = Math.max(0, Math.min(100, ((14 - days) / 14) * 100));
+              return (
+                <div className="mb-6 p-4 rounded-xl border border-blue-500/20 bg-blue-500/5">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Clock size={14} className="text-blue-500" aria-hidden="true" />
+                      <span className="text-sm font-semibold text-blue-600 dark:text-blue-400">
+                        {days === 0 ? 'Trial ends today' : days === 1 ? '1 day left in trial' : `${days} days left in trial`}
+                      </span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      Ends {formatDate(subscription.current_period_end)}
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-blue-500/10 overflow-hidden">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all',
+                        days <= 3 ? 'bg-red-500' : days <= 7 ? 'bg-amber-500' : 'bg-blue-500',
+                      )}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    {days <= 3
+                      ? 'Add a payment method to keep your access after the trial ends.'
+                      : 'You have full access to all Starter features during your trial.'}
+                  </p>
+                </div>
+              );
+            })()}
+
+            {subscription?.current_period_end && subscription?.status !== 'trialing' && (
               <p className="text-xs text-muted-foreground mb-4 flex items-center gap-1">
                 <Calendar size={10} aria-hidden="true" />
                 {subscription.cancel_at_period_end ? 'Access ends' : 'Renews'} {formatDate(subscription.current_period_end)}
