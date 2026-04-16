@@ -1,6 +1,6 @@
 """Webhook Ingestion Endpoint — public-facing webhook for external tools.
 
-External tools (Zapier, Make, n8n) call POST /api/governance/webhook/ingest
+External tools (Zapier, Make, n8n, Gumloop, ElevenLabs) call POST /api/governance/webhook/ingest
 to evaluate agent actions against authorization scopes before execution.
 """
 

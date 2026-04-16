@@ -2,10 +2,9 @@
 Governance Billing API — Stripe checkout, portal, webhooks for governance plans.
 
 Plans:
-  - free:         3 AI systems, 1 scope, 30-day audit
-  - starter:      10 AI systems, 3 scopes, 30-day audit, basic compliance
-  - professional: Unlimited AI systems, unlimited scopes, 1-year audit, all frameworks
-  - enterprise:   Everything in pro + SSO, HIPAA BAA, custom frameworks, on-prem
+  - starter:     $49/mo ($39 annual) — 5 agents, 30-day audit, email escalations
+  - governance:  $199/mo ($159 annual) — unlimited agents, 1-year audit, Slack + email, PDF reports
+  - compliance:  $499/mo ($399 annual) — 3-year audit, SOC 2-ready export, multi-approver, priority support
 """
 
 import os
@@ -42,96 +41,124 @@ GOVERNANCE_PLANS = {
     "starter": {
         "id": "starter",
         "name": "Starter",
-        "price": 49,
+        "price_monthly": 49,
+        "price_annual": 39,
         "interval": "month",
-        "description": "For teams getting started with AI governance.",
-        "ai_system_limit": 10,
-        "scope_limit": 3,
+        "description": "For agencies and startups connecting their first agents.",
+        "ai_system_limit": 5,
+        "scope_limit": -1,  # unlimited scopes
         "audit_retention_days": 30,
+        "team_members": 1,
         "features": {
-            "basic_compliance": True,
-            "all_frameworks": False,
-            "slack_integration": False,
-            "sso_saml": False,
-            "hipaa_baa": False,
-            "custom_frameworks": False,
-            "dedicated_csm": False,
-            "on_prem": False,
+            "authorization_scopes": True,
+            "email_escalations": True,
+            "slack_escalations": False,
+            "pdf_compliance_report": False,
+            "byok": False,
+            "scope_certificates": False,
+            "soc2_ready_export": False,
+            "agent_registry": False,
+            "multi_approver": False,
+            "priority_support": False,
+            "cost_caps": "basic",
             "support": "email",
         },
         "feature_list": [
-            "10 AI systems in registry",
-            "3 governance scopes",
-            "Basic compliance dashboard",
-            "30-day audit retention",
-            "Email support",
+            "5 connected agents",
+            "Authorization scopes",
+            "30-day audit log",
+            "Email escalations",
+            "Per-run and daily cost caps",
+            "CSV export of action log",
+            "1 team member",
         ],
     },
-    "professional": {
-        "id": "professional",
-        "name": "Professional",
-        "price": 199,
+    "governance": {
+        "id": "governance",
+        "name": "Governance",
+        "price_monthly": 199,
+        "price_annual": 159,
         "interval": "month",
-        "description": "For teams scaling AI with full governance.",
+        "description": "For teams closing enterprise deals and managing active client deployments.",
         "ai_system_limit": -1,  # unlimited
         "scope_limit": -1,
         "audit_retention_days": 365,
+        "team_members": 10,
         "features": {
-            "basic_compliance": True,
-            "all_frameworks": True,
-            "slack_integration": True,
-            "sso_saml": False,
-            "hipaa_baa": False,
-            "custom_frameworks": False,
-            "dedicated_csm": False,
-            "on_prem": False,
+            "authorization_scopes": True,
+            "email_escalations": True,
+            "slack_escalations": True,
+            "pdf_compliance_report": True,
+            "byok": True,
+            "scope_certificates": True,
+            "soc2_ready_export": False,
+            "agent_registry": False,
+            "multi_approver": False,
+            "priority_support": False,
+            "cost_caps": "full",
             "support": "priority",
         },
         "feature_list": [
-            "Unlimited AI systems",
-            "Unlimited governance scopes",
-            "All compliance frameworks",
-            "1-year audit retention",
-            "Slack integration",
-            "Priority support",
+            "Unlimited connected agents",
+            "Authorization scopes with full version history",
+            "1-year audit log retention",
+            "PDF compliance report",
+            "Slack + email escalations with severity routing",
+            "Three-layer cost caps",
+            "Bring your own API key",
+            "Authorization scope certificates",
+            "Up to 10 team members with role-based access",
+            "Run Explorer",
         ],
     },
-    "enterprise": {
-        "id": "enterprise",
-        "name": "Enterprise",
-        "price": 499,
+    "compliance": {
+        "id": "compliance",
+        "name": "Compliance",
+        "price_monthly": 499,
+        "price_annual": 399,
         "interval": "month",
-        "description": "For regulated industries with strict requirements.",
+        "description": "For regulated industries and teams with legal deadlines. Healthcare, financial services, legal, insurance.",
         "ai_system_limit": -1,
         "scope_limit": -1,
-        "audit_retention_days": -1,  # unlimited
+        "audit_retention_days": 1095,  # 3 years
+        "team_members": -1,  # unlimited
         "features": {
-            "basic_compliance": True,
-            "all_frameworks": True,
-            "slack_integration": True,
-            "sso_saml": True,
-            "hipaa_baa": True,
-            "custom_frameworks": True,
-            "dedicated_csm": True,
-            "on_prem": True,
-            "support": "dedicated",
+            "authorization_scopes": True,
+            "email_escalations": True,
+            "slack_escalations": True,
+            "pdf_compliance_report": True,
+            "byok": True,
+            "scope_certificates": True,
+            "soc2_ready_export": True,
+            "agent_registry": True,
+            "multi_approver": True,
+            "priority_support": True,
+            "cost_caps": "full",
+            "support": "priority_4hr",
         },
         "feature_list": [
-            "Everything in Professional",
-            "SSO / SAML authentication",
-            "HIPAA BAA available",
-            "Custom compliance frameworks",
-            "Dedicated customer success manager",
-            "On-premise deployment option",
+            "Everything in Governance",
+            "SOC 2-ready export format (not a certification)",
+            "Agent identity registry",
+            "3-year audit log retention",
+            "Multi-approver escalations",
+            "Unlimited team members",
+            "Priority support — 4-hour response SLA",
+            "Early access to insurance infrastructure tier",
+            "Custom scope templates per industry",
+            "Destructive actions with mandatory approval",
         ],
     },
 }
 
 # Stripe price IDs — configured via environment variables
 GOV_PRICE_IDS = {
-    "starter": os.getenv("STRIPE_GOV_PRICE_STARTER", ""),
-    "professional": os.getenv("STRIPE_GOV_PRICE_PROFESSIONAL", ""),
-    "enterprise": os.getenv("STRIPE_GOV_PRICE_ENTERPRISE", ""),
+    "starter_monthly": os.getenv("STRIPE_GOV_PRICE_STARTER_MONTHLY", ""),
+    "starter_annual": os.getenv("STRIPE_GOV_PRICE_STARTER_ANNUAL", ""),
+    "governance_monthly": os.getenv("STRIPE_GOV_PRICE_GOVERNANCE_MONTHLY", ""),
+    "governance_annual": os.getenv("STRIPE_GOV_PRICE_GOVERNANCE_ANNUAL", ""),
+    "compliance_monthly": os.getenv("STRIPE_GOV_PRICE_COMPLIANCE_MONTHLY", ""),
+    "compliance_annual": os.getenv("STRIPE_GOV_PRICE_COMPLIANCE_ANNUAL", ""),
 }
 
 ALLOWED_REDIRECT_ORIGINS = {
@@ -141,7 +168,7 @@ ALLOWED_REDIRECT_ORIGINS = {
     "http://localhost:3000",
 }
 
-VALID_PLANS = {"starter", "professional", "enterprise"}
+VALID_PLANS = {"starter", "governance", "compliance"}
 
 
 def _validate_redirect_url(url: str, field: str = "base_url") -> str:
@@ -196,30 +223,6 @@ async def _get_or_create_gov_sub(db: AsyncSession, user_id: str) -> GovernanceSu
 async def list_plans():
     """List all governance plans with features and pricing."""
     plans = []
-    # Include free tier
-    plans.append({
-        "id": "free",
-        "name": "Free",
-        "price": 0,
-        "interval": "month",
-        "description": "Explore AI governance basics.",
-        "ai_system_limit": 3,
-        "scope_limit": 1,
-        "audit_retention_days": 30,
-        "feature_list": [
-            "3 AI systems in registry",
-            "1 governance scope",
-            "30-day audit retention",
-            "Community support",
-        ],
-        "features": {
-            "basic_compliance": False,
-            "all_frameworks": False,
-            "slack_integration": False,
-            "sso_saml": False,
-            "support": "community",
-        },
-    })
     for plan in GOVERNANCE_PLANS.values():
         plans.append(plan)
     return {"plans": plans}
@@ -230,6 +233,7 @@ async def list_plans():
 
 class CheckoutBody(BaseModel):
     plan_id: str
+    interval: str = "annual"
     base_url: str = "https://stryda.ai"
 
 
@@ -242,6 +246,8 @@ async def create_checkout(
     """Create a Stripe Checkout Session for a governance plan."""
     if body.plan_id not in VALID_PLANS:
         raise HTTPException(status_code=400, detail=f"Invalid plan. Valid: {sorted(VALID_PLANS)}")
+    if body.interval not in {"monthly", "annual"}:
+        raise HTTPException(status_code=400, detail="Invalid interval. Valid: monthly, annual")
 
     base_url = _validate_redirect_url(body.base_url)
 
@@ -267,11 +273,12 @@ async def create_checkout(
     import stripe
     stripe.api_key = STRIPE_SECRET_KEY
 
-    price_id = GOV_PRICE_IDS.get(body.plan_id)
+    price_key = f"{body.plan_id}_{body.interval}"
+    price_id = GOV_PRICE_IDS.get(price_key)
     if not price_id:
         raise HTTPException(
             status_code=400,
-            detail=f"Stripe price not configured for governance plan '{body.plan_id}'. Set STRIPE_GOV_PRICE_{body.plan_id.upper()} env var.",
+            detail=f"Stripe price not configured for governance plan '{body.plan_id}' ({body.interval}). Set STRIPE_GOV_PRICE_{body.plan_id.upper()}_{body.interval.upper()} env var.",
         )
 
     # Get or create Stripe customer
@@ -689,6 +696,77 @@ Body Parameters (JSON):
   "action_type": "{{$node.name}}",
   "action_data": "{{$json}}",
   "platform": "n8n"
+}""",
+    },
+    "gumloop": {
+        "platform": "gumloop",
+        "name": "Gumloop",
+        "steps": [
+            {
+                "title": "Open your flow in Gumloop",
+                "description": "Navigate to the AI automation flow you want to govern.",
+            },
+            {
+                "title": "Add an HTTP Request node",
+                "description": "Add a new node, search for 'HTTP Request', and place it before the action you want to govern.",
+            },
+            {
+                "title": "Configure the HTTP Request",
+                "description": "Set the method to POST, enter your Stryda webhook URL, and configure the JSON body with agent name, action type, and action data.",
+            },
+            {
+                "title": "Add a condition for the response",
+                "description": "After the HTTP Request node, check the response. Route 'authorized' actions to continue and 'denied' actions to stop.",
+            },
+        ],
+        "code_snippet": """// Gumloop HTTP Request node configuration
+Method: POST
+URL: {{webhook_url}}
+Headers:
+  Content-Type: application/json
+Body (JSON):
+{
+  "agent_name": "{{flow_name}}",
+  "action_type": "{{node_type}}",
+  "action_data": {{node_data}},
+  "platform": "gumloop"
+}""",
+    },
+    "elevenlabs": {
+        "platform": "elevenlabs",
+        "name": "ElevenLabs",
+        "steps": [
+            {
+                "title": "Go to your ElevenLabs agent settings",
+                "description": "Open the ElevenLabs dashboard and navigate to your agent or voice configuration.",
+            },
+            {
+                "title": "Configure a webhook endpoint",
+                "description": "In your agent's settings, add your Stryda webhook URL as a pre-action webhook.",
+            },
+            {
+                "title": "Set up the payload",
+                "description": "Configure the webhook payload to include the action type (e.g. voice_synthesis, text_to_speech), voice ID, and input text preview.",
+            },
+            {
+                "title": "Handle the governance response",
+                "description": "Only proceed with voice generation if the Stryda response result is 'authorized'. Block on 'denied' or wait on 'escalated'.",
+            },
+        ],
+        "code_snippet": """// ElevenLabs webhook payload configuration
+Method: POST
+URL: {{webhook_url}}
+Headers:
+  Content-Type: application/json
+Body (JSON):
+{
+  "agent_name": "{{agent_name}}",
+  "action_type": "voice_synthesis",
+  "action_data": {
+    "voice_id": "{{voice_id}}",
+    "text_preview": "{{text_preview}}"
+  },
+  "platform": "elevenlabs"
 }""",
     },
 }

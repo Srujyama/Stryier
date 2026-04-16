@@ -910,7 +910,7 @@ export default function ChatbotEditorPage() {
                             <Bot size={10} style={{ color: primaryColor }} aria-hidden="true" />
                           </div>
                           <div className="bg-muted rounded-xl rounded-tl-sm px-3 py-2 text-xs text-foreground max-w-[180px]">
-                            We offer Free, Pro, and Enterprise plans...
+                            We offer Starter, Governance, and Compliance plans...
                           </div>
                         </div>
                       </div>

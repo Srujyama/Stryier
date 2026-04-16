@@ -147,6 +147,11 @@ async def init_db():
                 # DiscoveredAgent extra columns
                 ("discovered_agents", "scope_id", "TEXT"),
                 ("discovered_agents", "total_actions", "INTEGER DEFAULT 0"),
+                # Agent action log: raw AI response + governance correlation
+                ("agent_action_logs", "raw_ai_response", "TEXT DEFAULT ''"),
+                ("agent_action_logs", "governance_ledger_id", "TEXT"),
+                # AccountabilityLedger: run_id for per-run correlation
+                ("accountability_ledger", "run_id", "TEXT DEFAULT ''"),
             ]
             for table, column, col_type in migrations:
                 try:

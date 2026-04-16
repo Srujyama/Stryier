@@ -58,50 +58,43 @@ export default function LandingPage() {
         {error && <p className="h-err">{error}</p>}
       </section>
 
-      {/* Product UI — Governance Dashboard */}
+      {/* Product UI — Clean ledger view */}
       <section className="ui-s">
         <R>
           <div className="ui-frame" aria-hidden="true">
-            <div className="ui-bar"><div className="ui-dots"><i/><i/><i/></div><span className="ui-url">stryda.ai/governance/dashboard</span></div>
-            <div className="ui-body">
-              <div className="ui-sidebar">
-                <div className="ui-sb-h">Governance</div>
-                {['Dashboard','Policies','Compliance','Risk','AI Registry','Audit'].map(n=>(
-                  <div key={n} className="ui-sb-item">{n}</div>
-                ))}
+            <div className="ui-topbar">
+              <div className="ui-topbar-left">
+                <span className="ui-topbar-icon">S</span>
+                <span className="ui-topbar-title">Governance Ledger</span>
+                <span className="ui-topbar-sep">/</span>
+                <span className="ui-topbar-sub">All agents</span>
               </div>
-              <div className="ui-canvas">
-                <div className="ui-gov-grid">
-                  <div className="ui-gov-card">
-                    <div className="ui-gov-card-h">Compliance Score</div>
-                    <div className="ui-gov-score">94<span className="ui-gov-pct">%</span></div>
-                    <div className="ui-gov-bar"><div className="ui-gov-bar-fill" style={{width:'94%'}}/></div>
-                  </div>
-                  <div className="ui-gov-card">
-                    <div className="ui-gov-card-h">Active Policies</div>
-                    <div className="ui-gov-score">23</div>
-                    <div className="ui-gov-sub">3 violations today</div>
-                  </div>
-                  <div className="ui-gov-card">
-                    <div className="ui-gov-card-h">AI Systems</div>
-                    <div className="ui-gov-score">47</div>
-                    <div className="ui-gov-sub">12 high-risk</div>
-                  </div>
-                  <div className="ui-gov-card">
-                    <div className="ui-gov-card-h">Cost Today</div>
-                    <div className="ui-gov-score">$142</div>
-                    <div className="ui-gov-sub">Under budget</div>
-                  </div>
+              <span className="ui-topbar-badge">Live</span>
+            </div>
+            <div className="ui-table">
+              <div className="ui-thead">
+                <span className="ui-th ui-th-status">Status</span>
+                <span className="ui-th ui-th-agent">Agent</span>
+                <span className="ui-th ui-th-action">Action</span>
+                <span className="ui-th ui-th-cost">Cost</span>
+                <span className="ui-th ui-th-time">Time</span>
+              </div>
+              {[
+                {s:'authorized',agent:'Sales Outreach',action:'Sent follow-up email to 3 contacts',cost:'$0.04',t:'2m ago'},
+                {s:'blocked',agent:'Data Pipeline',action:'PII detected in CRM sync payload',cost:'$0.00',t:'4m ago'},
+                {s:'escalated',agent:'Support Bot',action:'Refund $847 — needs VP approval',cost:'$0.12',t:'11m ago'},
+                {s:'authorized',agent:'Report Gen',action:'Generated Q1 compliance report',cost:'$0.31',t:'18m ago'},
+                {s:'authorized',agent:'Onboarding AI',action:'Created workspace for new hire',cost:'$0.02',t:'24m ago'},
+                {s:'escalated',agent:'Contract Review',action:'Non-standard clause flagged',cost:'$0.08',t:'31m ago'},
+              ].map((r,i)=>(
+                <div key={i} className="ui-row">
+                  <span className={`ui-cell ui-th-status`}><span className={`ui-status ui-s-${r.s}`}>{r.s}</span></span>
+                  <span className="ui-cell ui-th-agent ui-agent-name">{r.agent}</span>
+                  <span className="ui-cell ui-th-action ui-action-text">{r.action}</span>
+                  <span className="ui-cell ui-th-cost ui-cost-text">{r.cost}</span>
+                  <span className="ui-cell ui-th-time ui-time-text">{r.t}</span>
                 </div>
-              </div>
-              <div className="ui-panel">
-                <div className="ui-panel-h">Live Alerts</div>
-                <div className="ui-panel-row"><span className="ui-badge-r">BLOCKED</span><span>PII detected</span></div>
-                <div className="ui-panel-row"><span className="ui-badge-w">PENDING</span><span>VP approval</span></div>
-                <div className="ui-panel-row"><span className="ui-badge-g">PASSED</span><span>Cost check</span></div>
-                <div className="ui-panel-row"><span className="ui-badge-g">PASSED</span><span>Scope check</span></div>
-                <div className="ui-panel-row"><span className="ui-badge-w">PENDING</span><span>EU AI Act</span></div>
-              </div>
+              ))}
             </div>
           </div>
         </R>
@@ -340,50 +333,45 @@ const CSS = `
 .btn-g{font-size:14px;color:var(--lp-text);text-decoration:none;padding:11px 20px;border-radius:8px;border:1px solid var(--lp-border);transition:all 0.2s}
 .btn-g:hover{border-color:var(--lp-heading);color:var(--lp-heading);background:var(--lp-card-bg)}
 
-/* Product UI */
-.ui-s{max-width:1080px;margin:0 auto;padding:0 1.25rem 3rem}
+/* Product UI — Clean table view */
+.ui-s{max-width:900px;margin:0 auto;padding:0 1.25rem 3rem}
 @media(min-width:640px){.ui-s{padding:0 2rem 4rem}}
-.ui-frame{border:1px solid var(--lp-border);border-radius:10px;overflow:hidden;background:var(--lp-card-bg);box-shadow:0 2px 20px rgba(0,0,0,0.04)}
-@media(min-width:640px){.ui-frame{border-radius:12px}}
-.ui-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--lp-border);background:var(--lp-bg)}
-.ui-dots{display:flex;gap:4px}.ui-dots i{width:8px;height:8px;border-radius:50%;background:var(--lp-border);display:block}
-.ui-url{font-size:10px;color:var(--lp-subtle);font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ui-body{display:flex;min-height:220px}
-@media(min-width:640px){.ui-body{min-height:260px}}
+.ui-frame{border-radius:10px;overflow:hidden;background:#fff;border:1px solid #e5e5e0;box-shadow:0 1px 3px rgba(0,0,0,0.04)}
 
-.ui-sidebar{width:140px;border-right:1px solid var(--lp-border);padding:12px 10px;flex-shrink:0}
-.ui-sb-h{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);margin-bottom:8px}
-.ui-sb-item{font-size:11px;color:var(--lp-text);padding:5px 8px;border-radius:5px;margin-bottom:2px;cursor:default;transition:background 0.15s}
-.ui-sb-item:hover{background:var(--lp-border)}
+.ui-topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #f0eeea}
+.ui-topbar-left{display:flex;align-items:center;gap:8px}
+.ui-topbar-icon{width:20px;height:20px;border-radius:5px;background:#0C0B09;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff}
+.ui-topbar-title{font-size:13px;font-weight:600;color:#0C0B09}
+.ui-topbar-sep{color:#ccc;font-size:12px}
+.ui-topbar-sub{font-size:12px;color:#8C8A84}
+.ui-topbar-badge{font-size:9px;font-weight:600;color:#16a34a;background:rgba(22,163,74,0.08);padding:2px 8px;border-radius:10px;display:flex;align-items:center;gap:4px}
+.ui-topbar-badge::before{content:'';width:5px;height:5px;border-radius:50%;background:#16a34a;animation:pulse 2s infinite}
 
-.ui-canvas{flex:1;padding:12px;display:flex;align-items:center;justify-content:center}
-@media(min-width:640px){.ui-canvas{padding:20px}}
-.ui-gov-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
-@media(min-width:640px){.ui-gov-grid{gap:10px}}
-.ui-gov-card{background:var(--lp-bg);border:1px solid var(--lp-border);border-radius:8px;padding:10px}
-@media(min-width:640px){.ui-gov-card{padding:14px}}
-.ui-gov-card-h{font-size:8px;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);font-weight:600;margin-bottom:4px}
-@media(min-width:640px){.ui-gov-card-h{font-size:9px;margin-bottom:6px}}
-.ui-gov-score{font-size:22px;font-weight:700;color:var(--lp-heading);line-height:1}
-@media(min-width:640px){.ui-gov-score{font-size:28px}}
-.ui-gov-pct{font-size:14px;font-weight:400;color:var(--lp-subtle)}
-@media(min-width:640px){.ui-gov-pct{font-size:16px}}
-.ui-gov-sub{font-size:9px;color:var(--lp-subtle);margin-top:4px}
-@media(min-width:640px){.ui-gov-sub{font-size:10px}}
-.ui-gov-bar{height:4px;background:var(--lp-border);border-radius:2px;margin-top:8px;overflow:hidden}
-.ui-gov-bar-fill{height:100%;background:linear-gradient(90deg,#3b82f6,#06b6d4);border-radius:2px}
+.ui-table{font-size:12px}
+.ui-thead{display:flex;padding:0 16px;border-bottom:1px solid #f0eeea;background:#fafaf8}
+.ui-th{padding:8px 0;color:#8C8A84;font-weight:500;font-size:10px;text-transform:uppercase;letter-spacing:0.04em}
+.ui-row{display:flex;padding:0 16px;border-bottom:1px solid #f5f3ef;transition:background 0.1s}
+.ui-row:last-child{border-bottom:none}
+.ui-row:hover{background:#fafaf8}
+.ui-cell{padding:10px 0;display:flex;align-items:center}
+.ui-th-status{width:90px;flex-shrink:0}
+.ui-th-agent{width:120px;flex-shrink:0}
+.ui-th-action{flex:1;min-width:0}
+.ui-th-cost{width:60px;flex-shrink:0;justify-content:flex-end}
+.ui-th-time{width:60px;flex-shrink:0;justify-content:flex-end}
 
-.ui-panel{width:170px;border-left:1px solid var(--lp-border);padding:12px 10px;flex-shrink:0}
-.ui-panel-h{font-size:10px;font-weight:600;color:var(--lp-heading);margin-bottom:10px;font-family:monospace}
-.ui-panel-row{display:flex;align-items:center;gap:6px;font-size:10px;padding:5px 0;border-bottom:1px solid var(--lp-border)}
-.ui-panel-row:last-child{border-bottom:none}
-.ui-badge-w{background:rgba(245,158,11,0.1);color:#d97706;padding:1px 6px;border-radius:4px;font-size:8px;font-weight:600;font-family:inherit;flex-shrink:0}
-.ui-badge-r{background:rgba(239,68,68,0.1);color:#dc2626;padding:1px 6px;border-radius:4px;font-size:8px;font-weight:600;font-family:inherit;flex-shrink:0}
-.ui-badge-g{background:rgba(34,197,94,0.1);color:#16a34a;padding:1px 6px;border-radius:4px;font-size:8px;font-weight:600;font-family:inherit;flex-shrink:0}
+.ui-status{font-size:10px;font-weight:500;padding:2px 8px;border-radius:10px;text-transform:capitalize}
+.ui-s-authorized{color:#16a34a;background:rgba(22,163,74,0.06)}
+.ui-s-blocked{color:#dc2626;background:rgba(220,38,38,0.06)}
+.ui-s-escalated{color:#d97706;background:rgba(217,119,6,0.06)}
+.ui-agent-name{font-weight:500;color:#0C0B09}
+.ui-action-text{color:#8C8A84;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-cost-text{color:#8C8A84;font-family:'DM Mono',monospace;font-size:11px}
+.ui-time-text{color:#bbb;font-size:11px}
 
-@media(max-width:700px){
-  .ui-sidebar,.ui-panel{display:none}
-  .ui-gov-grid{grid-template-columns:1fr 1fr}
+@media(max-width:600px){
+  .ui-th-cost,.ui-th-time{display:none}
+  .ui-th-agent{width:90px}
 }
 
 /* Gap / Competitive landscape section */

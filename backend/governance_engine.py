@@ -1,7 +1,7 @@
 """Governance Engine — evaluates every AI agent action against authorization scopes.
 
 This is the core decision engine for Stryda. It receives action requests from
-external tools (Zapier, Make, n8n) via webhook, evaluates them against
+external tools (Zapier, Make, n8n, Gumloop, ElevenLabs) via webhook, evaluates them against
 authorization scopes, checks cost caps, logs to the accountability ledger,
 and returns AUTHORIZED / ESCALATED / DENIED.
 
@@ -25,6 +25,8 @@ from models import (
     Escalation,
     Agent,
     User,
+    GovernancePolicy,
+    PolicyViolation,
     new_id,
 )
 
@@ -181,6 +183,136 @@ def find_matching_rule(rules: list[dict], action_type: str) -> Optional[dict]:
     return None
 
 
+# ── Policy enforcement ──
+
+
+async def evaluate_policies(
+    db: AsyncSession,
+    user_id: str,
+    agent_id: str,
+    action_type: str,
+    action_detail: dict,
+    cost_estimate: float,
+) -> dict | None:
+    """Evaluate active governance policies against the action.
+
+    Returns None if all policies pass, or a dict with:
+        {"result": "denied"|"escalated", "reason": str, "policy_id": str, "policy_name": str}
+    """
+    result = await db.execute(
+        select(GovernancePolicy).where(
+            and_(
+                GovernancePolicy.user_id == user_id,
+                GovernancePolicy.status == "active",
+            )
+        )
+    )
+    policies = result.scalars().all()
+
+    for policy in policies:
+        # Check if policy scope applies (all, agents, workflows, chatbots)
+        if policy.scope not in ("all", "agents"):
+            continue
+
+        config = policy.config if isinstance(policy.config, dict) else {}
+        violation_reason = None
+
+        if policy.policy_type == "cost_limit":
+            max_cost = config.get("max_cost_per_action")
+            if max_cost is not None and cost_estimate > float(max_cost):
+                violation_reason = f"Action cost ${cost_estimate:.2f} exceeds policy limit ${float(max_cost):.2f}"
+
+        elif policy.policy_type == "rate_limit":
+            max_actions = config.get("max_actions_per_hour")
+            if max_actions is not None:
+                one_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+                count_result = await db.execute(
+                    select(func.count()).select_from(AccountabilityLedger).where(
+                        and_(
+                            AccountabilityLedger.user_id == user_id,
+                            AccountabilityLedger.agent_id == agent_id,
+                            AccountabilityLedger.created_at >= one_hour_ago,
+                        )
+                    )
+                )
+                recent_count = count_result.scalar() or 0
+                if recent_count >= int(max_actions):
+                    violation_reason = f"Rate limit exceeded: {recent_count} actions in last hour (limit: {max_actions})"
+
+        elif policy.policy_type == "pii_handling":
+            # Check if action detail contains PII patterns
+            detail_str = json.dumps(action_detail, default=str).lower()
+            pii_patterns = config.get("blocked_patterns", [])
+            for pattern in pii_patterns:
+                if pattern.lower() in detail_str:
+                    violation_reason = f"PII pattern detected: '{pattern}' found in action data"
+                    break
+
+        elif policy.policy_type == "content_filter":
+            blocked_keywords = config.get("blocked_keywords", [])
+            detail_str = json.dumps(action_detail, default=str).lower()
+            for keyword in blocked_keywords:
+                if keyword.lower() in detail_str:
+                    violation_reason = f"Content filter violation: blocked keyword '{keyword}'"
+                    break
+
+        elif policy.policy_type == "timeout":
+            # Timeout policies are enforced at execution time, not authorization
+            pass
+
+        elif policy.policy_type == "approval":
+            # Check if action type matches the approval policy pattern
+            action_patterns = config.get("action_patterns", [])
+            for pattern in action_patterns:
+                if match_action_type(pattern, action_type):
+                    violation_reason = f"Policy '{policy.name}' requires approval for '{action_type}'"
+                    break
+
+        if violation_reason:
+            # Record the violation
+            policy.violation_count = (policy.violation_count or 0) + 1
+            policy.last_triggered_at = datetime.now(timezone.utc)
+
+            violation = PolicyViolation(
+                id=new_id(),
+                user_id=user_id,
+                policy_id=policy.id,
+                policy_name=policy.name,
+                system_type="agent",
+                system_id=agent_id,
+                violation_details={
+                    "action_type": action_type,
+                    "action_detail": action_detail,
+                    "cost_estimate": cost_estimate,
+                    "reason": violation_reason,
+                },
+                action_taken=policy.enforcement_action,
+            )
+            db.add(violation)
+
+            enforcement = policy.enforcement_action or "block"
+            if enforcement == "block":
+                return {
+                    "result": "denied",
+                    "reason": violation_reason,
+                    "policy_id": policy.id,
+                    "policy_name": policy.name,
+                }
+            elif enforcement == "pause":
+                return {
+                    "result": "escalated",
+                    "reason": violation_reason,
+                    "policy_id": policy.id,
+                    "policy_name": policy.name,
+                }
+            elif enforcement == "alert":
+                # Log but don't block — violation already recorded above
+                logger.warning(f"Policy alert: {violation_reason} (policy={policy.name})")
+            # "log" enforcement — just record, continue
+
+    return None
+
+
 # ── Core evaluation ──
 
 
@@ -196,6 +328,7 @@ async def evaluate_action(
     tokens: int = 0,
     source_platform: str = "",
     ip_address: str = "",
+    run_id: str = "",
 ) -> dict:
     """Evaluate an agent action against authorization scopes and cost caps.
 
@@ -231,7 +364,7 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
-                agent=agent,
+                agent=agent, run_id=run_id,
             )
 
     # ── 1b. Hard rules (non-overridable, checked BEFORE scope evaluation) ──
@@ -265,7 +398,7 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
-                agent=agent,
+                agent=agent, run_id=run_id,
             )
 
     # Hard rule 4: Agent self-spawning requires approval
@@ -390,7 +523,7 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
-                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
             )
 
     monthly_cap = cost_caps.get("monthly")
@@ -410,7 +543,7 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
-                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
             )
 
     # ── 6. Apply permission decision ──
@@ -447,7 +580,35 @@ async def evaluate_action(
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
         )
 
-    # auto_approve — action is authorized
+    # ── 7. Evaluate governance policies ──
+    policy_result = await evaluate_policies(
+        db, user_id, agent_id, action_type, action_detail, cost_estimate,
+    )
+    if policy_result is not None:
+        policy_id = policy_result.get("policy_id")
+        if policy_result["result"] == "denied":
+            result, reason = "denied", policy_result["reason"]
+            return await _finalize(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                result, reason, scope_id, policy_id, cost_estimate, tokens,
+                model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            )
+        if policy_result["result"] == "escalated":
+            result = "escalated"
+            reason = policy_result["reason"]
+            escalation_id = await _create_escalation(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                reason, new_id(),
+            )
+            return await _finalize(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                result, reason, scope_id, policy_id, cost_estimate, tokens,
+                model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            )
+
+    # auto_approve — action is authorized (passed scope rules + all policies)
     result, reason = "authorized", "Action approved by scope rule"
     return await _finalize(
         db, user_id, agent_id, agent_name, action_type, action_detail,
@@ -458,6 +619,23 @@ async def evaluate_action(
 
 
 # ── Internal helpers ──
+
+
+async def _get_required_approvals(db: AsyncSession, user_id: str) -> int:
+    """Return how many approvers are required based on the user's governance plan.
+
+    Compliance plan gets multi-approver (2 required).
+    All other plans default to single approver.
+    """
+    from models import GovernanceSubscription
+    result = await db.execute(
+        select(GovernanceSubscription).where(GovernanceSubscription.user_id == user_id)
+    )
+    gov_sub = result.scalar_one_or_none()
+    if gov_sub and gov_sub.features and isinstance(gov_sub.features, dict):
+        if gov_sub.features.get("multi_approver"):
+            return 2
+    return 1
 
 
 async def _create_escalation(
@@ -472,6 +650,8 @@ async def _create_escalation(
 ) -> str:
     """Create an escalation record, send email notification, and return its ID."""
     esc_id = new_id()
+    required_approvals = await _get_required_approvals(db, user_id)
+
     escalation = Escalation(
         id=esc_id,
         user_id=user_id,
@@ -482,6 +662,9 @@ async def _create_escalation(
         action_detail=action_detail,
         reason=reason,
         status="pending",
+        required_approvals=required_approvals,
+        current_approvals=0,
+        approval_chain=[],
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(escalation)
@@ -534,6 +717,7 @@ async def _finalize(
     agent=None,
     scope_rules: Optional[list] = None,
     scope_cost_caps: Optional[dict] = None,
+    run_id: str = "",
 ) -> dict:
     """Write the ledger entry, compute integrity hash, update reputation, commit, and return."""
     duration_ms = int((time.monotonic() - start_time) * 1000)
@@ -567,6 +751,7 @@ async def _finalize(
         id=entry_id,
         user_id=user_id,
         agent_id=agent_id,
+        run_id=run_id,
         agent_name=agent_name,
         action_type=action_type,
         action_detail=action_detail,

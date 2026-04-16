@@ -334,7 +334,7 @@ def test_scope_templates(headers):
 def test_connection_management(headers):
     section("6. Multi-Platform Connection Management")
 
-    platforms = ["zapier", "make", "n8n"]
+    platforms = ["zapier", "make", "n8n", "gumloop", "elevenlabs"]
 
     for platform in platforms:
         log(f"Step: Connect {platform}")

@@ -24,7 +24,7 @@ ADMIN_LIMITS = {
     "forms": 999,
     "ai_models": 22,
     "memory_entries": 99999,
-    "audit_retention_days": 365,
+    "audit_retention_days": -1,
     "semantic_search": True,
     "insights": True,
     "bulk_import": True,
@@ -123,16 +123,18 @@ async def check_audit_access(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Check audit trail access and return retention days."""
-    if getattr(user, "is_admin", False):
-        return {"retention_days": 365}
-    limits = await get_user_limits(user, db)
-    retention_days = limits.get("audit_retention_days", 0)
-    if retention_days == 0:
-        raise HTTPException(
-            status_code=403,
-            detail="Audit trail requires the Audit Trail & Compliance add-on or a paid plan.",
-        )
+    """Check audit trail access and return retention days based on governance plan."""
+    from models import GovernanceSubscription
+    result = await db.execute(
+        select(GovernanceSubscription).where(GovernanceSubscription.user_id == user.id)
+    )
+    gov_sub = result.scalar_one_or_none()
+    if gov_sub and gov_sub.audit_retention_days:
+        retention_days = gov_sub.audit_retention_days
+    else:
+        # Default retention from base plan
+        limits = await get_user_limits(user, db)
+        retention_days = limits.get("audit_retention_days", 30)
     return {"retention_days": retention_days}
 
 

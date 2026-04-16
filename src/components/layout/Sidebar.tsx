@@ -327,46 +327,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               onToggle={() => toggleSection(section.key)}
             />
           ))}
-          {/* Admin console — only visible to admins */}
-          {!collapsed && (
-            <div className="mt-1 pt-1 border-t border-sidebar-border/30">
-              <NavLink
-                to="/admin"
-                className={({ isActive }) =>
-                  cn(
-                    'group relative flex items-center gap-3 px-3 py-[6px] rounded-lg text-[13px] font-medium transition-all duration-200',
-                    isActive
-                      ? 'bg-sidebar-accent/60 text-sidebar-accent-foreground before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-[2px] before:rounded-full before:bg-primary'
-                      : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/40',
-                  )
-                }
-              >
-                <Shield size={16} className="shrink-0" aria-hidden="true" />
-                <span className="flex-1 truncate">Admin Console</span>
-              </NavLink>
-            </div>
-          )}
-          {collapsed && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <NavLink
-                  to="/admin"
-                  className={({ isActive }) =>
-                    cn(
-                      'group relative flex items-center justify-center gap-3 px-2 py-[6px] rounded-lg text-[13px] font-medium transition-all duration-200',
-                      isActive
-                        ? 'bg-sidebar-accent/60 text-sidebar-accent-foreground'
-                        : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/40',
-                    )
-                  }
-                >
-                  <Shield size={16} className="shrink-0" />
-                  <span className="sr-only">Admin Console</span>
-                </NavLink>
-              </TooltipTrigger>
-              <TooltipContent side="right">Admin Console</TooltipContent>
-            </Tooltip>
-          )}
         </nav>
 
         {/* Upgrade CTA */}

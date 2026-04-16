@@ -529,6 +529,10 @@ class AgentActionLog(Base):
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     model: Mapped[str] = mapped_column(String(100), default="")
+    # Full AI response text for debugging (what the model actually said)
+    raw_ai_response: Mapped[str] = mapped_column(Text, default="")
+    # Link to AccountabilityLedger entry for governance correlation
+    governance_ledger_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     run: Mapped["AgentRun"] = relationship(back_populates="action_logs")
@@ -846,11 +850,13 @@ class AuditLog(Base):
 # Base plans: free, cloud (pay per task), self_hosted ($10/mo)
 # Add-ons unlock premium features on top of any plan
 PLAN_LIMITS = {
-    "free":        {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3,  "memory_entries": 50,   "audit_retention_days": 0,  "semantic_search": False},
-    "cloud":       {"tasks_per_month": 99999, "workflows": 999, "team_members": 1,  "chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 200,  "audit_retention_days": 7,  "semantic_search": False},
-    "self_hosted":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": 30, "semantic_search": False},
-    "enterprise":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": 365,"semantic_search": True},
+    "free":        {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3,  "memory_entries": 50,   "audit_retention_days": 7,    "semantic_search": False},
+    "cloud":       {"tasks_per_month": 99999, "workflows": 999, "team_members": 1,  "chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 200,  "audit_retention_days": 30,   "semantic_search": False},
+    "self_hosted":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": -1,   "semantic_search": False},
+    "enterprise":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": -1,   "semantic_search": True},
 }
+# audit_retention_days: 7 (free), 30 (cloud/starter), 365 (governance), 1095 (compliance), -1 (self_hosted/enterprise = forever).
+# Governed by governance plan tier. Retention enforcement runs via /api/audit/enforce-retention.
 
 # Add-on features — each unlocks on top of the base plan
 ADDON_FEATURES = {
@@ -1475,6 +1481,7 @@ class AccountabilityLedger(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    run_id: Mapped[str] = mapped_column(String(36), default="")  # Links to AgentRun for per-run correlation
     agent_name: Mapped[str] = mapped_column(String(255), default="")
     action_type: Mapped[str] = mapped_column(String(100), nullable=False)  # read, write, delete, send, execute, api_call
     action_detail: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -1490,7 +1497,7 @@ class AccountabilityLedger(Base):
     output_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of output
     integrity_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of entire entry for tamper detection
     human_reviewer: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, api, manual
+    source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, gumloop, elevenlabs, api, manual
     ip_address: Mapped[str] = mapped_column(String(45), default="")
     scope_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)  # snapshot of scope rules at evaluation time
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -1544,6 +1551,10 @@ class Escalation(Base):
     execution_state: Mapped[dict] = mapped_column(JSON, default=dict)  # serialized state for resume
     notification_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     notification_channels: Mapped[dict] = mapped_column(JSON, default=list)  # ["slack", "email"]
+    # Multi-approver support (Compliance plan)
+    required_approvals: Mapped[int] = mapped_column(Integer, default=1)  # how many unique approvers needed
+    current_approvals: Mapped[int] = mapped_column(Integer, default=0)  # how many have approved so far
+    approval_chain: Mapped[dict] = mapped_column(JSON, default=list)  # [{email, decided_at, notes}]
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -1552,13 +1563,13 @@ class Escalation(Base):
 
 
 class PlatformConnection(Base):
-    """Connection between a user's platform account (Zapier/Make/n8n) and Stryda governance."""
+    """Connection between a user's platform account (Zapier/Make/n8n/Gumloop/ElevenLabs) and Stryda governance."""
     __tablename__ = "platform_connections"
     __table_args__ = (Index("ix_platform_connections_user", "user_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n, gumloop, elevenlabs
     status: Mapped[str] = mapped_column(String(20), default="connected")  # connected, disconnected, error
     access_token: Mapped[str | None] = mapped_column(String(500), nullable=True)  # encrypted OAuth token
     refresh_token: Mapped[str | None] = mapped_column(String(500), nullable=True)

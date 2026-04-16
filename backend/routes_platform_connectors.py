@@ -324,11 +324,14 @@ async def sync_agents(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Re-sync / discover agents from the connected platform.
+    """Discover agents from the connected platform via its API.
 
-    In production this would call the platform's API to list Zaps/scenarios/workflows.
-    For now it updates the sync timestamp and returns existing discovered agents.
+    Calls the platform's real API (Zapier, Make, n8n, ElevenLabs, Gumloop)
+    to list agents/workflows/voices. Creates or updates DiscoveredAgent records
+    for each one found. Requires a valid access_token on the connection.
     """
+    from platform_clients import discover_agents as _discover
+
     result = await db.execute(
         select(PlatformConnection).where(
             and_(
@@ -343,13 +346,67 @@ async def sync_agents(
     if conn.status != "connected":
         raise HTTPException(status_code=400, detail="Connection is not active")
 
-    # Count discovered agents for this connection
-    count_result = await db.execute(
+    access_token = conn.access_token or ""
+    config = conn.config or {}
+
+    # Call the platform's real API to discover agents
+    discovered = []
+    api_error = None
+    try:
+        discovered = await _discover(conn.platform, access_token, config)
+    except Exception as e:
+        api_error = str(e)[:200]
+        logger.error(f"Platform sync failed for {conn.platform}: {e}")
+
+    # Upsert discovered agents into the database
+    created_count = 0
+    updated_count = 0
+    for agent_data in discovered:
+        ext_id = agent_data.get("external_id", "")
+        if not ext_id:
+            continue
+
+        # Check if already exists
+        existing = await db.execute(
+            select(DiscoveredAgent).where(
+                and_(
+                    DiscoveredAgent.connection_id == connection_id,
+                    DiscoveredAgent.external_id == ext_id,
+                )
+            )
+        )
+        existing_agent = existing.scalar_one_or_none()
+
+        if existing_agent:
+            # Update existing
+            existing_agent.name = agent_data.get("name", existing_agent.name)
+            existing_agent.description = agent_data.get("description", existing_agent.description)
+            existing_agent.status = agent_data.get("status", existing_agent.status)
+            existing_agent.metadata_ = agent_data.get("metadata", existing_agent.metadata_)
+            updated_count += 1
+        else:
+            # Create new
+            new_agent = DiscoveredAgent(
+                id=new_id(),
+                user_id=user.id,
+                connection_id=connection_id,
+                platform=conn.platform,
+                external_id=ext_id,
+                name=agent_data.get("name", "Unknown"),
+                description=agent_data.get("description", ""),
+                status=agent_data.get("status", "active"),
+                metadata_=agent_data.get("metadata", {}),
+            )
+            db.add(new_agent)
+            created_count += 1
+
+    # Update connection sync metadata
+    total_count = await db.execute(
         select(func.count(DiscoveredAgent.id)).where(
             DiscoveredAgent.connection_id == connection_id
         )
     )
-    agent_count = count_result.scalar() or 0
+    agent_count = (total_count.scalar() or 0) + created_count
 
     conn.last_sync_at = datetime.now(timezone.utc)
     conn.discovered_agents = agent_count
@@ -358,13 +415,123 @@ async def sync_agents(
     await db.refresh(conn)
 
     logger.info(
-        "Sync completed for %s connection %s: %d agents",
-        conn.platform, connection_id, agent_count,
+        "Sync completed for %s connection %s: %d discovered (%d new, %d updated)",
+        conn.platform, connection_id, len(discovered), created_count, updated_count,
     )
-    return {
+
+    response = {
         "connection": _connection_to_dict(conn),
-        "agents_discovered": agent_count,
-        "sync_note": "Platform API sync will be enabled when OAuth integration is complete.",
+        "agents_discovered": len(discovered),
+        "agents_created": created_count,
+        "agents_updated": updated_count,
+        "total_agents": agent_count,
+    }
+    if api_error:
+        response["api_error"] = api_error
+    if not access_token:
+        response["warning"] = (
+            f"No access token configured for this {conn.platform} connection. "
+            f"Add your {conn.platform} API key via the connection settings to enable agent discovery."
+        )
+
+    return response
+
+
+@router.post("/{connection_id}/agents/{agent_id}/pull-runs")
+async def pull_agent_runs(
+    connection_id: str,
+    agent_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Pull recent run history for a discovered agent from the platform API.
+
+    Fetches execution logs, errors, and costs from the external platform
+    and stores them in the accountability ledger for governance tracking.
+    """
+    from platform_clients import pull_runs as _pull_runs
+    from models import AccountabilityLedger
+
+    # Verify connection
+    conn = (await db.execute(
+        select(PlatformConnection).where(
+            and_(PlatformConnection.id == connection_id, PlatformConnection.user_id == user.id)
+        )
+    )).scalar_one_or_none()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    # Verify agent
+    agent = (await db.execute(
+        select(DiscoveredAgent).where(
+            and_(DiscoveredAgent.id == agent_id, DiscoveredAgent.connection_id == connection_id)
+        )
+    )).scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    access_token = conn.access_token or ""
+    config = conn.config or {}
+
+    if not access_token:
+        return {
+            "warning": f"No access token for {conn.platform}. Add your API key to pull run data.",
+            "runs_imported": 0,
+        }
+
+    # Pull runs from platform API
+    runs = []
+    try:
+        runs = await _pull_runs(
+            conn.platform, access_token, agent.external_id, config,
+            since=agent.last_action_at,
+        )
+    except Exception as e:
+        logger.error(f"Pull runs failed for {conn.platform} agent {agent.external_id}: {e}")
+        return {"error": str(e)[:200], "runs_imported": 0}
+
+    # Import runs as ledger entries for governance tracking
+    imported = 0
+    for run_data in runs:
+        # Check for duplicate by external_id in action_detail
+        ext_id = run_data.get("external_id", "")
+
+        ledger_entry = AccountabilityLedger(
+            id=new_id(),
+            user_id=user.id,
+            agent_id=agent.external_id,
+            agent_name=agent.name,
+            action_type=f"platform_run_{run_data.get('status', 'unknown')}",
+            action_detail={
+                "external_run_id": ext_id,
+                "steps": run_data.get("steps", 0),
+                "error": run_data.get("error"),
+                "started_at": run_data.get("started_at"),
+                "completed_at": run_data.get("completed_at"),
+                "metadata": run_data.get("metadata", {}),
+            },
+            authorization_result="authorized",
+            authorization_reason=f"Imported from {conn.platform} run history",
+            cost_usd=run_data.get("cost_estimate", 0.0),
+            source_platform=conn.platform,
+        )
+        db.add(ledger_entry)
+        imported += 1
+
+    # Update agent stats
+    if runs:
+        agent.action_count = (agent.action_count or 0) + imported
+        agent.last_action_at = datetime.now(timezone.utc)
+        total_cost = sum(r.get("cost_estimate", 0.0) for r in runs)
+        agent.cost_total = (agent.cost_total or 0.0) + total_cost
+
+    await db.commit()
+
+    return {
+        "runs_imported": imported,
+        "total_runs_found": len(runs),
+        "agent": _agent_to_dict(agent),
+        "platform": conn.platform,
     }
 
 

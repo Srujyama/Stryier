@@ -91,7 +91,7 @@ function statusStyle(status: AgentStatus): { bg: string; text: string; label: st
 }
 
 function platformLabel(p: SourcePlatform) {
-  const map: Record<SourcePlatform, string> = { zapier: 'Zapier', n8n: 'n8n', make: 'Make', webhook: 'Webhook' };
+  const map: Record<SourcePlatform, string> = { zapier: 'Zapier', n8n: 'n8n', make: 'Make', gumloop: 'Gumloop', elevenlabs: 'ElevenLabs', webhook: 'Webhook' };
   return map[p] || p;
 }
 
@@ -602,14 +602,23 @@ export default function AgentDetailPage() {
                               {formatDatetime(entry.created_at)}
                             </td>
                             <td className="px-4 py-3" style={{ color: 'var(--stryda-ink)' }}>
-                              <span className="font-medium">{entry.action_type}</span>
+                              <span className="font-medium">{(() => {
+                                const at = entry.action_type || '';
+                                const parts = at.split('.');
+                                const app = parts[0]?.replace(/_/g, ' ') || at.replace(/_/g, ' ');
+                                const action = parts[1]?.replace(/_/g, ' ') || '';
+                                return action ? `${app} \u2014 ${action}` : app;
+                              })()}</span>
+                              {entry.reason && entry.result !== 'authorized' && (
+                                <p className="text-[10px] mt-0.5" style={{ color: 'var(--stryda-ink3)' }}>{entry.reason}</p>
+                              )}
                             </td>
                             <td className="px-4 py-3">
                               <span
                                 className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize"
                                 style={{ backgroundColor: rb.bg, color: rb.text }}
                               >
-                                {entry.result.replace(/_/g, ' ')}
+                                {entry.result === 'authorized' ? 'Allowed' : entry.result === 'denied' ? 'Blocked' : entry.result === 'escalated' ? 'Needs approval' : entry.result.replace(/_/g, ' ')}
                               </span>
                             </td>
                             <td className="px-4 py-3 tabular-nums" style={{ fontFamily: 'var(--mono)', color: 'var(--stryda-ink2)' }}>

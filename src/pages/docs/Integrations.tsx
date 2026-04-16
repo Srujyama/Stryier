@@ -55,7 +55,7 @@ const categories = [
 ];
 
 const integrations = [
-  { name: 'Slack', icon: MessageSquare, color: 'bg-zinc-500/10 text-muted-foreground', status: '223 total', description: 'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.' },
+  { name: 'Slack', icon: MessageSquare, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Send messages to channels, receive approval notifications, and trigger workflows from Slack commands.' },
   { name: 'Email (SMTP / Resend)', icon: Mail, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Send transactional emails via Resend (primary) or SMTP (fallback). Supports custom templates.' },
   { name: 'Webhooks', icon: Webhook, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Inbound webhooks to trigger workflows. Each endpoint gets a unique slug URL with optional HMAC verification.' },
   { name: 'HTTP Requests', icon: Globe, color: 'bg-zinc-500/10 text-muted-foreground', status: 'Available', description: 'Make outbound HTTP requests to any REST API. Full control over method, headers, body, and auth.' },

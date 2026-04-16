@@ -86,6 +86,9 @@ def _escalation_to_dict(e: Escalation) -> dict:
         "decision_notes": e.decision_notes,
         "notification_sent": e.notification_sent,
         "notification_channels": e.notification_channels or [],
+        "required_approvals": e.required_approvals or 1,
+        "current_approvals": e.current_approvals or 0,
+        "approval_chain": e.approval_chain or [],
         "expires_at": e.expires_at.isoformat() if e.expires_at else None,
         "created_at": e.created_at.isoformat() if e.created_at else None,
     }
@@ -107,7 +110,7 @@ async def list_escalations(
     query = select(Escalation).where(Escalation.user_id == user.id)
 
     if status:
-        if status not in ("pending", "approved", "rejected", "expired"):
+        if status not in ("pending", "partially_approved", "approved", "rejected", "expired"):
             raise HTTPException(400, "Invalid status filter")
         query = query.where(Escalation.status == status)
     if agent_id:
@@ -144,7 +147,7 @@ async def escalation_stats(
 
     # Count by status
     status_counts = {}
-    for s in ("pending", "approved", "rejected", "expired"):
+    for s in ("pending", "partially_approved", "approved", "rejected", "expired"):
         result = await db.execute(
             select(func.count(Escalation.id)).where(and_(base, Escalation.status == s))
         )
@@ -226,7 +229,12 @@ async def approve_escalation(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Approve an escalated action."""
+    """Approve an escalated action.
+
+    Supports multi-approver flows (Compliance plan): each unique approver
+    adds to the approval chain. The escalation is only fully approved once
+    current_approvals >= required_approvals.
+    """
     result = await db.execute(
         select(Escalation).where(
             and_(Escalation.id == escalation_id, Escalation.user_id == user.id)
@@ -236,37 +244,66 @@ async def approve_escalation(
     if not escalation:
         raise HTTPException(status_code=404, detail="Escalation not found")
 
-    if escalation.status != "pending":
+    if escalation.status not in ("pending", "partially_approved"):
         raise HTTPException(
             status_code=400,
             detail=f"Escalation is already {escalation.status}, cannot approve",
         )
 
-    escalation.status = "approved"
-    escalation.decided_by = user.email
-    escalation.decided_at = datetime.now(timezone.utc)
-    escalation.decision_notes = body.notes
+    required = escalation.required_approvals or 1
+    chain = list(escalation.approval_chain or [])
 
-    # Update the related ledger entry
-    if escalation.ledger_entry_id:
-        ledger_result = await db.execute(
-            select(AccountabilityLedger).where(
-                AccountabilityLedger.id == escalation.ledger_entry_id
-            )
+    # Prevent the same person from approving twice
+    already_approved_emails = {entry.get("email") for entry in chain}
+    if user.email in already_approved_emails:
+        raise HTTPException(
+            status_code=400,
+            detail="You have already approved this escalation. A different approver is required.",
         )
-        ledger_entry = ledger_result.scalar_one_or_none()
-        if ledger_entry:
-            ledger_entry.human_reviewer = user.email
 
-    await db.commit()
+    # Add this approver to the chain
+    chain.append({
+        "email": user.email,
+        "decided_at": datetime.now(timezone.utc).isoformat(),
+        "notes": body.notes,
+    })
+    escalation.approval_chain = chain
+    escalation.current_approvals = len(chain)
 
-    logger.info(
-        "Escalation approved: %s (agent=%s, action=%s) by %s",
-        escalation_id, escalation.agent_id[:8], escalation.action_type, user.email,
-    )
+    if len(chain) >= required:
+        # Fully approved — all required approvers have signed off
+        escalation.status = "approved"
+        escalation.decided_by = user.email  # last approver
+        escalation.decided_at = datetime.now(timezone.utc)
+        escalation.decision_notes = body.notes
 
-    # Send callback if configured
-    await _send_escalation_callback(escalation, "approved", body.notes)
+        # Update the related ledger entry
+        if escalation.ledger_entry_id:
+            ledger_result = await db.execute(
+                select(AccountabilityLedger).where(
+                    AccountabilityLedger.id == escalation.ledger_entry_id
+                )
+            )
+            ledger_entry = ledger_result.scalar_one_or_none()
+            if ledger_entry:
+                ledger_entry.human_reviewer = ", ".join(e.get("email", "") for e in chain)
+
+        logger.info(
+            "Escalation fully approved: %s (agent=%s, action=%s) by %d approvers",
+            escalation_id, escalation.agent_id[:8], escalation.action_type, len(chain),
+        )
+
+        await db.commit()
+        await _send_escalation_callback(escalation, "approved", body.notes)
+    else:
+        # Partially approved — still waiting for more approvers
+        escalation.status = "partially_approved"
+        await db.commit()
+
+        logger.info(
+            "Escalation partially approved: %s (%d/%d) by %s",
+            escalation_id, len(chain), required, user.email,
+        )
 
     return {"escalation": _escalation_to_dict(escalation)}
 
@@ -278,7 +315,7 @@ async def reject_escalation(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Reject an escalated action."""
+    """Reject an escalated action. Any single rejection immediately rejects the escalation."""
     result = await db.execute(
         select(Escalation).where(
             and_(Escalation.id == escalation_id, Escalation.user_id == user.id)
@@ -288,7 +325,7 @@ async def reject_escalation(
     if not escalation:
         raise HTTPException(status_code=404, detail="Escalation not found")
 
-    if escalation.status != "pending":
+    if escalation.status not in ("pending", "partially_approved"):
         raise HTTPException(
             status_code=400,
             detail=f"Escalation is already {escalation.status}, cannot reject",

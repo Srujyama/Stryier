@@ -285,7 +285,7 @@ async def seed_governance_data(
 
     # ── 2. Create sample platform connections ──
     platform_connections = {}
-    for platform in ["zapier", "make", "n8n"]:
+    for platform in ["zapier", "make", "n8n", "gumloop", "elevenlabs"]:
         conn_id = new_id()
         conn = PlatformConnection(
             id=conn_id,

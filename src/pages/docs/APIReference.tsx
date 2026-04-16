@@ -894,8 +894,10 @@ export default function APIReference() {
           curlExample={`curl ${BASE}/api/v1/integrations \\
   -H "x-api-key: YOUR_KEY"`}
           responseBody={`{
-  "total": 223,
-  "connected": 8,
+  "total": 228,
+  "available": 5,
+  "coming_soon": 223,
+  "connected": 3,
   "integrations": [
     {
       "id": "int_slack",

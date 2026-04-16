@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  CreditCard, Check, X, Plus, Loader2, Crown, Mail, Zap, BarChart3, Users, Cpu,
+  CreditCard, Check, X, Loader2, Crown, Mail, Zap, BarChart3, Users,
   AlertTriangle, Download, FileText, Calendar, TrendingUp, Shield, RefreshCw,
-  ChevronDown, ChevronUp, ExternalLink, Clock, DollarSign, Activity,
+  ChevronDown, ChevronUp, ExternalLink, Clock,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { waitForAuth } from '../lib/authedFetch';
@@ -11,11 +11,6 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
-import { Separator } from '../components/ui/separator';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
-import {
-  Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription,
-} from '../components/ui/dialog';
 import { cn } from '../lib/utils';
 
 // ---------------------------------------------------------------------------
@@ -24,49 +19,80 @@ import { cn } from '../lib/utils';
 
 const UPGRADE_PLANS = [
   {
-    name: 'Cloud', planKey: 'cloud', price: 5, desc: 'Pay per task',
-    features: ['$0.01 per task', 'Unlimited workflows', '22 AI models', 'Unlimited chatbots & agents', 'Unlimited tables & forms', '$5/mo minimum'],
-    highlight: true,
+    name: 'Starter', planKey: 'starter', monthlyPrice: 49, annualPrice: 39,
+    desc: 'For agencies and startups connecting their first agents.',
+    features: [
+      '5 connected agents',
+      'Authorization scopes',
+      '30-day audit log',
+      'Email escalations',
+      'Per-run and daily cost caps',
+      'CSV export of action log',
+      '1 team member',
+    ],
+    highlight: false,
+    ctaNote: '14-day free trial. No credit card required.',
   },
   {
-    name: 'Self-Hosted', planKey: 'self_hosted', price: 10, desc: 'Your servers',
-    features: ['Unlimited tasks', 'Full source access', 'Docker deploy', 'Your infrastructure', 'Bring your own AI keys', 'Community support'],
+    name: 'Governance', planKey: 'governance', monthlyPrice: 199, annualPrice: 159,
+    desc: 'For teams closing enterprise deals and managing active client deployments.',
+    features: [
+      'Unlimited connected agents',
+      'Authorization scopes with version history',
+      '1-year audit log retention',
+      'PDF compliance report',
+      'Slack + email escalations',
+      'Three-layer cost caps',
+      'Bring your own API key',
+      'Scope certificates',
+      'Up to 10 team members',
+      'Run Explorer',
+    ],
+    highlight: true,
+    ctaNote: '',
+  },
+  {
+    name: 'Compliance', planKey: 'compliance', monthlyPrice: 499, annualPrice: 399,
+    desc: 'For regulated industries and teams with legal deadlines.',
+    features: [
+      'Everything in Governance',
+      'SOC 2-ready export format (not a certification)',
+      'Agent identity registry',
+      '3-year audit log retention',
+      'Multi-approver escalations (2+ reviewers)',
+      'Unlimited team members',
+      'Priority support — 4-hour SLA',
+      'Custom scope templates',
+    ],
     highlight: false,
+    ctaNote: '',
   },
 ];
 
-const AVAILABLE_ADDONS = [
-  { key: 'advanced_memory', name: 'Advanced Memory', price: 19, desc: 'Pinecone semantic search, unlimited memory storage' },
-  { key: 'audit_compliance', name: 'Audit Trail & Compliance', price: 29, desc: '365-day retention, compliance export, anomaly detection' },
-  { key: 'advanced_analytics', name: 'Advanced Analytics', price: 19, desc: 'Cost breakdowns by model, ROI tracking, forecasting' },
-  { key: 'priority_support', name: 'Priority Support', price: 49, desc: '2-hour response SLA, dedicated Slack channel' },
-  { key: 'white_label', name: 'White-label', price: 29, desc: 'Remove branding, custom domain for embeds' },
-  { key: 'team_collab', name: 'Team & Collaboration', price: 19, desc: 'Up to 25 members, role-based access, shared workflows' },
-];
+const STAT_ICONS = [Zap, Users, BarChart3];
 
-const STAT_ICONS = [Zap, BarChart3, Users, Cpu];
-
-const PLAN_LIMITS: Record<string, { tasks: number; workflows: number; members: number; models: number }> = {
-  free: { tasks: 100, workflows: 5, members: 1, models: 3 },
-  cloud: { tasks: 0, workflows: 0, members: 1, models: 22 }, // 0 = unlimited
-  self_hosted: { tasks: 0, workflows: 0, members: 1, models: 22 },
+const PLAN_LIMITS: Record<string, { agents: number; members: number; auditDays: number }> = {
+  free: { agents: 0, members: 1, auditDays: 0 },
+  starter: { agents: 5, members: 1, auditDays: 30 },
+  governance: { agents: 0, members: 10, auditDays: 365 }, // 0 = unlimited
+  compliance: { agents: 0, members: 0, auditDays: 1095 },
 };
 
 const COMPARISON_FEATURES = [
-  { feature: 'Workflows', free: '5', cloud: 'Unlimited', self: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'Tasks / month', free: '100', cloud: '$0.01/task', self: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'AI models', free: '3', cloud: '22', self: '22 (BYOK)', enterprise: '22+ custom' },
-  { feature: 'Chatbots & agents', free: '1 each', cloud: 'Unlimited', self: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'Tables & forms', free: '3 each', cloud: 'Unlimited', self: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'Visual builder', free: true, cloud: true, self: true, enterprise: true },
-  { feature: 'Human approval', free: true, cloud: true, self: true, enterprise: true },
-  { feature: 'Cost tracking', free: 'Basic', cloud: 'Basic', self: 'Basic', enterprise: 'Advanced' },
-  { feature: 'Memory entries', free: '50', cloud: '200', self: 'Unlimited', enterprise: 'Unlimited' },
-  { feature: 'Semantic search', free: false, cloud: false, self: false, enterprise: true },
-  { feature: 'SSO / SAML', free: false, cloud: false, self: false, enterprise: true },
-  { feature: 'SLA guarantee', free: false, cloud: false, self: false, enterprise: true },
-  { feature: 'Dedicated support', free: false, cloud: false, self: false, enterprise: true },
-  { feature: 'Custom integrations', free: false, cloud: false, self: true, enterprise: true },
+  { feature: 'Connected agents', starter: '5', governance: 'Unlimited', compliance: 'Unlimited' },
+  { feature: 'Authorization scopes', starter: true, governance: true, compliance: true },
+  { feature: 'Audit log retention', starter: '30 days', governance: '1 year', compliance: '3 years' },
+  { feature: 'PDF compliance export', starter: false, governance: true, compliance: true },
+  { feature: 'Slack escalations', starter: false, governance: true, compliance: true },
+  { feature: 'Email escalations', starter: true, governance: true, compliance: true },
+  { feature: 'Cost caps', starter: 'Basic', governance: 'Full', compliance: 'Full' },
+  { feature: 'Bring your own API key', starter: false, governance: true, compliance: true },
+  { feature: 'Scope certificates', starter: false, governance: true, compliance: true },
+  { feature: 'Team members', starter: '1', governance: '10', compliance: 'Unlimited' },
+  { feature: 'SOC 2-ready export format', starter: false, governance: false, compliance: true },
+  { feature: 'Agent identity registry', starter: false, governance: false, compliance: true },
+  { feature: 'Multi-approver escalations (2+ reviewers)', starter: false, governance: false, compliance: true },
+  { feature: 'Priority support', starter: false, governance: false, compliance: true },
 ];
 
 // ---------------------------------------------------------------------------
@@ -78,13 +104,6 @@ interface Subscription {
   status: string;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
-}
-
-interface ActiveAddon {
-  addon_key: string;
-  status: string;
-  cancel_at_period_end: boolean;
-  current_period_end: string | null;
 }
 
 interface Invoice {
@@ -141,7 +160,7 @@ function paymentStatusConfig(status: string) {
     case 'unpaid':
       return { label: 'Unpaid', color: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/20', icon: AlertTriangle, desc: 'Payment failed. Please update your payment method immediately.' };
     default:
-      return { label: 'Free', color: 'bg-stone-500/15 text-stone-600 dark:text-stone-400 border-stone-500/20', icon: Shield, desc: 'You are on the free tier.' };
+      return { label: 'Free', color: 'bg-stone-500/15 text-stone-600 dark:text-stone-400 border-stone-500/20', icon: Shield, desc: 'You are not subscribed to a plan.' };
   }
 }
 
@@ -155,21 +174,20 @@ export default function BillingPage() {
   // Loading / error state
   const [pageReady, setPageReady] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
-  const [loadingAddon, setLoadingAddon] = useState<string | null>(null);
   const [fetchErrors, setFetchErrors] = useState<FetchError[]>([]);
 
   // Data
   const [usageStats, setUsageStats] = useState<{ workflows: number; runsThisMonth: number; teamMembers?: number } | null>(null);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
-  const [activeAddons, setActiveAddons] = useState<ActiveAddon[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(true);
 
   // UI state
   const [annual, setAnnual] = useState(true);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [cancelDialog, setCancelDialog] = useState<string | null>(null);
   const [showAllInvoices, setShowAllInvoices] = useState(false);
+  const [showEnterprise, setShowEnterprise] = useState(false);
+  const [enterpriseSubmitted, setEnterpriseSubmitted] = useState(false);
 
   // ------- Toast -------
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
@@ -214,24 +232,6 @@ export default function BillingPage() {
       }
     };
 
-    // Add-ons
-    const fetchAddons = async () => {
-      try {
-        const token = await getAuthToken();
-        const res = await fetch(`${backendUrl}/api/billing/addons`, {
-          headers: authHeaders(token),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setActiveAddons(Array.isArray(data) ? data : data.addons ?? []);
-        } else {
-          addFetchError('addons', new Error(`HTTP ${res.status}`));
-        }
-      } catch (err) {
-        addFetchError('addons', err);
-      }
-    };
-
     // Invoices
     const fetchInvoices = async () => {
       setInvoicesLoading(true);
@@ -254,7 +254,7 @@ export default function BillingPage() {
       }
     };
 
-    Promise.allSettled([fetchSub(), fetchAddons(), fetchInvoices()]).finally(() => setPageReady(true));
+    Promise.allSettled([fetchSub(), fetchInvoices()]).finally(() => setPageReady(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------- Handlers -------
@@ -265,10 +265,10 @@ export default function BillingPage() {
     try {
       const backendUrl = getBackendUrl();
       const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/billing/checkout`, {
+      const res = await fetch(`${backendUrl}/api/governance/billing/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-        body: JSON.stringify({ plan: planKey, interval: annual ? 'annual' : 'monthly', base_url: window.location.origin }),
+        body: JSON.stringify({ plan_id: planKey, interval: annual ? 'annual' : 'monthly', base_url: window.location.origin }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -284,58 +284,12 @@ export default function BillingPage() {
     }
   };
 
-  const handleAddonCheckout = async (addonKey: string) => {
-    if (!guardDemo('purchase add-ons')) return;
-    setLoadingAddon(addonKey);
-    try {
-      const backendUrl = getBackendUrl();
-      const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/billing/addons/checkout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-        body: JSON.stringify({ addon_key: addonKey, base_url: window.location.origin }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Checkout failed');
-      }
-      const { url } = await res.json();
-      if (url) window.location.href = url;
-      else showToast('error', 'Unable to start checkout.');
-    } catch (e) {
-      showToast('error', (e as Error).message);
-    } finally {
-      setLoadingAddon(null);
-    }
-  };
-
-  const handleCancelAddon = async (addonKey: string) => {
-    if (!guardDemo('cancel add-ons')) return;
-    setCancelDialog(null);
-    try {
-      const backendUrl = getBackendUrl();
-      const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/billing/addons/${addonKey}/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-      });
-      if (res.ok) {
-        setActiveAddons(prev => prev.map(a => a.addon_key === addonKey ? { ...a, cancel_at_period_end: true } : a));
-        showToast('success', 'Add-on will be canceled at end of billing period.');
-      } else {
-        const data = await res.json().catch(() => ({}));
-        showToast('error', data.detail || 'Failed to cancel add-on.');
-      }
-    } catch (e) {
-      showToast('error', (e as Error).message);
-    }
-  };
 
   const handleManageBilling = async () => {
     try {
       const backendUrl = getBackendUrl();
       const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/billing/portal`, {
+      const res = await fetch(`${backendUrl}/api/governance/billing/portal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
         body: JSON.stringify({ return_url: window.location.origin + '/billing' }),
@@ -374,20 +328,14 @@ export default function BillingPage() {
   // ------- Derived -------
 
   const currentPlan = subscription?.plan || 'free';
-  const activeAddonKeys = activeAddons.map(a => a.addon_key);
   const limits = PLAN_LIMITS[currentPlan] || PLAN_LIMITS.free;
   const statusConfig = paymentStatusConfig(subscription?.status || 'free');
   const StatusIcon = statusConfig.icon;
 
   // Cost projection
-  const planBaseCost = currentPlan === 'cloud' ? 500 : currentPlan === 'self_hosted' ? 1000 : 0; // in cents
-  const perTaskCost = currentPlan === 'cloud' ? 1 : 0; // 1 cent
-  const taskCost = (usageStats?.runsThisMonth ?? 0) * perTaskCost;
-  const addonsCost = activeAddons.filter(a => !a.cancel_at_period_end).reduce((sum, a) => {
-    const addon = AVAILABLE_ADDONS.find(av => av.key === a.addon_key);
-    return sum + (addon ? addon.price * 100 : 0);
-  }, 0);
-  const projectedTotal = planBaseCost + taskCost + addonsCost;
+  const planPriceMap: Record<string, number> = { starter: 4900, governance: 19900, compliance: 49900 };
+  const planBaseCost = planPriceMap[currentPlan] || 0; // in cents
+  const projectedTotal = planBaseCost;
 
   const visibleInvoices = showAllInvoices ? invoices : invoices.slice(0, 5);
 
@@ -430,24 +378,6 @@ export default function BillingPage() {
           {toast.message}
         </div>
       )}
-
-      {/* Cancel Add-on Confirmation Dialog */}
-      <Dialog open={!!cancelDialog} onOpenChange={(open) => !open && setCancelDialog(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Cancel add-on?</DialogTitle>
-            <DialogDescription>
-              The add-on will remain active until the end of your current billing period. After that, it will not renew and you will lose access to its features.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelDialog(null)}>Keep add-on</Button>
-            <Button variant="destructive" onClick={() => cancelDialog && handleCancelAddon(cancelDialog)}>
-              Confirm cancellation
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Page header */}
       <div className="mb-8">
@@ -509,7 +439,7 @@ export default function BillingPage() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold">{statusConfig.label}</span>
-                  <span className="text-xs opacity-80 capitalize">{currentPlan === 'self_hosted' ? 'Self-Hosted' : currentPlan} plan</span>
+                  <span className="text-xs opacity-80 capitalize">{currentPlan} plan</span>
                 </div>
                 <p className="text-xs opacity-70 mt-0.5">{statusConfig.desc}</p>
               </div>
@@ -526,35 +456,28 @@ export default function BillingPage() {
             )}
 
             {/* Usage metrics dashboard */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {[
                 {
-                  label: 'Tasks used',
-                  value: usageStats?.runsThisMonth ?? 0,
-                  displayValue: `${usageStats?.runsThisMonth ?? '\u2014'}`,
-                  limit: limits.tasks,
-                  limitLabel: limits.tasks === 0 ? 'Unlimited' : `${limits.tasks}`,
-                },
-                {
-                  label: 'Workflows',
+                  label: 'Connected agents',
                   value: usageStats?.workflows ?? 0,
                   displayValue: `${usageStats?.workflows ?? '\u2014'}`,
-                  limit: limits.workflows,
-                  limitLabel: limits.workflows === 0 ? 'Unlimited' : `${limits.workflows}`,
+                  limit: limits.agents,
+                  limitLabel: limits.agents === 0 ? 'Unlimited' : `${limits.agents}`,
                 },
                 {
                   label: 'Team members',
                   value: usageStats?.teamMembers ?? 1,
                   displayValue: `${usageStats?.teamMembers ?? 1}`,
-                  limit: activeAddonKeys.includes('team_collab') ? 25 : limits.members,
-                  limitLabel: activeAddonKeys.includes('team_collab') ? '25' : `${limits.members}`,
+                  limit: limits.members,
+                  limitLabel: limits.members === 0 ? 'Unlimited' : `${limits.members}`,
                 },
                 {
-                  label: 'AI models',
-                  value: limits.models,
-                  displayValue: `${limits.models}`,
-                  limit: limits.models,
-                  limitLabel: `${limits.models}`,
+                  label: 'Audit retention',
+                  value: 0,
+                  displayValue: limits.auditDays === 0 ? '\u2014' : limits.auditDays >= 365 ? `${Math.round(limits.auditDays / 365)} year${limits.auditDays >= 730 ? 's' : ''}` : `${limits.auditDays} days`,
+                  limit: 0,
+                  limitLabel: '',
                 },
               ].map((s, i) => {
                 const Icon = STAT_ICONS[i];
@@ -605,33 +528,17 @@ export default function BillingPage() {
               <CardDescription>Estimated cost for the current billing period based on your usage so far</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1">Base plan</p>
-                  <p className="text-lg font-bold">{formatCurrency(planBaseCost)}</p>
-                </div>
-                {perTaskCost > 0 && (
-                  <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1">Task usage</p>
-                    <p className="text-lg font-bold">{formatCurrency(taskCost)}</p>
-                    <p className="text-[10px] text-muted-foreground">{usageStats?.runsThisMonth ?? 0} tasks x $0.01</p>
-                  </div>
-                )}
-                <div className="bg-muted/30 rounded-lg p-3 border border-border/50">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1">Add-ons</p>
-                  <p className="text-lg font-bold">{formatCurrency(addonsCost)}</p>
-                  <p className="text-[10px] text-muted-foreground">{activeAddons.filter(a => !a.cancel_at_period_end).length} active</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium mb-1">Plan</p>
+                  <p className="text-lg font-bold capitalize">{currentPlan}</p>
                 </div>
                 <div className="bg-primary/5 rounded-lg p-3 border border-primary/20">
-                  <p className="text-[10px] text-primary uppercase tracking-widest font-medium mb-1">Projected total</p>
+                  <p className="text-[10px] text-primary uppercase tracking-widest font-medium mb-1">Monthly cost</p>
                   <p className="text-2xl font-bold text-primary">{formatCurrency(projectedTotal)}</p>
                   <p className="text-[10px] text-muted-foreground">this billing period</p>
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <Activity size={10} aria-hidden="true" />
-                Based on current usage. Final amount may vary depending on usage for the remainder of the period.
-              </p>
             </CardContent>
           </Card>
         )}
@@ -643,8 +550,8 @@ export default function BillingPage() {
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h3 className="text-lg font-semibold mb-1">Upgrade your plan</h3>
-                <p className="text-sm text-muted-foreground">Unlock unlimited workflows, AI models, and more</p>
+                <h3 className="text-lg font-semibold mb-1">Choose your plan</h3>
+                <p className="text-sm text-muted-foreground">Governance for every stage. Start simple, scale when your agents do.</p>
               </div>
               <div className="flex items-center gap-2 bg-muted rounded-full p-1" role="radiogroup" aria-label="Billing frequency">
                 <button
@@ -661,13 +568,13 @@ export default function BillingPage() {
                   onClick={() => setAnnual(true)}
                   className={cn('px-3 py-1.5 text-xs rounded-full transition-all flex items-center gap-1', annual ? 'bg-foreground text-background font-medium' : 'text-muted-foreground hover:text-foreground')}
                 >
-                  Annual <span className="text-[10px] text-emerald-600 dark:text-emerald-400">-20%</span>
+                  Annual <span className="text-[10px] text-emerald-600 dark:text-emerald-400">Save 20%</span>
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {UPGRADE_PLANS.map(plan => {
-                const price = annual ? Math.round(plan.price * 0.8) : plan.price;
+                const price = annual ? plan.annualPrice : plan.monthlyPrice;
                 return (
                   <Card key={plan.name} className={cn(
                     'relative transition-all hover:shadow-md',
@@ -677,17 +584,18 @@ export default function BillingPage() {
                   )}>
                     {plan.highlight && (
                       <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                        <Badge className="bg-primary text-primary-foreground shadow-sm">Recommended</Badge>
+                        <Badge className="bg-primary text-primary-foreground shadow-sm">Most Popular</Badge>
                       </div>
                     )}
                     <CardContent className="p-6">
                       <h4 className="font-semibold text-lg">{plan.name}</h4>
                       <p className="text-xs text-muted-foreground mb-4">{plan.desc}</p>
-                      <div className="mb-5">
+                      <div className="mb-1">
                         <span className="text-4xl font-bold tracking-tight">${price}</span>
                         <span className="text-sm text-muted-foreground">/mo</span>
-                        {annual && <span className="text-[10px] text-muted-foreground ml-1">billed annually</span>}
                       </div>
+                      {annual && <p className="text-[10px] text-muted-foreground mb-4">billed annually</p>}
+                      {!annual && <div className="mb-4" />}
                       <ul className="space-y-2.5 mb-6">
                         {plan.features.map(f => (
                           <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -710,9 +618,14 @@ export default function BillingPage() {
                         {loadingPlan === plan.planKey ? (
                           <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Redirecting...</>
                         ) : (
-                          <><Crown size={14} aria-hidden="true" /> Upgrade to {plan.name}</>
+                          plan.planKey === 'starter'
+                            ? <>Start free trial</>
+                            : <><Crown size={14} aria-hidden="true" /> Get started</>
                         )}
                       </Button>
+                      {plan.ctaNote && (
+                        <p className="text-[10px] text-muted-foreground text-center mt-2">{plan.ctaNote}</p>
+                      )}
                     </CardContent>
                   </Card>
                 );
@@ -720,134 +633,6 @@ export default function BillingPage() {
             </div>
           </div>
         )}
-
-        {/* ========================================================= */}
-        {/* Add-ons (enhanced)                                         */}
-        {/* ========================================================= */}
-        <div>
-          <h3 className="text-lg font-semibold mb-1">Add-ons</h3>
-          <p className="text-sm text-muted-foreground mb-4">Enhance your plan with premium features. Each add-on is billed separately.</p>
-
-          <Tabs defaultValue="all" className="w-full">
-            <TabsList className="mb-4">
-              <TabsTrigger value="all">All add-ons</TabsTrigger>
-              {activeAddonKeys.length > 0 && <TabsTrigger value="active">Active ({activeAddonKeys.length})</TabsTrigger>}
-            </TabsList>
-
-            <TabsContent value="all">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {AVAILABLE_ADDONS.map(addon => {
-                  const isActive = activeAddonKeys.includes(addon.key);
-                  const addonData = activeAddons.find(a => a.addon_key === addon.key);
-                  const isCanceling = addonData?.cancel_at_period_end;
-                  return (
-                    <Card key={addon.key} className={cn(
-                      'transition-all hover:shadow-md hover:border-border',
-                      isActive && 'border-primary/40 bg-primary/[0.02]',
-                    )}>
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between mb-2">
-                          <h4 className="font-medium text-sm">{addon.name}</h4>
-                          {isActive && (
-                            <Badge variant={isCanceling ? 'warning' : 'success'} className="text-[10px]">
-                              {isCanceling ? 'Canceling' : 'Active'}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mb-3">{addon.desc}</p>
-
-                        {/* Renewal info for active add-ons */}
-                        {isActive && addonData?.current_period_end && (
-                          <div className="flex items-center gap-1 text-[10px] text-muted-foreground mb-3">
-                            <Calendar size={9} aria-hidden="true" />
-                            {isCanceling ? 'Access until' : 'Renews'} {formatDate(addonData.current_period_end)}
-                          </div>
-                        )}
-
-                        <Separator className="mb-3" />
-                        <div className="flex items-center justify-between">
-                          <p className="text-sm font-semibold">
-                            ${addon.price}<span className="text-xs font-normal text-muted-foreground">/mo</span>
-                          </p>
-                          {isActive ? (
-                            !isCanceling && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="text-xs h-7 transition-colors text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20"
-                                onClick={() => setCancelDialog(addon.key)}
-                              >
-                                Cancel
-                              </Button>
-                            )
-                          ) : (
-                            <Button
-                              size="sm"
-                              className="text-xs h-7 bg-primary hover:bg-primary/90 text-primary-foreground transition-colors"
-                              onClick={() => handleAddonCheckout(addon.key)}
-                              disabled={loadingAddon === addon.key}
-                            >
-                              {loadingAddon === addon.key ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />} Add
-                            </Button>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            </TabsContent>
-
-            {activeAddonKeys.length > 0 && (
-              <TabsContent value="active">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {AVAILABLE_ADDONS.filter(a => activeAddonKeys.includes(a.key)).map(addon => {
-                    const addonData = activeAddons.find(a => a.addon_key === addon.key);
-                    const isCanceling = addonData?.cancel_at_period_end;
-                    return (
-                      <Card key={addon.key} className="border-primary/40 bg-primary/[0.02] transition-all hover:shadow-md">
-                        <CardContent className="p-4">
-                          <div className="flex items-start justify-between mb-2">
-                            <h4 className="font-medium text-sm">{addon.name}</h4>
-                            <Badge variant={isCanceling ? 'warning' : 'success'} className="text-[10px]">
-                              {isCanceling ? 'Canceling' : 'Active'}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground mb-3">{addon.desc}</p>
-                          {addonData?.current_period_end && (
-                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground mb-3">
-                              <Calendar size={9} aria-hidden="true" />
-                              {isCanceling ? 'Access until' : 'Renews'} {formatDate(addonData.current_period_end)}
-                            </div>
-                          )}
-                          <Separator className="mb-3" />
-                          <div className="flex items-center justify-between">
-                            <p className="text-sm font-semibold">
-                              ${addon.price}<span className="text-xs font-normal text-muted-foreground">/mo</span>
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatCurrency(addon.price * 100)}/mo
-                            </p>
-                          </div>
-                          {!isCanceling && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="w-full mt-3 text-xs h-7 transition-colors text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20"
-                              onClick={() => setCancelDialog(addon.key)}
-                            >
-                              Cancel add-on
-                            </Button>
-                          )}
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              </TabsContent>
-            )}
-          </Tabs>
-        </div>
 
         {/* ========================================================= */}
         {/* Billing History                                            */}
@@ -960,15 +745,10 @@ export default function BillingPage() {
             <div className="overflow-hidden rounded-lg border border-border" role="table" aria-label="Feature comparison across plans">
               {/* Column headers */}
               <div className="grid grid-cols-12 gap-2 text-[11px] text-muted-foreground uppercase tracking-widest font-medium px-4 py-3 bg-muted/50" role="row">
-                <div className="col-span-4" role="columnheader">Feature</div>
-                <div className="col-span-2 text-center">Free</div>
-                <div className="col-span-2 text-center font-bold text-foreground">Cloud</div>
-                <div className="col-span-2 text-center">Self-Hosted</div>
-                <div className="col-span-2 text-center">
-                  <span className="flex items-center justify-center gap-1">
-                    <Crown size={10} className="text-amber-500" aria-hidden="true" /> Enterprise
-                  </span>
-                </div>
+                <div className="col-span-3" role="columnheader">Feature</div>
+                <div className="col-span-3 text-center">Starter</div>
+                <div className="col-span-3 text-center font-bold text-foreground">Governance</div>
+                <div className="col-span-3 text-center">Compliance</div>
               </div>
               {COMPARISON_FEATURES.map((r, idx) => (
                 <div
@@ -978,9 +758,9 @@ export default function BillingPage() {
                     idx % 2 === 0 && 'bg-muted/30',
                   )}
                 >
-                  <div className="col-span-4 font-medium text-foreground text-xs">{r.feature}</div>
-                  {[r.free, r.cloud, r.self, r.enterprise].map((v, i) => (
-                    <div key={i} className="col-span-2 text-center text-xs flex items-center justify-center">
+                  <div className="col-span-3 font-medium text-foreground text-xs">{r.feature}</div>
+                  {[r.starter, r.governance, r.compliance].map((v, i) => (
+                    <div key={i} className="col-span-3 text-center text-xs flex items-center justify-center">
                       {typeof v === 'boolean' ? (
                         v ? (
                           <Check
@@ -988,7 +768,7 @@ export default function BillingPage() {
                             aria-hidden="true"
                             className={cn(
                               'mx-auto',
-                              i === 1 ? 'text-emerald-600 dark:text-emerald-400' : i === 3 ? 'text-amber-500' : 'text-muted-foreground',
+                              i === 1 ? 'text-emerald-600 dark:text-emerald-400' : i === 2 ? 'text-amber-500' : 'text-muted-foreground',
                             )}
                           />
                         ) : (
@@ -997,7 +777,7 @@ export default function BillingPage() {
                       ) : (
                         <span className={cn(
                           i === 1 && 'font-semibold text-foreground',
-                          i === 3 && 'font-semibold text-amber-600 dark:text-amber-400',
+                          i === 2 && 'font-semibold text-amber-600 dark:text-amber-400',
                         )}>
                           {v}
                         </span>
@@ -1007,12 +787,11 @@ export default function BillingPage() {
                 </div>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground mt-3">Semantic search, extended audit trail, advanced analytics, and team collaboration are available as add-ons on any paid plan.</p>
           </CardContent>
         </Card>
 
         {/* ========================================================= */}
-        {/* Enterprise CTA                                             */}
+        {/* Contact Sales CTA                                          */}
         {/* ========================================================= */}
         <Card className="bg-gradient-to-r from-amber-500/5 via-muted/50 to-muted/30 border-amber-500/20">
           <CardContent className="p-6">
@@ -1020,35 +799,70 @@ export default function BillingPage() {
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                    <Crown size={16} className="text-amber-500" aria-hidden="true" />
+                    <Shield size={16} className="text-amber-500" aria-hidden="true" />
                   </div>
-                  <p className="font-semibold text-lg">Enterprise Plan</p>
+                  <p className="font-semibold text-lg">Need something custom?</p>
                 </div>
                 <p className="text-sm text-muted-foreground mb-3">
-                  For organizations that need advanced security, compliance, and dedicated support.
+                  Volume pricing, custom retention policies, dedicated onboarding, or specific compliance requirements — let's talk.
                 </p>
-                <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                  {['Managed hosting', 'SSO / SAML', '99.9% SLA', 'White-label', 'Dedicated account manager', 'Custom integrations'].map(f => (
-                    <span key={f} className="flex items-center gap-1">
-                      <Check size={10} className="text-amber-500" aria-hidden="true" /> {f}
-                    </span>
-                  ))}
-                </div>
               </div>
               <div className="flex flex-col items-end gap-2 shrink-0">
-                <div className="text-right mb-1">
-                  <p className="text-2xl font-bold text-foreground">Custom</p>
-                  <p className="text-xs text-muted-foreground">pricing</p>
-                </div>
-                <a href="mailto:info@stryda.ai?subject=Enterprise%20Plan%20Inquiry">
-                  <Button className="bg-amber-500 hover:bg-amber-600 text-white transition-colors">
-                    <Mail size={14} aria-hidden="true" /> Contact Sales
-                  </Button>
-                </a>
+                <Button className="bg-amber-500 hover:bg-amber-600 text-white transition-colors" onClick={() => setShowEnterprise(true)}>
+                  <Mail size={14} aria-hidden="true" /> Contact Sales
+                </Button>
               </div>
             </div>
           </CardContent>
         </Card>
+
+      {/* Enterprise contact form */}
+      {showEnterprise && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="enterprise-title" onClick={() => setShowEnterprise(false)}>
+          <div className="bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-2 mb-4">
+              <Crown size={16} className="text-amber-500" aria-hidden="true" />
+              <h2 id="enterprise-title" className="font-semibold">Contact Sales</h2>
+            </div>
+            {enterpriseSubmitted ? (
+              <div className="text-center py-6">
+                <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-3">
+                  <Check size={20} className="text-emerald-500" aria-hidden="true" />
+                </div>
+                <p className="font-medium mb-1">We'll be in touch</p>
+                <p className="text-sm text-muted-foreground mb-4">Our sales team will reach out within 1 business day.</p>
+                <Button variant="outline" onClick={() => { setShowEnterprise(false); setEnterpriseSubmitted(false); }}>Close</Button>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground mb-4">Tell us about your needs and we'll follow up with a custom quote.</p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Company name</label>
+                    <input className="flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring" placeholder="Acme Corp" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Team size</label>
+                    <select className="flex h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm">
+                      <option>1-10</option><option>11-50</option><option>51-200</option><option>200+</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Anything specific you need?</label>
+                    <textarea className="flex w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring resize-none" rows={3} placeholder="SSO, custom integrations, compliance requirements..." />
+                  </div>
+                </div>
+                <div className="flex gap-2 mt-5">
+                  <Button className="flex-1 bg-amber-500 hover:bg-amber-600 text-white" onClick={() => setEnterpriseSubmitted(true)}>
+                    <Mail size={14} aria-hidden="true" /> Submit Request
+                  </Button>
+                  <Button variant="outline" className="flex-1" onClick={() => setShowEnterprise(false)}>Cancel</Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       </div>
     </div>

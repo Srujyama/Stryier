@@ -224,26 +224,26 @@ export default function WorkflowsPage() {
     <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
       <AiKeyGate>{null}</AiKeyGate>
       {/* Page header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
             <GitBranch size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Workflows</h1>
-            <p className="text-sm text-muted-foreground">Build, deploy, and manage your AI agent workflows</p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Workflows</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">Build, deploy, and manage your AI agent workflows</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {allFiltered.length > 0 && (
-            <Button variant="outline" onClick={handleExportWorkflows} className="gap-1.5">
-              <Download size={14} aria-hidden="true" /> Export ({allFiltered.length})
+            <Button variant="outline" size="sm" onClick={handleExportWorkflows} className="gap-1.5">
+              <Download size={14} aria-hidden="true" /> <span className="hidden sm:inline">Export</span> ({allFiltered.length})
             </Button>
           )}
-          <Button variant="outline" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
-            <Sparkles size={14} className="text-violet-400" aria-hidden="true" /> AI Copilot
+          <Button variant="outline" size="sm" onClick={() => { if (!guardDemo('use AI Copilot')) return; setShowCopilot(true); }} className="gap-1.5">
+            <Sparkles size={14} className="text-violet-400" aria-hidden="true" /> Copilot
           </Button>
-          <Button onClick={() => setShowCreate(true)}><Plus size={14} aria-hidden="true" /> New Workflow</Button>
+          <Button size="sm" onClick={() => setShowCreate(true)}><Plus size={14} aria-hidden="true" /> New Workflow</Button>
         </div>
       </div>
 
