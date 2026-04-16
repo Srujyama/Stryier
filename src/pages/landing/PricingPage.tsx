@@ -131,6 +131,7 @@ const FAQ = [
 ];
 
 export default function PricingPage() {
+  useEffect(() => { document.title = 'Pricing — Stryda'; return () => { document.title = 'Stryda — AI Agent Accountability Platform'; }; }, []);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [annual, setAnnual] = useState(true);
 

@@ -187,7 +187,7 @@ export default function NewUserOnboarding() {
               {[
                 { icon: GitBranch, label: 'workflow', desc: 'Chain AI steps, API calls, and logic into an automated pipeline that runs on a trigger or schedule.', route: '/workflows', color: 'text-violet-400' },
                 { icon: MessageSquare, label: 'chatbot', desc: 'Create a conversational AI widget you can embed on your site to answer questions or help users.', route: '/chatbots', color: 'text-cyan-400' },
-                { icon: Cpu, label: 'agent', desc: 'Build an autonomous AI that monitors events, makes decisions, and takes actions on its own.', route: '/agents', color: 'text-amber-400' },
+                { icon: Cpu, label: 'govern agents', desc: 'Register your Zapier, Make, or n8n agents and enforce policies, budgets, and approval gates.', route: '/connections/setup', color: 'text-amber-400' },
                 { icon: Table2, label: 'table', desc: 'Store and manage structured data that your workflows and agents can read and write to.', route: '/tables', color: 'text-emerald-400' },
                 { icon: FileText, label: 'form', desc: 'Build a form to collect input from users, then feed it into a workflow or table automatically.', route: '/forms', color: 'text-blue-400' },
                 { icon: Sparkles, label: 'AI copilot', desc: 'Describe what you want in plain English and let AI build the workflow for you.', route: '/workflows', color: 'text-pink-400' },

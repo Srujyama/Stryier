@@ -1,9 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
-import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../../components/common/Logo';
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import clsx from 'clsx';
 
 const links = [
   { to: '/features', label: 'Features' },
@@ -14,7 +12,6 @@ const links = [
 
 export default function LandingNav() {
   const location = useLocation();
-  const { guestLogin, loading } = useAuthStore();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -75,18 +72,17 @@ export default function LandingNav() {
             >
               Sign In
             </Link>
-            <button
-              onClick={() => guestLogin()}
-              disabled={loading}
-              className="text-[12px] px-4 py-[6px] rounded-md transition-all duration-200 disabled:opacity-50"
+            <Link
+              to="/login"
+              className="text-[12px] px-4 py-[6px] rounded-md transition-all duration-200"
               style={{
                 fontFamily: "'JetBrains Mono','Fira Code',monospace",
-                color: 'var(--lp-heading)',
-                border: '1px solid var(--lp-btn-ghost-border)',
+                color: '#fff',
+                background: 'var(--lp-heading)',
               }}
             >
-              {loading ? '...' : 'Try Demo'}
-            </button>
+              Sign Up Free
+            </Link>
           </div>
 
           <button
@@ -120,14 +116,9 @@ export default function LandingNav() {
               <Link to="/login" className="block px-4 py-3 text-sm rounded-md transition-colors" style={{ color: 'var(--lp-text)' }}>
                 Sign In
               </Link>
-              <button
-                onClick={() => guestLogin()}
-                disabled={loading}
-                className="w-full py-3 rounded-md text-sm transition-colors disabled:opacity-50"
-                style={{ color: 'var(--lp-heading)', border: '1px solid var(--lp-btn-ghost-border)' }}
-              >
-                {loading ? 'loading...' : 'Try Demo'}
-              </button>
+              <Link to="/login" className="block w-full py-3 rounded-md text-sm text-center transition-colors" style={{ color: '#fff', background: 'var(--lp-heading)' }}>
+                Sign Up Free
+              </Link>
             </div>
           </div>
         )}

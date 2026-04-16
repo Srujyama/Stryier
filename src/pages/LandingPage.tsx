@@ -20,6 +20,56 @@ function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?:
   return <div ref={ref} className={className} style={{ opacity: v ? 1 : 0, transform: v ? 'none' : 'translateY(8px)', transition: `opacity 0.4s ease ${d}ms, transform 0.4s ease ${d}ms` }}>{children}</div>;
 }
 
+function DeadlineCountdown() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
+  const colorado = new Date('2026-06-30T00:00:00').getTime();
+  const euAiAct = new Date('2026-08-02T00:00:00').getTime();
+  const daysTo = (target: number) => Math.max(0, Math.ceil((target - now) / 86400000));
+  const coloradoDays = daysTo(colorado);
+  if (coloradoDays > 0) return <><span className="h-stat-n">{coloradoDays} days</span><span className="h-stat-l">Colorado AI Act deadline</span></>;
+  const euDays = daysTo(euAiAct);
+  if (euDays > 0) return <><span className="h-stat-n">{euDays} days</span><span className="h-stat-l">EU AI Act deadline</span></>;
+  return <><span className="h-stat-n">Now</span><span className="h-stat-l">EU AI Act in effect</span></>;
+}
+
+const LEDGER_ROWS = [
+  {s:'authorized',agent:'Sales Outreach',action:'Sent follow-up email to 3 contacts',cost:'$0.04',t:'2m ago'},
+  {s:'blocked',agent:'Data Pipeline',action:'PII detected in CRM sync payload',cost:'$0.00',t:'4m ago'},
+  {s:'escalated',agent:'Support Bot',action:'Refund $847 — needs VP approval',cost:'$0.12',t:'11m ago'},
+  {s:'authorized',agent:'Report Gen',action:'Generated Q1 compliance report',cost:'$0.31',t:'18m ago'},
+  {s:'authorized',agent:'Onboarding AI',action:'Created workspace for new hire',cost:'$0.02',t:'24m ago'},
+  {s:'escalated',agent:'Contract Review',action:'Non-standard clause flagged',cost:'$0.08',t:'31m ago'},
+  {s:'authorized',agent:'Billing Bot',action:'Invoice #4821 sent to client',cost:'$0.01',t:'38m ago'},
+  {s:'blocked',agent:'HR Assistant',action:'SSN detected in onboarding form',cost:'$0.00',t:'45m ago'},
+];
+
+function AnimatedLedger() {
+  const [offset, setOffset] = useState(0);
+  useEffect(() => { const t = setInterval(() => setOffset(o => (o + 1) % LEDGER_ROWS.length), 3500); return () => clearInterval(t); }, []);
+  const visible = Array.from({length:6}, (_,i) => LEDGER_ROWS[(offset + i) % LEDGER_ROWS.length]);
+  return (
+    <div className="ui-table">
+      <div className="ui-thead">
+        <span className="ui-th ui-th-status">Status</span>
+        <span className="ui-th ui-th-agent">Agent</span>
+        <span className="ui-th ui-th-action">Action</span>
+        <span className="ui-th ui-th-cost">Cost</span>
+        <span className="ui-th ui-th-time">Time</span>
+      </div>
+      {visible.map((r,i)=>(
+        <div key={`${offset}-${i}`} className={`ui-row${i===0?' ui-row-new':''}`}>
+          <span className="ui-cell ui-th-status"><span className={`ui-status ui-s-${r.s}`}>{r.s}</span></span>
+          <span className="ui-cell ui-th-agent ui-agent-name">{r.agent}</span>
+          <span className="ui-cell ui-th-action ui-action-text">{r.action}</span>
+          <span className="ui-cell ui-th-cost ui-cost-text">{r.cost}</span>
+          <span className="ui-cell ui-th-time ui-time-text">{r.t}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function LandingPage() {
   return (
     <div className="lp" role="main">
@@ -41,7 +91,7 @@ export default function LandingPage() {
             <div className="h-stat-div"/>
             <div className="h-stat"><span className="h-stat-n">SHA-256</span><span className="h-stat-l">tamper-evident ledger</span></div>
             <div className="h-stat-div"/>
-            <div className="h-stat"><span className="h-stat-n">Jun 30</span><span className="h-stat-l">Colorado AI Act deadline</span></div>
+            <div className="h-stat"><DeadlineCountdown/></div>
           </div>
         </R>
         <R d={140}>
@@ -52,7 +102,7 @@ export default function LandingPage() {
         </R>
       </section>
 
-      {/* Product UI — Clean ledger view */}
+      {/* Product UI — Animated ledger view */}
       <section className="ui-s">
         <R>
           <div className="ui-frame" aria-hidden="true">
@@ -65,31 +115,7 @@ export default function LandingPage() {
               </div>
               <span className="ui-topbar-badge">Live</span>
             </div>
-            <div className="ui-table">
-              <div className="ui-thead">
-                <span className="ui-th ui-th-status">Status</span>
-                <span className="ui-th ui-th-agent">Agent</span>
-                <span className="ui-th ui-th-action">Action</span>
-                <span className="ui-th ui-th-cost">Cost</span>
-                <span className="ui-th ui-th-time">Time</span>
-              </div>
-              {[
-                {s:'authorized',agent:'Sales Outreach',action:'Sent follow-up email to 3 contacts',cost:'$0.04',t:'2m ago'},
-                {s:'blocked',agent:'Data Pipeline',action:'PII detected in CRM sync payload',cost:'$0.00',t:'4m ago'},
-                {s:'escalated',agent:'Support Bot',action:'Refund $847 — needs VP approval',cost:'$0.12',t:'11m ago'},
-                {s:'authorized',agent:'Report Gen',action:'Generated Q1 compliance report',cost:'$0.31',t:'18m ago'},
-                {s:'authorized',agent:'Onboarding AI',action:'Created workspace for new hire',cost:'$0.02',t:'24m ago'},
-                {s:'escalated',agent:'Contract Review',action:'Non-standard clause flagged',cost:'$0.08',t:'31m ago'},
-              ].map((r,i)=>(
-                <div key={i} className="ui-row">
-                  <span className={`ui-cell ui-th-status`}><span className={`ui-status ui-s-${r.s}`}>{r.s}</span></span>
-                  <span className="ui-cell ui-th-agent ui-agent-name">{r.agent}</span>
-                  <span className="ui-cell ui-th-action ui-action-text">{r.action}</span>
-                  <span className="ui-cell ui-th-cost ui-cost-text">{r.cost}</span>
-                  <span className="ui-cell ui-th-time ui-time-text">{r.t}</span>
-                </div>
-              ))}
-            </div>
+            <AnimatedLedger/>
           </div>
         </R>
       </section>
@@ -204,12 +230,12 @@ export default function LandingPage() {
       {/* Who we're for */}
       <section className="gap-s" style={{paddingTop:'2rem'}}>
         <R><h2 className="sec-h">Built for teams like yours</h2></R>
-        <R d={40}><p className="gap-sub">If you run AI automations on no-code platforms and need governance without a $150K budget or a data science team.</p></R>
+        <R d={40}><p className="gap-sub">If you run AI automations and need governance without a $150K budget or a data science team.</p></R>
         <div className="gap-grid">
           {[
-            { t: 'Ops teams on Zapier', d: 'You have 50+ Zaps running AI steps. You need to know what they cost, what data they touch, and whether they comply.', who: '', gap: '' },
-            { t: 'SMBs facing regulation', d: 'The Colorado AI Act (Jun 30) and EU AI Act (Aug 2) apply to you. You need authorization scopes, audit trails, and compliance reporting — without hiring a governance team.', who: '', gap: '' },
-            { t: 'IT generalists', d: 'You manage the AI stack but you are not a data scientist. You need governance that works without writing code.', who: '', gap: '' },
+            { t: 'Automation agencies', d: 'You build AI workflows for clients on Zapier, n8n, and Make. When something goes wrong your client asks for a log. Stryda gives you one.', who: '', gap: '' },
+            { t: 'AI-native startups', d: 'You are deploying autonomous agents and trying to close your first enterprise deal. Their security team will ask about governance. Stryda is your answer.', who: '', gap: '' },
+            { t: 'Regulated teams', d: 'The Colorado AI Act enforces June 30. EU AI Act enforces August 2. You need authorization scopes, audit trails, and compliance reporting before the deadline.', who: '', gap: '' },
           ].map((g,i)=>(
             <R key={g.t} d={i*50}>
               <div className="gap-card">
@@ -239,11 +265,10 @@ export default function LandingPage() {
               <tbody>
                 {([
                   ['Runtime policy enforcement', true, false, false, true, true],
-                  ['Enterprise platform coverage', true, false, true, true, false],
-                  ['No-code stack support', false, false, false, false, true],
+                  ['No-code platform support (Zapier/n8n/Make)', false, false, false, false, true],
                   ['Mid-execution approvals', false, false, false, false, true],
                   ['Per-run cost controls', false, false, false, false, true],
-                  ['Kill switches', true, false, false, true, true],
+                  ['Emergency agent shutdown', true, false, false, true, true],
                   ['Compliance frameworks', false, true, false, false, true],
                   ['Bias/fairness auditing', false, true, false, false, false],
                   ['Shadow AI discovery', true, false, true, false, true],
@@ -347,6 +372,8 @@ const CSS = `
 .ui-row{display:flex;padding:0 16px;border-bottom:1px solid #f5f3ef;transition:background 0.1s}
 .ui-row:last-child{border-bottom:none}
 .ui-row:hover{background:#fafaf8}
+.ui-row-new{animation:rowSlideIn 0.4s ease-out}
+@keyframes rowSlideIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 .ui-cell{padding:10px 0;display:flex;align-items:center}
 .ui-th-status{width:90px;flex-shrink:0}
 .ui-th-agent{width:120px;flex-shrink:0}

@@ -231,7 +231,7 @@ export default function WorkflowsPage() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Workflows</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground">Build, deploy, and manage your AI agent workflows</p>
+            <p className="text-xs sm:text-sm text-muted-foreground">Build, deploy, and manage your AI workflows</p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -405,7 +405,7 @@ export default function WorkflowsPage() {
           <GitBranch size={48} className="text-muted-foreground/20 mx-auto mb-4" aria-hidden="true" />
           <h3 className="text-lg font-semibold mb-2">No workflows yet</h3>
           <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-            Create your first AI agent workflow to automate tasks across your apps
+            Create your first AI workflow to automate tasks across your apps
           </p>
           <Button onClick={() => setShowCreate(true)}><Plus size={14} aria-hidden="true" /> Create Workflow</Button>
         </div>

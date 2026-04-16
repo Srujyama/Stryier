@@ -39,8 +39,7 @@ const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'));
 const ConnectionsPage = lazyLoad(() => import('./pages/ConnectionsPage'));
 const ChatbotsPage = lazyLoad(() => import('./pages/ChatbotsPage'));
 const ChatbotEditorPage = lazyLoad(() => import('./pages/ChatbotEditorPage'));
-const AgentsPage = lazyLoad(() => import('./pages/AgentsPage'));
-const AgentEditorPage = lazyLoad(() => import('./pages/AgentEditorPage'));
+// Agent builder removed — Stryda governs external agents, not builds them
 const TablesPage = lazyLoad(() => import('./pages/TablesPage'));
 const TableEditorPage = lazyLoad(() => import('./pages/TableEditorPage'));
 const FormsPage = lazyLoad(() => import('./pages/FormsPage'));
@@ -151,7 +150,7 @@ export default function App() {
               <Route path="settings" element={<SettingsPage />} />
               <Route path="connections" element={<ConnectionsPage />} />
               <Route path="chatbots" element={<ChatbotsPage />} />
-              <Route path="agents" element={<AgentsPage />} />
+              {/* Agent builder removed — governance routes kept below */}
               <Route path="tables" element={<TablesPage />} />
               <Route path="forms" element={<FormsPage />} />
               <Route path="audit" element={<AuditPage />} />
@@ -180,7 +179,7 @@ export default function App() {
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
             <Route path="/chatbots/:id" element={<ProtectedRoute><ChatbotEditorPage /></ProtectedRoute>} />
-            <Route path="/agents/:id" element={<ProtectedRoute><AgentEditorPage /></ProtectedRoute>} />
+            {/* Agent editor removed — Stryda governs external agents */}
             <Route path="/tables/:id" element={<ProtectedRoute><TableEditorPage /></ProtectedRoute>} />
             <Route path="/forms/:id" element={<ProtectedRoute><FormBuilderPage /></ProtectedRoute>} />
 

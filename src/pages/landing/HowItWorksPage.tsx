@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { useAuthStore } from '../../stores/authStore';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight, ScrollText, Shield, Eye, FileText,
@@ -40,7 +39,6 @@ const USE_CASES = [
 ];
 
 export default function HowItWorksPage() {
-  const { guestLogin, loading } = useAuthStore();
   return (
     <div className="lp" role="main">
       <style>{CSS}</style>
@@ -90,7 +88,7 @@ export default function HowItWorksPage() {
         <R>
           <h2 className="sec-h">See governance in action.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <button onClick={() => guestLogin()} disabled={loading} className="btn-p" aria-label={loading ? 'Loading demo' : 'Try the live demo'}>{loading ? 'Loading...' : 'Try the live demo'} <ArrowRight size={14} aria-hidden="true" /></button>
+            <Link to="/login" className="btn-p" aria-label="Sign up for free">Sign Up Free <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
         </R>
       </section>
