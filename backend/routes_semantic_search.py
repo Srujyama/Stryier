@@ -21,7 +21,7 @@ from models import (
     User, AuditLog, AccountabilityLedger, Agent, Workflow,
     GovernancePolicy, new_id,
 )
-from auth import get_current_user
+from auth import get_current_user_or_api_key as get_current_user
 from vector_service import _get_embedding, _fallback_embedding, get_index, EMBEDDING_DIM
 
 logger = logging.getLogger(__name__)

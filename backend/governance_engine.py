@@ -11,6 +11,7 @@ Target: sub-100ms for the authorization check path.
 import hashlib
 import json
 import logging
+import os
 import time
 import fnmatch
 from datetime import datetime, timezone, timedelta
@@ -475,6 +476,17 @@ async def evaluate_action(
     scope_id = None
     policy_id = None
 
+    # ── 0. Server-side cost validation ──
+    # If caller provides tokens but zero cost, compute a floor estimate.
+    # Prevents malicious callers from bypassing cost caps by sending cost_estimate=0.
+    if cost_estimate == 0.0 and tokens > 0:
+        # Conservative estimate: $0.003 per 1K tokens (avg across models)
+        cost_estimate = (tokens / 1000) * 0.003
+        logger.debug(f"Cost estimate was 0 with {tokens} tokens — set floor to ${cost_estimate:.4f}")
+    # Hard cap: no single action can exceed $10,000
+    if cost_estimate > 10_000:
+        cost_estimate = 10_000.0
+
     # ── 1. Look up agent ──
     agent_name = ""
     agent_scope_id = None
@@ -737,13 +749,46 @@ async def evaluate_action(
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
             )
 
+    # ── 8. Reputation-based enforcement ──
+    # Low-reputation agents face stricter governance: "new" agents with high-cost
+    # actions require human approval even if the scope says auto_approve.
+    if agent and permission == "auto_approve":
+        tier = getattr(agent, "reputation_tier", "new")
+        score = getattr(agent, "compliance_score", 100)
+        if tier == "new" and cost_estimate > 1.0:
+            result = "escalated"
+            reason = f"New agent (tier={tier}) with action cost ${cost_estimate:.2f} > $1.00 requires human approval until trust is established"
+            escalation_id = await _create_escalation(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                reason, new_id(),
+            )
+            return await _finalize(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                result, reason, scope_id, policy_id, cost_estimate, tokens,
+                model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            )
+        if score < 70:
+            result = "escalated"
+            reason = f"Agent compliance score ({score}) is below 70 — all actions require human approval"
+            escalation_id = await _create_escalation(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                reason, new_id(),
+            )
+            return await _finalize(
+                db, user_id, agent_id, agent_name, action_type, action_detail,
+                result, reason, scope_id, policy_id, cost_estimate, tokens,
+                model, source_platform, ip_address, start_time, escalation_id,
+                agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            )
+
     # auto_approve — action is authorized (passed scope rules + all policies)
     result, reason = "authorized", "Action approved by scope rule"
     return await _finalize(
         db, user_id, agent_id, agent_name, action_type, action_detail,
         result, reason, scope_id, policy_id, cost_estimate, tokens,
         model, source_platform, ip_address, start_time, escalation_id,
-        agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+        agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
     )
 
 
@@ -765,6 +810,40 @@ async def _get_required_approvals(db: AsyncSession, user_id: str) -> int:
         if gov_sub.features.get("multi_approver"):
             return 2
     return 1
+
+
+async def _send_escalation_with_retry(
+    to_email: str,
+    agent_name: str,
+    action_type: str,
+    action_summary: str,
+    escalation_id: str,
+    base_url: str,
+    max_retries: int = 3,
+):
+    """Send escalation email with exponential backoff retry."""
+    import asyncio
+    from governance_emails import send_escalation_email
+
+    for attempt in range(max_retries):
+        try:
+            await send_escalation_email(
+                to_emails=[to_email],
+                agent_name=agent_name,
+                action_type=action_type,
+                action_summary=action_summary,
+                escalation_id=escalation_id,
+                approve_url=f"{base_url}/approvals?escalation={escalation_id}",
+                reject_url=f"{base_url}/approvals?escalation={escalation_id}&action=reject",
+            )
+            logger.info(f"Escalation email sent to {to_email} for escalation {escalation_id[:8]}")
+            return
+        except Exception as e:
+            wait = 2 ** attempt  # 1s, 2s, 4s
+            logger.warning(f"Escalation email attempt {attempt+1}/{max_retries} failed: {e}. Retrying in {wait}s.")
+            if attempt < max_retries - 1:
+                await asyncio.sleep(wait)
+    logger.error(f"Escalation email FAILED after {max_retries} attempts for escalation {escalation_id[:8]}")
 
 
 async def _create_escalation(
@@ -798,7 +877,7 @@ async def _create_escalation(
     )
     db.add(escalation)
 
-    # Send escalation email notification (fire-and-forget, don't block governance decision)
+    # Send escalation email notification with retry (don't block governance decision)
     try:
         user_result = await db.execute(select(User).where(User.id == user_id))
         user_obj = user_result.scalar_one_or_none()
@@ -806,20 +885,19 @@ async def _create_escalation(
             import asyncio
             from governance_emails import send_escalation_email
             action_summary = json.dumps(action_detail, default=str)[:200] if action_detail else reason
-            base_url = "https://stryda.ai"
+            base_url = os.environ.get("FRONTEND_URL", "https://stryda.ai")
             asyncio.create_task(
-                send_escalation_email(
-                    to_emails=[user_obj.email],
+                _send_escalation_with_retry(
+                    to_email=user_obj.email,
                     agent_name=agent_name or agent_id,
                     action_type=action_type,
                     action_summary=action_summary,
                     escalation_id=esc_id,
-                    approve_url=f"{base_url}/approvals?escalation={esc_id}",
-                    reject_url=f"{base_url}/approvals?escalation={esc_id}&action=reject",
+                    base_url=base_url,
                 )
             )
     except Exception as e:
-        logger.warning(f"Failed to send escalation email: {e}")
+        logger.warning(f"Failed to queue escalation email: {e}")
 
     return esc_id
 

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import User, AccountabilityLedger, AuditLog, new_id
-from auth import get_current_user
+from auth import get_current_user_or_api_key as get_current_user
 from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
