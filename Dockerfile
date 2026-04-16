@@ -1,5 +1,5 @@
 # ── Stage 1: Build React frontend with pnpm ──
-FROM node:20-slim AS frontend
+FROM public.ecr.aws/docker/library/node:20-slim AS frontend
 RUN corepack enable && corepack prepare pnpm@latest --activate
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
@@ -10,7 +10,7 @@ COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.jso
 RUN pnpm run build
 
 # ── Stage 2: Python backend + serve built frontend ──
-FROM python:3.11-slim
+FROM public.ecr.aws/docker/library/python:3.11-slim
 WORKDIR /app
 
 # Install Python deps
