@@ -163,6 +163,30 @@ export default function ConnectionsSetupPage() {
     }
   };
 
+  const handleConnect = async () => {
+    if (!platform) return;
+    setLoading(true);
+    setError('');
+    try {
+      const config: Record<string, unknown> = { setup_wizard: true };
+      if (platform === 'n8n' && n8nBaseUrl) config.base_url = n8nBaseUrl;
+      if (platform === 'make') config.zone = makeZone;
+      await authedFetch(`/api/governance/connections/${platform}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          access_token: apiKey || undefined,
+          config,
+        }),
+      });
+      // Refresh instructions to get the real webhook URL
+      await fetchInstructions(platform);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to connect. Check your API key.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleBack = () => {
     if (step === 'connect') {
       setStep('choose');
@@ -255,30 +279,39 @@ export default function ConnectionsSetupPage() {
               </div>
             ) : instructions ? (
               <>
-                {/* Webhook URL */}
-                <Card className="bg-card border-border">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-sm text-foreground">Your Webhook URL</CardTitle>
-                    <CardDescription className="text-xs text-muted-foreground">
-                      Use this URL in your {instructions.name} configuration.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 text-xs bg-zinc-950 border border-border rounded-lg px-3 py-2.5 text-emerald-400 font-mono overflow-x-auto">
-                        {instructions.webhook_url}
-                      </code>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="shrink-0 border-zinc-700 bg-muted hover:bg-zinc-700 text-foreground"
-                        onClick={() => handleCopy(instructions.webhook_url)}
-                      >
-                        {copied ? <Check size={12} /> : <Copy size={12} />}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                {/* Webhook URL — only show when connected with a real URL */}
+                {instructions.connected && instructions.webhook_url && !instructions.webhook_url.includes('<') ? (
+                  <Card className="bg-card border-border">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-sm text-foreground">Your Webhook URL</CardTitle>
+                      <CardDescription className="text-xs text-muted-foreground">
+                        Use this URL in your {platformInfo?.name || platform} configuration. This is your unique governance endpoint.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 text-xs bg-zinc-950 border border-border rounded-lg px-3 py-2.5 text-emerald-400 font-mono overflow-x-auto">
+                          {instructions.webhook_url}
+                        </code>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0 border-zinc-700 bg-muted hover:bg-zinc-700 text-foreground"
+                          onClick={() => handleCopy(instructions.webhook_url)}
+                        >
+                          {copied ? <Check size={12} /> : <Copy size={12} />}
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card className="bg-card border-border border-dashed">
+                    <CardContent className="py-6 text-center">
+                      <p className="text-sm font-medium text-foreground mb-1">Connect your platform to generate a webhook URL</p>
+                      <p className="text-xs text-muted-foreground">Enter your API key below and click Connect. Your unique governance webhook URL will appear here.</p>
+                    </CardContent>
+                  </Card>
+                )}
 
                 {/* API Key + Platform Config */}
                 <Card className="bg-card border-border">
@@ -332,6 +365,14 @@ export default function ConnectionsSetupPage() {
                         </select>
                       </div>
                     )}
+                    {/* Connect button */}
+                    <Button
+                      onClick={handleConnect}
+                      disabled={loading || (!apiKey && platform !== 'zapier')}
+                      className="w-full mt-2"
+                    >
+                      {loading ? 'Connecting...' : instructions?.connected ? 'Reconnect' : 'Connect & Generate Webhook URL'}
+                    </Button>
                   </CardContent>
                 </Card>
 

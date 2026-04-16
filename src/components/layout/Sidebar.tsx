@@ -66,7 +66,6 @@ const sections: SectionDef[] = [
     items: [
       { to: '/connections/setup', icon: Plug, label: 'Platforms' },
       { to: '/agents/new', icon: Globe, label: 'Register Agent' },
-      { to: '/connections', icon: ArrowLeftRight, label: 'Integrations' },
     ],
   },
   {

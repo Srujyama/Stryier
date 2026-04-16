@@ -34,7 +34,8 @@ const ApprovalsPage = lazyLoad(() => import('./pages/ApprovalsPage'));
 const CostControlPage = lazyLoad(() => import('./pages/CostControlPage'));
 const MemoryPage = lazyLoad(() => import('./pages/MemoryPage'));
 const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'));
-const ConnectionsPage = lazyLoad(() => import('./pages/ConnectionsPage'));
+// ARCHIVED — old workflow builder integrations (220+ apps), not governance
+// const ConnectionsPage = lazyLoad(() => import('./pages/ConnectionsPage'));
 const AuditPage = lazyLoad(() => import('./pages/AuditPage'));
 const BillingPage = lazyLoad(() => import('./pages/BillingPage'));
 const PoliciesPage = lazyLoad(() => import('./pages/PoliciesPage'));
@@ -155,7 +156,7 @@ export default function App() {
               <Route path="costs" element={<CostControlPage />} />
               <Route path="memory" element={<MemoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
-              <Route path="connections" element={<ConnectionsPage />} />
+              {/* ARCHIVED — old workflow builder integrations page */}
               <Route path="audit" element={<AuditPage />} />
               <Route path="billing" element={<BillingPage />} />
               <Route path="policies" element={<PoliciesPage />} />
