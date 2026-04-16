@@ -129,7 +129,9 @@ export default function FeaturesPage() {
 }
 
 const CSS = `
-.lp{background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
+.lp{
+  --lp-bg:#FAFAF8;--lp-card-bg:#FFFFFF;--lp-heading:#0C0B09;--lp-text:#3A3832;--lp-subtle:#6B6960;--lp-border:#DDDBD2;--lp-btn-primary-bg:#0C0B09;--lp-btn-primary-text:#FAFAF8;
+  background:var(--lp-bg);color:var(--lp-text);font-family:'DM Sans',system-ui,sans-serif}
 
 /* Buttons */
 .btn-p{display:inline-flex;align-items:center;gap:6px;background:var(--lp-btn-primary-bg);color:var(--lp-btn-primary-text);font-weight:500;font-size:13px;padding:10px 22px;border-radius:8px;border:none;cursor:pointer;font-family:inherit;transition:all 0.2s;box-shadow:0 1px 2px rgba(0,0,0,0.06);text-decoration:none}
@@ -158,11 +160,12 @@ const CSS = `
 
 /* Platform caps */
 .fp-caps{max-width:1080px;margin:0 auto;padding:3rem 2rem}
-.fp-caps-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--lp-border);border-radius:10px;overflow:hidden}
+.fp-caps-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:none}
+.fp-caps-grid>div{display:flex}
 @media(max-width:600px){.fp-caps-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:400px){.fp-caps-grid{grid-template-columns:1fr}}
-.fp-cap{background:var(--lp-card-bg);padding:14px 12px;transition:background 0.15s}
-.fp-cap:hover{background:var(--lp-bg)}
+.fp-cap{background:var(--lp-card-bg);padding:16px 14px;transition:all 0.15s;border-radius:10px;border:1px solid var(--lp-border);width:100%;display:flex;flex-direction:column}
+.fp-cap:hover{border-color:var(--lp-subtle);box-shadow:0 2px 8px rgba(0,0,0,0.04)}
 .fp-cap-icon{color:var(--lp-subtle);margin-bottom:6px}
 .fp-cap-t{font-size:12px;font-weight:600;color:var(--lp-heading);margin-bottom:2px}
 .fp-cap-d{font-size:11px;color:var(--lp-text);line-height:1.45}

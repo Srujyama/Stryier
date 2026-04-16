@@ -231,7 +231,7 @@ export default function LandingPage() {
       <section className="gap-s" style={{paddingTop:'2rem'}}>
         <R><h2 className="sec-h">Built for teams like yours</h2></R>
         <R d={40}><p className="gap-sub">If you run AI automations and need governance without a $150K budget or a data science team.</p></R>
-        <div className="gap-grid">
+        <div className="teams-grid">
           {[
             { t: 'Automation agencies', d: 'You build AI workflows for clients on Zapier, n8n, and Make. When something goes wrong your client asks for a log. Stryda gives you one.', who: '', gap: '' },
             { t: 'AI-native startups', d: 'You are deploying autonomous agents and trying to close your first enterprise deal. Their security team will ask about governance. Stryda is your answer.', who: '', gap: '' },
@@ -313,8 +313,8 @@ const CSS = `
   --lp-bg:#FAFAF8;
   --lp-card-bg:#FFFFFF;
   --lp-heading:#0C0B09;
-  --lp-text:#4A4840;
-  --lp-subtle:#8C8A84;
+  --lp-text:#3A3832;
+  --lp-subtle:#6B6960;
   --lp-border:#DDDBD2;
   --lp-btn-primary-bg:#0C0B09;
   --lp-btn-primary-text:#FAFAF8;
@@ -415,6 +415,11 @@ const CSS = `
 @media(max-width:700px){.gap-grid{grid-template-columns:1fr}}
 
 /* Pillars */
+/* Teams grid — 3 cols centered */
+.teams-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:900px;margin:0 auto}
+.teams-grid>div{display:flex}
+@media(max-width:700px){.teams-grid{grid-template-columns:1fr}}
+
 .p-s{max-width:1080px;margin:0 auto;padding:1rem 1.25rem 3rem;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:none}
 @media(min-width:640px){.p-s{padding:1.5rem 2rem 4rem}}
 .p-s>div{display:flex}
