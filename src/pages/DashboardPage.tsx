@@ -43,9 +43,14 @@ interface LedgerEntry {
   id: string;
   agent_name: string;
   action_type: string;
-  result: 'AUTHORIZED' | 'ESCALATED' | 'DENIED' | string;
+  authorization_result: string;
+  authorization_reason: string;
+  result: string;
   cost: number;
+  cost_usd: number;
+  created_at: string;
   timestamp: string;
+  duration_ms: number;
 }
 
 /* ── Helpers ── */
@@ -185,9 +190,9 @@ function BreakdownBar({ label, value }: { label: string; value: number }) {
 
 function LedgerRow({ entry, isNew }: { entry: LedgerEntry; isNew?: boolean }) {
   const resultVariant =
-    entry.result === 'AUTHORIZED' ? 'success' :
-    entry.result === 'ESCALATED' ? 'warning' :
-    entry.result === 'DENIED' ? 'destructive' :
+    entry.result === 'authorized' ? 'success' :
+    entry.result === 'escalated' ? 'warning' :
+    entry.result === 'denied' ? 'destructive' :
     'secondary';
 
   return (
@@ -198,10 +203,10 @@ function LedgerRow({ entry, isNew }: { entry: LedgerEntry; isNew?: boolean }) {
       <div className="mr-3">
         <div className={cn(
           'w-2 h-2 rounded-full',
-          entry.result === 'AUTHORIZED' && 'bg-emerald-500',
-          entry.result === 'ESCALATED' && 'bg-amber-500',
-          entry.result === 'DENIED' && 'bg-red-500',
-          !['AUTHORIZED', 'ESCALATED', 'DENIED'].includes(entry.result) && 'bg-muted-foreground',
+          entry.result === 'authorized' && 'bg-emerald-500',
+          entry.result === 'escalated' && 'bg-amber-500',
+          entry.result === 'denied' && 'bg-red-500',
+          !['authorized', 'escalated', 'denied'].includes(entry.result) && 'bg-muted-foreground',
         )} />
       </div>
       <div className="flex-1 min-w-0">
@@ -213,9 +218,9 @@ function LedgerRow({ entry, isNew }: { entry: LedgerEntry; isNew?: boolean }) {
       </div>
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <Badge variant={resultVariant} className="text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full font-medium">
-          {entry.result}
+          {entry.result === 'authorized' ? 'Allowed' : entry.result === 'denied' ? 'Blocked' : entry.result === 'escalated' ? 'Escalated' : entry.result.replace(/_/g, ' ')}
         </Badge>
-        <span className="text-[10px] text-muted-foreground/50 w-10 sm:w-12 text-right hidden sm:inline">{relativeTime(entry.timestamp)}</span>
+        <span className="text-[10px] text-muted-foreground/50 w-10 sm:w-12 text-right hidden sm:inline">{relativeTime(entry.timestamp || entry.created_at)}</span>
       </div>
     </div>
   );
@@ -263,7 +268,12 @@ export default function DashboardPage() {
       if (ledgerData.status === 'fulfilled') {
         const raw = ledgerData.value;
         const entries = Array.isArray(raw) ? raw : (raw as Record<string, unknown>)?.entries;
-        setLedger(Array.isArray(entries) ? entries : []);
+        setLedger((Array.isArray(entries) ? entries : []).map((e: LedgerEntry) => ({
+          ...e,
+          result: e.result ?? e.authorization_result ?? 'denied',
+          cost: e.cost ?? e.cost_usd ?? 0,
+          timestamp: e.timestamp ?? e.created_at ?? '',
+        })));
       }
       if (escData.status === 'fulfilled') {
         const raw = escData.value;
@@ -292,7 +302,13 @@ export default function DashboardPage() {
   const fetchLedgerLive = useCallback(async () => {
     try {
       const raw = await apiFetch<LedgerEntry[] | { entries: LedgerEntry[] }>('/api/governance/ledger/live');
-      const data = Array.isArray(raw) ? raw : (raw as { entries: LedgerEntry[] })?.entries ?? [];
+      const rawData = Array.isArray(raw) ? raw : (raw as { entries: LedgerEntry[] })?.entries ?? [];
+      const data = rawData.map((e: LedgerEntry) => ({
+        ...e,
+        result: e.result ?? e.authorization_result ?? 'denied',
+        cost: e.cost ?? e.cost_usd ?? 0,
+        timestamp: e.timestamp ?? e.created_at ?? '',
+      }));
       if (data && data.length > 0) {
         setLedger((prev) => {
           const prevIds = new Set(prev.map(e => e.id));
