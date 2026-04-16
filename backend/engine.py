@@ -371,6 +371,50 @@ async def _walk_nodes(
                 await db.commit()
                 return
 
+        # ── Governance policy checks before AI nodes ──
+        if node_type in ("ai_action", "ai_decision", "ai_transform"):
+            try:
+                from governance_engine import evaluate_policies
+                policy_result = await evaluate_policies(
+                    db=db,
+                    user_id=workflow.user_id,
+                    agent_id=workflow.id,  # Use workflow ID as the "agent" for policy scoping
+                    action_type=f"workflow.{node_type}",
+                    action_detail={
+                        "node_id": node_id,
+                        "node_label": node_data.get("label", ""),
+                        "model": node_data.get("model", ""),
+                        "workflow_id": workflow.id,
+                        "workflow_name": workflow.name,
+                    },
+                    cost_estimate=node_data.get("estimated_cost", 0.01),
+                    system_type="workflow",
+                )
+                if policy_result:
+                    if policy_result["result"] == "denied":
+                        node_results[node_id] = {
+                            "status": "blocked",
+                            "result": {"error": policy_result["reason"], "policy": policy_result.get("policy_name")},
+                        }
+                        run.status = "failed"
+                        run.output_data = {"message": f"Governance policy blocked execution: {policy_result['reason']}"}
+                        run.completed_at = datetime.now(timezone.utc)
+                        run.node_results = node_results
+                        await db.commit()
+                        return
+                    elif policy_result["result"] == "escalated":
+                        node_results[node_id] = {
+                            "status": "pending_approval",
+                            "result": {"reason": policy_result["reason"], "policy": policy_result.get("policy_name")},
+                        }
+                        run.status = "waiting_approval"
+                        run.current_node = node_id
+                        run.node_results = node_results
+                        await db.commit()
+                        return  # Paused for governance approval
+            except Exception as e:
+                logger.warning(f"Governance policy check failed (non-blocking): {e}")
+
         # ── Execute the node (with retry policy for failures) ──
         try:
             if retry_policy.get("max_retries", 0) > 0:

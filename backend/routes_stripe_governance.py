@@ -251,24 +251,8 @@ async def create_checkout(
 
     base_url = _validate_redirect_url(body.base_url)
 
-    # If Stripe is not configured, return a mock URL for frontend development
     if not STRIPE_SECRET_KEY:
-        logger.warning("STRIPE_SECRET_KEY not set — returning mock checkout URL")
-        # Still update the subscription in the DB for demo purposes
-        sub = await _get_or_create_gov_sub(db, user.id)
-        limits = _plan_limits(body.plan_id)
-        sub.plan = body.plan_id
-        sub.status = "active"
-        sub.ai_system_limit = limits["ai_system_limit"]
-        sub.scope_limit = limits["scope_limit"]
-        sub.audit_retention_days = limits["audit_retention_days"]
-        sub.features = GOVERNANCE_PLANS[body.plan_id].get("features", {})
-        sub.updated_at = datetime.now(timezone.utc)
-        await db.commit()
-        return {
-            "url": f"{base_url}/billing?session_id=mock_session&plan={body.plan_id}",
-            "mock": True,
-        }
+        raise HTTPException(status_code=500, detail="Stripe is not configured. Set STRIPE_SECRET_KEY env var.")
 
     import stripe
     stripe.api_key = STRIPE_SECRET_KEY
@@ -299,14 +283,22 @@ async def create_checkout(
     cancel_url = f"{base_url}/billing?canceled=true"
 
     try:
-        session = stripe.checkout.Session.create(
-            customer=customer_id,
-            mode="subscription",
-            line_items=[{"price": price_id, "quantity": 1}],
-            success_url=success_url,
-            cancel_url=cancel_url,
-            metadata={"product": "governance", "plan": body.plan_id, "user_id": user.id},
-        )
+        checkout_params: dict = {
+            "customer": customer_id,
+            "mode": "subscription",
+            "line_items": [{"price": price_id, "quantity": 1}],
+            "success_url": success_url,
+            "cancel_url": cancel_url,
+            "allow_promotion_codes": True,
+            "metadata": {"product": "governance", "plan": body.plan_id, "user_id": user.id},
+        }
+
+        # Starter plan gets a 14-day free trial — no card required
+        if body.plan_id == "starter":
+            checkout_params["subscription_data"] = {"trial_period_days": 14}
+            checkout_params["payment_method_collection"] = "if_required"
+
+        session = stripe.checkout.Session.create(**checkout_params)
         return {"url": session.url}
     except Exception as e:
         logger.error(f"Governance checkout failed: {e}", exc_info=True)
@@ -480,7 +472,7 @@ async def create_governance_portal(
         raise HTTPException(status_code=400, detail="No billing account found. Subscribe to a governance plan first.")
 
     if not STRIPE_SECRET_KEY:
-        return {"url": "https://stryda.ai/billing?mock_portal=true", "mock": True}
+        raise HTTPException(status_code=500, detail="Stripe is not configured. Set STRIPE_SECRET_KEY env var.")
 
     import stripe
     stripe.api_key = STRIPE_SECRET_KEY
