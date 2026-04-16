@@ -64,7 +64,17 @@ const CAPS = [
 ];
 
 export default function FeaturesPage() {
-  useEffect(() => { document.title = 'Features — Stryda AI Agent Governance'; return () => { document.title = 'Stryda — AI Agent Accountability Platform'; }; }, []);
+  useEffect(() => {
+    document.title = 'Features — Stryda AI Agent Governance';
+    // Scroll to hash after content loads
+    if (window.location.hash) {
+      setTimeout(() => {
+        const el = document.querySelector(window.location.hash);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 300);
+    }
+    return () => { document.title = 'Stryda — AI Agent Accountability Platform'; };
+  }, []);
   return (
     <div className="lp" role="main">
       <style>{CSS}</style>
@@ -81,7 +91,7 @@ export default function FeaturesPage() {
       <section className="fp-rows">
         {FEATURES.map((f, i) => (
           <R key={f.title} d={i * 40}>
-            <div className="fp-row">
+            <div className="fp-row" id={f.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}>
               <div className="fp-row-icon"><f.icon size={18} aria-hidden="true" /></div>
               <div className="fp-row-body">
                 <h3 className="fp-row-t">{f.title}</h3>
@@ -98,12 +108,12 @@ export default function FeaturesPage() {
       </section>
 
       {/* Platform capabilities */}
-      <section className="fp-caps">
+      <section className="fp-caps" id="platform-capabilities">
         <R><h2 className="sec-h">Platform capabilities</h2></R>
         <div className="fp-caps-grid">
           {CAPS.map((c, i) => (
             <R key={c.t} d={i * 25}>
-              <div className="fp-cap">
+              <div className="fp-cap" id={c.t.toLowerCase().replace(/[^a-z0-9]+/g, '-')}>
                 <c.icon size={15} className="fp-cap-icon" aria-hidden="true" />
                 <div className="fp-cap-t">{c.t}</div>
                 <div className="fp-cap-d">{c.d}</div>
