@@ -473,7 +473,7 @@ async def _seed_guest_data(user_id: str, db: AsyncSession):
             run = WorkflowRun(
                 workflow_id=wf.id,
                 status=status,
-                current_node_id=tmpl["canvas_data"]["nodes"][-1]["id"] if status == "completed" else tmpl["canvas_data"]["nodes"][2]["id"],
+                current_node_id=tmpl["canvas_data"]["nodes"][-1]["id"] if status == "completed" else tmpl["canvas_data"]["nodes"][min(2, len(tmpl["canvas_data"]["nodes"]) - 1)]["id"],
                 input_data={"source": "demo", "ticket_id": f"TK-{random.randint(1000, 9999)}"},
                 output_data={"result": "processed"} if status == "completed" else {},
                 node_results={},
@@ -502,10 +502,10 @@ async def _seed_guest_data(user_id: str, db: AsyncSession):
             if status == "paused_hitl":
                 approval = Approval(
                     run_id=run.id,
-                    node_id=tmpl["canvas_data"]["nodes"][2]["id"],
+                    node_id=tmpl["canvas_data"]["nodes"][min(2, len(tmpl["canvas_data"]["nodes"]) - 1)]["id"],
                     reason="hitl_gate",
                     context_data={
-                        "node_label": tmpl["canvas_data"]["nodes"][2]["data"]["label"],
+                        "node_label": tmpl["canvas_data"]["nodes"][min(2, len(tmpl["canvas_data"]["nodes"]) - 1)]["data"]["label"],
                         "workflow_name": tmpl["name"],
                         "accumulated_context": {
                             "ticket_id": f"TK-{random.randint(1000, 9999)}",

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -247,6 +248,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newEntryIds, setNewEntryIds] = useState<Set<string>>(new Set());
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const ledgerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const navigate = useNavigate();
 
@@ -296,6 +298,7 @@ export default function DashboardPage() {
       setError((e as Error).message ?? 'Failed to load dashboard');
     } finally {
       setLoading(false);
+      setLastRefreshed(new Date());
     }
   }, []);
 
@@ -344,7 +347,7 @@ export default function DashboardPage() {
       body: JSON.stringify({ notes }),
     });
     setEscalations((prev) => prev.filter(e => e.id !== id));
-    // Refresh dashboard counts
+    toast({ title: 'Escalation approved', variant: 'success' });
     try {
       const d = await apiFetch<GovernanceDashboard>('/api/governance/dashboard');
       if (d) setDashboard(d);
@@ -357,6 +360,7 @@ export default function DashboardPage() {
       body: JSON.stringify({ notes }),
     });
     setEscalations((prev) => prev.filter(e => e.id !== id));
+    toast({ title: 'Escalation rejected', variant: 'warning' });
     try {
       const d = await apiFetch<GovernanceDashboard>('/api/governance/dashboard');
       if (d) setDashboard(d);
@@ -465,6 +469,31 @@ export default function DashboardPage() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-12 max-w-7xl mx-auto animate-fade-in">
+      {/* ── System Status Banner ── */}
+      {!isNewAccount && (score < 50 || pendingEscalations > 5) && (
+        <div className={cn(
+          'flex items-center gap-3 px-4 py-3 rounded-xl mb-4 animate-fade-in text-sm',
+          score < 50
+            ? 'bg-red-500/10 border border-red-500/20 text-red-800 dark:text-red-200'
+            : 'bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200',
+        )}>
+          <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+          <span className="flex-1">
+            {score < 50
+              ? 'Your governance score is below 50. Consider adding policies and connecting platforms to improve coverage.'
+              : `You have ${pendingEscalations} pending escalations that need attention.`}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0 text-xs"
+            onClick={() => navigate(score < 50 ? '/policies' : '/approvals')}
+          >
+            {score < 50 ? 'Add Policies' : 'Review Now'}
+          </Button>
+        </div>
+      )}
+
       {/* ── Hero Section ── */}
       <div className="mb-6 sm:mb-8 animate-fade-in">
         <div className="flex items-start justify-between gap-3">
@@ -477,18 +506,28 @@ export default function DashboardPage() {
               {isNewAccount
                 ? 'Welcome to your AI governance platform. Let\u2019s get started!'
                 : `Governance score: ${score}/100`}
+              {lastRefreshed && !isNewAccount && (
+                <span className="ml-2 text-xs text-muted-foreground/50">
+                  Updated {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              )}
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchAll}
-            className="text-muted-foreground hover:text-foreground gap-1.5 mt-1 shrink-0"
-            aria-label="Refresh dashboard data"
-          >
-            <RefreshCw size={13} aria-hidden="true" />
-            <span className="hidden sm:inline">Refresh</span>
-          </Button>
+          <div className="flex items-center gap-2 shrink-0 mt-1">
+            <kbd className="hidden lg:inline-flex items-center gap-1 px-2 py-1 text-[10px] text-muted-foreground bg-muted rounded-md font-mono border border-border/60">
+              {navigator.platform?.includes('Mac') ? '\u2318' : 'Ctrl'}K
+            </kbd>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchAll}
+              className="text-muted-foreground hover:text-foreground gap-1.5"
+              aria-label="Refresh dashboard data"
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              <span className="hidden sm:inline">Refresh</span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -532,27 +571,64 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* ── Welcome CTA for new accounts ── */}
+      {/* ── Welcome Quick Start for new accounts ── */}
       {isNewAccount && (
         <Card className="rounded-xl border border-border/60 bg-gradient-to-br from-blue-500/5 via-violet-500/5 to-amber-500/5 mb-6 sm:mb-8 animate-fade-in-up" style={{ animationDelay: '320ms' }}>
-          <CardContent className="p-5 sm:p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500/20 to-violet-500/20 flex items-center justify-center mx-auto mb-4">
-              <Sparkles size={24} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
+          <CardContent className="p-5 sm:p-8">
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500/20 to-violet-500/20 flex items-center justify-center">
+                <Sparkles size={18} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold text-foreground">Quick Start</h2>
+                <p className="text-xs text-muted-foreground">Get governed in 3 steps</p>
+              </div>
             </div>
-            <h2 className="text-xl font-semibold text-foreground mb-2">Welcome to Stryda</h2>
-            <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
-              Govern your AI systems with runtime enforcement, approval gates, cost controls,
-              and compliance frameworks. Start by connecting a platform or defining governance policies.
-            </p>
-            <div className="flex items-center justify-center gap-3 flex-wrap">
-              <Button onClick={() => navigate('/connections/setup')} className="gap-2">
-                <Plug size={15} aria-hidden="true" />
-                Connect Platform
-              </Button>
-              <Button variant="outline" onClick={() => navigate('/policies')} className="gap-2">
-                <Plus size={15} aria-hidden="true" />
-                Create Policy
-              </Button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  step: '1',
+                  title: 'Connect Platform',
+                  desc: 'Link your Zapier, n8n, or Make account to start governing agents.',
+                  icon: Plug,
+                  path: '/connections/setup',
+                  color: 'text-blue-600 dark:text-blue-400',
+                  bg: 'bg-blue-500/10',
+                },
+                {
+                  step: '2',
+                  title: 'Create Policy',
+                  desc: 'Define cost limits, approval gates, or content filters for your agents.',
+                  icon: Shield,
+                  path: '/policies',
+                  color: 'text-emerald-600 dark:text-emerald-400',
+                  bg: 'bg-emerald-500/10',
+                },
+                {
+                  step: '3',
+                  title: 'Track Compliance',
+                  desc: 'Map your governance to EU AI Act, SOC 2, or other frameworks.',
+                  icon: ShieldCheck,
+                  path: '/compliance',
+                  color: 'text-violet-600 dark:text-violet-400',
+                  bg: 'bg-violet-500/10',
+                },
+              ].map((item) => (
+                <button
+                  key={item.step}
+                  onClick={() => navigate(item.path)}
+                  className="group flex items-start gap-3 p-4 rounded-xl border border-border/40 cursor-pointer hover:border-border hover:bg-accent/40 hover:shadow-sm transition-all duration-200 text-left"
+                >
+                  <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', item.bg)}>
+                    <item.icon size={16} className={item.color} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground">Step {item.step}</p>
+                    <p className="text-sm font-semibold text-foreground mt-0.5">{item.title}</p>
+                    <p className="text-xs text-muted-foreground/70 mt-1">{item.desc}</p>
+                  </div>
+                </button>
+              ))}
             </div>
           </CardContent>
         </Card>

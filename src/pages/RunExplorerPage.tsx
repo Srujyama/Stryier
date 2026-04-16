@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Play, CheckCircle2, XCircle, Clock, Loader2, Search,
   ChevronDown, ChevronRight, DollarSign, Zap, ArrowRight,
-  AlertTriangle, Filter, RefreshCw, Eye,
+  AlertTriangle, Filter, RefreshCw, Eye, X,
 } from 'lucide-react';
 import { firestoreWorkflows } from '../api/firestoreApi';
 import { authedFetch } from '../lib/authedFetch';
@@ -51,20 +51,20 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
   const Icon = cfg.icon;
 
   return (
-    <div className="border border-zinc-800 rounded-lg overflow-hidden">
+    <div className="border border-border rounded-lg overflow-hidden">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-zinc-800/50 transition-colors"
+        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors"
       >
         <div className={`w-6 h-6 rounded-full ${cfg.bg} flex items-center justify-center`}>
           <Icon size={14} className={cfg.color} />
         </div>
         <div className="flex-1 text-left">
-          <p className="text-sm font-medium text-zinc-200">{(result.label as string) || nodeId}</p>
+          <p className="text-sm font-medium text-foreground">{(result.label as string) || nodeId}</p>
           <p className="text-xs text-muted-foreground">{(result.type as string) || 'node'}</p>
         </div>
         {result.cost != null && (
-          <span className="text-xs text-zinc-400 font-mono">${Number(result.cost).toFixed(4)}</span>
+          <span className="text-xs text-muted-foreground font-mono">${Number(result.cost).toFixed(4)}</span>
         )}
         {result.duration_ms != null && (
           <span className="text-xs text-muted-foreground">{Number(result.duration_ms)}ms</span>
@@ -72,33 +72,33 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
         {expanded ? <ChevronDown size={14} className="text-muted-foreground" /> : <ChevronRight size={14} className="text-muted-foreground" />}
       </button>
       {expanded && (
-        <div className="px-4 py-3 border-t border-zinc-800 bg-zinc-900/50">
+        <div className="px-4 py-3 border-t border-border bg-muted/30">
           {result.output != null && (
             <div className="mb-3">
-              <p className="text-xs font-medium text-zinc-400 mb-1">Output</p>
-              <pre className="text-xs text-zinc-300 bg-zinc-950 rounded p-3 overflow-x-auto max-h-48 whitespace-pre-wrap font-mono">
+              <p className="text-xs font-medium text-muted-foreground mb-1">Output</p>
+              <pre className="text-xs text-foreground bg-secondary rounded p-3 overflow-x-auto max-h-48 whitespace-pre-wrap font-mono">
                 {typeof result.output === 'string' ? (result.output as string) : JSON.stringify(result.output, null, 2)}
               </pre>
             </div>
           )}
           {result.error != null && (
             <div className="mb-3">
-              <p className="text-xs font-medium text-red-400 mb-1">Error</p>
-              <pre className="text-xs text-red-300 bg-red-950/30 rounded p-3 overflow-x-auto whitespace-pre-wrap font-mono">
+              <p className="text-xs font-medium text-red-500 mb-1">Error</p>
+              <pre className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 rounded p-3 overflow-x-auto whitespace-pre-wrap font-mono">
                 {String(result.error)}
               </pre>
             </div>
           )}
           {result.model != null && (
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <span>{'Model: '}<span className="text-zinc-300">{String(result.model)}</span></span>
+              <span>{'Model: '}<span className="text-foreground">{String(result.model)}</span></span>
               {result.input_tokens != null && <span>{`In: ${String(result.input_tokens)} tokens`}</span>}
               {result.output_tokens != null && <span>{`Out: ${String(result.output_tokens)} tokens`}</span>}
             </div>
           )}
           <details className="mt-2">
-            <summary className="text-xs text-zinc-600 cursor-pointer hover:text-zinc-400">Raw JSON</summary>
-            <pre className="text-xs text-muted-foreground bg-zinc-950 rounded p-2 mt-1 overflow-x-auto max-h-40 font-mono">
+            <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground">Raw JSON</summary>
+            <pre className="text-xs text-muted-foreground bg-secondary rounded p-2 mt-1 overflow-x-auto max-h-40 font-mono">
               {JSON.stringify(result, null, 2)}
             </pre>
           </details>
@@ -111,7 +111,7 @@ function NodeResultCard({ nodeId, result }: { nodeId: string; result: Record<str
 /* ── Execution Flow Visualization ── */
 
 function ExecutionFlow({ nodeResults, canvasNodes }: { nodeResults: Record<string, unknown>; canvasNodes?: { id: string; data: { label: string; type: string } }[] }) {
-  const entries = Object.entries(nodeResults);
+  const entries = Object.entries(nodeResults || {});
   if (entries.length === 0) return <p className="text-sm text-muted-foreground text-center py-8">No node results recorded for this run.</p>;
 
   // Build node order from canvas if available
@@ -134,7 +134,7 @@ function ExecutionFlow({ nodeResults, canvasNodes }: { nodeResults: Record<strin
             <NodeResultCard nodeId={nodeId} result={res} />
             {i < entries.length - 1 && (
               <div className="flex justify-center py-1">
-                <ArrowRight size={14} className="text-zinc-700 rotate-90" />
+                <ArrowRight size={14} className="text-muted-foreground/50 rotate-90" />
               </div>
             )}
           </div>
@@ -423,47 +423,49 @@ function RunDetailPanel({ run, onClose }: { run: RunOut; onClose: () => void }) 
   const Icon = cfg.icon;
 
   return (
-    <div className="fixed inset-y-0 right-0 w-full max-w-xl bg-zinc-950 border-l border-zinc-800 z-50 flex flex-col shadow-2xl">
+    <div className="fixed inset-y-0 right-0 w-full max-w-xl bg-card border-l border-border z-50 flex flex-col shadow-2xl animate-slide-in-panel">
       {/* Header */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-zinc-800">
+      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
         <div className={`w-8 h-8 rounded-full ${cfg.bg} flex items-center justify-center`}>
           <Icon size={16} className={`${cfg.color} ${run.status === 'running' ? 'animate-spin' : ''}`} />
         </div>
         <div className="flex-1">
-          <h3 className="font-semibold text-zinc-100">{run.workflow_name || 'Untitled Run'}</h3>
+          <h3 className="font-semibold text-foreground">{run.workflow_name || 'Untitled Run'}</h3>
           <p className="text-xs text-muted-foreground">Run {run.id.slice(0, 12)}</p>
         </div>
-        <button onClick={onClose} className="text-muted-foreground hover:text-zinc-300 p-1">✕</button>
+        <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-md transition-colors" aria-label="Close panel">
+          <X size={16} />
+        </button>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 px-6 py-4 border-b border-zinc-800">
+      <div className="grid grid-cols-3 gap-4 px-6 py-4 border-b border-border">
         <div>
           <p className="text-xs text-muted-foreground">Duration</p>
-          <p className="text-sm font-medium text-zinc-200">{formatDuration(run.started_at, run.completed_at)}</p>
+          <p className="text-sm font-medium text-foreground">{formatDuration(run.started_at, run.completed_at)}</p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Cost</p>
-          <p className="text-sm font-medium text-zinc-200">${run.total_cost?.toFixed(4) || '0.0000'}</p>
+          <p className="text-sm font-medium text-foreground">${run.total_cost?.toFixed(4) || '0.0000'}</p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Tokens</p>
-          <p className="text-sm font-medium text-zinc-200">
-            {(run.total_input_tokens + run.total_output_tokens).toLocaleString()}
+          <p className="text-sm font-medium text-foreground">
+            {((run.total_input_tokens ?? 0) + (run.total_output_tokens ?? 0)).toLocaleString()}
           </p>
         </div>
       </div>
 
       {/* Execution trace */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        <h4 className="text-sm font-medium text-zinc-300 mb-3">Execution Trace</h4>
+        <h4 className="text-sm font-medium text-foreground mb-3">Execution Trace</h4>
         <ExecutionFlow nodeResults={run.node_results || {}} />
 
         {/* Input Data */}
         {run.input_data && Object.keys(run.input_data).length > 0 && (
           <div className="mt-6">
-            <h4 className="text-sm font-medium text-zinc-300 mb-2">Input Data</h4>
-            <pre className="text-xs text-zinc-400 bg-zinc-900 rounded-lg p-3 overflow-x-auto font-mono">
+            <h4 className="text-sm font-medium text-foreground mb-2">Input Data</h4>
+            <pre className="text-xs text-muted-foreground bg-secondary rounded-lg p-3 overflow-x-auto font-mono">
               {JSON.stringify(run.input_data, null, 2)}
             </pre>
           </div>
@@ -472,8 +474,8 @@ function RunDetailPanel({ run, onClose }: { run: RunOut; onClose: () => void }) 
         {/* Output Data */}
         {run.output_data && Object.keys(run.output_data).length > 0 && (
           <div className="mt-4">
-            <h4 className="text-sm font-medium text-zinc-300 mb-2">Output Data</h4>
-            <pre className="text-xs text-zinc-400 bg-zinc-900 rounded-lg p-3 overflow-x-auto font-mono">
+            <h4 className="text-sm font-medium text-foreground mb-2">Output Data</h4>
+            <pre className="text-xs text-muted-foreground bg-secondary rounded-lg p-3 overflow-x-auto font-mono">
               {JSON.stringify(run.output_data, null, 2)}
             </pre>
           </div>

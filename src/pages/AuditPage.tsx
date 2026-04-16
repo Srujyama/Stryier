@@ -13,6 +13,7 @@ import { Card, CardContent } from '../components/ui/card';
 import { auth } from '../lib/firebase';
 import { waitForAuth } from '../lib/authedFetch';
 import { cn } from '../lib/utils';
+import { toast } from '../hooks/useToast';
 
 /* ── Types ── */
 
@@ -383,11 +384,14 @@ export default function AuditPage() {
         a.download = `audit_export.${format}`;
         a.click();
         URL.revokeObjectURL(url);
+        toast({ title: `Exported as ${format.toUpperCase()}`, variant: 'success' });
       } else {
         setActionError(`Export failed (${res.status})`);
+        toast({ title: 'Export failed', variant: 'destructive' });
       }
     } catch (e) {
       setActionError((e as Error).message || 'Export failed');
+      toast({ title: 'Export failed', description: (e as Error).message, variant: 'destructive' });
     }
     setExportLoading(null);
   };

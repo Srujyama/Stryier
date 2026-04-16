@@ -303,7 +303,11 @@ async def n8n_pull_runs(
             if isinstance(exec_data, dict):
                 result_data = exec_data.get("resultData", {})
                 if isinstance(result_data, dict) and result_data.get("error"):
-                    error_msg = str(result_data["error"]).get("message", str(result_data["error"]))[:500]
+                    error_obj = result_data["error"]
+                    if isinstance(error_obj, dict):
+                        error_msg = error_obj.get("message", str(error_obj))[:500]
+                    else:
+                        error_msg = str(error_obj)[:500]
 
             runs.append({
                 "external_id": str(ex.get("id", "")),

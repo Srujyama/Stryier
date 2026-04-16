@@ -1,14 +1,70 @@
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, ChevronRight, Command } from 'lucide-react';
 import Sidebar from './Sidebar';
 import NewUserOnboarding from '../common/NewUserOnboarding';
+import { Toaster } from '../common/Toaster';
+import CommandPalette from '../common/CommandPalette';
 import { LogoIcon } from '../common/Logo';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+
+const BREADCRUMB_MAP: Record<string, { label: string; parent?: string }> = {
+  '/dashboard': { label: 'Dashboard' },
+  '/approvals': { label: 'Escalations', parent: '/dashboard' },
+  '/costs': { label: 'Costs', parent: '/dashboard' },
+  '/memory': { label: 'Memory', parent: '/dashboard' },
+  '/settings': { label: 'Settings' },
+  '/audit': { label: 'Audit Ledger', parent: '/dashboard' },
+  '/billing': { label: 'Billing', parent: '/settings' },
+  '/policies': { label: 'Policies', parent: '/dashboard' },
+  '/compliance': { label: 'Compliance', parent: '/dashboard' },
+  '/risk': { label: 'Risk', parent: '/dashboard' },
+  '/ai-registry': { label: 'AI Registry', parent: '/dashboard' },
+  '/connections/setup': { label: 'Platforms', parent: '/dashboard' },
+  '/scopes/new': { label: 'New Scope', parent: '/dashboard' },
+  '/agents/new': { label: 'Register Agent', parent: '/ai-registry' },
+  '/runs': { label: 'Run Explorer', parent: '/dashboard' },
+  '/data-explorer': { label: 'Data Explorer', parent: '/dashboard' },
+};
+
+function Breadcrumbs() {
+  const { pathname } = useLocation();
+  const entry = BREADCRUMB_MAP[pathname];
+  if (!entry) return null;
+
+  const crumbs: Array<{ label: string; path?: string }> = [];
+  let current: string | undefined = pathname;
+  while (current && BREADCRUMB_MAP[current]) {
+    crumbs.unshift({ label: BREADCRUMB_MAP[current].label, path: current });
+    current = BREADCRUMB_MAP[current].parent;
+  }
+
+  return (
+    <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1.5 px-4 sm:px-6 lg:px-12 pt-4 pb-0">
+      {crumbs.map((crumb, i) => (
+        <span key={crumb.path} className="flex items-center gap-1.5">
+          {i > 0 && <ChevronRight size={12} className="text-muted-foreground/40" aria-hidden="true" />}
+          {i < crumbs.length - 1 ? (
+            <Link
+              to={crumb.path!}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {crumb.label}
+            </Link>
+          ) : (
+            <span className="text-xs font-medium text-foreground">{crumb.label}</span>
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}
 
 export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  useKeyboardShortcuts();
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -74,9 +130,12 @@ export default function AppLayout() {
 
       {/* Main content — offset by sidebar width, scrolls independently */}
       <main className={`min-h-screen pt-14 md:pt-0 transition-[margin] duration-200 ${collapsed ? 'md:ml-16' : 'md:ml-60'}`}>
+        <Breadcrumbs />
         <Outlet />
       </main>
       <NewUserOnboarding />
+      <Toaster />
+      <CommandPalette />
     </div>
   );
 }

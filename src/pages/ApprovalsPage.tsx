@@ -27,6 +27,7 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
+import { toast } from '../hooks/useToast';
 import { useApi } from '../api/useApi';
 import type { ApprovalOut } from '../api/client';
 import { authedFetch } from '../lib/authedFetch';
@@ -204,11 +205,16 @@ export default function ApprovalsPage() {
       setSelectedIds(prev => { const next = new Set(prev); next.delete(id); return next; });
       setDecisionNotes(prev => { const next = { ...prev }; delete next[id]; return next; });
       setExpandedId(null);
+      toast({
+        title: action === 'approve' ? 'Approval granted' : 'Request rejected',
+        variant: action === 'approve' ? 'success' : 'warning',
+      });
       load();
     } catch (e) {
       if (!mountedRef.current) return;
       if (import.meta.env.DEV) console.error('Approval decision failed:', e);
       setActionError((e as Error).message || 'Failed to process approval');
+      toast({ title: 'Action failed', description: (e as Error).message, variant: 'destructive' });
     } finally { if (mountedRef.current) setDecidingId(null); }
   };
 
@@ -231,13 +237,19 @@ export default function ApprovalsPage() {
         return api.approvals.decide(id, action, notes);
       }));
       if (!mountedRef.current) return;
+      const count = selectedIds.size;
       setSelectedIds(new Set());
       setDecisionNotes({});
+      toast({
+        title: `${count} ${count === 1 ? 'request' : 'requests'} ${action === 'approve' ? 'approved' : 'rejected'}`,
+        variant: action === 'approve' ? 'success' : 'warning',
+      });
       load();
     } catch (e) {
       if (!mountedRef.current) return;
       if (import.meta.env.DEV) console.error('Batch decision failed:', e);
       setActionError((e as Error).message || 'Failed to process batch decision');
+      toast({ title: 'Batch action failed', description: (e as Error).message, variant: 'destructive' });
     } finally { if (mountedRef.current) setBatchDeciding(false); }
   };
 
@@ -535,7 +547,7 @@ export default function ApprovalsPage() {
       )}
 
       {actionError && (
-        <div role="alert" className="flex items-center justify-between px-4 py-3 mb-4 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive">
+        <div role="alert" aria-live="polite" className="flex items-center justify-between px-4 py-3 mb-4 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive">
           <span>{actionError}</span>
           <button onClick={() => setActionError(null)} aria-label="Dismiss error" className="p-1 hover:bg-destructive/10 rounded transition-colors"><X size={14} aria-hidden="true" /></button>
         </div>

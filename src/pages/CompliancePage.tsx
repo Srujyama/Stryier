@@ -10,6 +10,7 @@ import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 
 /* ── Types ── */
 
@@ -49,7 +50,7 @@ function statusIcon(status: string) {
   switch (status) {
     case 'met': return <CheckCircle size={16} className="text-emerald-500" />;
     case 'partial': return <MinusCircle size={16} className="text-amber-500" />;
-    case 'not_applicable': return <Circle size={16} className="text-zinc-400" />;
+    case 'not_applicable': return <Circle size={16} className="text-muted-foreground" />;
     default: return <XCircle size={16} className="text-red-400" />;
   }
 }
@@ -119,8 +120,10 @@ function FrameworkDetail({
       setRequirements(prev =>
         prev.map(r => r.id === reqId ? { ...r, status: newStatus as Requirement['status'] } : r)
       );
+      toast({ title: `Requirement marked as ${newStatus.replace('_', ' ')}`, variant: newStatus === 'met' ? 'success' : 'default' });
     } catch (e) {
       console.error('Failed to update requirement:', e);
+      toast({ title: 'Failed to update requirement', variant: 'destructive' });
     } finally {
       setUpdatingId(null);
     }

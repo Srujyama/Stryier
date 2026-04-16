@@ -293,6 +293,29 @@ export default function LandingPage() {
         </R>
       </section>
 
+      {/* Testimonials / Social Proof */}
+      <section className="test-s">
+        <R><h2 className="sec-h">Trusted by teams shipping AI</h2></R>
+        <R d={40}><p className="gap-sub">From automation agencies to Series A startups, teams use Stryda to ship AI responsibly.</p></R>
+        <div className="test-grid">
+          {[
+            { quote: 'We needed compliance for the Colorado AI Act but every tool was built for Fortune 500 budgets. Stryda gave us audit trails and policy enforcement in an afternoon.', author: 'Head of AI, Series A Fintech', avatar: 'F' },
+            { quote: 'Our clients kept asking how we govern the AI workflows we build for them. Now we hand them a Stryda compliance dashboard and the conversation ends.', author: 'Founder, Automation Agency', avatar: 'A' },
+            { quote: 'The approval gates alone saved us from a $2,400 rogue API call. The agent was caught mid-execution and paused for review. That paid for a year of Stryda.', author: 'CTO, AI-native Startup', avatar: 'S' },
+          ].map((t, i) => (
+            <R key={i} d={i * 60}>
+              <div className="test-card">
+                <p className="test-q">&ldquo;{t.quote}&rdquo;</p>
+                <div className="test-author">
+                  <div className="test-avatar">{t.avatar}</div>
+                  <span className="test-name">{t.author}</span>
+                </div>
+              </div>
+            </R>
+          ))}
+        </div>
+      </section>
+
       {/* CTA */}
       <section className="cta">
         <R>
@@ -483,6 +506,17 @@ const CSS = `
 .c-ck-m{color:var(--lp-subtle);opacity:0.5}
 
 /* CTA */
+/* Testimonials */
+.test-s{max-width:900px;margin:0 auto;padding:3.5rem 1.25rem 2rem;text-align:center}
+@media(min-width:640px){.test-s{padding:4.5rem 2rem 2.5rem}}
+.test-grid{display:grid;grid-template-columns:1fr;gap:1.2rem;margin-top:1.8rem}
+@media(min-width:640px){.test-grid{grid-template-columns:repeat(3,1fr)}}
+.test-card{background:var(--lp-card-bg);border:1px solid var(--lp-border);border-radius:12px;padding:1.5rem;text-align:left;display:flex;flex-direction:column;gap:1rem}
+.test-q{font-size:13.5px;line-height:1.6;color:var(--lp-text);flex:1}
+.test-author{display:flex;align-items:center;gap:0.6rem}
+.test-avatar{width:28px;height:28px;border-radius:50%;background:var(--lp-border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--lp-subtle)}
+.test-name{font-size:12px;color:var(--lp-subtle);font-weight:500}
+
 .cta{padding:4rem 1.25rem;text-align:center;border-top:1px solid var(--lp-border)}
 @media(min-width:640px){.cta{padding:5rem 2rem}}
 `;

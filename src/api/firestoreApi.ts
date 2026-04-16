@@ -559,7 +559,7 @@ export const firestoreBudget = {
       budget_limit: budgetLimit,
       budget_remaining: +(budgetLimit - totalSpend).toFixed(2),
       utilization_pct: budgetLimit > 0 ? +((totalSpend / budgetLimit) * 100).toFixed(1) : 0,
-      alert_triggered: (totalSpend / budgetLimit) * 100 >= (budgetConfig.alert_threshold_pct || 80),
+      alert_triggered: budgetLimit > 0 ? (totalSpend / budgetLimit) * 100 >= (budgetConfig.alert_threshold_pct || 80) : false,
       per_workflow: Object.entries(wfMap).map(([wid, v]) => ({
         workflow_id: wid,
         workflow_name: v.name,
@@ -1330,7 +1330,7 @@ export const firestoreSettings = {
       if (res.ok) {
         return await res.json();
       }
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => ({ detail: `Validation failed (HTTP ${res.status})` }));
       return { valid: false, error: data.detail || 'Validation failed' };
     } catch {
       // Backend unavailable — validate key format locally

@@ -467,7 +467,7 @@ export default function FormBuilderPage() {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <div className="cursor-grab active:cursor-grabbing mt-2 text-muted-foreground hover:text-foreground" aria-label={`Drag to reorder field ${field.label}`} role="button" tabIndex={0}>
+                        <div className="cursor-grab active:cursor-grabbing mt-2 text-muted-foreground hover:text-foreground" aria-label={`Drag to reorder field ${field.label}`} role="button" tabIndex={0} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'ArrowUp' && idx > 0) { e.preventDefault(); const newFields = [...fields]; [newFields[idx - 1], newFields[idx]] = [newFields[idx], newFields[idx - 1]]; setFields(newFields); } else if (e.key === 'ArrowDown' && idx < fields.length - 1) { e.preventDefault(); const newFields = [...fields]; [newFields[idx + 1], newFields[idx]] = [newFields[idx], newFields[idx + 1]]; setFields(newFields); } }}>
                           <GripVertical size={14} aria-hidden="true" />
                         </div>
                         <div className="flex-1 space-y-3">

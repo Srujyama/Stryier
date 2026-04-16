@@ -68,7 +68,7 @@
   --color-secondary: #262624;
   --color-secondary-foreground: #E8E5DF;
   --color-muted: #1E1E1C;
-  --color-muted-foreground: #9C998F;
+  --color-muted-foreground: #A8A59E;
   --color-accent: #262624;
   --color-accent-foreground: #E8E5DF;
   --color-destructive: #DC2626;
@@ -77,7 +77,7 @@
   --color-input: #2A2A28;
   --color-ring: #E8E5DF;
   --color-sidebar: #191918;
-  --color-sidebar-foreground: #9C998F;
+  --color-sidebar-foreground: #A8A59E;
   --color-sidebar-accent: #262624;
   --color-sidebar-accent-foreground: #E8E5DF;
   --color-sidebar-border: #2A2A28;
@@ -159,6 +159,25 @@ html { scroll-behavior: smooth; }
 .delay-300 { animation-delay: 300ms; }
 .delay-400 { animation-delay: 400ms; }
 .delay-500 { animation-delay: 500ms; }
+
+/* Toast animations (Radix toast states) */
+@keyframes toastSlideIn {
+  from { transform: translateX(calc(100% + 1rem)); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes toastSlideOut {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(calc(100% + 1rem)); opacity: 0; }
+}
+@keyframes toastFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+[data-state="open"].animate-in { animation: toastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+[data-state="closed"].animate-out { animation: toastSlideOut 0.2s ease-in; }
+.fade-out-80 { opacity: 0.8; }
+.slide-out-to-right-full { transform: translateX(100%); }
+.slide-in-from-bottom-full { transform: translateY(0); }
 
 /* ═══════════════════════════════════════════════════════════════
    Premium Card Utilities
