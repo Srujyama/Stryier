@@ -16,8 +16,10 @@
         posthog.init(window.POSTHOG_KEY, {api_host: 'https://us.i.posthog.com', person_profiles: 'identified_only'});
       }
     </script>
+    <!--SSR_META-->
   </head>
   <body>
+    <!--SSR_CONTENT-->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
