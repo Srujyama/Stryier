@@ -71,7 +71,7 @@ function getAvatarColor(name: string) {
 
 function SkeletonLoader() {
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <div className="space-y-2">
           <div className="h-7 w-32 bg-muted rounded-lg animate-pulse" />
@@ -272,7 +272,7 @@ export default function CrmPage() {
 
   if (loadError) {
     return (
-      <div className="p-6 max-w-[1400px] mx-auto">
+      <div className="p-4 sm:p-6 max-w-[1400px] mx-auto">
         <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
           <p role="alert" className="text-sm text-destructive">{loadError}</p>
           <Button size="sm" onClick={loadData}>Retry</Button>
@@ -282,7 +282,7 @@ export default function CrmPage() {
   }
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-6">
       {/* Page Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">

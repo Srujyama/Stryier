@@ -74,7 +74,7 @@ export default function MarketplacePage() {
     const l = selectedListing;
     const isInstalled = installedIds.has(l.id);
     return (
-      <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+      <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-6">
         <button onClick={() => setSelectedListing(null)} aria-label="Back to Marketplace" className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft size={14} aria-hidden="true" /> Back to Marketplace
         </button>
@@ -120,7 +120,7 @@ export default function MarketplacePage() {
   }
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-6">
       {/* Page Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">

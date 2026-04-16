@@ -399,7 +399,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {/* Theme toggle + Collapse */}
         <div className="px-2 py-1.5 shrink-0 border-t border-sidebar-border/40 flex items-center gap-1">
           <ThemeToggle collapsed={collapsed} />
-          <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200 hidden md:inline-flex" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <ChevronsRight size={14} /> : <ChevronsLeft size={14} />}
           </Button>
         </div>

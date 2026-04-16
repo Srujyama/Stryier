@@ -74,6 +74,8 @@ const ConnectionsSetupPage = lazyLoad(() => import('./pages/ConnectionsSetupPage
 const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
 const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
 const RunExplorerPage = lazyLoad(() => import('./pages/RunExplorerPage'));
+const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
+const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPage'));
 
 function Spinner() {
   return (
@@ -134,6 +136,8 @@ export default function App() {
             <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
             <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
             <Route path="/agencies" element={<AgencyPage />} />
+            <Route path="/verify" element={<VerifyPage />} />
+            <Route path="/verify/:certId" element={<VerifyPage />} />
 
             {/* Protected app */}
             <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
@@ -167,6 +171,7 @@ export default function App() {
               <Route path="connections/setup" element={<ConnectionsSetupPage />} />
               <Route path="scopes/new" element={<ScopeBuilderPage />} />
               <Route path="scopes/:id/edit" element={<ScopeBuilderPage />} />
+              <Route path="agents/new" element={<AgentRegistrationPage />} />
               <Route path="agents/:id/governance" element={<AgentDetailPage />} />
               <Route path="runs" element={<RunExplorerPage />} />
             </Route>

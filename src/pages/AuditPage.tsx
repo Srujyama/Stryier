@@ -523,7 +523,7 @@ export default function AuditPage() {
   };
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto animate-fade-in">
+    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto animate-fade-in">
       {/* Action error banner */}
       {actionError && (
         <div className="flex items-center gap-2 px-4 py-3 mb-4 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive animate-fade-in">
@@ -533,14 +533,14 @@ export default function AuditPage() {
         </div>
       )}
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
             <Shield size={20} className="text-primary" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Audit Trail</h1>
-            <p className="text-sm text-muted-foreground">Complete activity log for compliance and transparency</p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Audit Trail</h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">Complete activity log for compliance and transparency</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

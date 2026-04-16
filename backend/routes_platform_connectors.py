@@ -1,4 +1,4 @@
-"""Platform Connector Management — connect Zapier, Make, and n8n to Stryda governance.
+"""Platform Connector Management — connect Zapier, Make, n8n, Gumloop, and ElevenLabs to Stryda governance.
 
 Users connect their automation platform accounts here. Each connection gets a
 unique webhook URL that the platform sends action events to for governance
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/governance/connections", tags=["platform-connectors"])
 
-SUPPORTED_PLATFORMS = {"zapier", "make", "n8n"}
+SUPPORTED_PLATFORMS = {"zapier", "make", "n8n", "gumloop", "elevenlabs"}
 WEBHOOK_BASE_URL = "https://stryda.ai/api/governance/webhook/ingest"
 
 
@@ -251,6 +251,36 @@ async def connect_n8n(
         "connection": _connection_to_dict(conn),
         "webhook_secret": conn.webhook_secret,
         "setup_hint": "Add an HTTP Request node before any AI action in your n8n workflow.",
+    }
+
+
+@router.post("/gumloop")
+async def connect_gumloop(
+    body: ConnectPlatformBody = ConnectPlatformBody(),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Connect Gumloop to Stryda governance. Generates a unique webhook URL."""
+    conn = await _create_connection("gumloop", body, user, db)
+    return {
+        "connection": _connection_to_dict(conn),
+        "webhook_secret": conn.webhook_secret,
+        "setup_hint": "Add an HTTP Request node in your Gumloop flow pointing to the webhook_url.",
+    }
+
+
+@router.post("/elevenlabs")
+async def connect_elevenlabs(
+    body: ConnectPlatformBody = ConnectPlatformBody(),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Connect ElevenLabs to Stryda governance. Generates a unique webhook URL."""
+    conn = await _create_connection("elevenlabs", body, user, db)
+    return {
+        "connection": _connection_to_dict(conn),
+        "webhook_secret": conn.webhook_secret,
+        "setup_hint": "Add a webhook URL in your ElevenLabs agent settings pointing to the webhook_url.",
     }
 
 
@@ -527,15 +557,17 @@ async def get_setup_instructions(
             "connection_id": connection_id,
             "connected": conn is not None,
             "steps": [
-                "1. Connect Make above to generate your unique webhook URL",
-                "2. In your scenario, add an HTTP 'Make a request' module before any AI action",
-                "3. Set URL to the webhook URL below",
-                "4. Set Method to POST",
-                "5. Set Body type to 'Raw' and Content type to 'JSON (application/json)'",
-                "6. Paste the JSON body template and map your scenario variables",
-                "7. Add a Router after the HTTP module",
-                "8. Route 1 (authorized): filter where result = 'authorized' -> continue to AI action",
-                "9. Route 2 (blocked): filter where result != 'authorized' -> send notification or stop",
+                "1. Connect Make.com above to generate your unique webhook URL",
+                "2. Open your Make.com scenario in the scenario editor",
+                "3. Add an HTTP 'Make a request' module before any AI action module in your scenario",
+                "4. Set URL to the webhook URL below",
+                "5. Set Method to POST",
+                "6. Set Body type to 'Raw' and Content type to 'JSON (application/json)'",
+                "7. Paste the JSON body template and map your scenario variables using Make.com's module output mapping (e.g. {{1.scenario_id}})",
+                "8. Add a Router module after the HTTP module to branch your scenario",
+                "9. Route 1 (authorized): add a filter where {{3.data.result}} equals 'authorized' -> connect to your AI action module",
+                "10. Route 2 (blocked): add a filter where {{3.data.result}} does not equal 'authorized' -> connect to a notification module (e.g. Slack, Email) or a flow-control 'Stop' module",
+                "11. Click 'Run once' in the scenario editor to test the governance check end-to-end",
             ],
             "webhook_url": webhook_url,
             "webhook_secret": webhook_secret,
@@ -566,6 +598,25 @@ async def get_setup_instructions(
                 "condition": "{{3.data.result}} equal to authorized",
                 "label": "Only if Stryda authorized",
             },
+            "code_snippet": (
+                "// Make.com scenario — HTTP module configuration\n"
+                "// Module: HTTP > Make a request\n"
+                "// Place this module before any AI action module in your scenario\n"
+                "{\n"
+                '  "url": "' + webhook_url + '",\n'
+                '  "method": "POST",\n'
+                '  "headers": [\n'
+                '    { "name": "Content-Type", "value": "application/json" },\n'
+                '    { "name": "X-Webhook-Secret", "value": "' + webhook_secret + '" }\n'
+                "  ],\n"
+                '  "body": "{\\"agent_id\\": \\"{{1.scenario_id}}\\", '
+                '\\"action_type\\": \\"{{2.action_type}}\\", '
+                '\\"action_detail\\": {\\"module\\": \\"{{2.module_name}}\\", '
+                '\\"operation\\": \\"{{2.operation}}\\"}, '
+                '\\"cost_estimate\\": 0.01, '
+                '\\"source_platform\\": \\"make\\"}"\n'
+                "}"
+            ),
         }
 
     elif platform == "n8n":
@@ -665,6 +716,119 @@ async def get_setup_instructions(
                 "  throw new Error(`Blocked by Stryda: ${response.reason}`);\n"
                 "}\n"
                 "return [{ json: response }];"
+            ),
+        }
+
+    elif platform == "gumloop":
+        return {
+            "platform": "gumloop",
+            "connection_id": connection_id,
+            "connected": conn is not None,
+            "steps": [
+                "1. Connect Gumloop above to generate your unique webhook URL",
+                "2. Open your Gumloop flow in the editor",
+                "3. Add an HTTP Request node before any AI action node in your flow",
+                "4. Set the method to POST",
+                "5. Paste the webhook URL below into the URL field",
+                "6. Set the body to JSON format and use the payload template below",
+                "7. Map your flow variables: agent_id, action_type, action_detail, and cost_estimate",
+                "8. Add a conditional node after the HTTP Request node",
+                "9. Check if the response result equals 'authorized' before continuing",
+                "10. Run a test to verify the governance check works end-to-end",
+            ],
+            "webhook_url": webhook_url,
+            "webhook_secret": webhook_secret,
+            "example_payload": {
+                "agent_id": "{{flow_id}}",
+                "action_type": "api_call",
+                "action_detail": {
+                    "flow_name": "{{flow_name}}",
+                    "node": "{{node_name}}",
+                    "operation": "{{operation}}",
+                },
+                "cost_estimate": 0.01,
+                "source_platform": "gumloop",
+            },
+            "code_snippet": (
+                "// Gumloop HTTP Request node configuration\n"
+                "// Add this as an HTTP Request node in your Gumloop flow\n"
+                "{\n"
+                '  "method": "POST",\n'
+                '  "url": "' + webhook_url + '",\n'
+                '  "headers": {\n'
+                '    "Content-Type": "application/json",\n'
+                '    "X-Webhook-Secret": "' + webhook_secret + '"\n'
+                "  },\n"
+                '  "body": {\n'
+                '    "agent_id": "{{flow_id}}",\n'
+                '    "action_type": "api_call",\n'
+                '    "action_detail": {\n'
+                '      "flow_name": "{{flow_name}}",\n'
+                '      "node": "{{node_name}}",\n'
+                '      "operation": "{{operation}}"\n'
+                "    },\n"
+                '    "cost_estimate": 0.01,\n'
+                '    "source_platform": "gumloop"\n'
+                "  }\n"
+                "}"
+            ),
+        }
+
+    elif platform == "elevenlabs":
+        return {
+            "platform": "elevenlabs",
+            "connection_id": connection_id,
+            "connected": conn is not None,
+            "steps": [
+                "1. Connect ElevenLabs above to generate your unique webhook URL",
+                "2. Go to your ElevenLabs agent settings in the ElevenLabs dashboard",
+                "3. Navigate to the webhook configuration section",
+                "4. Add a new webhook URL and paste the Stryda webhook URL below",
+                "5. Configure the payload to include agent_id, action_type (e.g. 'voice_synthesis', 'text_to_speech'), and action_detail with your voice settings",
+                "6. Set the webhook to fire before voice generation actions",
+                "7. The webhook will return AUTHORIZED, ESCALATED, or DENIED",
+                "8. Configure ElevenLabs to only proceed with voice generation if the result is 'authorized'",
+                "9. Test the webhook by triggering a voice synthesis request",
+            ],
+            "webhook_url": webhook_url,
+            "webhook_secret": webhook_secret,
+            "example_payload": {
+                "agent_id": "{{agent_id}}",
+                "action_type": "voice_synthesis",
+                "action_detail": {
+                    "voice_id": "{{voice_id}}",
+                    "voice_name": "{{voice_name}}",
+                    "model_id": "{{model_id}}",
+                    "text_length": "{{text_length}}",
+                    "output_format": "mp3_44100_128",
+                },
+                "cost_estimate": 0.05,
+                "source_platform": "elevenlabs",
+            },
+            "code_snippet": (
+                "// ElevenLabs webhook payload configuration\n"
+                "// Configure this in your ElevenLabs agent webhook settings\n"
+                "{\n"
+                '  "url": "' + webhook_url + '",\n'
+                '  "method": "POST",\n'
+                '  "headers": {\n'
+                '    "Content-Type": "application/json",\n'
+                '    "X-Webhook-Secret": "' + webhook_secret + '"\n'
+                "  },\n"
+                '  "body": {\n'
+                '    "agent_id": "{{agent_id}}",\n'
+                '    "action_type": "text_to_speech",\n'
+                '    "action_detail": {\n'
+                '      "voice_id": "{{voice_id}}",\n'
+                '      "voice_name": "{{voice_name}}",\n'
+                '      "model_id": "eleven_multilingual_v2",\n'
+                '      "text_length": 500,\n'
+                '      "output_format": "mp3_44100_128"\n'
+                "    },\n"
+                '    "cost_estimate": 0.05,\n'
+                '    "source_platform": "elevenlabs"\n'
+                "  }\n"
+                "}"
             ),
         }
 

@@ -217,7 +217,7 @@ export default function DashboardBuilderPage() {
   }, [editingWidget, showAddWidget]);
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-6">
       {toast && (
         <div role="alert" className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium shadow-lg animate-fade-in ${
           toast.type === 'error' ? 'bg-destructive/10 border border-destructive/20 text-destructive' : 'bg-primary/10 border border-primary/20 text-primary'
