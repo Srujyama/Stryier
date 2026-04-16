@@ -68,6 +68,12 @@ const sidebarSections: SidebarSection[] = [
     ],
   },
   {
+    title: 'Platforms',
+    items: [
+      { to: '/docs/platforms', label: 'Zapier, n8n, Make, ElevenLabs, Gumloop', icon: Plug },
+    ],
+  },
+  {
     title: 'Reference',
     items: [
       { to: '/docs/api', label: 'API Reference', icon: Code2 },
