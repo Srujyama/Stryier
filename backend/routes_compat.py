@@ -34,20 +34,22 @@ async def zapier_compat_webhook(
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found or inactive")
 
-    # Parse the Zapier payload
+    # Parse the Zapier payload — read body once since it may not be replayable
+    body_bytes = await request.body()
     payload = {}
     content_type = request.headers.get("content-type", "")
     if "json" in content_type:
         try:
-            payload = await request.json()
+            import json
+            payload = json.loads(body_bytes)
         except Exception:
             logger.warning("Failed to parse Zapier compat JSON body, falling back to raw text")
-            payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+            payload = {"raw": body_bytes.decode(errors="replace")[:5000]}
     elif "form" in content_type:
         form = await request.form()
         payload = dict(form)
     else:
-        payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+        payload = {"raw": body_bytes.decode(errors="replace")[:5000]}
 
     # Wrap in Stryda format
     input_data = {
@@ -99,17 +101,19 @@ async def n8n_compat_webhook(
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found or inactive")
 
-    # Parse the n8n payload
+    # Parse the n8n payload — read body once since it may not be replayable
+    body_bytes = await request.body()
     payload = {}
     content_type = request.headers.get("content-type", "")
     if "json" in content_type:
         try:
-            payload = await request.json()
+            import json
+            payload = json.loads(body_bytes)
         except Exception:
             logger.warning("Failed to parse n8n compat JSON body, falling back to raw text")
-            payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+            payload = {"raw": body_bytes.decode(errors="replace")[:5000]}
     else:
-        payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+        payload = {"raw": body_bytes.decode(errors="replace")[:5000]}
 
     # n8n often sends data in a "body" or top-level structure
     input_data = {

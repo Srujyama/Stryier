@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { firestoreWorkflows } from '../api/firestoreApi';
 import { authedFetch } from '../lib/authedFetch';
+import { usePageTitle } from '../hooks/usePageTitle';
 import type { RunOut, WorkflowOut } from '../api/types';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -35,7 +36,10 @@ function formatDuration(start: string, end: string | null): string {
 }
 
 function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
+  if (!dateStr) return '';
+  const parsed = new Date(dateStr).getTime();
+  if (isNaN(parsed)) return '';
+  const diff = Date.now() - parsed;
   if (diff < 60000) return 'Just now';
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
@@ -488,6 +492,7 @@ function RunDetailPanel({ run, onClose }: { run: RunOut; onClose: () => void }) 
 /* ── Main Page ── */
 
 export default function RunExplorerPage() {
+  usePageTitle('Run Explorer');
   const navigate = useNavigate();
   const [tab, setTab] = useState<'agents' | 'workflows'>('agents');
   const [workflows, setWorkflows] = useState<WorkflowOut[]>([]);
@@ -582,7 +587,7 @@ export default function RunExplorerPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -636,7 +641,7 @@ export default function RunExplorerPage() {
               <DollarSign size={12} className="text-amber-600 dark:text-amber-400" />
               <p className="text-xs text-muted-foreground">Total Cost</p>
             </div>
-          <p className="text-xl font-semibold text-amber-600 dark:text-amber-400">${stats.totalCost.toFixed(2)}</p>
+          <p className="text-xl font-semibold text-amber-600 dark:text-amber-400">${(stats.totalCost ?? 0).toFixed(2)}</p>
           </CardContent>
         </Card>
       </div>
@@ -781,12 +786,20 @@ export default function RunExplorerPage() {
               : 'Try adjusting your search or filter criteria'}
           </p>
           {runs.length === 0 && (
-            <button
-              onClick={() => navigate('/workflows')}
-              className="mt-4 px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
-            >
-              Go to Workflows
-            </button>
+            <div className="flex items-center justify-center gap-3 mt-4">
+              <button
+                onClick={() => navigate('/connections/setup')}
+                className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+              >
+                Connect Platform
+              </button>
+              <button
+                onClick={() => navigate('/agents/new')}
+                className="px-4 py-2 text-sm bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors"
+              >
+                Register Agent
+              </button>
+            </div>
           )}
         </div>
       ) : (

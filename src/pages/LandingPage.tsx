@@ -100,6 +100,22 @@ export default function LandingPage() {
             <Link to="/login" className="btn-g" aria-label="Sign in to your account">Sign In</Link>
           </div>
         </R>
+        <R d={180}>
+          <div className="trust-bar">
+            <p className="trust-label">Trusted by teams governing AI on</p>
+            <div className="trust-logos">
+              <span className="trust-logo">Zapier</span>
+              <span className="trust-dot" aria-hidden="true"/>
+              <span className="trust-logo">n8n</span>
+              <span className="trust-dot" aria-hidden="true"/>
+              <span className="trust-logo">Make</span>
+              <span className="trust-dot" aria-hidden="true"/>
+              <span className="trust-logo">Gumloop</span>
+              <span className="trust-dot" aria-hidden="true"/>
+              <span className="trust-logo">ElevenLabs</span>
+            </div>
+          </div>
+        </R>
       </section>
 
       {/* Product UI — Animated ledger view */}
@@ -355,6 +371,13 @@ const CSS = `
 .hide-m{display:inline}@media(max-width:500px){.hide-m{display:none}}
 .h-c{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
 .h-err{color:#f87171;font-size:13px;margin-top:1rem}
+
+/* Trust bar */
+.trust-bar{margin-top:2.5rem;text-align:center}
+.trust-label{font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:var(--lp-subtle);margin-bottom:0.75rem;font-weight:500}
+.trust-logos{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.trust-logo{font-size:13px;font-weight:600;color:var(--lp-subtle);opacity:0.6}
+.trust-dot{width:3px;height:3px;border-radius:50%;background:var(--lp-subtle);opacity:0.3}
 
 /* Hero stats */
 .h-stats{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:2.5rem;flex-wrap:wrap}

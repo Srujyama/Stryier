@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 export interface ToastData {
   id: string;
@@ -12,7 +12,7 @@ let toastListeners: Array<(toast: ToastData) => void> = [];
 let idCounter = 0;
 
 export function toast(data: Omit<ToastData, 'id'>) {
-  const t: ToastData = { ...data, id: `toast-${++idCounter}` };
+  const t: ToastData = { ...data, id: `toast-${Date.now()}-${++idCounter}` };
   toastListeners.forEach(fn => fn(t));
   return t;
 }
@@ -28,13 +28,13 @@ export function useToast() {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
-  // Register listener
-  useState(() => {
+  // Register/unregister listener on mount/unmount
+  useEffect(() => {
     toastListeners.push(addToast);
     return () => {
       toastListeners = toastListeners.filter(fn => fn !== addToast);
     };
-  });
+  }, [addToast]);
 
   return { toasts, dismiss, toast };
 }

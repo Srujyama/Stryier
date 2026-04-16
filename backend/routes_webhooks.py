@@ -53,7 +53,10 @@ async def webhook_ingress(slug: str, request: Request):
             raise HTTPException(status_code=404, detail="Webhook not found")
 
         # Reject oversized payloads
-        content_length = int(request.headers.get("content-length", 0))
+        try:
+            content_length = int(request.headers.get("content-length", 0))
+        except (ValueError, TypeError):
+            content_length = 0
         if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
             raise HTTPException(status_code=413, detail=f"Payload too large. Max {MAX_WEBHOOK_PAYLOAD_BYTES // 1024}KB")
 

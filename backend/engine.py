@@ -180,7 +180,7 @@ async def execute_workflow(run_id: str, db: AsyncSession):
         await _run_all_nodes()
 
     # If the run was paused (HITL/budget gate), don't finalize
-    if run.status in ("paused", "waiting_for_approval"):
+    if run.status in ("paused", "paused_hitl", "paused_budget", "waiting_for_approval", "awaiting_approval"):
         return
 
     # If failed during node walk, don't overwrite
@@ -407,8 +407,8 @@ async def _walk_nodes(
                             "status": "pending_approval",
                             "result": {"reason": policy_result["reason"], "policy": policy_result.get("policy_name")},
                         }
-                        run.status = "waiting_approval"
-                        run.current_node = node_id
+                        run.status = "paused_hitl"
+                        run.current_node_id = node_id
                         run.node_results = node_results
                         await db.commit()
                         return  # Paused for governance approval
@@ -2176,7 +2176,9 @@ async def check_expired_approvals(db: AsyncSession):
     pending = result.scalars().all()
 
     for approval in pending:
-        expiry = approval.created_at + timedelta(minutes=approval.timeout_minutes)
+        # Ensure timezone-aware comparison (SQLite may return naive datetimes)
+        created = approval.created_at.replace(tzinfo=timezone.utc) if approval.created_at.tzinfo is None else approval.created_at
+        expiry = created + timedelta(minutes=approval.timeout_minutes)
         if now < expiry:
             continue
 

@@ -34,26 +34,26 @@ export default function DemoUpgradePrompt() {
     <div className="fixed bottom-6 right-6 z-[100000] max-w-sm animate-fade-in" role="dialog" aria-modal="false" aria-labelledby="upgrade-prompt-title">
       <div className="bg-card border border-border rounded-xl shadow-2xl p-5">
         <div className="flex items-start justify-between mb-2">
-          <h3 id="upgrade-prompt-title" className="text-sm font-semibold text-foreground">ready to build for real?</h3>
+          <h3 id="upgrade-prompt-title" className="text-sm font-semibold text-foreground">Ready to govern for real?</h3>
           <button onClick={() => { setVisible(false); setDismissed(true); }} aria-label="Dismiss upgrade prompt" className="p-1 text-muted-foreground hover:text-foreground rounded-md">
             <X size={14} aria-hidden="true" />
           </button>
         </div>
         <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
-          You're exploring in demo mode — nothing you see here actually runs. Create a free account to unlock the full platform.
+          You're exploring in demo mode. Create a free account to connect your real AI agents and start enforcing governance.
         </p>
         <ul className="text-xs text-muted-foreground mb-4 space-y-1.5 leading-relaxed">
-          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Build and run AI workflows end-to-end</li>
-          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Deploy chatbots to your own website</li>
-          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Launch autonomous agents that act on your behalf</li>
-          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Connect your own AI keys — your data stays yours</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Connect Zapier, n8n, or Make agents</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Enforce policies and approval gates at runtime</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>Track compliance for EU AI Act, SOC 2, and more</li>
+          <li className="flex items-start gap-1.5"><span className="text-violet-400 mt-0.5 shrink-0">&#8226;</span>14-day free trial — no credit card required</li>
         </ul>
         <div className="flex gap-2">
           <Button asChild size="sm" className="flex-1">
-            <Link to="/login" aria-label="Create free account">create free account <ArrowRight size={12} aria-hidden="true" /></Link>
+            <Link to="/login" aria-label="Create free account">Create Free Account <ArrowRight size={12} aria-hidden="true" /></Link>
           </Button>
           <Button variant="outline" size="sm" onClick={() => { setVisible(false); setDismissed(true); }} aria-label="Dismiss, remind me later">
-            later
+            Later
           </Button>
         </div>
       </div>

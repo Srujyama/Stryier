@@ -233,8 +233,8 @@ async def bulk_delete_pages(
             select(KnowledgeFile).where(KnowledgeFile.page_id == page.id)
         )
         for f in files_result.scalars().all():
-            file_path = FILES_DIR / f.stored_filename
-            if file_path.exists():
+            file_path = Path(f.file_path) if f.file_path else None
+            if file_path and file_path.exists():
                 file_path.unlink()
             await db.delete(f)
         await db.delete(page)

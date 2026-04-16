@@ -11,6 +11,7 @@ import { Progress } from '../components/ui/progress';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 /* ── Types ── */
 
@@ -70,6 +71,7 @@ function scoreLabel(score: number): string {
 /* ── Component ── */
 
 export default function RiskPage() {
+  usePageTitle('Risk Assessment');
   const [stats, setStats] = useState<RiskStats | null>(null);
   const [categories, setCategories] = useState<Record<string, CategoryData>>({});
   const [assessments, setAssessments] = useState<RiskAssessment[]>([]);
@@ -111,7 +113,7 @@ export default function RiskPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-8 p-6 md:p-8 max-w-7xl mx-auto w-full">
+    <div className="flex flex-1 flex-col gap-8 p-6 md:p-8 max-w-7xl mx-auto w-full animate-fade-in">
       {/* Header */}
       <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
         <div>

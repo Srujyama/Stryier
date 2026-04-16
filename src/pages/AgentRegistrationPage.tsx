@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -94,6 +95,7 @@ const STEP_LABELS = ['Identity', 'Scope', 'Budget', 'Escalation', 'Review'];
    ════════════════════════════════════════════════════════════════ */
 
 export default function AgentRegistrationPage() {
+  usePageTitle('Register Agent');
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -168,14 +170,16 @@ export default function AgentRegistrationPage() {
   /* ── Copy webhook URL ───────────────────────────────────────── */
 
   const copyWebhook = () => {
-    navigator.clipboard.writeText(generatedWebhookUrl);
+    navigator.clipboard.writeText(generatedWebhookUrl).catch(() => {});
     setCopied(true);
+    toast({ title: 'Webhook URL copied', variant: 'success', duration: 2000 });
     setTimeout(() => setCopied(false), 2000);
   };
 
   /* ── Submit ─────────────────────────────────────────────────── */
 
   const handleActivate = async () => {
+    if (saving) return;
     setSaving(true);
     try {
       await apiFetch('/api/agents', {
@@ -651,7 +655,7 @@ export default function AgentRegistrationPage() {
   const CurrentStep = steps[step];
 
   return (
-    <div className="min-h-screen bg-background p-6 md:p-10">
+    <div className="min-h-screen bg-background p-6 md:p-10 animate-fade-in">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center gap-3 mb-8">

@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/governance/connections", tags=["platform-connectors"])
 
-SUPPORTED_PLATFORMS = {"zapier", "make", "n8n", "gumloop", "elevenlabs"}
+SUPPORTED_PLATFORMS = {"zapier", "make", "n8n", "gumloop", "elevenlabs", "claude"}
 WEBHOOK_BASE_URL = "https://stryda.ai/api/governance/webhook/ingest"
 
 
@@ -281,6 +281,21 @@ async def connect_elevenlabs(
         "connection": _connection_to_dict(conn),
         "webhook_secret": conn.webhook_secret,
         "setup_hint": "Add a webhook URL in your ElevenLabs agent settings pointing to the webhook_url.",
+    }
+
+
+@router.post("/claude")
+async def connect_claude(
+    body: ConnectPlatformBody = ConnectPlatformBody(),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Register Claude as an MCP client. Generates a bearer token for MCP authentication."""
+    conn = await _create_connection("claude", body, user, db)
+    return {
+        "connection": _connection_to_dict(conn),
+        "webhook_secret": conn.webhook_secret,
+        "setup_hint": "Paste the MCP server URL and bearer token into Claude's MCP Servers settings.",
     }
 
 
@@ -1161,6 +1176,71 @@ async def get_setup_instructions(
                 "}"
             ),
         }
+
+    if platform == "claude":
+        if not conn:
+            return {
+                "platform": "claude",
+                "connection_id": None,
+                "connected": False,
+                "error": "Click 'Connect' above to generate your Stryda MCP credentials.",
+                "steps": ["1. Click Connect above to generate your MCP bearer token."],
+                "webhook_url": "",
+                "webhook_secret": "",
+            }
+        return {
+            "platform": "claude",
+            "connection_id": connection_id,
+            "connected": True,
+            "webhook_url": webhook_url,
+            "webhook_secret": webhook_secret,
+            "description": "Claude connects to Stryda natively via MCP — no webhook step required per workflow.",
+            "steps": [
+                "1. Open Claude settings → MCP Servers",
+                "2. Click Add server",
+                "3. Paste the MCP Server URL and Bearer Token from above",
+                "4. Claude now has access to your Stryda tools natively — every call is governed.",
+            ],
+            "code_snippet": "",
+        }
+
+
+@router.post("/{connection_id}/regenerate-secret")
+async def regenerate_webhook_secret(
+    connection_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rotate the webhook/MCP bearer token. Invalidates the previous secret immediately."""
+    result = await db.execute(
+        select(PlatformConnection).where(
+            and_(
+                PlatformConnection.id == connection_id,
+                PlatformConnection.user_id == user.id,
+            )
+        )
+    )
+    conn = result.scalar_one_or_none()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Connection not found")
+
+    new_secret = _generate_webhook_secret()
+    conn.webhook_secret = new_secret
+    conn.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(conn)
+
+    await audit_log(
+        db, user.id, "webhook_secret_regenerated", "platform_connection", connection_id,
+        details={"platform": conn.platform},
+    )
+
+    logger.info("Webhook secret rotated for %s connection %s", conn.platform, connection_id)
+    return {
+        "connection_id": connection_id,
+        "webhook_secret": new_secret,
+        "rotated_at": conn.updated_at.isoformat(),
+    }
 
 
 @router.post("/{connection_id}/verify")

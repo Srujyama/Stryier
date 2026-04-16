@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
 import type { ApprovalOut } from '../api/client';
 import { authedFetch } from '../lib/authedFetch';
@@ -98,6 +99,7 @@ function safeDate(d: string | null | undefined): Date | null {
 // ── Main Component ──
 
 export default function ApprovalsPage() {
+  usePageTitle('Escalations');
   const [pending, setPending] = useState<ApprovalOut[]>([]);
   const [history, setHistory] = useState<ApprovalOut[]>([]);
   const [loading, setLoading] = useState(true);
@@ -769,7 +771,7 @@ export default function ApprovalsPage() {
                         {/* Footer — timestamp + quick actions */}
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Clock size={10} aria-hidden="true" /> {safeDate(a.created_at)?.toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? a.created_at}
+                            <Clock size={10} aria-hidden="true" /> {safeDate(a.created_at)?.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? a.created_at}
                             {/* History: show decision info */}
                             {!isPending && a.decided_by && (
                               <>

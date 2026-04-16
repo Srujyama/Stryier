@@ -501,6 +501,7 @@ async def duplicate_agent(
         sandbox_mode=agent.sandbox_mode,
         permission_scopes=agent.permission_scopes,
         dangerous_action_approval=agent.dangerous_action_approval,
+        kill_switch=agent.kill_switch,
     )
     db.add(duplicate)
     await db.commit()

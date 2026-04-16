@@ -11,6 +11,7 @@ import { Progress } from '../components/ui/progress';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 /* ── Types ── */
 
@@ -276,6 +277,7 @@ function FrameworkDetail({
 /* ── Main Component ── */
 
 export default function CompliancePage() {
+  usePageTitle('Compliance');
   const [frameworks, setFrameworks] = useState<Framework[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedFramework, setSelectedFramework] = useState<Framework | null>(null);
@@ -311,9 +313,12 @@ export default function CompliancePage() {
         a.download = 'compliance-report.pdf';
         a.click();
         URL.revokeObjectURL(url);
+        toast({ title: 'Compliance report downloaded', variant: 'success' });
+      } else {
+        toast({ title: 'Failed to generate report', description: `Server returned ${res.status}`, variant: 'destructive' });
       }
     } catch (e) {
-      console.error('Failed to generate report:', e);
+      toast({ title: 'Failed to generate report', description: (e as Error).message, variant: 'destructive' });
     } finally {
       setGenerating(false);
     }
@@ -343,7 +348,7 @@ export default function CompliancePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fade-in">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
@@ -385,18 +390,33 @@ export default function CompliancePage() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Compliance</span>
-                    <span className="font-semibold text-foreground">{Math.round(fw.completion_pct)}%</span>
+                <div className="flex items-center gap-4">
+                  {/* Mini progress ring */}
+                  <div className="relative w-14 h-14 shrink-0">
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 48 48">
+                      <circle cx="24" cy="24" r="20" fill="none" strokeWidth="4" className="stroke-muted/40" />
+                      <circle
+                        cx="24" cy="24" r="20"
+                        fill="none" strokeWidth="4" strokeLinecap="round"
+                        className={progressColor(fw.completion_pct).replace('bg-', 'stroke-')}
+                        strokeDasharray={`${2 * Math.PI * 20}`}
+                        strokeDashoffset={`${2 * Math.PI * 20 * (1 - fw.completion_pct / 100)}`}
+                        style={{ transition: 'stroke-dashoffset 0.8s ease-out' }}
+                      />
+                    </svg>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-foreground">
+                      {Math.round(fw.completion_pct)}%
+                    </span>
                   </div>
-                  <Progress value={fw.completion_pct} className={progressColor(fw.completion_pct)} />
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Requirements met</span>
-                  <span className="font-medium text-foreground">
-                    {fw.completed_requirements}/{fw.total_requirements}
-                  </span>
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Requirements met</span>
+                      <span className="font-medium text-foreground">
+                        {fw.completed_requirements}/{fw.total_requirements}
+                      </span>
+                    </div>
+                    <Progress value={fw.completion_pct} className={progressColor(fw.completion_pct)} />
+                  </div>
                 </div>
                 {DEADLINE_MAP[fw.framework_key] && (
                   <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
