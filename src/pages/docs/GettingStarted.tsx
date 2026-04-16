@@ -187,10 +187,11 @@ export default function GettingStarted() {
       <section className="space-y-5">
         <h2 className="text-2xl font-semibold text-foreground">What is Stryda?</h2>
         <p className="text-muted-foreground leading-relaxed">
-          Stryda is an AI governance platform with runtime enforcement. While other platforms document
-          what your AI policies should be, Stryda enforces them during execution — mid-run approval gates,
-          cost caps, agent pausing, and compliance automation. Build workflows, deploy agents, and
-          ensure every AI action is governed, auditable, and cost-controlled.
+          Stryda is an AI governance platform with runtime enforcement. Every agent action is
+          evaluated against authorization scopes and governance policies before execution. Every
+          decision is logged to a tamper-evident ledger and retained forever. Connect Zapier, n8n,
+          Make, ElevenLabs, or Gumloop — Stryda discovers your agents, tracks their runs,
+          and catches problems before they happen.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -198,21 +199,21 @@ export default function GettingStarted() {
             {
               icon: Shield,
               title: 'Runtime Governance',
-              desc: 'Policies, approval gates, cost caps, agent pausing',
+              desc: 'Every agent action checked against scopes, cost caps, and policies before execution. Anomaly detection halts stuck agents.',
               color: 'text-violet-400',
               bg: 'bg-violet-500/10',
             },
             {
-              icon: Zap,
-              title: 'Compliance Ready',
-              desc: 'EU AI Act, NIST AI RMF, ISO 42001, SOC 2 (export-ready), GDPR compliance tracking',
+              icon: Database,
+              title: 'Forever Data Retention',
+              desc: 'Every run, every step, every decision logged and kept forever. Browse it all in the Data Explorer. Export anytime.',
               color: 'text-blue-400',
               bg: 'bg-blue-500/10',
             },
             {
-              icon: Brain,
-              title: 'Cost Control',
-              desc: 'Per-run, per-agent, per-team budgets with enforcement',
+              icon: Plug,
+              title: 'Platform Sync',
+              desc: 'Connect Zapier, n8n, Make, ElevenLabs, Gumloop. Discover agents via API, pull run history, govern in real-time.',
               color: 'text-emerald-400',
               bg: 'bg-emerald-500/10',
             },
@@ -553,7 +554,7 @@ console.log(run.run_id, run.status); // "run_abc123" "running"`}
                 ['Node', 'A single step in a workflow: Trigger, AI Action, AI Decision, AI Transform, Condition, Output, Webhook, or Delay.'],
                 ['Chatbot', 'An AI chat interface deployable via script tag, iframe, or REST API. Supports knowledge bases and custom styling.'],
                 ['Agent', 'An autonomous AI that uses tools (integrations) to complete tasks. ReAct-style reasoning with configurable limits.'],
-                ['Memory', 'Persistent context storage. Keyword search on all plans; semantic search via Pinecone on Advanced Memory add-on.'],
+                ['Memory', 'Persistent context storage with keyword and semantic search. All data retained forever.'],
                 ['HITL Gate', 'Human-in-the-loop checkpoint. Execution pauses until a reviewer approves or rejects the pending step.'],
                 ['Budget Cap', 'Per-run or monthly spending limit. Stryda auto-halts execution when the cap is reached.'],
                 ['API Key', 'Authentication token for the REST API. Created in Settings > API Keys. Used via the x-api-key header.'],

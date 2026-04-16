@@ -1,5 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../stores/authStore';
+import { Link } from 'react-router-dom';
 import { ArrowRight, Check, X, Shield, DollarSign, Cpu, Zap, Lock, FileSearch, Activity, ShieldCheck, AlertTriangle, ScrollText, Eye, Pause, Power, Layers, Scale } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import LandingNav from './landing/LandingNav';
@@ -22,10 +21,6 @@ function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?:
 }
 
 export default function LandingPage() {
-  const { guestLogin, loading, error, user } = useAuthStore();
-  const navigate = useNavigate();
-  useEffect(() => { if (user?.isGuest) navigate('/dashboard'); }, [user, navigate]);
-
   return (
     <div className="lp" role="main">
       <style>{CSS}</style>
@@ -42,7 +37,7 @@ export default function LandingPage() {
         </R>
         <R d={100}>
           <div className="h-stats">
-            <div className="h-stat"><span className="h-stat-n">Fast</span><span className="h-stat-l">authorization check</span></div>
+            <div className="h-stat"><span className="h-stat-n">Every action</span><span className="h-stat-l">logged &amp; enforced</span></div>
             <div className="h-stat-div"/>
             <div className="h-stat"><span className="h-stat-n">SHA-256</span><span className="h-stat-l">tamper-evident ledger</span></div>
             <div className="h-stat-div"/>
@@ -51,11 +46,10 @@ export default function LandingPage() {
         </R>
         <R d={140}>
           <div className="h-c">
-            <button onClick={() => guestLogin()} disabled={loading} className="btn-p" aria-label={loading ? 'Loading demo' : 'Try the platform'}>{loading ? 'Loading...' : 'Try Platform'} <ArrowRight size={14} aria-hidden="true"/></button>
+            <Link to="/login" className="btn-p" aria-label="Sign up for free">Sign Up Free <ArrowRight size={14} aria-hidden="true"/></Link>
             <Link to="/login" className="btn-g" aria-label="Sign in to your account">Sign In</Link>
           </div>
         </R>
-        {error && <p className="h-err">{error}</p>}
       </section>
 
       {/* Product UI — Clean ledger view */}
@@ -277,9 +271,9 @@ export default function LandingPage() {
       {/* CTA */}
       <section className="cta">
         <R>
-          <h2 className="sec-h">Colorado AI Act enforces June 30.<br/>EU AI Act enforces August 2.<br/>Start for free today.</h2>
+          <h2 className="sec-h">Colorado AI Act enforces June 30.<br/>EU AI Act enforces August 2.<br/>Start governing today.</h2>
           <div className="h-c" style={{marginTop:'1.5rem'}}>
-            <button onClick={() => guestLogin()} disabled={loading} className="btn-p btn-glow" aria-label={loading ? 'Loading demo' : 'Start governing your AI'}>{loading ? 'Loading...' : 'Start Governing'} <ArrowRight size={14} aria-hidden="true"/></button>
+            <Link to="/login" className="btn-p btn-glow" aria-label="Sign up and start governing">Get Started <ArrowRight size={14} aria-hidden="true"/></Link>
           </div>
         </R>
       </section>

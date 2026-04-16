@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
-import { ArrowLeft, Play, Mail, ArrowRight, GitBranch, Shield, DollarSign, Database, Sparkles } from 'lucide-react';
+import { ArrowLeft, Mail, ArrowRight, GitBranch, Shield, DollarSign, Database, Sparkles } from 'lucide-react';
 import { LogoIcon } from '../common/Logo';
 
 export default function AuthPage() {
@@ -9,7 +9,7 @@ export default function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const { loginWithGoogle, loginWithEmail, registerWithEmail, resetPassword, guestLogin, loading, error, clearError, resetSent } = useAuthStore();
+  const { loginWithGoogle, loginWithEmail, registerWithEmail, resetPassword, loading, error, clearError, resetSent } = useAuthStore();
 
   const switchMode = (newMode: typeof mode) => {
     clearError();
@@ -20,7 +20,6 @@ export default function AuthPage() {
   };
 
   const handleGoogle = async () => { await loginWithGoogle(); };
-  const handleGuest = async () => { await guestLogin(); };
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'login') await loginWithEmail(email, password);
@@ -160,22 +159,6 @@ export default function AuthPage() {
           box-shadow: none; transform: none;
         }
 
-        /* Demo button — solid dark */
-        .auth-btn-demo {
-          width: 100%;
-          display: flex; align-items: center; justify-content: center; gap: 10px;
-          padding: 13px 24px;
-          background: var(--lp-btn-primary-bg);
-          color: var(--lp-btn-primary-text);
-          font-weight: 600; font-size: 14px;
-          border-radius: 12px;
-          border: none; cursor: pointer;
-          transition: all 0.3s;
-          font-family: inherit;
-        }
-        .auth-btn-demo:hover { opacity: 0.9; transform: translateY(-1px); }
-        .auth-btn-demo:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-
         /* Google button — polished */
         .auth-btn-google {
           width: 100%;
@@ -303,8 +286,8 @@ export default function AuthPage() {
 
         {/* Bottom tag */}
         <div>
-          <p className="text-[11px] mb-1" style={{ color: 'var(--lp-subtle)' }}>Free forever · 100 tasks/month</p>
-          <p className="text-[11px]" style={{ color: 'var(--lp-subtle)' }}>No credit card required</p>
+          <p className="text-[11px] mb-1" style={{ color: 'var(--lp-subtle)' }}>14-day free trial · No credit card required</p>
+          <p className="text-[11px]" style={{ color: 'var(--lp-subtle)' }}>Plans start at $39/mo</p>
         </div>
       </div>
 
@@ -387,7 +370,7 @@ export default function AuthPage() {
             ) : mode === 'choice' ? (
               <>
                 <h1 className="text-2xl font-bold mb-1 text-center" style={{ color: 'var(--lp-heading)' }}>Get started</h1>
-                <p className="text-sm mb-8 text-center" style={{ color: 'var(--lp-subtle)' }}>Choose how you want to sign in</p>
+                <p className="text-sm mb-8 text-center" style={{ color: 'var(--lp-subtle)' }}>Create an account or sign in</p>
 
                 {error && (
                   <div className="px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>
@@ -396,10 +379,10 @@ export default function AuthPage() {
                   </div>
                 )}
 
-                {/* Demo -- most prominent */}
-                <button onClick={handleGuest} disabled={loading} className="auth-btn-demo mb-3">
-                  <Play size={14} fill="currentColor" />
-                  {loading ? 'Setting up demo...' : 'Try Demo -- no signup needed'}
+                {/* Sign up -- most prominent */}
+                <button onClick={() => switchMode('register')} className="auth-btn-primary mb-3">
+                  <ArrowRight size={14} />
+                  Sign up free
                 </button>
 
                 {/* Google */}
@@ -416,18 +399,13 @@ export default function AuthPage() {
                 {/* Divider */}
                 <div className="flex items-center gap-3 mb-5">
                   <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
-                  <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>or use email</span>
+                  <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>already have an account?</span>
                   <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => switchMode('login')} className="auth-btn-secondary">
-                    <Mail size={13} /> Sign in
-                  </button>
-                  <button onClick={() => switchMode('register')} className="auth-btn-secondary">
-                    <ArrowRight size={13} /> Sign up
-                  </button>
-                </div>
+                <button onClick={() => switchMode('login')} className="auth-btn-secondary" style={{ width: '100%' }}>
+                  <Mail size={13} /> Sign in with email
+                </button>
               </>
             ) : (
               <>
