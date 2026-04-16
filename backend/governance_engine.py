@@ -193,8 +193,15 @@ async def evaluate_policies(
     action_type: str,
     action_detail: dict,
     cost_estimate: float,
+    *,
+    system_type: str = "agent",
 ) -> dict | None:
     """Evaluate active governance policies against the action.
+
+    Covers all policy types: cost_limit, rate_limit, pii_handling,
+    content_filter, approval, timeout, and compliance. Integrates real
+    PII detection from guardrails engine, risk assessment checks,
+    agent reputation gating, and auto-kill-switch on repeated violations.
 
     Returns None if all policies pass, or a dict with:
         {"result": "denied"|"escalated", "reason": str, "policy_id": str, "policy_name": str}
@@ -210,63 +217,185 @@ async def evaluate_policies(
     policies = result.scalars().all()
 
     for policy in policies:
-        # Check if policy scope applies (all, agents, workflows, chatbots)
-        if policy.scope not in ("all", "agents"):
-            continue
+        # Check if policy scope applies
+        if policy.scope not in ("all", system_type + "s", system_type):
+            # Also accept exact match (e.g. scope="agents" matches system_type="agent")
+            if policy.scope != "all" and not policy.scope.startswith(system_type):
+                continue
 
         config = policy.config if isinstance(policy.config, dict) else {}
         violation_reason = None
 
+        # ── cost_limit ──
         if policy.policy_type == "cost_limit":
-            max_cost = config.get("max_cost_per_action")
+            max_cost = config.get("max_cost_per_action") or config.get("default_per_run_cap")
             if max_cost is not None and cost_estimate > float(max_cost):
                 violation_reason = f"Action cost ${cost_estimate:.2f} exceeds policy limit ${float(max_cost):.2f}"
 
+        # ── rate_limit ──
         elif policy.policy_type == "rate_limit":
-            max_actions = config.get("max_actions_per_hour")
-            if max_actions is not None:
+            max_per_hour = config.get("max_actions_per_hour")
+            max_per_minute = config.get("max_actions_per_minute")
+            if max_per_minute is not None:
+                one_min_ago = datetime.now(timezone.utc) - timedelta(minutes=1)
+                count = (await db.execute(
+                    select(func.count()).select_from(AccountabilityLedger).where(and_(
+                        AccountabilityLedger.user_id == user_id,
+                        AccountabilityLedger.agent_id == agent_id,
+                        AccountabilityLedger.created_at >= one_min_ago,
+                    ))
+                )).scalar() or 0
+                if count >= int(max_per_minute):
+                    violation_reason = f"Rate limit exceeded: {count} actions in last minute (limit: {max_per_minute})"
+            if not violation_reason and max_per_hour is not None:
                 one_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
-                count_result = await db.execute(
-                    select(func.count()).select_from(AccountabilityLedger).where(
-                        and_(
-                            AccountabilityLedger.user_id == user_id,
-                            AccountabilityLedger.agent_id == agent_id,
-                            AccountabilityLedger.created_at >= one_hour_ago,
-                        )
-                    )
-                )
-                recent_count = count_result.scalar() or 0
-                if recent_count >= int(max_actions):
-                    violation_reason = f"Rate limit exceeded: {recent_count} actions in last hour (limit: {max_actions})"
+                count = (await db.execute(
+                    select(func.count()).select_from(AccountabilityLedger).where(and_(
+                        AccountabilityLedger.user_id == user_id,
+                        AccountabilityLedger.agent_id == agent_id,
+                        AccountabilityLedger.created_at >= one_hour_ago,
+                    ))
+                )).scalar() or 0
+                if count >= int(max_per_hour):
+                    violation_reason = f"Rate limit exceeded: {count} actions in last hour (limit: {max_per_hour})"
 
+        # ── pii_handling — real PII detection via guardrails engine ──
         elif policy.policy_type == "pii_handling":
-            # Check if action detail contains PII patterns
-            detail_str = json.dumps(action_detail, default=str).lower()
-            pii_patterns = config.get("blocked_patterns", [])
-            for pattern in pii_patterns:
-                if pattern.lower() in detail_str:
-                    violation_reason = f"PII pattern detected: '{pattern}' found in action data"
-                    break
+            from guardrails import detect_pii
+            detail_str = json.dumps(action_detail, default=str)
+            pii_matches = detect_pii(detail_str)
+            if pii_matches:
+                # Filter by configured PII types if specified
+                pii_types = config.get("pii_types")
+                if pii_types:
+                    pii_matches = [m for m in pii_matches if m.type in pii_types]
+                if pii_matches:
+                    detected_types = list(set(m.type for m in pii_matches))
+                    violation_reason = f"PII detected in action data: {detected_types}"
+            # Also check legacy blocked_patterns for backward compatibility
+            if not violation_reason:
+                blocked_patterns = config.get("blocked_patterns", [])
+                detail_lower = detail_str.lower()
+                for pattern in blocked_patterns:
+                    if pattern.lower() in detail_lower:
+                        violation_reason = f"PII pattern detected: '{pattern}' found in action data"
+                        break
 
+        # ── content_filter ──
         elif policy.policy_type == "content_filter":
-            blocked_keywords = config.get("blocked_keywords", [])
             detail_str = json.dumps(action_detail, default=str).lower()
+            blocked_keywords = config.get("blocked_keywords", [])
             for keyword in blocked_keywords:
                 if keyword.lower() in detail_str:
                     violation_reason = f"Content filter violation: blocked keyword '{keyword}'"
                     break
+            # Also check blocked_categories (maps to action metadata)
+            if not violation_reason:
+                blocked_cats = config.get("blocked_categories", [])
+                action_cat = action_detail.get("category", "").lower() if isinstance(action_detail, dict) else ""
+                if action_cat and action_cat in [c.lower() for c in blocked_cats]:
+                    violation_reason = f"Blocked category: '{action_cat}'"
 
+        # ── timeout — enforce max execution duration ──
         elif policy.policy_type == "timeout":
-            # Timeout policies are enforced at execution time, not authorization
-            pass
+            max_actions = config.get("max_actions_per_run")
+            if max_actions is not None:
+                # Count actions for this agent in the current "session" (last 30 min)
+                session_start = datetime.now(timezone.utc) - timedelta(minutes=30)
+                count = (await db.execute(
+                    select(func.count()).select_from(AccountabilityLedger).where(and_(
+                        AccountabilityLedger.user_id == user_id,
+                        AccountabilityLedger.agent_id == agent_id,
+                        AccountabilityLedger.created_at >= session_start,
+                    ))
+                )).scalar() or 0
+                if count >= int(max_actions):
+                    violation_reason = f"Agent exceeded max actions per run ({count} >= {max_actions})"
+            # Check cost-based kill
+            max_cost_run = config.get("max_cost_per_run")
+            if not violation_reason and max_cost_run is not None:
+                session_start = datetime.now(timezone.utc) - timedelta(minutes=30)
+                session_cost = (await db.execute(
+                    select(func.coalesce(func.sum(AccountabilityLedger.cost_usd), 0.0)).where(and_(
+                        AccountabilityLedger.user_id == user_id,
+                        AccountabilityLedger.agent_id == agent_id,
+                        AccountabilityLedger.created_at >= session_start,
+                    ))
+                )).scalar() or 0.0
+                if float(session_cost) >= float(max_cost_run):
+                    violation_reason = f"Agent exceeded max cost per run (${float(session_cost):.2f} >= ${float(max_cost_run):.2f})"
+            # Auto-kill on scope/content violations
+            if not violation_reason and config.get("kill_on_scope_violation"):
+                recent_violations = (await db.execute(
+                    select(func.count()).select_from(PolicyViolation).where(and_(
+                        PolicyViolation.user_id == user_id,
+                        PolicyViolation.system_id == agent_id,
+                        PolicyViolation.created_at >= datetime.now(timezone.utc) - timedelta(hours=1),
+                    ))
+                )).scalar() or 0
+                if recent_violations >= 3:
+                    violation_reason = f"Auto-kill: agent has {recent_violations} policy violations in the last hour"
+                    # Trigger kill switch
+                    agent_result = await db.execute(select(Agent).where(Agent.id == agent_id))
+                    agent_obj = agent_result.scalar_one_or_none()
+                    if agent_obj:
+                        agent_obj.kill_switch = True
+                        logger.warning(f"Auto-kill triggered for agent {agent_id}: {recent_violations} violations")
 
+        # ── approval — pattern-based human approval ──
         elif policy.policy_type == "approval":
-            # Check if action type matches the approval policy pattern
             action_patterns = config.get("action_patterns", [])
+            require_for = config.get("require_approval_for", [])
+            blocked_actions = config.get("blocked_actions", [])
+            # Check pattern match
             for pattern in action_patterns:
                 if match_action_type(pattern, action_type):
                     violation_reason = f"Policy '{policy.name}' requires approval for '{action_type}'"
                     break
+            # Check blocked_actions (destructive action prevention)
+            if not violation_reason:
+                action_lower = action_type.lower()
+                for blocked in blocked_actions:
+                    if blocked.lower() in action_lower:
+                        violation_reason = f"Policy '{policy.name}' blocks destructive action '{action_type}'"
+                        break
+            # Check require_approval_for categories
+            if not violation_reason and require_for:
+                action_cat = action_detail.get("category", "").lower() if isinstance(action_detail, dict) else ""
+                if action_cat in [r.lower() for r in require_for]:
+                    violation_reason = f"Policy '{policy.name}' requires approval for category '{action_cat}'"
+
+        # ── compliance — risk assessment, scope, and registration checks ──
+        elif policy.policy_type == "compliance":
+            if config.get("require_scope") or config.get("block_unscoped"):
+                # Check if agent has authorization scopes
+                if agent_id:
+                    agent_result = await db.execute(select(Agent).where(Agent.id == agent_id))
+                    agent_obj = agent_result.scalar_one_or_none()
+                    if agent_obj and not agent_obj.permission_scopes:
+                        violation_reason = f"Policy '{policy.name}' requires an authorization scope — agent has none"
+            if not violation_reason and config.get("require_risk_assessment"):
+                # Check if a risk assessment exists for this system
+                from models import RiskAssessment
+                ra = (await db.execute(
+                    select(RiskAssessment).where(and_(
+                        RiskAssessment.user_id == user_id,
+                        RiskAssessment.system_id == agent_id,
+                    ))
+                )).scalar_one_or_none()
+                if not ra and config.get("block_unassessed"):
+                    violation_reason = f"Policy '{policy.name}' requires risk assessment before execution"
+            if not violation_reason and config.get("require_approval_below"):
+                # Reputation-based approval gating
+                threshold = int(config["require_approval_below"])
+                if agent_id:
+                    agent_result = await db.execute(select(Agent).where(Agent.id == agent_id))
+                    agent_obj = agent_result.scalar_one_or_none()
+                    if agent_obj and (agent_obj.compliance_score or 100) < threshold:
+                        violation_reason = (
+                            f"Agent compliance score {agent_obj.compliance_score} is below "
+                            f"policy threshold {threshold} — requires approval"
+                        )
 
         if violation_reason:
             # Record the violation
@@ -278,7 +407,7 @@ async def evaluate_policies(
                 user_id=user_id,
                 policy_id=policy.id,
                 policy_name=policy.name,
-                system_type="agent",
+                system_type=system_type,
                 system_id=agent_id,
                 violation_details={
                     "action_type": action_type,
