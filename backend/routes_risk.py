@@ -51,47 +51,94 @@ def _assessment_to_dict(a: RiskAssessment) -> dict:
 
 
 def _compute_risk_score(system_info: dict) -> tuple[int, dict, list]:
-    """Compute a risk score from system properties. Returns (score, factors, recommendations)."""
+    """Compute a multi-dimensional risk score across 8 risk categories.
+
+    Modeled after Credo AI's continuous contextual risk assessment, covering:
+    bias/fairness, privacy, security, transparency, operational, regulatory,
+    autonomy, and data sensitivity.
+
+    Returns (score, factors, recommendations).
+    """
     factors = {}
     recommendations = []
 
-    # Guardrails factor (0-20): no guardrails = high risk
-    has_guardrails = system_info.get("has_guardrails", False)
-    factors["guardrails"] = 0 if has_guardrails else 20
-    if not has_guardrails:
-        recommendations.append("Enable guardrails (PII detection, content filtering) to reduce risk.")
-
-    # Approval gates factor (0-15): no approval = higher risk
-    has_approval = system_info.get("has_approval", False)
-    factors["approval_gates"] = 0 if has_approval else 15
-    if not has_approval:
-        recommendations.append("Add human-in-the-loop approval gates for critical actions.")
-
-    # Budget control factor (0-15)
-    has_budget = system_info.get("has_budget", False)
-    factors["budget_controls"] = 0 if has_budget else 15
-    if not has_budget:
-        recommendations.append("Set cost limits to prevent runaway spending.")
-
-    # Customer-facing factor (0-20): customer-facing = higher risk
+    # ── 1. Bias & Fairness (0-15) ──
     is_customer_facing = system_info.get("customer_facing", False)
-    factors["customer_facing"] = 20 if is_customer_facing else 0
+    has_guardrails = system_info.get("has_guardrails", False)
+    bias_score = 0
     if is_customer_facing:
-        recommendations.append("Customer-facing systems require additional monitoring and content moderation.")
+        bias_score += 8  # Customer-facing = higher bias risk
+    if not has_guardrails:
+        bias_score += 7  # No content filtering = bias can propagate
+        recommendations.append("Enable content filtering guardrails to mitigate bias in AI outputs.")
+    factors["bias_fairness"] = bias_score
 
-    # Data sensitivity factor (0-15)
+    # ── 2. Privacy (0-15) ──
     data_class = system_info.get("data_classification", "internal")
-    data_scores = {"public": 0, "internal": 5, "confidential": 10, "restricted": 15}
-    factors["data_sensitivity"] = data_scores.get(data_class, 5)
+    data_scores = {"public": 0, "internal": 4, "confidential": 10, "restricted": 15}
+    privacy_score = data_scores.get(data_class, 4)
     if data_class in ("confidential", "restricted"):
-        recommendations.append(f"Data classification is '{data_class}' — ensure encryption and access controls.")
+        recommendations.append(f"Data classification is '{data_class}' — enable PII detection and ensure encryption at rest.")
+    if not has_guardrails and data_class != "public":
+        privacy_score = min(15, privacy_score + 3)
+        recommendations.append("Enable PII detection guardrails to prevent data leakage in AI outputs.")
+    factors["privacy"] = privacy_score
 
-    # Autonomy level factor (0-15)
+    # ── 3. Security (0-15) ──
+    has_approval = system_info.get("has_approval", False)
+    has_scope = system_info.get("has_scope", False)
+    security_score = 0
+    if not has_approval:
+        security_score += 8
+        recommendations.append("Add human-in-the-loop approval gates to prevent unauthorized actions.")
+    if not has_scope:
+        security_score += 7
+        recommendations.append("Assign an authorization scope to restrict what this system can do.")
+    factors["security"] = min(15, security_score)
+
+    # ── 4. Transparency (0-10) ──
+    has_audit = system_info.get("has_audit_trail", True)  # Stryda always logs
     autonomy = system_info.get("autonomy_level", "low")
-    autonomy_scores = {"low": 0, "medium": 8, "high": 15}
-    factors["autonomy_level"] = autonomy_scores.get(autonomy, 0)
-    if autonomy in ("medium", "high"):
-        recommendations.append("High-autonomy systems should have kill switches and action limits.")
+    transparency_score = 0
+    if autonomy == "high":
+        transparency_score += 6
+        recommendations.append("High-autonomy systems should log reasoning chains for explainability.")
+    if not has_audit:
+        transparency_score += 4
+    factors["transparency"] = min(10, transparency_score)
+
+    # ── 5. Operational (0-15) ──
+    has_budget = system_info.get("has_budget", False)
+    has_kill_switch = system_info.get("has_kill_switch", False)
+    operational_score = 0
+    if not has_budget:
+        operational_score += 8
+        recommendations.append("Set per-run and daily cost caps to prevent runaway spending.")
+    if not has_kill_switch and autonomy in ("medium", "high"):
+        operational_score += 7
+        recommendations.append("Enable kill switch for emergency shutdown capability.")
+    factors["operational"] = min(15, operational_score)
+
+    # ── 6. Regulatory (0-15) ──
+    has_compliance_tags = system_info.get("has_compliance_tags", False)
+    regulatory_score = 0
+    if is_customer_facing and not has_compliance_tags:
+        regulatory_score += 10
+        recommendations.append("Customer-facing AI must be tagged with applicable regulatory frameworks (EU AI Act, etc.).")
+    if autonomy == "high" and not has_approval:
+        regulatory_score += 5
+        recommendations.append("High-autonomy AI systems require human oversight under EU AI Act Art. 14.")
+    factors["regulatory"] = min(15, regulatory_score)
+
+    # ── 7. Autonomy Level (0-10) ──
+    autonomy_scores = {"low": 0, "medium": 5, "high": 10}
+    factors["autonomy"] = autonomy_scores.get(autonomy, 0)
+    if autonomy == "high":
+        recommendations.append("High-autonomy systems should have action limits and mandatory approval for destructive operations.")
+
+    # ── 8. Data Sensitivity (0-5) ──
+    sensitivity_scores = {"public": 0, "internal": 2, "confidential": 4, "restricted": 5}
+    factors["data_sensitivity"] = sensitivity_scores.get(data_class, 2)
 
     score = sum(factors.values())
     score = min(100, max(0, score))
@@ -106,6 +153,10 @@ async def _get_system_info(db: AsyncSession, user_id: str, system_type: str, sys
         "has_guardrails": False,
         "has_approval": False,
         "has_budget": False,
+        "has_scope": False,
+        "has_kill_switch": False,
+        "has_audit_trail": True,  # Stryda always logs
+        "has_compliance_tags": False,
         "customer_facing": False,
         "data_classification": "internal",
         "autonomy_level": "low",
@@ -134,6 +185,9 @@ async def _get_system_info(db: AsyncSession, user_id: str, system_type: str, sys
         info["has_approval"] = agent.require_approval
         info["has_budget"] = agent.max_cost_per_run > 0
         info["has_guardrails"] = bool(agent.guardrails_config) or agent.sandbox_mode
+        info["has_scope"] = bool(agent.permission_scopes)
+        info["has_kill_switch"] = agent.kill_switch
+        info["has_compliance_tags"] = False
         info["autonomy_level"] = "high"
         info["customer_facing"] = False
 
@@ -217,10 +271,10 @@ async def risk_categories(
     categories = {
         "bias": {"score": 0, "label": "Bias & Fairness", "description": "Risk of discriminatory or biased outputs"},
         "privacy": {"score": 0, "label": "Privacy", "description": "Risk of PII exposure or data leakage"},
-        "operational": {"score": 0, "label": "Operational", "description": "Risk of system failures or cost overruns"},
-        "regulatory": {"score": 0, "label": "Regulatory", "description": "Risk of non-compliance with regulations"},
         "security": {"score": 0, "label": "Security", "description": "Risk of unauthorized access or misuse"},
         "transparency": {"score": 0, "label": "Transparency", "description": "Risk of insufficient explainability"},
+        "operational": {"score": 0, "label": "Operational", "description": "Risk of system failures or cost overruns"},
+        "regulatory": {"score": 0, "label": "Regulatory", "description": "Risk of non-compliance with regulations"},
     }
 
     if not assessments:
@@ -229,19 +283,18 @@ async def risk_categories(
     count = len(assessments)
     for a in assessments:
         factors = a.factors or {}
-        # Map factors to categories
-        categories["bias"]["score"] += factors.get("customer_facing", 0)
-        categories["privacy"]["score"] += factors.get("data_sensitivity", 0)
-        categories["operational"]["score"] += factors.get("budget_controls", 0) + factors.get("autonomy_level", 0)
-        categories["regulatory"]["score"] += factors.get("guardrails", 0)
-        categories["security"]["score"] += factors.get("approval_gates", 0)
-        categories["transparency"]["score"] += factors.get("autonomy_level", 0)
+        categories["bias"]["score"] += factors.get("bias_fairness", 0)
+        categories["privacy"]["score"] += factors.get("privacy", 0)
+        categories["security"]["score"] += factors.get("security", 0)
+        categories["transparency"]["score"] += factors.get("transparency", 0)
+        categories["operational"]["score"] += factors.get("operational", 0)
+        categories["regulatory"]["score"] += factors.get("regulatory", 0)
 
     # Average and normalize to 0-100
-    max_possible = {"bias": 20, "privacy": 15, "operational": 30, "regulatory": 20, "security": 15, "transparency": 15}
+    max_possible = {"bias": 15, "privacy": 15, "security": 15, "transparency": 10, "operational": 15, "regulatory": 15}
     for key in categories:
         raw_avg = categories[key]["score"] / count
-        mp = max_possible.get(key, 20)
+        mp = max_possible.get(key, 15)
         categories[key]["score"] = round(min(100, (raw_avg / mp) * 100), 1)
 
     return {"categories": categories}

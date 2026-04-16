@@ -80,6 +80,7 @@ from routes_evidence import router as evidence_router
 from routes_discovery import router as discovery_router
 from routes_semantic_search import router as semantic_search_router
 from routes_anomaly import router as anomaly_router
+from routes_policy_packs import router as policy_packs_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -306,6 +307,7 @@ app.include_router(evidence_router)
 app.include_router(discovery_router)
 app.include_router(semantic_search_router)
 app.include_router(anomaly_router)
+app.include_router(policy_packs_router)
 
 
 @app.get("/api/health")
