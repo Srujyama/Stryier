@@ -686,8 +686,8 @@ async def get_setup_instructions(
     )
     conn = result.scalar_one_or_none()
 
-    webhook_url = conn.webhook_url if conn else f"{WEBHOOK_BASE_URL}?connection=<connect-first>"
-    webhook_secret = conn.webhook_secret if conn else "whsec_<connect-first>"
+    webhook_url = conn.webhook_url if conn else ""
+    webhook_secret = conn.webhook_secret if conn else ""
     connection_id = conn.id if conn else None
 
     if platform == "zapier":

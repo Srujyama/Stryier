@@ -227,7 +227,7 @@ export default function BillingPage() {
     const fetchSub = async () => {
       try {
         const token = await getAuthToken();
-        const res = await fetch(`${backendUrl}/api/billing/subscription`, {
+        const res = await fetch(`${backendUrl}/api/governance/billing/subscription`, {
           headers: authHeaders(token),
         });
         if (res.ok) {

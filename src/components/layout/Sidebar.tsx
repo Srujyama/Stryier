@@ -289,7 +289,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     <TooltipProvider delayDuration={0}>
       <aside
         className={cn(
-          'flex flex-col h-screen sticky top-0 border-r border-sidebar-border transition-all duration-200',
+          'flex flex-col h-screen border-r border-sidebar-border transition-all duration-200 overflow-y-auto',
           collapsed ? 'w-16' : 'w-60',
         )}
         role="navigation"

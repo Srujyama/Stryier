@@ -26,7 +26,7 @@ export default function AppLayout() {
   }, [mobileOpen]);
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="min-h-screen bg-background">
       {/* Mobile header bar */}
       <div className="fixed top-0 left-0 right-0 z-40 flex items-center h-14 px-4 border-b border-border bg-background md:hidden">
         <button
@@ -51,12 +51,13 @@ export default function AppLayout() {
         />
       )}
 
-      {/* Sidebar - desktop: static, mobile: slide-out drawer */}
+      {/* Sidebar — fixed on desktop, slide-out drawer on mobile */}
       <div className={`
-        fixed inset-y-0 left-0 z-50 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 md:transform-none
-        ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
+        fixed inset-y-0 left-0 z-50 transform transition-transform duration-300 ease-in-out
+        md:translate-x-0
+        ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
-        <div className="relative">
+        <div className="relative h-full">
           {/* Mobile close button */}
           {mobileOpen && (
             <button
@@ -71,7 +72,8 @@ export default function AppLayout() {
         </div>
       </div>
 
-      <main className="flex-1 overflow-auto pt-14 md:pt-0">
+      {/* Main content — offset by sidebar width, scrolls independently */}
+      <main className={`min-h-screen pt-14 md:pt-0 transition-[margin] duration-200 ${collapsed ? 'md:ml-16' : 'md:ml-60'}`}>
         <Outlet />
       </main>
       <NewUserOnboarding />
