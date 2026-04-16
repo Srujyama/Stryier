@@ -21,6 +21,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -198,9 +199,10 @@ export default function AgentRegistrationPage() {
           },
         }),
       });
+      toast({ title: 'Agent registered', description: form.name, variant: 'success' });
       navigate('/dashboard');
-    } catch {
-      // stay on page — user can retry
+    } catch (e) {
+      toast({ title: 'Failed to register agent', description: (e as Error).message, variant: 'destructive' });
       setSaving(false);
     }
   };

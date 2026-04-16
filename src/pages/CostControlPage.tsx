@@ -30,6 +30,7 @@ import {
   Award,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
+import { toast } from '../hooks/useToast';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import type { SpendSummary, BudgetConfigOut, AnalyticsData } from '../api/client';
@@ -447,7 +448,7 @@ function ModelEfficiencyCard({ models, analyticsModels }: {
   analyticsModels: AnalyticsData['model_comparison'] | null;
 }) {
   const enrichedModels = useMemo(() => {
-    return models.map(m => {
+    return (models || []).map(m => {
       const analyticsMatch = analyticsModels?.find(am => am.model === m.model);
       const totalTokens = m.input_tokens + m.output_tokens;
       const costPer1kTokens = totalTokens > 0 ? (m.spend / totalTokens) * 1000 : 0;
@@ -816,12 +817,14 @@ export default function CostControlPage() {
       if (!mountedRef.current) return;
       setConfig(updated);
       setEditBudget(false);
+      toast({ title: 'Budget updated', description: `Monthly budget set to $${newBudget.toFixed(2)}`, variant: 'success' });
       const s = await api.budget.spend();
       if (!mountedRef.current) return;
       setSpend(s);
     } catch (e) {
       if (!mountedRef.current) return;
       setSaveError((e as Error).message || 'Failed to save budget');
+      toast({ title: 'Failed to save budget', variant: 'destructive' });
     } finally { if (mountedRef.current) setSaving(false); }
   };
 

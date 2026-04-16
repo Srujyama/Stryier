@@ -153,7 +153,12 @@ async def init_db():
                 # AccountabilityLedger: run_id for per-run correlation
                 ("accountability_ledger", "run_id", "TEXT DEFAULT ''"),
             ]
+            import re
+            _SAFE_IDENT = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
             for table, column, col_type in migrations:
+                if not _SAFE_IDENT.match(table) or not _SAFE_IDENT.match(column):
+                    logger.error(f"Migration skipped: unsafe identifier {table}.{column}")
+                    continue
                 try:
                     await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
                     logger.info(f"Migration: added {table}.{column}")

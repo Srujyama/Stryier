@@ -19,12 +19,12 @@ interface TourStep {
 
 const TOURS: Record<string, TourStep[]> = {
   '/dashboard': [
-    { title: 'Welcome to Stryda!', body: 'This is your AI command center. The dashboard shows live stats — workflow runs, pending approvals, spending, and shortcuts to every tool.', target: 'h1', position: 'bottom' },
-    { title: 'KPI Cards', body: 'These cards update in real time. Track total workflows, runs today, success rate, and active agents at a glance. Click any card to drill in.', target: 'main .grid', position: 'bottom' },
-    { title: 'Recent Activity', body: 'Every workflow run appears here with its status (completed, waiting, failed) and cost. Click a run to jump to the workflow editor and inspect it.', position: 'bottom' },
-    { title: 'Quick Create', body: 'These shortcuts let you jump straight into building. Start with Workflows — it\'s the core of Stryda.', position: 'bottom', action: 'Click "Workflows" to create your first automation' },
-    { title: 'Sidebar Navigation', body: 'Everything is organized in the sidebar: Core (workflows, agents, chatbots), Data (tables, forms, CRM), Tools (email, scheduling, knowledge), and Platform (marketplace, API gateway, import).', target: 'aside', position: 'right' },
-    { title: 'Your Account', body: 'You\'re exploring in demo mode. Create a free account anytime to save your work and unlock AI features. Your data carries over!', target: 'aside nav a[href="/settings"]', position: 'right', action: 'Visit Settings to add your API key' },
+    { title: 'Welcome to Stryda!', body: 'This is your governance command center. The dashboard shows your governance score, live ledger, pending escalations, and quick actions.', target: 'h1', position: 'bottom' },
+    { title: 'KPI Cards', body: 'These cards update in real time. Track active agents, pending escalations, actions today, and cost. Click any card to drill into the data.', target: 'main .grid', position: 'bottom' },
+    { title: 'Live Ledger', body: 'Every AI action appears here with its authorization result — allowed, blocked, or escalated. The ledger polls every 10 seconds for new entries.', position: 'bottom' },
+    { title: 'Governance Score', body: 'Your score reflects policy coverage, guardrail coverage, compliance progress, approval responsiveness, and cost governance. Higher is better.', position: 'bottom' },
+    { title: 'Sidebar Navigation', body: 'Everything is organized in the sidebar: Govern (policies, escalations, compliance), Data (runs, audit, costs), Connect (platforms, agents), and Settings.', target: 'aside', position: 'right' },
+    { title: 'Keyboard Shortcuts', body: 'Press Cmd+K (or Ctrl+K) to open the command palette for quick navigation. Or use G then D for Dashboard, G+P for Policies, etc.', position: 'bottom', action: 'Try pressing Cmd+K now' },
   ],
   '/workflows': [
     { title: 'Your Workflows', body: 'Workflows are the core of Stryda. Each one is a pipeline: trigger → AI steps → approval gates → actions. They run automatically when triggered.', target: 'h1', position: 'bottom' },

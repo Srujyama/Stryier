@@ -2,8 +2,10 @@ import { useState, useCallback } from 'react';
 import {
   ArrowRight, ArrowLeft, Check, Copy, Loader2, Zap, Globe, GitBranch,
   CheckCircle2, AlertCircle, Code2, RefreshCw, Workflow, Mic, Shield,
+  ChevronDown, ChevronRight, Info,
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 import { cn } from '../lib/utils';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
@@ -42,27 +44,27 @@ interface DiscoveredAgent {
 const PLATFORMS: { id: Platform; name: string; icon: React.ReactNode; color: string; desc: string; keyLabel: string; keyPlaceholder: string; extraFields?: string[] }[] = [
   {
     id: 'zapier', name: 'Zapier', icon: <Zap size={28} />, color: '#FF4A00',
-    desc: 'Govern Zaps (full enforcement) and Zapier Agents (tool-call integration).',
+    desc: 'Govern Zaps and Zapier Agents. Just add a webhook step — no API key needed.',
     keyLabel: 'Zapier API Key', keyPlaceholder: 'sk-xxxxxxxxxxxxxxxx',
   },
   {
     id: 'n8n', name: 'n8n', icon: <GitBranch size={28} />, color: '#EA4B71',
-    desc: 'Best integration. HTTP Request node + pause-and-resume escalation callbacks.',
+    desc: 'Add an HTTP Request node to your workflows. No API key needed.',
     keyLabel: 'n8n API Key', keyPlaceholder: 'n8n-api-xxxxxxxx', extraFields: ['base_url'],
   },
   {
     id: 'make', name: 'Make', icon: <Globe size={28} />, color: '#6D00CC',
-    desc: 'Add an HTTP module to your Make scenarios for governance.',
+    desc: 'Add an HTTP module to your Make scenarios. No API key needed.',
     keyLabel: 'Make API Token', keyPlaceholder: 'your-make-api-token', extraFields: ['zone'],
   },
   {
     id: 'gumloop', name: 'Gumloop', icon: <Workflow size={28} />, color: '#3B82F6',
-    desc: 'Govern your Gumloop AI automation flows.',
+    desc: 'Add an HTTP Request node to your Gumloop flows. No API key needed.',
     keyLabel: 'Gumloop API Key', keyPlaceholder: 'your-gumloop-key',
   },
   {
     id: 'elevenlabs', name: 'ElevenLabs', icon: <Mic size={28} />, color: '#000000',
-    desc: 'Govern voice synthesis and conversational AI agents.',
+    desc: 'Add a webhook call before voice synthesis. No API key needed.',
     keyLabel: 'ElevenLabs API Key', keyPlaceholder: 'xi-xxxxxxxxxxxx',
   },
 ];
@@ -72,6 +74,7 @@ export default function ConnectionsSetupPage() {
   const [apiKey, setApiKey] = useState('');
   const [n8nBaseUrl, setN8nBaseUrl] = useState('');
   const [makeZone, setMakeZone] = useState('us1');
+  const [showApiKey, setShowApiKey] = useState(false);
 
   // Connection state
   const [connecting, setConnecting] = useState(false);
@@ -91,6 +94,7 @@ export default function ConnectionsSetupPage() {
   const handleCopy = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
     setCopied(label);
+    toast({ title: 'Copied to clipboard', description: label, variant: 'success', duration: 2000 });
     setTimeout(() => setCopied(null), 2000);
   };
 
@@ -115,11 +119,11 @@ export default function ConnectionsSetupPage() {
         }
       );
 
-      const conn = connData?.connection || connData || {} as Record<string, unknown>;
+      const conn = (connData?.connection || connData || {}) as Record<string, unknown>;
       const connResult: ConnectionResult = {
-        connection_id: (conn as Record<string, unknown>).connection_id as string || (conn as Record<string, unknown>).id as string || connData?.id || '',
-        webhook_url: (conn as Record<string, unknown>).webhook_url as string || connData?.webhook_url || '',
-        webhook_secret: (conn as Record<string, unknown>).webhook_secret as string || connData?.webhook_secret || '',
+        connection_id: String(conn.connection_id ?? conn.id ?? connData?.id ?? ''),
+        webhook_url: String(conn.webhook_url ?? connData?.webhook_url ?? ''),
+        webhook_secret: String(conn.webhook_secret ?? connData?.webhook_secret ?? ''),
         platform,
       };
       setConnection(connResult);
@@ -128,6 +132,7 @@ export default function ConnectionsSetupPage() {
       const setup = await authedFetch<SetupData>(`/api/governance/connections/setup/${platform}`);
       setSetupData(setup);
       setConnected(true);
+      toast({ title: `${platformInfo?.name || platform} connected`, description: 'Webhook URL generated', variant: 'success' });
 
       // Step 3: Auto-discover agents if API key provided
       if (apiKey && (setup.connection_id || connResult.connection_id)) {
@@ -174,7 +179,7 @@ export default function ConnectionsSetupPage() {
     } finally {
       setConnecting(false);
     }
-  }, [platform, apiKey, n8nBaseUrl, makeZone]);
+  }, [platform, apiKey, n8nBaseUrl, makeZone, platformInfo]);
 
   const handleBack = () => {
     setPlatform(null);
@@ -183,6 +188,7 @@ export default function ConnectionsSetupPage() {
     setSetupData(null);
     setError('');
     setApiKey('');
+    setShowApiKey(false);
     setAgents([]);
     setSyncMessage('');
   };
@@ -202,7 +208,7 @@ export default function ConnectionsSetupPage() {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-xl font-semibold text-foreground mb-1">Connect Your Platform</h1>
-          <p className="text-sm text-muted-foreground">Connect your automation platform to Stryda governance.</p>
+          <p className="text-sm text-muted-foreground">Get your webhook URL. Paste it into your automation tool. No API keys required.</p>
         </div>
 
         {!platform ? (
@@ -226,7 +232,7 @@ export default function ConnectionsSetupPage() {
             ))}
           </div>
         ) : !connected ? (
-          /* ═══ Step 2: Enter Credentials & Connect ═══ */
+          /* ═══ Step 2: Get Your Webhook URL ═══ */
           <div className="space-y-6">
             <button onClick={handleBack} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
               <ArrowLeft size={12} /> Back
@@ -240,44 +246,25 @@ export default function ConnectionsSetupPage() {
                   </div>
                   <div>
                     <CardTitle className="text-base">Connect {platformInfo?.name}</CardTitle>
-                    <CardDescription className="text-xs">{platformInfo?.desc}</CardDescription>
+                    <CardDescription className="text-xs">Get your webhook URL. Paste it into {platformInfo?.name}. That's it.</CardDescription>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                {/* API Key */}
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{platformInfo?.keyLabel}</label>
-                  <input
-                    type="password"
-                    value={apiKey}
-                    onChange={e => setApiKey(e.target.value)}
-                    placeholder={platformInfo?.keyPlaceholder}
-                    className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                    onKeyDown={e => { if (e.key === 'Enter') handleConnect(); }}
-                  />
-                  <p className="text-[11px] text-muted-foreground mt-1.5">
-                    {platform === 'zapier' ? 'Find this at zapier.com/developer/api-keys' :
-                     platform === 'n8n' ? 'Found in n8n Settings > API' :
-                     platform === 'make' ? 'Found in Make Profile > API' :
-                     platform === 'elevenlabs' ? 'Found in ElevenLabs Profile > API Keys' :
-                     'Found in your platform settings'}
-                  </p>
+                {/* How it works callout */}
+                <div className="p-3 rounded-lg bg-primary/5 border border-primary/15">
+                  <div className="flex items-start gap-2">
+                    <Info size={14} className="text-primary shrink-0 mt-0.5" />
+                    <div className="text-xs text-muted-foreground leading-relaxed">
+                      <strong className="text-foreground">No API key required.</strong> {platformInfo?.name} calls Stryda.
+                      Your Zap/workflow sends a POST to this webhook URL before each action.
+                      Stryda checks it against your policies and returns authorized, denied, or escalated.
+                      {platformInfo?.name} reads the response and continues or stops. That's the entire integration.
+                    </div>
+                  </div>
                 </div>
 
-                {/* n8n base URL */}
-                {platform === 'n8n' && (
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Instance URL</label>
-                    <input
-                      type="url" value={n8nBaseUrl} onChange={e => setN8nBaseUrl(e.target.value)}
-                      placeholder="https://your-n8n.example.com"
-                      className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                    />
-                  </div>
-                )}
-
-                {/* Make zone */}
+                {/* Make zone — needed before generating webhook */}
                 {platform === 'make' && (
                   <div>
                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Region</label>
@@ -296,15 +283,59 @@ export default function ConnectionsSetupPage() {
 
                 <Button onClick={handleConnect} disabled={connecting} className="w-full h-11 text-sm" size="lg">
                   {connecting ? (
-                    <><Loader2 size={16} className="animate-spin mr-2" /> Connecting...</>
+                    <><Loader2 size={16} className="animate-spin mr-2" /> Generating webhook...</>
                   ) : (
-                    <><Shield size={16} className="mr-2" /> Connect {platformInfo?.name}</>
+                    <><Shield size={16} className="mr-2" /> Get Webhook URL</>
                   )}
                 </Button>
 
-                <p className="text-[11px] text-center text-muted-foreground">
-                  Your API key is encrypted at rest and only used to discover agents and pull run history.
-                </p>
+                {/* Optional: API key for auto-discovery */}
+                <div className="border-t border-border pt-3">
+                  <button
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors w-full"
+                  >
+                    {showApiKey ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    <span>Optional: Add API key to auto-discover agents</span>
+                  </button>
+                  {showApiKey && (
+                    <div className="mt-3 space-y-3">
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        An API key lets Stryda read your {platformInfo?.name} account to automatically discover your agents/workflows.
+                        Without it, you add the webhook step to each {platform === 'zapier' ? 'Zap' : 'workflow'} manually. Same governance, same enforcement.
+                      </p>
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{platformInfo?.keyLabel}</label>
+                        <input
+                          type="password"
+                          value={apiKey}
+                          onChange={e => setApiKey(e.target.value)}
+                          placeholder={platformInfo?.keyPlaceholder}
+                          className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          onKeyDown={e => { if (e.key === 'Enter') handleConnect(); }}
+                        />
+                        <p className="text-[11px] text-muted-foreground mt-1.5">
+                          {platform === 'zapier' ? 'Find this at zapier.com/developer/api-keys' :
+                           platform === 'n8n' ? 'Found in n8n Settings > API' :
+                           platform === 'make' ? 'Found in Make Profile > API' :
+                           platform === 'elevenlabs' ? 'Found in ElevenLabs Profile > API Keys' :
+                           'Found in your platform settings'}
+                        </p>
+                      </div>
+                      {/* n8n base URL — only needed with API key */}
+                      {platform === 'n8n' && (
+                        <div>
+                          <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Instance URL</label>
+                          <input
+                            type="url" value={n8nBaseUrl} onChange={e => setN8nBaseUrl(e.target.value)}
+                            placeholder="https://your-n8n.example.com"
+                            className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -333,7 +364,7 @@ export default function ConnectionsSetupPage() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 text-xs bg-zinc-950 border border-border rounded-lg px-3 py-2.5 text-emerald-400 font-mono overflow-x-auto select-all">
+                    <code className="flex-1 text-xs bg-secondary dark:bg-[#0d0d0d] border border-border rounded-lg px-3 py-2.5 text-emerald-400 font-mono overflow-x-auto select-all">
                       {webhookUrl}
                     </code>
                     <Button size="sm" variant="outline" onClick={() => handleCopy(webhookUrl, 'url')} className="shrink-0">
@@ -344,7 +375,7 @@ export default function ConnectionsSetupPage() {
                     <div>
                       <p className="text-[11px] text-muted-foreground mb-1">Webhook Secret (for signature verification)</p>
                       <div className="flex items-center gap-2">
-                        <code className="flex-1 text-xs bg-zinc-950 border border-border rounded-lg px-3 py-2 text-amber-400 font-mono overflow-x-auto select-all">
+                        <code className="flex-1 text-xs bg-secondary dark:bg-[#0d0d0d] border border-border rounded-lg px-3 py-2 text-amber-400 font-mono overflow-x-auto select-all">
                           {webhookSecret}
                         </code>
                         <Button size="sm" variant="outline" onClick={() => handleCopy(webhookSecret, 'secret')} className="shrink-0">
@@ -391,7 +422,7 @@ export default function ConnectionsSetupPage() {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <pre className="text-xs bg-zinc-950 border border-border rounded-lg p-4 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">{codeSnippet}</pre>
+                  <pre className="text-xs bg-secondary dark:bg-[#0d0d0d] border border-border rounded-lg p-4 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">{codeSnippet}</pre>
                 </CardContent>
               </Card>
             )}
@@ -418,7 +449,7 @@ export default function ConnectionsSetupPage() {
                   {setupData.zapier_agents.system_prompt_snippet && (
                     <div>
                       <p className="text-xs font-medium text-muted-foreground mb-1">System prompt to add to your Zapier Agent:</p>
-                      <pre className="text-xs bg-zinc-950 border border-border rounded-lg p-3 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">{setupData.zapier_agents.system_prompt_snippet}</pre>
+                      <pre className="text-xs bg-secondary dark:bg-[#0d0d0d] border border-border rounded-lg p-3 overflow-x-auto text-foreground font-mono leading-relaxed whitespace-pre-wrap">{setupData.zapier_agents.system_prompt_snippet}</pre>
                       <Button size="sm" variant="ghost" className="h-6 text-[10px] mt-1" onClick={() => handleCopy(setupData.zapier_agents!.system_prompt_snippet, 'prompt')}>
                         {copied === 'prompt' ? 'Copied' : 'Copy prompt'}
                       </Button>

@@ -6,6 +6,7 @@ import {
   TrendingUp, Cpu, XCircle, Clock, ArrowRight, ExternalLink,
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/utils';
@@ -107,7 +108,7 @@ function StatCard({ icon: Icon, label, value, sub, color = 'text-primary', to }:
 function DataRow({ row, expanded, onToggle, source }: {
   row: Record<string, unknown>; expanded: boolean; onToggle: () => void; source: DataSource;
 }) {
-  const id = (row.id as string || '').slice(0, 8);
+  const id = String(row.id || '').slice(0, 8);
   const name = (row.agent_name || row.name || row.policy_name || '') as string;
   const actionType = (row.action_type || row.tool_name || '') as string;
   const status = (row.status || row.authorization_result || row.result || '') as string;
@@ -341,6 +342,7 @@ export default function DataExplorerPage() {
     a.download = `stryda-${source}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast({ title: `Exported ${filtered.length} rows as CSV`, variant: 'success' });
   };
 
   return (

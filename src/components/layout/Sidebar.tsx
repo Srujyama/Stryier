@@ -5,7 +5,7 @@ import {
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
   MoreHorizontal, HelpCircle, Sun, Moon, MessageSquare, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
   Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
-  ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText,
+  ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText, Search,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -133,15 +133,17 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: NavItem
   const link = (
     <NavLink
       to={to}
-      className={({ isActive }) =>
-        cn(
+      aria-current={hasQuery ? (manualActive ? 'page' : undefined) : undefined}
+      className={({ isActive }) => {
+        const active = hasQuery ? manualActive : isActive;
+        return cn(
           'group relative flex items-center gap-3 px-3 py-[6px] rounded-lg text-[13px] font-medium transition-all duration-200',
-          (hasQuery ? manualActive : isActive)
+          active
             ? 'bg-sidebar-accent/60 text-sidebar-accent-foreground before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-[2px] before:rounded-full before:bg-primary'
             : 'text-sidebar-foreground hover:text-foreground hover:bg-sidebar-accent/40',
           collapsed && 'justify-center px-2',
-        )
-      }
+        );
+      }}
     >
       <Icon size={16} className="shrink-0" aria-hidden="true" />
       {!collapsed ? (
@@ -321,6 +323,23 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             />
           ))}
         </nav>
+
+        {/* Search shortcut hint */}
+        {!collapsed && (
+          <div className="px-3 pb-1">
+            <button
+              onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
+              className="flex items-center gap-2 w-full px-3 py-1.5 rounded-lg border border-border/60 text-xs text-muted-foreground hover:text-foreground hover:border-border transition-colors"
+              aria-label="Open command palette"
+            >
+              <Search size={12} aria-hidden="true" />
+              <span className="flex-1 text-left">Search...</span>
+              <kbd className="text-[10px] font-mono bg-muted px-1 py-0.5 rounded">
+                {navigator.platform?.includes('Mac') ? '\u2318' : 'Ctrl'}K
+              </kbd>
+            </button>
+          </div>
+        )}
 
         {/* Upgrade CTA */}
         {!collapsed && (

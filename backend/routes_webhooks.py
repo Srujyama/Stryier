@@ -6,6 +6,7 @@ This is how workflows get triggered from the outside world:
 3. Stryda receives it, finds the linked workflow, creates a run with the payload as input
 """
 
+import json
 import secrets
 import hashlib
 import hmac
@@ -56,12 +57,14 @@ async def webhook_ingress(slug: str, request: Request):
         if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
             raise HTTPException(status_code=413, detail=f"Payload too large. Max {MAX_WEBHOOK_PAYLOAD_BYTES // 1024}KB")
 
+        # Read body once — request.body() may not be replayable
+        body_bytes = await request.body()
+
         # HMAC signature verification — mandatory if endpoint has a secret
         sig_header = request.headers.get("x-stryda-signature", "")
         if endpoint.secret:
             if not sig_header:
                 raise HTTPException(status_code=401, detail="Signature required")
-            body_bytes = await request.body()
             expected = hmac.new(endpoint.secret.encode(), body_bytes, hashlib.sha256).hexdigest()
             if not hmac.compare_digest(sig_header, expected):
                 raise HTTPException(status_code=401, detail="Invalid signature")
@@ -71,15 +74,15 @@ async def webhook_ingress(slug: str, request: Request):
         content_type = request.headers.get("content-type", "")
         if "json" in content_type:
             try:
-                payload = await request.json()
+                payload = json.loads(body_bytes)
             except Exception:
                 logger.warning("Failed to parse webhook JSON body, falling back to raw text")
-                payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+                payload = {"raw": body_bytes.decode(errors="replace")[:5000]}
         elif "form" in content_type:
             form = await request.form()
             payload = dict(form)
         else:
-            payload = {"raw": (await request.body()).decode(errors="replace")[:5000]}
+            payload = {"raw": body_bytes.decode(errors="replace")[:5000]}
 
         # Only pass safe headers to workflow — strip auth/cookie/sensitive headers
         _SAFE_HEADERS = {"content-type", "content-length", "user-agent", "accept", "x-request-id", "x-stryda-signature"}

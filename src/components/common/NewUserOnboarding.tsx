@@ -85,16 +85,22 @@ export default function NewUserOnboarding() {
             <div className="w-12 h-12 rounded-xl bg-violet-500/15 flex items-center justify-center mx-auto mb-4">
               <Sparkles size={24} className="text-violet-400" />
             </div>
-            <h2 className="text-xl font-semibold text-foreground mb-2">welcome to stryda</h2>
+            <h2 className="text-xl font-semibold text-foreground mb-2">Welcome to Stryda</h2>
             <p className="text-sm text-muted-foreground mb-2 max-w-sm mx-auto">
-              Build AI workflows, chatbots, and autonomous agents — with your own API keys, built-in cost control, and human approval gates.
+              Govern your AI agents with runtime enforcement, approval gates, cost controls, and compliance frameworks.
             </p>
             <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-              let's get you set up in under a minute. first, we'll connect an AI provider so your automations can run.
+              Let's get you set up in under a minute. First, we'll connect an AI provider so your governance platform can run.
             </p>
             <Button onClick={() => setStep('apikey')} className="w-full max-w-xs mx-auto">
-              set up AI key <ArrowRight size={14} />
+              Set up AI key <ArrowRight size={14} />
             </Button>
+            <button
+              onClick={() => setStep('choose')}
+              className="block mx-auto mt-3 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Skip — I'll add a key later
+            </button>
           </div>
         )}
 
@@ -106,8 +112,8 @@ export default function NewUserOnboarding() {
                 <Key size={18} className="text-violet-400" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-foreground">connect an AI provider</h2>
-                <p className="text-xs text-muted-foreground">add at least one key to power your automations</p>
+                <h2 className="text-lg font-semibold text-foreground">Connect an AI Provider</h2>
+                <p className="text-xs text-muted-foreground">Add at least one key to power your governance platform</p>
               </div>
             </div>
 
@@ -177,20 +183,18 @@ export default function NewUserOnboarding() {
           </div>
         )}
 
-        {/* ── Step 3: Choose what to build ── */}
+        {/* ── Step 3: Choose what to do first ── */}
         {step === 'choose' && (
           <div className="p-8">
-            <h2 className="text-lg font-semibold text-foreground mb-1">what do you want to build first?</h2>
-            <p className="text-xs text-muted-foreground mb-6">pick one to get started. you can always explore the others later.</p>
+            <h2 className="text-lg font-semibold text-foreground mb-1">What would you like to do first?</h2>
+            <p className="text-xs text-muted-foreground mb-6">Pick one to get started. You can always explore the others later.</p>
 
             <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: GitBranch, label: 'workflow', desc: 'Chain AI steps, API calls, and logic into an automated pipeline that runs on a trigger or schedule.', route: '/workflows', color: 'text-violet-400' },
-                { icon: MessageSquare, label: 'chatbot', desc: 'Create a conversational AI widget you can embed on your site to answer questions or help users.', route: '/chatbots', color: 'text-cyan-400' },
-                { icon: Cpu, label: 'govern agents', desc: 'Register your Zapier, Make, or n8n agents and enforce policies, budgets, and approval gates.', route: '/connections/setup', color: 'text-amber-400' },
-                { icon: Table2, label: 'table', desc: 'Store and manage structured data that your workflows and agents can read and write to.', route: '/tables', color: 'text-emerald-400' },
-                { icon: FileText, label: 'form', desc: 'Build a form to collect input from users, then feed it into a workflow or table automatically.', route: '/forms', color: 'text-blue-400' },
-                { icon: Sparkles, label: 'AI copilot', desc: 'Describe what you want in plain English and let AI build the workflow for you.', route: '/workflows', color: 'text-pink-400' },
+                { icon: Cpu, label: 'Connect Platform', desc: 'Register your Zapier, Make, or n8n agents and start governing them.', route: '/connections/setup', color: 'text-blue-400' },
+                { icon: FileText, label: 'Create Policy', desc: 'Define cost limits, approval gates, PII filters, and content rules.', route: '/policies', color: 'text-emerald-400' },
+                { icon: GitBranch, label: 'Register Agent', desc: 'Manually add an AI system to your registry for governance tracking.', route: '/agents/new', color: 'text-violet-400' },
+                { icon: Sparkles, label: 'View Dashboard', desc: 'Explore the governance dashboard with live data and score tracking.', route: '/dashboard', color: 'text-amber-400' },
               ].map(opt => (
                 <button
                   key={opt.label}
@@ -210,7 +214,7 @@ export default function NewUserOnboarding() {
               onClick={() => handleFinish('/dashboard')}
               className="w-full mt-3 text-xs text-muted-foreground hover:text-foreground text-center py-2 transition-colors"
             >
-              skip — just take me to the dashboard
+              Skip — take me to the dashboard
             </button>
           </div>
         )}

@@ -429,11 +429,11 @@ export default function AgentDetailPage() {
             <GovCard>
               <SectionLabel>Activity (Last 30 Days)</SectionLabel>
               <div className="flex items-end gap-[3px] h-24">
-                {(agent.daily_activity.length > 0
-                  ? agent.daily_activity.slice(-30)
+                {((agent.daily_activity?.length ?? 0) > 0
+                  ? agent.daily_activity!.slice(-30)
                   : Array.from({ length: 30 }, (_, i) => ({ date: '', count: Math.floor(Math.random() * 20) }))
                 ).map((d, i) => {
-                  const max = Math.max(...(agent.daily_activity.length > 0 ? agent.daily_activity : [{ count: 20 }]).map(x => x.count), 1);
+                  const max = Math.max(...((agent.daily_activity?.length ?? 0) > 0 ? agent.daily_activity! : [{ count: 20 }]).map(x => x.count), 1);
                   const h = Math.max((d.count / max) * 100, 4);
                   return (
                     <div

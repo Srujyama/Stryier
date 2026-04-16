@@ -5,9 +5,12 @@ import hashlib
 import hmac
 import io
 import json as json_module
+import logging
 import os
 import re
 from datetime import datetime, timezone, timedelta
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse

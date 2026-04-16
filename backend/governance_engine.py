@@ -517,7 +517,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent,
+            agent=agent, run_id=run_id,
         )
 
     # Hard rule 2: Financial money-movement always requires human approval
@@ -581,7 +581,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent,
+            agent=agent, run_id=run_id,
         )
 
     scope_id = scope.id
@@ -598,7 +598,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
         )
 
     permission = matched_rule.get("permission", "deny")
@@ -609,7 +609,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
         )
 
     # ── 4. Check per-rule cost limit ──
@@ -628,7 +628,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
         )
 
     # ── 5. Check cost caps (per-run, daily, monthly) ──
@@ -644,7 +644,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
         )
 
     daily_cap = cost_caps.get("daily")
@@ -699,7 +699,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
         )
 
     # ── 6b. Apply hard rule escalation overrides ──
@@ -718,7 +718,7 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps,
+            agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
         )
 
     # ── 7. Evaluate governance policies ──
