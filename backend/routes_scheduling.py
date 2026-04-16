@@ -313,9 +313,6 @@ async def bulk_delete_scheduling_pages(
     deleted = []
     for page in pages:
         # Delete associated bookings first
-        await db.execute(
-            select(Booking).where(Booking.scheduling_page_id == page.id)
-        )
         bookings = (await db.execute(
             select(Booking).where(Booking.scheduling_page_id == page.id)
         )).scalars().all()
@@ -548,7 +545,7 @@ async def list_all_bookings(
         count_q = count_q.where(Booking.status == status)
     if search:
         pattern = f"%{search}%"
-        search_filter = Booking.guest_name.ilike(pattern) | Booking.guest_email.ilike(pattern)
+        search_filter = Booking.booker_name.ilike(pattern) | Booking.booker_email.ilike(pattern)
         q = q.where(search_filter)
         count_q = count_q.where(search_filter)
 

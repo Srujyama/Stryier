@@ -252,11 +252,11 @@ async def bulk_delete_files(
     files = result.scalars().all()
     deleted_count = 0
     for f in files:
-        if f.disk_path:
+        if f.storage_path:
             try:
-                Path(f.disk_path).unlink(missing_ok=True)
+                Path(f.storage_path).unlink(missing_ok=True)
             except Exception as e:
-                logger.warning("Failed to delete file from disk %s: %s", f.disk_path, e)
+                logger.warning("Failed to delete file from disk %s: %s", f.storage_path, e)
         await db.delete(f)
         deleted_count += 1
     await db.commit()

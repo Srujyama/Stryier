@@ -5,8 +5,11 @@ import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 
+const BASE_URL = import.meta.env.VITE_BACKEND_URL || '';
+
 export default function VerifyPage() {
   const { certId } = useParams<{ certId: string }>();
+  useEffect(() => { document.title = 'Verify Certificate — Stryda'; return () => { document.title = 'Stryda'; }; }, []);
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<{
     verified: boolean;
@@ -26,7 +29,7 @@ export default function VerifyPage() {
 
     (async () => {
       try {
-        const res = await fetch(`/api/governance/reports/verify/${certId}`);
+        const res = await fetch(`${BASE_URL}/api/governance/reports/verify/${certId}`);
         if (res.ok) {
           setResult(await res.json());
         } else if (res.status === 404) {

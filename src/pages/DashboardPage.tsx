@@ -8,6 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -15,6 +16,8 @@ import { Separator } from '../components/ui/separator';
 import { cn } from '../lib/utils';
 import EscalationCard from '../components/governance/EscalationCard';
 import type { Escalation } from '../components/governance/EscalationCard';
+import ActivityTimeline from '../components/dashboard/ActivityTimeline';
+import HelpTip from '../components/common/HelpTip';
 
 /* ── Types ── */
 
@@ -75,7 +78,9 @@ function formatDate(): string {
 const formatCost = (n: number | undefined | null) => `$${(n ?? 0).toFixed(2)}`;
 
 function relativeTime(ts: string): string {
-  const diffMs = Date.now() - new Date(ts).getTime();
+  const parsed = new Date(ts).getTime();
+  if (!ts || isNaN(parsed)) return 'Unknown';
+  const diffMs = Date.now() - parsed;
   const seconds = Math.floor(diffMs / 1000);
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
@@ -241,6 +246,7 @@ const QUICK_ACTIONS = [
    ══════════════════════════════════════════════════════════════════ */
 
 export default function DashboardPage() {
+  usePageTitle('Dashboard');
   const [dashboard, setDashboard] = useState<GovernanceDashboard | null>(null);
   const [scoreBreakdown, setScoreBreakdown] = useState<ScoreBreakdown | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
@@ -412,9 +418,12 @@ export default function DashboardPage() {
   /* ── Derived hero values ── */
   const activeAgents = dashboard?.total_ai_systems ?? 0;
   const pendingEscalations = escalations.length;
+  const todayStr = new Date().toDateString();
   const todayEntries = ledger.filter(e => {
-    const entryDate = new Date(e.timestamp).toDateString();
-    return entryDate === new Date().toDateString();
+    if (!e.timestamp) return false;
+    const parsed = new Date(e.timestamp);
+    if (isNaN(parsed.getTime())) return false;
+    return parsed.toDateString() === todayStr;
   });
   const actionsToday = todayEntries.length;
   const costToday = todayEntries.reduce((sum, e) => sum + (e.cost ?? 0), 0);
@@ -712,7 +721,10 @@ export default function DashboardPage() {
           {/* Governance Score */}
           <Card className="rounded-xl border border-border/60">
             <CardContent className="p-6">
-              <h3 className="text-sm font-semibold text-foreground mb-4">Governance Score</h3>
+              <div className="flex items-center gap-1.5 mb-4">
+                <h3 className="text-sm font-semibold text-foreground">Governance Score</h3>
+                <HelpTip content="Your governance score reflects policy coverage, guardrail coverage, compliance progress, approval responsiveness, and cost governance. Higher is better." />
+              </div>
               {isNewAccount ? (
                 <div className="text-center py-6">
                   <div className="relative w-36 h-36 mx-auto mb-4">
@@ -751,6 +763,29 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
+          {/* Activity Timeline */}
+          {ledger.length > 0 && (
+            <Card className="rounded-xl border border-border/60">
+              <CardContent className="p-5">
+                <h3 className="text-sm font-semibold text-foreground mb-3">Recent Activity</h3>
+                <ActivityTimeline
+                  events={ledger.slice(0, 8).map(e => ({
+                    id: e.id,
+                    type: e.result === 'authorized' ? 'authorized' as const
+                      : e.result === 'denied' ? 'denied' as const
+                      : e.result === 'escalated' ? 'escalated' as const
+                      : 'authorized' as const,
+                    agent_name: e.agent_name,
+                    action: e.action_type,
+                    cost: e.cost,
+                    timestamp: e.timestamp || e.created_at,
+                  }))}
+                  maxVisible={5}
+                />
+              </CardContent>
+            </Card>
+          )}
+
           {/* Quick Actions */}
           <div>
             <h3 className="text-sm font-semibold text-foreground mb-3">Quick Actions</h3>
@@ -779,6 +814,46 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
+
+          {/* Governance Checklist (for accounts that have some setup but not fully configured) */}
+          {!isNewAccount && score < 80 && (
+            <Card className="rounded-xl border border-border/60">
+              <CardContent className="p-5">
+                <h3 className="text-sm font-semibold text-foreground mb-3">Improve Your Score</h3>
+                <div className="space-y-2.5">
+                  {[
+                    { done: (dashboard?.active_policies ?? 0) > 0, label: 'Create a governance policy', path: '/policies' },
+                    { done: activeAgents > 0, label: 'Register an AI agent', path: '/agents/new' },
+                    { done: (scoreBreakdown?.compliance_progress ?? 0) > 0, label: 'Start compliance tracking', path: '/compliance' },
+                    { done: (scoreBreakdown?.cost_governance ?? 0) > 50, label: 'Set a budget cap', path: '/costs' },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      onClick={() => !item.done && navigate(item.path)}
+                      className={cn(
+                        'flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-lg text-xs transition-colors',
+                        item.done
+                          ? 'text-muted-foreground/60 cursor-default'
+                          : 'text-foreground hover:bg-accent/40 cursor-pointer',
+                      )}
+                    >
+                      <div className={cn(
+                        'w-4 h-4 rounded-full border flex items-center justify-center shrink-0',
+                        item.done ? 'border-emerald-500 bg-emerald-500' : 'border-border',
+                      )}>
+                        {item.done && (
+                          <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
+                            <path d="M1.5 4L3.25 5.75L6.5 2.25" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                        )}
+                      </div>
+                      <span className={item.done ? 'line-through' : ''}>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Risk Distribution (if available) */}
           {dashboard?.risk_distribution && Object.keys(dashboard.risk_distribution).length > 0 && (

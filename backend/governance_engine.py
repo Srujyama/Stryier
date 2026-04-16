@@ -323,8 +323,8 @@ async def evaluate_policies(
                         AccountabilityLedger.created_at >= session_start,
                     ))
                 )).scalar() or 0.0
-                if float(session_cost) >= float(max_cost_run):
-                    violation_reason = f"Agent exceeded max cost per run (${float(session_cost):.2f} >= ${float(max_cost_run):.2f})"
+                if float(session_cost) > float(max_cost_run):
+                    violation_reason = f"Agent exceeded max cost per run (${float(session_cost):.2f} > ${float(max_cost_run):.2f})"
             # Auto-kill on scope/content violations
             if not violation_reason and config.get("kill_on_scope_violation"):
                 recent_violations = (await db.execute(
@@ -479,6 +479,9 @@ async def evaluate_action(
     # ── 0. Server-side cost validation ──
     # If caller provides tokens but zero cost, compute a floor estimate.
     # Prevents malicious callers from bypassing cost caps by sending cost_estimate=0.
+    # Reject negative costs — prevents bypassing budget caps
+    if cost_estimate < 0:
+        cost_estimate = 0.0
     if cost_estimate == 0.0 and tokens > 0:
         # Conservative estimate: $0.003 per 1K tokens (avg across models)
         cost_estimate = (tokens / 1000) * 0.003

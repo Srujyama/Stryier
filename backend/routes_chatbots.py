@@ -17,7 +17,7 @@ from ai_service import call_ai, check_ai_access
 from moderation import moderate_message
 
 # ── Validation constants ──
-VALID_MODELS = {"claude-sonnet-4-20250514", "gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo", "claude-haiku"}
+VALID_MODELS = {"claude-sonnet-4-20250514", "claude-haiku-4-5-20251001", "gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"}
 VALID_POSITIONS = {"bottom-right", "bottom-left", "top-right", "top-left"}
 MAX_NAME_LENGTH = 200
 MAX_INSTRUCTIONS_LENGTH = 10000

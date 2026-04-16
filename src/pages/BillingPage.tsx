@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { waitForAuth } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -177,6 +178,7 @@ function paymentStatusConfig(status: string) {
 // ---------------------------------------------------------------------------
 
 export default function BillingPage() {
+  usePageTitle('Billing');
   const api = useApi();
 
   // Loading / error state
@@ -702,9 +704,23 @@ export default function BillingPage() {
           </CardHeader>
           <CardContent>
             {invoicesLoading ? (
-              <div className="flex items-center justify-center py-8 text-muted-foreground">
-                <Loader2 size={16} className="animate-spin mr-2" aria-hidden="true" />
-                Loading invoices...
+              <div className="space-y-0 rounded-lg border border-border overflow-hidden">
+                <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-muted/50">
+                  <div className="col-span-4 h-3 w-16 bg-muted animate-pulse rounded" />
+                  <div className="col-span-2 h-3 w-10 bg-muted animate-pulse rounded" />
+                  <div className="col-span-2 h-3 w-12 bg-muted animate-pulse rounded ml-auto" />
+                  <div className="col-span-2 h-3 w-10 bg-muted animate-pulse rounded mx-auto" />
+                  <div className="col-span-2 h-3 w-10 bg-muted animate-pulse rounded ml-auto" />
+                </div>
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="grid grid-cols-12 gap-2 px-4 py-3 border-t border-border">
+                    <div className="col-span-4 h-4 bg-muted animate-pulse rounded" style={{ animationDelay: `${i * 100}ms` }} />
+                    <div className="col-span-2 h-4 w-16 bg-muted animate-pulse rounded" style={{ animationDelay: `${i * 100 + 50}ms` }} />
+                    <div className="col-span-2 h-4 w-14 bg-muted animate-pulse rounded ml-auto" style={{ animationDelay: `${i * 100 + 100}ms` }} />
+                    <div className="col-span-2 h-5 w-12 bg-muted animate-pulse rounded-full mx-auto" style={{ animationDelay: `${i * 100 + 150}ms` }} />
+                    <div className="col-span-2 h-4 w-16 bg-muted animate-pulse rounded ml-auto" style={{ animationDelay: `${i * 100 + 200}ms` }} />
+                  </div>
+                ))}
               </div>
             ) : invoices.length === 0 ? (
               <div className="text-center py-8">

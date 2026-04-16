@@ -14,6 +14,7 @@ import { auth } from '../lib/firebase';
 import { waitForAuth } from '../lib/authedFetch';
 import { cn } from '../lib/utils';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 /* ── Types ── */
 
@@ -225,6 +226,7 @@ function exportToPdf(logs: AuditEntry[], stats: AuditStats | null) {
 /* ── Component ── */
 
 export default function AuditPage() {
+  usePageTitle('Audit Ledger');
   const navigate = useNavigate();
   const [logs, setLogs] = useState<AuditEntry[]>([]);
   const [stats, setStats] = useState<AuditStats | null>(null);

@@ -1,12 +1,18 @@
 import { Outlet, useLocation, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { Menu, X, ChevronRight, Command } from 'lucide-react';
+import { Menu, X, ChevronRight, Command, Search } from 'lucide-react';
 import Sidebar from './Sidebar';
 import NewUserOnboarding from '../common/NewUserOnboarding';
 import { Toaster } from '../common/Toaster';
 import CommandPalette from '../common/CommandPalette';
+import ScrollToTopButton from '../common/ScrollToTopButton';
+import WhatsNew from '../common/WhatsNew';
+import KeyboardShortcutsHelp from '../common/KeyboardShortcutsHelp';
+import NavigationProgress from '../common/NavigationProgress';
 import { LogoIcon } from '../common/Logo';
+import ErrorBoundary from '../common/ErrorBoundary';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 
 const BREADCRUMB_MAP: Record<string, { label: string; parent?: string }> = {
   '/dashboard': { label: 'Dashboard' },
@@ -64,6 +70,7 @@ export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const online = useOnlineStatus();
   useKeyboardShortcuts();
 
   // Close mobile sidebar on route change
@@ -83,19 +90,29 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen bg-background">
+      <NavigationProgress />
       {/* Mobile header bar */}
-      <div className="fixed top-0 left-0 right-0 z-40 flex items-center h-14 px-4 border-b border-border bg-background md:hidden">
-        <button
-          onClick={() => setMobileOpen(true)}
-          className="p-2 -ml-2 rounded-lg hover:bg-accent transition-colors"
-          aria-label="Open menu"
-        >
-          <Menu size={20} />
-        </button>
-        <div className="flex items-center gap-2 ml-3">
-          <LogoIcon size={20} />
-          <span className="text-sm font-semibold tracking-tight">Stryda</span>
+      <div className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between h-14 px-4 border-b border-border bg-background md:hidden">
+        <div className="flex items-center">
+          <button
+            onClick={() => setMobileOpen(true)}
+            className="p-2 -ml-2 rounded-lg hover:bg-accent transition-colors"
+            aria-label="Open menu"
+          >
+            <Menu size={20} />
+          </button>
+          <div className="flex items-center gap-2 ml-3">
+            <LogoIcon size={20} />
+            <span className="text-sm font-semibold tracking-tight">Stryda</span>
+          </div>
         </div>
+        <button
+          onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
+          className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground"
+          aria-label="Search"
+        >
+          <Search size={18} />
+        </button>
       </div>
 
       {/* Mobile overlay */}
@@ -130,12 +147,22 @@ export default function AppLayout() {
 
       {/* Main content — offset by sidebar width, scrolls independently */}
       <main className={`min-h-screen pt-14 md:pt-0 transition-[margin] duration-200 ${collapsed ? 'md:ml-16' : 'md:ml-60'}`}>
+        {!online && (
+          <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 text-center text-sm text-amber-800 dark:text-amber-200 animate-fade-in">
+            You appear to be offline. Some features may not work until your connection is restored.
+          </div>
+        )}
         <Breadcrumbs />
-        <Outlet />
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <NewUserOnboarding />
       <Toaster />
       <CommandPalette />
+      <ScrollToTopButton />
+      <WhatsNew />
+      <KeyboardShortcutsHelp />
     </div>
   );
 }

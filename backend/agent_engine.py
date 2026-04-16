@@ -902,7 +902,11 @@ async def _execute_web_browse(action_input: dict) -> dict:
             resp.raise_for_status()
             # Check response size before reading full body
             content_length = resp.headers.get("content-length")
-            if content_length and int(content_length) > 5_000_000:
+            try:
+                content_length_int = int(content_length) if content_length else 0
+            except (ValueError, TypeError):
+                content_length_int = 0
+            if content_length_int > 5_000_000:
                 return {"status": "error", "error": "Response too large (>5MB). Skipping."}
             html = resp.text
     except httpx.HTTPError as e:

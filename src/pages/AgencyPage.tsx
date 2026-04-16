@@ -57,6 +57,7 @@ const STATS = [
 ];
 
 export default function AgencyPage() {
+  useEffect(() => { document.title = 'Agencies — Stryda'; return () => { document.title = 'Stryda'; }; }, []);
   const [form, setForm] = useState({
     agency_name: '',
     website: '',
@@ -87,6 +88,7 @@ export default function AgencyPage() {
         const text = await res.text();
         throw new Error(text || 'Submission failed');
       }
+      setForm({ agency_name: '', website: '', platform: '', client_count: '', email: '', message: '' });
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');

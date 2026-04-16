@@ -308,7 +308,7 @@ async def list_templates(
         count_q = count_q.where(EmailTemplate.category == category)
     if search:
         pattern = f"%{search}%"
-        search_filter = EmailTemplate.name.ilike(pattern) | EmailTemplate.subject.ilike(pattern)
+        search_filter = EmailTemplate.name.ilike(pattern) | EmailTemplate.subject_template.ilike(pattern)
         q = q.where(search_filter)
         count_q = count_q.where(search_filter)
 

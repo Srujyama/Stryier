@@ -691,7 +691,8 @@ async def get_error_summary(
             })
 
     # Error trend: compare first half vs second half of the 30-day window
-    midpoint = datetime.now(timezone.utc) - timedelta(days=15)
+    # Use naive UTC to match SQLite datetime storage (which strips timezone)
+    midpoint = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=15)
     first_half_errors = sum(1 for r in failed_runs if r.started_at and r.started_at < midpoint)
     second_half_errors = sum(1 for r in failed_runs if r.started_at and r.started_at >= midpoint)
 

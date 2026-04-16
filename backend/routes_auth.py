@@ -355,7 +355,7 @@ async def test_provider_key(
     is_valid = False
     error_msg = ""
 
-    logger.info(f"Testing {provider} key: {api_key[:12]}...{api_key[-4:]}")
+    logger.info(f"Testing {provider} key: {api_key[:6]}...{api_key[-4:]}")
 
     try:
         import httpx

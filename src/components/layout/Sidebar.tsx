@@ -19,6 +19,7 @@ import {
 } from '../ui/dropdown-menu';
 import { cn } from '../../lib/utils';
 import { useThemeStore } from '../../stores/themeStore';
+import StatusIndicator from '../common/StatusIndicator';
 
 // --- Section definitions ---
 
@@ -325,7 +326,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </nav>
 
         {/* Search shortcut hint */}
-        {!collapsed && (
+        {!collapsed ? (
           <div className="px-3 pb-1">
             <button
               onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
@@ -338,6 +339,21 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 {navigator.platform?.includes('Mac') ? '\u2318' : 'Ctrl'}K
               </kbd>
             </button>
+          </div>
+        ) : (
+          <div className="px-2 pb-1 flex justify-center">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/40 transition-colors"
+                  aria-label="Open command palette"
+                >
+                  <Search size={14} aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Search ({navigator.platform?.includes('Mac') ? '\u2318' : 'Ctrl'}K)</TooltipContent>
+            </Tooltip>
           </div>
         )}
 
@@ -398,7 +414,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           </DropdownMenu>
         </div>
 
-        {/* Theme toggle + Collapse */}
+        {/* Status + Theme toggle + Collapse */}
+        <StatusIndicator collapsed={collapsed} />
         <div className="px-2 py-1.5 shrink-0 border-t border-sidebar-border/40 flex items-center gap-1">
           <ThemeToggle collapsed={collapsed} />
           <Button variant="ghost" size="icon" className="h-7 flex-1 transition-colors duration-200 hidden md:inline-flex" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>

@@ -1,0 +1,27 @@
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /how-it-works
+Allow: /pricing
+Allow: /agencies
+Allow: /docs
+Allow: /verify
+
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /billing
+Disallow: /approvals
+Disallow: /costs
+Disallow: /memory
+Disallow: /audit
+Disallow: /policies
+Disallow: /compliance
+Disallow: /risk
+Disallow: /ai-registry
+Disallow: /connections
+Disallow: /scopes
+Disallow: /agents
+Disallow: /runs
+Disallow: /data-explorer
+
+Sitemap: https://stryda.ai/sitemap.xml

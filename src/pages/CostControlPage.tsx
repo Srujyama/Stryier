@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import type { SpendSummary, BudgetConfigOut, AnalyticsData } from '../api/client';
@@ -355,7 +356,7 @@ function BudgetAlertsSection({ config, spend, onAddAlert }: { config: BudgetConf
             <div className="flex items-center gap-3 p-2.5 bg-amber-500/5 rounded-lg">
               <AlertTriangle size={13} className="text-amber-500 shrink-0" aria-hidden="true" />
               <div className="flex-1">
-                <p className="text-xs font-medium">Budget threshold reached ({spend.utilization_pct.toFixed(0)}%)</p>
+                <p className="text-xs font-medium">Budget threshold reached ({(spend.utilization_pct ?? 0).toFixed(0)}%)</p>
                 <p className="text-[10px] text-muted-foreground">Spending hit {f(spend.total_month_spend)} of {f(spend.budget_limit)}</p>
               </div>
               <span className="text-[10px] text-muted-foreground">Today</span>
@@ -424,7 +425,7 @@ function TopCostDriversCard({
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                       <span>{f(w.costPerRun)}/run</span>
                       <span>{w.run_count} runs</span>
-                      <span>{w.pctOfBudget.toFixed(1)}% of budget</span>
+                      <span>{(w.pctOfBudget ?? 0).toFixed(1)}% of budget</span>
                     </div>
                   </div>
                   <Sparkline data={w.sparkData} color={i === 0 ? 'text-red-500' : 'text-primary'} />
@@ -509,19 +510,19 @@ function ModelEfficiencyCard({ models, analyticsModels }: {
                   <div className="grid grid-cols-4 gap-2 mb-2.5 text-xs">
                     <div>
                       <p className="text-muted-foreground">Cost/1K tokens</p>
-                      <p className="font-mono font-medium">${m.costPer1kTokens.toFixed(4)}</p>
+                      <p className="font-mono font-medium">${(m.costPer1kTokens ?? 0).toFixed(4)}</p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Avg latency</p>
-                      <p className="font-mono font-medium">{m.avgLatencyMs > 0 ? `${m.avgLatencyMs.toFixed(0)}ms` : '--'}</p>
+                      <p className="font-mono font-medium">{(m.avgLatencyMs ?? 0) > 0 ? `${(m.avgLatencyMs ?? 0).toFixed(0)}ms` : '--'}</p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Total tokens</p>
-                      <p className="font-mono font-medium">{m.totalTokens.toLocaleString()}</p>
+                      <p className="font-mono font-medium">{(m.totalTokens ?? 0).toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Efficiency</p>
-                      <p className="font-mono font-medium">{m.costEfficiency.toLocaleString()} tok/$</p>
+                      <p className="font-mono font-medium">{(m.costEfficiency ?? 0).toLocaleString()} tok/$</p>
                     </div>
                   </div>
 
@@ -654,7 +655,7 @@ function DailySpendChart({
                               'text-[9px] mt-0.5',
                               d.spend > avg ? 'text-red-400' : 'text-emerald-400',
                             )}>
-                              {d.spend > avg ? '+' : ''}{((d.spend - avg) / avg * 100).toFixed(0)}% vs avg
+                              {d.spend > avg ? '+' : ''}{avg > 0 ? ((d.spend - avg) / avg * 100).toFixed(0) : '0'}% vs avg
                             </div>
                           )}
                         </div>
@@ -759,6 +760,7 @@ function AnalyticsUpsell() {
 // ── Main Component ──
 
 export default function CostControlPage() {
+  usePageTitle('Cost Control');
   const [spend, setSpend] = useState<SpendSummary | null>(null);
   const [config, setConfig] = useState<BudgetConfigOut | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -808,8 +810,8 @@ export default function CostControlPage() {
   const saveBudget = async () => {
     if (saving) return;
     if (!guardDemo('update budget settings')) return;
-    if (newBudget < 0) { setSaveError('Budget cannot be negative'); return; }
-    if (newThreshold < 0 || newThreshold > 100) { setSaveError('Threshold must be between 0 and 100'); return; }
+    if (isNaN(newBudget) || newBudget < 0) { setSaveError('Budget must be a valid non-negative number'); return; }
+    if (isNaN(newThreshold) || newThreshold < 0 || newThreshold > 100) { setSaveError('Threshold must be between 0 and 100'); return; }
     setSaving(true);
     setSaveError(null);
     try {
@@ -845,6 +847,7 @@ export default function CostControlPage() {
       a.download = `stryda-costs-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
+      toast({ title: 'Cost data exported', variant: 'success' });
     } catch (e) {
       if (!mountedRef.current) return;
       const msg = (e as Error).message || 'Failed to export cost data';
@@ -1023,7 +1026,7 @@ export default function CostControlPage() {
       {spend.alert_triggered && (
         <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive flex items-center gap-3">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>Budget alert: you have used {spend.utilization_pct.toFixed(0)}% of your monthly budget.</span>
+          <span>Budget alert: you have used {(spend.utilization_pct ?? 0).toFixed(0)}% of your monthly budget.</span>
           <span className="ml-auto text-xs opacity-70">Runs will pause for approval when budget is exceeded.</span>
         </div>
       )}
@@ -1227,7 +1230,7 @@ export default function CostControlPage() {
           <div className="flex items-center gap-8">
             {/* Semi-circular gauge */}
             <div className="relative w-40 h-24 shrink-0">
-              <svg className="w-full h-full" viewBox="0 0 160 90" overflow="visible" role="img" aria-label={`Budget utilization gauge at ${spend.utilization_pct.toFixed(0)} percent`}>
+              <svg className="w-full h-full" viewBox="0 0 160 90" overflow="visible" role="img" aria-label={`Budget utilization gauge at ${(spend.utilization_pct ?? 0).toFixed(0)} percent`}>
                 {/* Background arc */}
                 <path
                   d="M 10 80 A 70 70 0 0 1 150 80"
@@ -1248,8 +1251,8 @@ export default function CostControlPage() {
               </svg>
               <div className="absolute inset-0 flex items-end justify-center pb-0">
                 <div className="text-center">
-                  <span className={cn('text-3xl font-bold', gaugeTextColor(spend.utilization_pct))}>
-                    {spend.utilization_pct.toFixed(0)}%
+                  <span className={cn('text-3xl font-bold', gaugeTextColor(spend.utilization_pct ?? 0))}>
+                    {(spend.utilization_pct ?? 0).toFixed(0)}%
                   </span>
                   <p className="text-[10px] text-muted-foreground">{daysRemaining}d remaining</p>
                 </div>
@@ -1282,7 +1285,7 @@ export default function CostControlPage() {
               {analytics && (
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Forecast confidence</span>
-                  <span className="font-medium">{(analytics.forecast.confidence * 100).toFixed(0)}%</span>
+                  <span className="font-medium">{((analytics.forecast?.confidence ?? 0.7) * 100).toFixed(0)}%</span>
                 </div>
               )}
             </div>
@@ -1482,8 +1485,8 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
 
       {/* ── Top Cost Drivers ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        {analytics.top_cost_drivers.map((driver, i) => (
-          <Card key={i}>
+        {(analytics.top_cost_drivers ?? []).map((driver, i) => (
+          <Card key={`${driver.type}-${driver.name}`}>
             <CardContent className="p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className={cn(
@@ -1495,7 +1498,7 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
                 <span className="text-xs font-mono text-muted-foreground">{driver.pct_of_total}%</span>
               </div>
               <p className="text-sm font-medium truncate mb-2" title={driver.name}>{driver.name}</p>
-              <p className="text-lg font-semibold">${driver.spend.toFixed(2)}</p>
+              <p className="text-lg font-semibold">${(driver.spend ?? 0).toFixed(2)}</p>
               <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
                 <div
                   className={cn('h-full rounded-full transition-all duration-500', driver.type === 'workflow' ? 'bg-blue-500' : 'bg-violet-500')}
@@ -1517,10 +1520,10 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
             <BarChart3 size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Model Cost Comparison</h3>
           </div>
-          {analytics.model_comparison.length > 0 ? (
+          {(analytics.model_comparison ?? []).length > 0 ? (
             <div className="space-y-4">
-              {analytics.model_comparison.map((m) => {
-                const maxSpend = Math.max(...analytics.model_comparison.map(x => x.total_spend), 1);
+              {(analytics.model_comparison ?? []).map((m) => {
+                const maxSpend = Math.max(...(analytics.model_comparison ?? []).map(x => x.total_spend), 1);
                 const barPct = (m.total_spend / maxSpend) * 100;
                 return (
                   <div key={m.model}>
@@ -1530,9 +1533,9 @@ function AdvancedAnalyticsSection({ analytics }: { analytics: AnalyticsData; tot
                         <span className="text-[10px] text-muted-foreground">{m.total_runs} runs</span>
                       </div>
                       <div className="flex items-center gap-4">
-                        <span className="text-[10px] text-muted-foreground">${m.avg_cost_per_run.toFixed(4)}/run</span>
-                        <span className="text-[10px] text-muted-foreground">{m.cost_efficiency.toLocaleString()} tok/$</span>
-                        <span className="text-sm font-mono font-medium">${m.total_spend.toFixed(2)}</span>
+                        <span className="text-[10px] text-muted-foreground">${(m.avg_cost_per_run ?? 0).toFixed(4)}/run</span>
+                        <span className="text-[10px] text-muted-foreground">{(m.cost_efficiency ?? 0).toLocaleString()} tok/$</span>
+                        <span className="text-sm font-mono font-medium">${(m.total_spend ?? 0).toFixed(2)}</span>
                       </div>
                     </div>
                     <div className="h-3 bg-muted rounded-full overflow-hidden">
@@ -1602,7 +1605,8 @@ function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
               </thead>
               <tbody>
                 {sorted.map((w) => {
-                  const isExpensive = w.avg_cost_per_run > (data.reduce((s, x) => s + x.avg_cost_per_run, 0) / data.length) * 1.5;
+                  const avgCost = data.length > 0 ? data.reduce((s, x) => s + x.avg_cost_per_run, 0) / data.length : 0;
+                  const isExpensive = w.avg_cost_per_run > avgCost * 1.5;
                   const isEfficient = w.success_rate >= 0.9 && !isExpensive;
                   return (
                     <tr
@@ -1615,14 +1619,14 @@ function WorkflowRoiTable({ data }: { data: AnalyticsData['workflow_roi'] }) {
                     >
                       <td className="py-2.5 pr-4 font-medium truncate max-w-[200px]">{w.workflow_name}</td>
                       <td className="py-2.5 pr-4 text-right font-mono">{w.total_runs}</td>
-                      <td className="py-2.5 pr-4 text-right font-mono">${w.total_spend.toFixed(2)}</td>
-                      <td className="py-2.5 pr-4 text-right font-mono">${w.avg_cost_per_run.toFixed(4)}</td>
+                      <td className="py-2.5 pr-4 text-right font-mono">${(w.total_spend ?? 0).toFixed(2)}</td>
+                      <td className="py-2.5 pr-4 text-right font-mono">${(w.avg_cost_per_run ?? 0).toFixed(4)}</td>
                       <td className="py-2.5 pr-4 text-right">
                         <span className={cn(
                           'font-medium',
-                          w.success_rate >= 0.9 ? 'text-emerald-500' : w.success_rate >= 0.7 ? 'text-amber-500' : 'text-red-500',
+                          (w.success_rate ?? 0) >= 0.9 ? 'text-emerald-500' : (w.success_rate ?? 0) >= 0.7 ? 'text-amber-500' : 'text-red-500',
                         )}>
-                          {(w.success_rate * 100).toFixed(0)}%
+                          {((w.success_rate ?? 0) * 100).toFixed(0)}%
                         </span>
                       </td>
                       <td className="py-2.5 text-center">

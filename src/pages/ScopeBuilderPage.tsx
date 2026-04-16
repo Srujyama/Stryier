@@ -9,6 +9,8 @@ import {
   Megaphone, FormInput, Code2, Users,
 } from 'lucide-react';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
@@ -492,6 +494,7 @@ function LivePreview({
    ════════════════════════════════════════════════════════════════ */
 
 export default function ScopeBuilderPage() {
+  usePageTitle('Scope Builder');
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const isEditing = Boolean(id);
@@ -619,9 +622,10 @@ export default function ScopeBuilderPage() {
         await apiFetch('/api/governance/scopes', { method: 'POST', body });
       }
 
+      toast({ title: isEditing ? 'Scope updated' : 'Scope created', description: scopeName, variant: 'success' });
       navigate('/dashboard');
-    } catch {
-      // Error handling — could show toast
+    } catch (e) {
+      toast({ title: 'Failed to save scope', description: (e as Error).message, variant: 'destructive' });
     } finally {
       setSaving(false);
     }

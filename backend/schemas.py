@@ -58,8 +58,13 @@ class WorkflowOut(BaseModel):
     template_category: str
     trigger_type: str
     cron_expression: str
+    webhook_id: str | None = None
     status: str = "draft"
     published_canvas_data: dict[str, Any] = {}
+    rate_limit_per_minute: int = 0
+    max_execution_timeout_seconds: int = 300
+    retry_policy: dict[str, Any] = {}
+    compliance_tags: list[str] = []
     created_at: datetime
     updated_at: datetime
 
@@ -91,6 +96,7 @@ class ApprovalOut(BaseModel):
     id: str
     run_id: str
     node_id: str
+    node_label: str = ""
     reason: str
     context_data: dict[str, Any]
     status: str

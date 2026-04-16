@@ -23,7 +23,7 @@ export default function SpendByWorkflow({ perWorkflow }: SpendByWorkflowProps) {
                 <p className="text-sm font-medium text-zinc-200">{w.workflow_name}</p>
                 <p className="text-[10px] text-zinc-600">{w.run_count} runs</p>
               </div>
-              <span className="text-sm font-bold font-mono text-foreground">${w.spend.toFixed(4)}</span>
+              <span className="text-sm font-bold font-mono text-foreground">${(w.spend ?? 0).toFixed(4)}</span>
             </div>
           ))
         )}
