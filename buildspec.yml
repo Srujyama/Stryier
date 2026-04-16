@@ -1,0 +1,16 @@
+version: 0.2
+phases:
+  pre_build:
+    commands:
+      - echo Logging in to Amazon ECR...
+      - aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 744574782424.dkr.ecr.us-east-1.amazonaws.com
+  build:
+    commands:
+      - echo Building Docker image...
+      - docker build -t stryda:latest .
+      - docker tag stryda:latest 744574782424.dkr.ecr.us-east-1.amazonaws.com/stryda:latest
+  post_build:
+    commands:
+      - echo Pushing to ECR...
+      - docker push 744574782424.dkr.ecr.us-east-1.amazonaws.com/stryda:latest
+      - echo Build completed
