@@ -702,28 +702,57 @@ async def get_setup_instructions(
                 "webhook_secret": "",
             }
 
+        zap_steps = [
+                f"1. Open your Zap in the Zapier editor",
+                f"2. Add a 'Webhooks by Zapier' action step BEFORE any action you want governed",
+                f"3. Choose 'POST' as the action event",
+                f"4. Set the URL to: {webhook_url}",
+                f"5. Set Payload Type to 'JSON'",
+                f"6. Map your Zap data fields to the payload (see Configuration below)",
+                f"7. Add a Filter step after the webhook: only continue if result = 'authorized'",
+                f"8. If result is 'escalated' or 'denied', the Zap stops — a human reviews in Stryda",
+        ]
+        zap_snippet = (
+                "// Zapier Code step (alternative to Webhooks action)\n"
+                "const response = await fetch('" + webhook_url + "', {\n"
+                "  method: 'POST',\n"
+                "  headers: {\n"
+                "    'Content-Type': 'application/json',\n"
+                "    'X-Webhook-Secret': '" + webhook_secret + "'\n"
+                "  },\n"
+                "  body: JSON.stringify({\n"
+                "    agent_id: inputData.zap_id,\n"
+                "    action_type: inputData.action_type || 'api_call',\n"
+                "    action_detail: { description: inputData.description },\n"
+                "    cost_estimate: parseFloat(inputData.cost || '0.01'),\n"
+                "    source_platform: 'zapier'\n"
+                "  })\n"
+                "});\n"
+                "const result = await response.json();\n"
+                "if (result.result !== 'authorized') {\n"
+                "  throw new Error(`Action ${result.result}: ${result.reason}`);\n"
+                "}\n"
+                "return result;"
+        )
+
         return {
             "platform": "zapier",
             "connection_id": connection_id,
             "connected": True,
             "webhook_url": webhook_url,
             "webhook_secret": webhook_secret,
+            "description": "Zapier has two products: Zaps (linear workflows) and Zapier Agents (autonomous). Stryda governs both with different integration models.",
+            # Flat steps/code_snippet for frontend compatibility
+            "steps": zap_steps,
+            "code_snippet": zap_snippet,
 
             # ── For Zaps (linear workflows) — full enforcement ──
             "zaps": {
                 "integration_mode": "webhook_step",
                 "coverage": "full",
                 "description": "Zaps follow a fixed trigger→action sequence. Insert a Stryda webhook step before any action to get real-time governance enforcement.",
-                "steps": [
-                    "1. Open your Zap in the Zapier editor",
-                    "2. Add a 'Webhooks by Zapier' action step BEFORE any action you want governed",
-                    "3. Choose 'POST' as the action event",
-                    f"4. Set the URL to: {webhook_url}",
-                    "5. Set Payload Type to 'JSON'",
-                    "6. Map your Zap data fields to the payload (see example below)",
-                    "7. Add a Filter step after the webhook: only continue if result = 'authorized'",
-                    "8. If result is 'escalated' or 'denied', the Zap stops — a human reviews in Stryda",
-                ],
+                "steps": zap_steps,
+                "code_snippet": zap_snippet,
                 "example_payload": {
                     "agent_id": "{{zap_id}}",
                     "action_type": "email_send",
@@ -740,28 +769,6 @@ async def get_setup_instructions(
                     "condition": "Text exactly matches",
                     "value": "authorized",
                 },
-                "code_snippet": (
-                    "// Zapier Code step (alternative to Webhooks action)\n"
-                    "const response = await fetch('" + webhook_url + "', {\n"
-                    "  method: 'POST',\n"
-                    "  headers: {\n"
-                    "    'Content-Type': 'application/json',\n"
-                    "    'X-Webhook-Secret': '" + webhook_secret + "'\n"
-                    "  },\n"
-                    "  body: JSON.stringify({\n"
-                    "    agent_id: inputData.zap_id,\n"
-                    "    action_type: inputData.action_type || 'api_call',\n"
-                    "    action_detail: { description: inputData.description },\n"
-                    "    cost_estimate: parseFloat(inputData.cost || '0.01'),\n"
-                    "    source_platform: 'zapier'\n"
-                    "  })\n"
-                    "});\n"
-                    "const result = await response.json();\n"
-                    "if (result.result !== 'authorized') {\n"
-                    "  throw new Error(`Action ${result.result}: ${result.reason}`);\n"
-                    "}\n"
-                    "return result;"
-                ),
             },
 
             # ── For Zapier Agents (autonomous) — tool-call integration ──
