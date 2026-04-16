@@ -76,6 +76,7 @@ const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
 const RunExplorerPage = lazyLoad(() => import('./pages/RunExplorerPage'));
 const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
 const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPage'));
+const DataExplorerPage = lazyLoad(() => import('./pages/DataExplorerPage'));
 
 function Spinner() {
   return (
@@ -174,6 +175,7 @@ export default function App() {
               <Route path="agents/new" element={<AgentRegistrationPage />} />
               <Route path="agents/:id/governance" element={<AgentDetailPage />} />
               <Route path="runs" element={<RunExplorerPage />} />
+              <Route path="data-explorer" element={<DataExplorerPage />} />
             </Route>
 
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />

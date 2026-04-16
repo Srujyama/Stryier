@@ -718,7 +718,7 @@ export default function APIReference() {
         <Endpoint
           method="POST"
           path="/api/v1/memory/search"
-          description="Semantic search across memories using Pinecone. Requires the Advanced Memory add-on."
+          description="Semantic search across memories using Pinecone."
           requestBody={`{
   "query": "What is Acme Corp's contract status?",
   "top_k": 5

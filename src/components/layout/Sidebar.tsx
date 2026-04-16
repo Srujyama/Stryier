@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, PlayCircle, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
+  MoreHorizontal, HelpCircle, Sun, Moon, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
   Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
   ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText,
 } from 'lucide-react';
@@ -19,7 +19,6 @@ import {
 } from '../ui/dropdown-menu';
 import { cn } from '../../lib/utils';
 import { useThemeStore } from '../../stores/themeStore';
-import { resetAllTours } from '../common/DemoTour';
 
 // --- Section definitions ---
 
@@ -43,35 +42,26 @@ const sections: SectionDef[] = [
     items: [
       { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
       { to: '/agents', icon: Cpu, label: 'Agents' },
-      { to: '/scopes/new', icon: Shield, label: 'Authorization Scopes' },
+      { to: '/scopes/new', icon: Shield, label: 'Scopes' },
       { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
     ],
   },
   {
-    key: 'audit',
-    label: 'Audit',
+    key: 'data',
+    label: 'Data',
     items: [
-      { to: '/audit', icon: BookOpen, label: 'Ledger' },
       { to: '/runs', icon: Activity, label: 'Run Explorer' },
-      { to: '/dashboard-builder', icon: BarChart3, label: 'Dashboard Builder' },
-    ],
-  },
-  {
-    key: 'comply',
-    label: 'Comply',
-    items: [
-      { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
-      { to: '/risk', icon: AlertTriangle, label: 'Risk Assessment' },
-      { to: '/policies', icon: ScrollText, label: 'Policies' },
-      { to: '/ai-registry', icon: Layers, label: 'AI Registry' },
+      { to: '/audit', icon: BookOpen, label: 'Audit Ledger' },
+      { to: '/data-explorer', icon: Database, label: 'Data Explorer' },
+      { to: '/costs', icon: DollarSign, label: 'Costs' },
     ],
   },
   {
     key: 'connect',
     label: 'Connect',
     items: [
-      { to: '/connections/setup', icon: Plug, label: 'Connections' },
-      { to: '/costs', icon: DollarSign, label: 'Cost Control' },
+      { to: '/connections/setup', icon: Plug, label: 'Platforms' },
+      { to: '/policies', icon: ScrollText, label: 'Policies' },
     ],
   },
   {
@@ -266,7 +256,6 @@ function CollapsibleSection({
 export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { logout, user } = useAuthStore();
   const navigate = useNavigate();
-  const isGuest = user?.isGuest;
 
   // Section collapse state: true = expanded, false = collapsed
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
@@ -330,14 +319,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         </nav>
 
         {/* Upgrade CTA */}
-        {isGuest && !collapsed && (
-          <div className="px-3 pb-1.5">
-            <Button size="sm" className="w-full h-7 text-xs" variant="outline" onClick={() => navigate('/login')}>
-              Sign up free <ExternalLink size={11} />
-            </Button>
-          </div>
-        )}
-        {!isGuest && !collapsed && (
+        {!collapsed && (
           <div className="px-3 pb-1.5">
             <Button size="sm" className="w-full h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground transition-colors duration-200" onClick={() => navigate('/billing')}>
               Upgrade plan
@@ -364,7 +346,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                   <>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">{user?.name || 'Guest'}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">{isGuest ? 'Demo account' : user?.email}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">{user?.email}</p>
                     </div>
                     <MoreHorizontal size={14} className="text-muted-foreground shrink-0" />
                   </>
@@ -375,7 +357,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <DropdownMenuLabel>
                 <div>
                   <p className="font-medium text-foreground">{user?.name || 'Guest'}</p>
-                  <p className="text-xs text-muted-foreground font-normal">{isGuest ? 'Demo account' : user?.email}</p>
+                  <p className="text-xs text-muted-foreground font-normal">{user?.email}</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -385,12 +367,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <DropdownMenuItem onClick={() => navigate('/docs')}>
                 <HelpCircle size={14} /> Documentation
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { resetAllTours(); window.location.reload(); }}>
-                <PlayCircle size={14} /> Replay tour
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                <LogOut size={14} /> {isGuest ? 'Exit demo' : 'Sign out'}
+                <LogOut size={14} /> Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
