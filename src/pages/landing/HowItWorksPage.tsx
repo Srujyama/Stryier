@@ -27,15 +27,15 @@ const STEPS = [
   { num: '01', icon: ScrollText, title: 'Define your policies', desc: 'Set governance rules: approval requirements, cost limits, data privacy controls, compliance requirements. Use pre-built templates or create custom policies.', detail: 'Policy types: approval, cost, data privacy, content safety, compliance, operational.' },
   { num: '02', icon: Shield, title: 'Register your AI systems', desc: 'Catalog every AI system in your organization. Classify risk levels, assign owners, and map to regulatory frameworks like EU AI Act.', detail: 'Auto-discovery coming soon. Manual registry with bulk import available now.' },
   { num: '03', icon: Eye, title: 'Enforce at runtime', desc: 'Policies auto-enforce while AI agents execute. Approvals pause workflows mid-run. Violations are blocked instantly. Cost overruns trigger kill switches.', detail: 'This is what makes Stryda different — enforcement happens during execution, not after.' },
-  { num: '04', icon: FileText, title: 'Audit and report', desc: 'Every AI decision, approval, and action is logged immutably. Generate compliance reports for any regulatory framework with one click.', detail: 'Audit trails are always on. Reports export as PDF or CSV. API access for custom dashboards.' },
+  { num: '04', icon: FileText, title: 'Audit and report', desc: 'Every AI decision, approval, and action is logged with tamper-evident SHA-256 hashing. Generate compliance reports for any regulatory framework with one click.', detail: 'Audit trails are always on. Reports export as PDF or CSV. API access for custom dashboards.' },
 ];
 
 const USE_CASES = [
-  { title: 'Financial services', Icon: Landmark, desc: 'Govern AI trading models, fraud detection, and customer service bots. SOC 2 and regulatory audit trails.' },
-  { title: 'Healthcare', Icon: Stethoscope, desc: 'Ensure HIPAA compliance for AI diagnostic tools. Human approval for patient-facing AI decisions.' },
+  { title: 'Financial services', Icon: Landmark, desc: 'Govern AI trading models, fraud detection, and customer service bots. Compliance tracking and audit trails.' },
+  { title: 'Healthcare', Icon: Stethoscope, desc: 'Track compliance requirements for AI diagnostic tools. Human approval for patient-facing AI decisions.' },
   { title: 'Enterprise AI teams', Icon: Building2, desc: 'Centralize governance across hundreds of AI systems. Policy enforcement without slowing innovation.' },
   { title: 'E-commerce', Icon: ShoppingCart, desc: 'Govern recommendation engines, pricing AI, and customer support bots. Cost controls per-transaction.' },
-  { title: 'HR & Recruiting', Icon: Users, desc: 'Bias testing for hiring AI. EU AI Act high-risk compliance. Human oversight for screening decisions.' },
+  { title: 'HR & Recruiting', Icon: Users, desc: 'EU AI Act high-risk compliance tracking. Human oversight and approval gates for screening decisions.' },
   { title: 'Manufacturing', Icon: Factory, desc: 'Govern quality control AI, predictive maintenance, and supply chain optimization. Safety-critical approval gates.' },
 ];
 

@@ -656,7 +656,7 @@ client.budget.update(
             <tbody className="divide-y divide-border">
               {[
                 { model: 'Claude Sonnet 4', input: '$3.00', output: '$15.00', use: 'General reasoning, complex tasks' },
-                { model: 'Claude Haiku 3.5', input: '$0.80', output: '$4.00', use: 'Classification, routing, simple tasks' },
+                { model: 'Claude Haiku 4.5', input: '$1.00', output: '$5.00', use: 'Classification, routing, simple tasks' },
                 { model: 'GPT-4.1', input: '$2.00', output: '$8.00', use: 'Versatile, good cost/quality ratio' },
                 { model: 'GPT-4o mini', input: '$0.15', output: '$0.60', use: 'High-volume, low-cost tasks' },
                 { model: 'Gemini 2.5 Pro', input: '$1.25', output: '$10.00', use: 'Long context, multimodal' },

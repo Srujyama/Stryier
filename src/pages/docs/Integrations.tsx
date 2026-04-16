@@ -68,8 +68,8 @@ export default function Integrations() {
       <div>
         <h1 className="text-3xl font-bold text-foreground tracking-tight">Integrations</h1>
         <p className="mt-3 text-lg text-muted-foreground leading-relaxed max-w-2xl">
-          223 integrations across 27 categories. Connect workflows, chatbots, and agents to
-          external services. Use built-in connectors or make HTTP requests to any API.
+          5 live integrations (Slack, Gmail, Discord, Google Sheets, Outlook) with 220+ more coming soon
+          across 28 categories. Use built-in connectors or make HTTP requests to any API.
         </p>
       </div>
 

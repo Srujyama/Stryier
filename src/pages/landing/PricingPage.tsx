@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Check, X, ArrowRight, ChevronDown, Shield, ShieldCheck, BarChart3, Users, Layers, ScrollText } from 'lucide-react';
+import { Check, Minus, ArrowRight, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import LandingNav from './LandingNav';
 import Footer from '../../components/common/Footer';
@@ -20,43 +20,124 @@ function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?:
 }
 
 const PLANS = [
-  { name: 'Starter', price: '$0', unit: '/mo', desc: 'For teams exploring AI governance.', features: ['5 AI systems in registry', '3 governance policies', 'Basic compliance dashboard', 'Audit trail (30 days)', '1 regulatory framework', 'Community support'], highlight: false },
-  { name: 'Professional', price: '$299', unit: '/mo', desc: 'For teams scaling AI with governance.', features: ['50 AI systems in registry', 'Unlimited policies', 'Full compliance dashboard', 'Audit trail (1 year)', 'All regulatory frameworks', 'Runtime enforcement', 'Kill switches & sandbox', 'Cost governance', 'Priority support'], highlight: true },
-  { name: 'Enterprise', price: 'Custom', unit: '', desc: 'For regulated industries with strict requirements.', features: ['Unlimited AI systems', 'Unlimited policies', 'Custom compliance frameworks', 'Unlimited audit retention', 'SSO / SAML', 'Self-hosted deployment', 'Dedicated support', 'SLA guarantee', 'HIPAA / SOC 2 ready', 'White-label option'], highlight: false },
+  {
+    name: 'Starter',
+    monthlyPrice: 49,
+    annualPrice: 39,
+    desc: 'For agencies and startups connecting their first agents.',
+    cta: 'Start free trial',
+    ctaNote: '14-day free trial. No credit card required.',
+    highlight: false,
+    features: [
+      '5 connected agents',
+      'Authorization scopes — define what each agent can and cannot do',
+      '30-day audit log',
+      'Email escalations — pause agent, notify reviewer, resume on decision',
+      'Per-run and daily cost caps',
+      'CSV export of action log',
+      '1 team member',
+    ],
+  },
+  {
+    name: 'Governance',
+    monthlyPrice: 199,
+    annualPrice: 159,
+    desc: 'For teams closing enterprise deals and managing active client deployments.',
+    cta: 'Get started',
+    ctaNote: '',
+    highlight: true,
+    features: [
+      'Unlimited connected agents',
+      'Authorization scopes with full version history',
+      '1-year audit log retention',
+      'PDF compliance report — one-click export, integrity hash included',
+      'Slack + email escalations with severity routing',
+      'Three-layer cost caps — per run, per day, per month',
+      'Bring your own API key — Anthropic and OpenAI',
+      'Authorization scope certificates',
+      'Up to 10 team members with role-based access',
+      'Run Explorer — visualize every step of a single agent run',
+    ],
+  },
+  {
+    name: 'Compliance',
+    monthlyPrice: 499,
+    annualPrice: 399,
+    desc: 'For regulated industries and teams with legal deadlines. Healthcare, financial services, legal, insurance.',
+    cta: 'Get started',
+    ctaNote: '',
+    highlight: false,
+    features: [
+      'Everything in Governance',
+      'SOC 2-aligned audit export format',
+      'Agent identity registry — permanent governance record per agent',
+      '3-year audit log retention',
+      'Multi-approver escalations — require sign-off from multiple reviewers before agent proceeds',
+      'Unlimited team members',
+      'Priority support — 4-hour response SLA',
+      'Early access to insurance infrastructure tier',
+      'Custom scope templates per industry',
+      'Destructive actions can be enabled with mandatory approval',
+    ],
+  },
 ];
 
-const COMPARE = [
-  { cap: 'Runtime enforcement', credo: false, holistic: false, stryda: true },
-  { cap: 'Mid-execution approvals', credo: false, holistic: false, stryda: true },
-  { cap: 'Cost governance', credo: false, holistic: false, stryda: true },
-  { cap: 'Kill switches', credo: false, holistic: false, stryda: true },
-  { cap: 'Compliance frameworks', credo: true, holistic: true, stryda: true },
-  { cap: 'Bias & fairness testing', credo: false, holistic: true, stryda: true },
-  { cap: 'AI system registry', credo: true, holistic: true, stryda: true },
-  { cap: 'Audit trail', credo: true, holistic: true, stryda: true },
-  { cap: 'Under $10K/year', credo: false, holistic: false, stryda: true },
-];
-
-const ADDONS = [
-  { name: 'Advanced Compliance', price: '$99/mo', desc: 'Custom framework templates. Automated evidence collection.', icon: ShieldCheck },
-  { name: 'Advanced Analytics', price: '$49/mo', desc: 'Cost analytics by model, team, and department. Custom dashboards.', icon: BarChart3 },
-  { name: 'Team Governance', price: '$49/mo', desc: 'Up to 50 team members. Role-based governance. Department scoping.', icon: Users },
-  { name: 'AI Registry Pro', price: '$79/mo', desc: 'Shadow AI discovery. Automated risk classification. Model cards.', icon: Layers },
-  { name: 'Policy Intelligence', price: '$59/mo', desc: 'AI-powered policy recommendations. Regulatory change alerts.', icon: ScrollText },
-  { name: 'Managed Governance', price: '$199/mo', desc: 'Dedicated governance advisor. Quarterly compliance reviews.', icon: Shield },
+const COMPARE_ROWS: { feature: string; starter: string; governance: string; compliance: string }[] = [
+  { feature: 'Connected agents', starter: '5', governance: 'Unlimited', compliance: 'Unlimited' },
+  { feature: 'Authorization scopes', starter: '✓', governance: '✓', compliance: '✓' },
+  { feature: 'Audit log retention', starter: '30 days', governance: '1 year', compliance: '3 years' },
+  { feature: 'PDF compliance export', starter: '—', governance: '✓', compliance: '✓' },
+  { feature: 'Slack escalations', starter: '—', governance: '✓', compliance: '✓' },
+  { feature: 'Email escalations', starter: '✓', governance: '✓', compliance: '✓' },
+  { feature: 'Cost caps', starter: 'Basic', governance: 'Full', compliance: 'Full' },
+  { feature: 'Bring your own API key', starter: '—', governance: '✓', compliance: '✓' },
+  { feature: 'Scope certificates', starter: '—', governance: '✓', compliance: '✓' },
+  { feature: 'Team members', starter: '1', governance: '10', compliance: 'Unlimited' },
+  { feature: 'SOC 2-aligned export', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Agent identity registry', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Multi-approver escalations', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Priority support', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Log retention', starter: '30 days', governance: '1 year', compliance: '3 years' },
 ];
 
 const FAQ = [
-  { q: 'How is Stryda different from Credo AI or Holistic AI?', a: 'Compliance platforms document what policies you need. Stryda enforces them at runtime — mid-execution approval gates, kill switches, cost controls. We govern AI while it runs, not just before deployment.' },
-  { q: 'What regulatory frameworks do you support?', a: 'EU AI Act, NIST AI RMF, ISO 42001, Colorado SB24-205, NYC LL 144, SOC 2, HIPAA, GDPR. Enterprise customers can create custom frameworks.' },
-  { q: 'Can I self-host Stryda?', a: 'Yes. Enterprise plan includes Docker deployment on your infrastructure. Your data never leaves your control.' },
-  { q: 'How does cost governance work?', a: 'Set per-run, per-agent, and per-team budgets. When an AI agent approaches a limit, execution pauses for human approval. No other governance platform offers this.' },
-  { q: 'Is there a free tier?', a: 'Yes. Starter plan includes 5 AI systems, 3 policies, and basic compliance. No credit card required.' },
-  { q: 'How quickly can I get started?', a: 'Most teams are governance-ready in under a day. Import your AI systems, apply pre-built policy templates, and start enforcing.' },
+  {
+    q: 'What counts as a connected agent?',
+    a: 'A connected agent is any AI workflow you have registered in Stryda — a Zapier Zap, an n8n workflow, a Make scenario, or a custom webhook integration. Each unique workflow counts as one agent regardless of how many times it runs.',
+  },
+  {
+    q: 'Do I need to rebuild my existing workflows?',
+    a: 'No. You add a single webhook step to your existing Zapier, n8n, or Make workflow that calls Stryda before executing any action. Setup takes under 10 minutes per workflow and nothing else changes.',
+  },
+  {
+    q: 'What happens when an agent hits its cost cap?',
+    a: 'The agent pauses automatically and your designated reviewer gets notified via email or Slack. They can approve the run to continue or reject it to terminate. Nothing executes without a decision.',
+  },
+  {
+    q: 'What is an authorization scope?',
+    a: 'A scope is the rulebook for a specific agent. You define which actions it can take automatically, which require a human to approve first, and which are permanently blocked. If an agent tries to take an action outside its scope, Stryda blocks it before it executes and logs the attempt.',
+  },
+  {
+    q: 'Can I export my audit log for a compliance review?',
+    a: 'Yes. On Governance and Compliance plans you can generate a PDF compliance report for any date range and any set of agents with one click. The report includes an integrity hash so recipients can verify it has not been tampered with.',
+  },
+  {
+    q: 'What is the difference between Governance and Compliance?',
+    a: 'Governance is designed for agencies and startups who need audit trails and escalation workflows. Compliance is designed for regulated industries — healthcare, financial services, legal — that have specific retention requirements, need SOC 2-aligned documentation, and require multi-approver workflows for high-stakes actions.',
+  },
+  {
+    q: 'Can I change plans later?',
+    a: 'Yes. You can upgrade or downgrade at any time. Upgrades take effect immediately. Downgrades take effect at the next billing cycle.',
+  },
 ];
 
 export default function PricingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [annual, setAnnual] = useState(true);
+
+  // On mobile, reorder: Governance first, then Starter, then Compliance
+  const orderedPlans = [...PLANS];
+  // We'll handle mobile reorder via CSS order property
 
   return (
     <div className="lp" role="main">
@@ -65,24 +146,54 @@ export default function PricingPage() {
 
       {/* Hero */}
       <section className="pp-hero">
-        <R><p className="h-tag">Pricing</p></R>
+        <R><p className="h-tag">PRICING</p></R>
         <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>Governance for every stage</h1></R>
-        <R d={80}><p className="pp-sub">Start free. Scale as your AI footprint grows.</p></R>
+        <R d={80}><p className="pp-sub">Start simple. Scale when your agents do.</p></R>
+      </section>
+
+      {/* Annual / Monthly toggle */}
+      <section className="pp-toggle-section">
+        <R>
+          <div className="pp-toggle" role="radiogroup" aria-label="Billing frequency">
+            <button
+              role="radio"
+              aria-checked={!annual}
+              onClick={() => setAnnual(false)}
+              className={`pp-toggle-btn ${!annual ? 'pp-toggle-active' : ''}`}
+            >
+              Monthly
+            </button>
+            <button
+              role="radio"
+              aria-checked={annual}
+              onClick={() => setAnnual(true)}
+              className={`pp-toggle-btn ${annual ? 'pp-toggle-active' : ''}`}
+            >
+              Annual
+              <span className="pp-save-badge">Save 20%</span>
+            </button>
+          </div>
+        </R>
       </section>
 
       {/* Plans */}
       <section className="pp-plans">
         <div className="pp-grid">
-          {PLANS.map((p, i) => (
+          {orderedPlans.map((p, i) => (
             <R key={p.name} d={i * 40}>
-              <div className={`pp-card ${p.highlight ? 'pp-hl' : ''}`}>
+              <div className={`pp-card ${p.highlight ? 'pp-hl' : ''} pp-card-${p.name.toLowerCase()}`}>
+                {p.highlight && <div className="pp-popular-badge">Most Popular</div>}
                 <div className="pp-name">{p.name}</div>
-                <div className="pp-price">{p.price}<span className="pp-unit">{p.unit}</span></div>
+                <div className="pp-price">
+                  ${annual ? p.annualPrice : p.monthlyPrice}
+                  <span className="pp-unit">/mo</span>
+                </div>
+                {annual && <p className="pp-billed">billed annually</p>}
                 <p className="pp-desc">{p.desc}</p>
-                {p.name === 'Enterprise'
-                  ? <a href="mailto:info@stryda.ai?subject=Enterprise%20Governance" className="btn-g pp-cta-btn">Contact us</a>
-                  : <Link to="/login" className={p.highlight ? 'btn-p pp-cta-btn' : 'btn-g pp-cta-btn'}>{p.name === 'Starter' ? 'Start free' : 'Get started'}</Link>
-                }
+                <Link to="/login" className={p.highlight ? 'btn-p pp-cta-btn' : 'btn-g pp-cta-btn'}>
+                  {p.cta}
+                </Link>
+                {p.ctaNote && <p className="pp-cta-note">{p.ctaNote}</p>}
                 <ul className="pp-feat">
                   {p.features.map(f => (
                     <li key={f}><Check size={10} className="pp-ck" /><span>{f}</span></li>
@@ -94,45 +205,41 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Comparison */}
-      <section className="c-s">
-        <R><h2 className="sec-h">Stryda vs. governance platforms</h2></R>
+      {/* Feature Comparison Table */}
+      <section className="pp-compare">
+        <R><h2 className="sec-h">Compare plans</h2></R>
         <R d={60}>
-          <div className="c-wrap">
-            <table className="c-tbl" role="table" aria-label="Feature comparison">
-              <thead><tr><th scope="col" className="c-th" style={{width:'40%'}}>Capability</th><th scope="col" className="c-th c-thc">Credo AI</th><th scope="col" className="c-th c-thc">Holistic AI</th><th scope="col" className="c-th c-thc c-ths">Stryda</th></tr></thead>
+          <div className="pp-compare-wrap">
+            <table className="pp-compare-tbl" role="table" aria-label="Feature comparison across plans">
+              <thead>
+                <tr>
+                  <th scope="col" className="pp-cmp-th" style={{ width: '40%' }}>Feature</th>
+                  <th scope="col" className="pp-cmp-th pp-cmp-thc">Starter</th>
+                  <th scope="col" className="pp-cmp-th pp-cmp-thc pp-cmp-ths">Governance</th>
+                  <th scope="col" className="pp-cmp-th pp-cmp-thc">Compliance</th>
+                </tr>
+              </thead>
               <tbody>
-                {COMPARE.map(r => (
-                  <tr key={r.cap} className="c-tr">
-                    <th scope="row" className="c-td">{r.cap}</th>
-                    <td className="c-td c-tdc">{r.credo ? <><Check size={14} className="c-ck-m" aria-hidden="true" /><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true" /><span className="sr-only">No</span></>}</td>
-                    <td className="c-td c-tdc">{r.holistic ? <><Check size={14} className="c-ck-m" aria-hidden="true" /><span className="sr-only">Yes</span></> : <><X size={14} className="c-x" aria-hidden="true" /><span className="sr-only">No</span></>}</td>
-                    <td className="c-td c-tdc c-tds"><Check size={14} className="c-ck" aria-hidden="true" /><span className="sr-only">Yes</span></td>
+                {COMPARE_ROWS.map(r => (
+                  <tr key={r.feature} className="pp-cmp-tr">
+                    <th scope="row" className="pp-cmp-td">{r.feature}</th>
+                    {[r.starter, r.governance, r.compliance].map((val, ci) => (
+                      <td key={ci} className={`pp-cmp-td pp-cmp-tdc ${ci === 1 ? 'pp-cmp-tds' : ''}`}>
+                        {val === '✓' ? (
+                          <Check size={14} className={ci === 1 ? 'pp-cmp-ck-hl' : 'pp-cmp-ck'} aria-label="Included" />
+                        ) : val === '—' ? (
+                          <Minus size={14} className="pp-cmp-dash" aria-label="Not included" />
+                        ) : (
+                          <span>{val}</span>
+                        )}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </R>
-      </section>
-
-      {/* Add-ons */}
-      <section className="pp-addons">
-        <R><h2 className="sec-h">Add-ons</h2></R>
-        <div className="pp-ao-grid">
-          {ADDONS.map((a, i) => (
-            <R key={a.name} d={i * 25}>
-              <div className="pp-ao">
-                <div className="pp-ao-top">
-                  <a.icon size={14} className="pp-ao-icon" />
-                  <span className="pp-ao-name">{a.name}</span>
-                  <span className="pp-ao-price">{a.price}</span>
-                </div>
-                <p className="pp-ao-desc">{a.desc}</p>
-              </div>
-            </R>
-          ))}
-        </div>
       </section>
 
       {/* FAQ */}
@@ -193,53 +300,55 @@ const CSS = `
 .pp-hero{max-width:680px;margin:0 auto;padding:9rem 2rem 2rem;text-align:center}
 .pp-sub{font-size:15px;color:var(--lp-text);max-width:420px;margin:0 auto}
 
-/* Plans grid */
-.pp-plans{max-width:1080px;margin:0 auto;padding:2rem 2rem 3rem}
-.pp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-@media(max-width:700px){.pp-grid{grid-template-columns:1fr}}
+/* Toggle */
+.pp-toggle-section{display:flex;justify-content:center;padding:0 2rem 1.5rem}
+.pp-toggle{display:inline-flex;align-items:center;gap:2px;background:var(--lp-card-bg);border:1px solid var(--lp-border);border-radius:10px;padding:3px}
+.pp-toggle-btn{font-size:12px;font-weight:500;padding:7px 16px;border:none;border-radius:8px;cursor:pointer;background:transparent;color:var(--lp-text);font-family:inherit;transition:all 0.2s;display:inline-flex;align-items:center;gap:6px}
+.pp-toggle-active{background:var(--lp-heading);color:var(--lp-bg);font-weight:600}
+.pp-save-badge{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background:#22c55e;color:#fff;padding:2px 6px;border-radius:4px;line-height:1}
 
-.pp-card{border:1px solid var(--lp-border);border-radius:10px;padding:20px 16px;background:var(--lp-card-bg);transition:transform 0.2s,box-shadow 0.2s}
+/* Plans grid */
+.pp-plans{max-width:1080px;margin:0 auto;padding:1rem 2rem 3rem}
+.pp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+@media(max-width:700px){
+  .pp-grid{grid-template-columns:1fr}
+  .pp-card-governance{order:-1}
+}
+
+.pp-card{border:1px solid var(--lp-border);border-radius:10px;padding:20px 16px;background:var(--lp-card-bg);transition:transform 0.2s,box-shadow 0.2s;position:relative}
 .pp-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,0.06)}
-.pp-hl{border-color:rgba(59,130,246,0.3);background:rgba(59,130,246,0.03)}
+.pp-hl{border-color:rgba(59,130,246,0.4);background:rgba(59,130,246,0.03);transform:scale(1.02);box-shadow:0 8px 24px rgba(59,130,246,0.08)}
+.pp-hl:hover{transform:scale(1.02) translateY(-2px)}
+
+.pp-popular-badge{position:absolute;top:-10px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;background:#3b82f6;color:#fff;padding:3px 12px;border-radius:20px;white-space:nowrap}
 
 .pp-name{font-size:14px;font-weight:600;color:var(--lp-heading);margin-bottom:4px}
-.pp-price{font-size:28px;font-weight:700;color:var(--lp-heading);letter-spacing:-0.03em;margin-bottom:2px}
+.pp-price{font-size:28px;font-weight:700;color:var(--lp-heading);letter-spacing:-0.03em;margin-bottom:0}
 .pp-unit{font-size:13px;font-weight:400;color:var(--lp-text);margin-left:2px}
+.pp-billed{font-size:10px;color:var(--lp-subtle);margin:0 0 4px}
 .pp-desc{font-size:11px;color:var(--lp-subtle);margin-bottom:12px;line-height:1.4}
-.pp-cta-btn{display:block;width:100%;text-align:center;margin-bottom:14px;font-size:12px;padding:8px 14px}
+.pp-cta-btn{display:block;width:100%;text-align:center;margin-bottom:6px;font-size:12px;padding:8px 14px}
+.pp-cta-note{font-size:10px;color:var(--lp-subtle);text-align:center;margin-bottom:10px}
 
 .pp-feat{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}
 .pp-feat li{display:flex;align-items:flex-start;gap:6px;font-size:11px;color:var(--lp-text);line-height:1.4}
 .pp-ck{color:#22c55e;margin-top:2px;flex-shrink:0}
 
 /* Comparison table */
-.c-s{max-width:1080px;margin:0 auto;padding:3rem 2rem}
-.c-wrap{border:1px solid var(--lp-border);border-radius:10px;overflow:hidden;background:var(--lp-card-bg);margin-top:1rem}
-.c-tbl{width:100%;border-collapse:collapse;font-size:13px}
-.c-th{padding:10px 14px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);border-bottom:1px solid var(--lp-border);text-align:left}
-.c-thc{text-align:center;width:18%}
-.c-ths{color:var(--lp-heading);background:rgba(59,130,246,0.04)}
-.c-tr{transition:background 0.1s}.c-tr:hover{background:rgba(59,130,246,0.02)}
-.c-td{padding:9px 14px;border-bottom:1px solid var(--lp-border);color:var(--lp-heading);font-size:12px}
-.c-tdc{text-align:center}
-.c-tds{background:rgba(59,130,246,0.03)}
-.c-tr:last-child .c-td{border-bottom:none}
-.c-x{color:var(--lp-subtle);opacity:0.25}
-.c-ck{color:#3b82f6}
-.c-ck-m{color:var(--lp-subtle);opacity:0.5}
-
-/* Add-ons */
-.pp-addons{max-width:1080px;margin:0 auto;padding:3rem 2rem}
-.pp-ao-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--lp-border);border-radius:10px;overflow:hidden}
-@media(max-width:600px){.pp-ao-grid{grid-template-columns:1fr 1fr}}
-@media(max-width:400px){.pp-ao-grid{grid-template-columns:1fr}}
-.pp-ao{background:var(--lp-card-bg);padding:14px 12px;transition:background 0.15s}
-.pp-ao:hover{background:var(--lp-bg)}
-.pp-ao-top{display:flex;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap}
-.pp-ao-icon{color:var(--lp-subtle);flex-shrink:0}
-.pp-ao-name{font-size:12px;font-weight:600;color:var(--lp-heading);flex:1;min-width:0}
-.pp-ao-price{font-size:10px;color:var(--lp-subtle);font-family:monospace}
-.pp-ao-desc{font-size:11px;color:var(--lp-text);line-height:1.45}
+.pp-compare{max-width:1080px;margin:0 auto;padding:3rem 2rem}
+.pp-compare-wrap{border:1px solid var(--lp-border);border-radius:10px;overflow-x:auto;background:var(--lp-card-bg);margin-top:1rem;-webkit-overflow-scrolling:touch}
+.pp-compare-tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
+.pp-cmp-th{padding:10px 14px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--lp-subtle);border-bottom:1px solid var(--lp-border);text-align:left}
+.pp-cmp-thc{text-align:center;width:18%}
+.pp-cmp-ths{color:var(--lp-heading);background:rgba(59,130,246,0.04)}
+.pp-cmp-tr{transition:background 0.1s}.pp-cmp-tr:hover{background:rgba(59,130,246,0.02)}
+.pp-cmp-td{padding:9px 14px;border-bottom:1px solid var(--lp-border);color:var(--lp-heading);font-size:12px}
+.pp-cmp-tdc{text-align:center}
+.pp-cmp-tds{background:rgba(59,130,246,0.03)}
+.pp-cmp-tr:last-child .pp-cmp-td{border-bottom:none}
+.pp-cmp-ck{color:#22c55e}
+.pp-cmp-ck-hl{color:#3b82f6}
+.pp-cmp-dash{color:var(--lp-subtle);opacity:0.3}
 
 /* FAQ */
 .pp-faq{max-width:1080px;margin:0 auto;padding:3rem 2rem}
