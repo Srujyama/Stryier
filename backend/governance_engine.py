@@ -989,6 +989,34 @@ async def _finalize(
             .values(ledger_entry_id=entry_id)
         )
 
+    # Write to data lake — store every governance decision with full context
+    from models import AgentDataLake
+    data_lake_hash = hashlib.sha256(
+        json.dumps({"input": action_detail, "result": result, "reason": reason}, sort_keys=True, default=str).encode()
+    ).hexdigest()
+    lake_entry = AgentDataLake(
+        id=new_id(),
+        user_id=user_id,
+        agent_id=agent_id,
+        platform=source_platform or "api",
+        external_run_id=run_id,
+        event_type=f"action_{result}",
+        action_type=action_type,
+        input_data=action_detail,
+        output_data={"result": result, "reason": reason},
+        cost_usd=cost_usd,
+        tokens_in=tokens,
+        model_used=model,
+        governance_result=result,
+        governance_reason=reason,
+        ledger_entry_id=entry_id,
+        scope_id=scope_id or "",
+        ip_address=ip_address,
+        data_hash=data_lake_hash,
+        run_duration_ms=duration_ms,
+    )
+    db.add(lake_entry)
+
     # Update agent reputation
     await _update_agent_reputation(db, agent, result)
 

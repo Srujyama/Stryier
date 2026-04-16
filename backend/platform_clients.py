@@ -27,11 +27,15 @@ API_TIMEOUT = 15
 
 
 async def zapier_discover_agents(access_token: str, config: dict) -> list[dict]:
-    """Discover Zaps from the Zapier REST API.
+    """Discover Zaps AND Zapier Agents from the Zapier REST API.
+
+    Zapier has two products:
+    - Zaps: linear trigger→action workflows. Stryda integrates via webhook step.
+    - Zapier Agents: autonomous agents that reason and act dynamically.
+      Stryda integrates as a tool the agent calls before consequential actions.
 
     Zapier REST API v2: GET https://api.zapier.com/v2/zaps
     Requires a Zapier API key (access_token).
-    Docs: https://platform.zapier.com/docs/api-reference
     """
     if not access_token:
         return []
@@ -57,10 +61,13 @@ async def zapier_discover_agents(access_token: str, config: dict) -> list[dict]:
             agents.append({
                 "external_id": str(zap.get("id", "")),
                 "name": zap.get("title", zap.get("name", "Untitled Zap")),
-                "description": f"Steps: {len(zap.get('steps', []))}. "
+                "description": f"Zap ({len(zap.get('steps', []))} steps). "
                                f"Status: {zap.get('state', zap.get('status', 'unknown'))}",
                 "status": "active" if zap.get("state") == "on" or zap.get("is_enabled") else "paused",
                 "metadata": {
+                    "type": "zap",
+                    "autonomous": False,
+                    "integration_mode": "webhook_step",
                     "steps": zap.get("steps", []),
                     "state": zap.get("state", ""),
                     "updated_at": zap.get("updated_at", ""),
@@ -71,6 +78,10 @@ async def zapier_discover_agents(access_token: str, config: dict) -> list[dict]:
         logger.error(f"Zapier API error: {e.response.status_code} {e.response.text[:200]}")
     except Exception as e:
         logger.error(f"Zapier API failed: {e}")
+
+    # Also discover Zapier Agents (autonomous product)
+    zapier_agents = await zapier_agents_discover(access_token, config)
+    agents.extend(zapier_agents)
 
     return agents
 
@@ -128,6 +139,67 @@ async def zapier_pull_runs(
         logger.error(f"Zapier runs API failed: {e}")
 
     return runs
+
+
+# ── Zapier Agents ──────────────────────────────────────────────────────────
+# Zapier Agents is a separate product from Zaps. Agents are autonomous —
+# they reason and act dynamically, unlike Zaps which follow fixed sequences.
+# Integration model is different: agents call Stryda as a tool, not via
+# a fixed webhook step in a linear flow.
+
+
+async def zapier_agents_discover(access_token: str, config: dict) -> list[dict]:
+    """Discover Zapier Agents (autonomous agents, not Zaps).
+
+    Zapier Agents API — agents are listed separately from Zaps.
+    If the API doesn't support agent listing yet, we return an empty list
+    and users register agents manually via the Stryda UI.
+    """
+    if not access_token:
+        return []
+
+    agents = []
+    try:
+        async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
+            # Try the agents endpoint — may not be publicly available yet
+            resp = await client.get(
+                "https://api.zapier.com/v2/agents",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if resp.status_code == 404:
+                # Agents API not available — expected for now
+                logger.info("Zapier Agents API not available (404) — register agents manually")
+                return []
+            if resp.status_code == 401:
+                logger.warning("Zapier API: invalid or expired token")
+                return []
+            resp.raise_for_status()
+            data = resp.json()
+
+        agent_list = data.get("data", data.get("agents", data)) if isinstance(data, dict) else data
+        if not isinstance(agent_list, list):
+            agent_list = []
+
+        for ag in agent_list:
+            agents.append({
+                "external_id": f"zapier_agent_{ag.get('id', '')}",
+                "name": ag.get("name", ag.get("title", "Untitled Agent")),
+                "description": f"Zapier Agent (autonomous). {ag.get('description', '')}",
+                "status": "active" if ag.get("status") in ("active", "on") else "paused",
+                "metadata": {
+                    "type": "zapier_agent",
+                    "autonomous": True,
+                    "integration_mode": "tool_call",
+                    "updated_at": ag.get("updated_at", ""),
+                },
+            })
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code != 404:
+            logger.error(f"Zapier Agents API error: {e.response.status_code}")
+    except Exception as e:
+        logger.error(f"Zapier Agents API failed: {e}")
+
+    return agents
 
 
 # ── n8n ─────────────────────────────────────────────────────────────────────
