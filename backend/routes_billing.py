@@ -425,7 +425,10 @@ async def cancel_addon(
 @router.post("/webhook")
 async def stripe_webhook(request: Request):
     """Handle Stripe webhook events. No auth — verified by Stripe signature."""
-    content_length = int(request.headers.get("content-length", 0))
+    try:
+        content_length = int(request.headers.get("content-length", 0))
+    except (ValueError, TypeError):
+        content_length = 0
     if content_length > MAX_WEBHOOK_PAYLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Webhook payload too large")
 
@@ -436,7 +439,7 @@ async def stripe_webhook(request: Request):
         logger.error("STRIPE_WEBHOOK_SECRET is not set — cannot verify webhooks")
         raise HTTPException(status_code=500, detail="Webhook secret not configured.")
 
-    logger.info(f"Webhook received: sig={sig_header[:20]}..., secret_prefix={STRIPE_WEBHOOK_SECRET[:10]}..., payload_len={len(payload)}")
+    logger.info(f"Webhook received: sig={sig_header[:20]}..., payload_len={len(payload)}")
 
     try:
         import stripe

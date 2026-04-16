@@ -1,0 +1,16 @@
+{
+  "name": "Stryda",
+  "short_name": "Stryda",
+  "description": "AI Agent Accountability Platform — governance, compliance, and cost controls for AI agents on Zapier, n8n, and Make.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#FAFAF8",
+  "theme_color": "#1A1A17",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

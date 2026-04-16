@@ -39,6 +39,7 @@ const USE_CASES = [
 ];
 
 export default function HowItWorksPage() {
+  useEffect(() => { document.title = 'How It Works — Stryda'; return () => { document.title = 'Stryda'; }; }, []);
   return (
     <div className="lp" role="main">
       <style>{CSS}</style>

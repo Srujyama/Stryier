@@ -35,6 +35,9 @@ const COMMANDS: CommandItem[] = [
   { id: 'register', label: 'Register Agent', description: 'Add new agent', icon: Globe, path: '/agents/new', section: 'Connect', keywords: ['add', 'new', 'agent'] },
   { id: 'settings', label: 'Settings', description: 'User & workspace', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },
   { id: 'billing', label: 'Billing', description: 'Plans & billing', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
+  { id: 'docs', label: 'Documentation', description: 'Getting started & guides', icon: Database, path: '/docs', section: 'Help', keywords: ['help', 'guide', 'docs', 'tutorial'] },
+  { id: 'docs-api', label: 'API Reference', description: 'REST API documentation', icon: Globe, path: '/docs/api', section: 'Help', keywords: ['api', 'rest', 'endpoint'] },
+  { id: 'docs-platforms', label: 'Platform Guides', description: 'Zapier, n8n, Make setup', icon: Plug, path: '/docs/platforms', section: 'Help', keywords: ['zapier', 'n8n', 'make', 'setup'] },
 ];
 
 export default function CommandPalette() {
@@ -65,9 +68,22 @@ export default function CommandPalette() {
     if (open) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
   }, [open]);
+
+  // Recent pages from localStorage
+  const getRecent = (): string[] => {
+    try { return JSON.parse(localStorage.getItem('stryda-recent-pages') || '[]'); } catch { return []; }
+  };
+  const addRecent = (path: string) => {
+    try {
+      const recent = getRecent().filter(p => p !== path);
+      recent.unshift(path);
+      localStorage.setItem('stryda-recent-pages', JSON.stringify(recent.slice(0, 5)));
+    } catch { /* ignore */ }
+  };
 
   const filtered = query.trim()
     ? COMMANDS.filter(cmd => {
@@ -81,7 +97,11 @@ export default function CommandPalette() {
       })
     : COMMANDS;
 
-  // Group by section
+  // When no query, show recent pages first
+  const recentPaths = !query.trim() ? getRecent() : [];
+  const recentCommands = recentPaths.map(p => COMMANDS.find(c => c.path === p)).filter(Boolean) as CommandItem[];
+
+  // Group by section (with "Recent" section prepended when applicable)
   const sections = filtered.reduce<Record<string, CommandItem[]>>((acc, cmd) => {
     (acc[cmd.section] ??= []).push(cmd);
     return acc;
@@ -91,6 +111,7 @@ export default function CommandPalette() {
 
   const handleSelect = useCallback((cmd: CommandItem) => {
     setOpen(false);
+    addRecent(cmd.path);
     navigate(cmd.path);
   }, [navigate]);
 
@@ -156,7 +177,30 @@ export default function CommandPalette() {
                 <p className="text-sm text-muted-foreground">No results found</p>
               </div>
             ) : (
-              Object.entries(sections).map(([section, items]) => (
+              <>
+              {/* Recent pages (only when no search query) */}
+              {recentCommands.length > 0 && !query.trim() && (
+                <div>
+                  <p className="px-2 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
+                    Recent
+                  </p>
+                  {recentCommands.map(cmd => {
+                    const idx = flatList.indexOf(cmd);
+                    return (
+                      <button
+                        key={`recent-${cmd.id}`}
+                        onClick={() => handleSelect(cmd)}
+                        className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-left transition-colors text-muted-foreground hover:bg-accent/50"
+                      >
+                        <cmd.icon size={16} className="shrink-0" aria-hidden="true" />
+                        <span className="text-sm font-medium truncate">{cmd.label}</span>
+                      </button>
+                    );
+                  })}
+                  <div className="mx-2 my-1 border-t border-border/50" />
+                </div>
+              )}
+              {Object.entries(sections).map(([section, items]) => (
                 <div key={section}>
                   <p className="px-2 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
                     {section}
@@ -189,16 +233,21 @@ export default function CommandPalette() {
                     );
                   })}
                 </div>
-              ))
+              ))}
+              </>
             )}
           </div>
 
           {/* Footer hint */}
           <div className="flex items-center justify-between px-4 py-2 border-t border-border text-[10px] text-muted-foreground/60">
             <span className="flex items-center gap-1">
-              <Command size={10} aria-hidden="true" /> Navigate with arrow keys
+              <Command size={10} aria-hidden="true" /> Arrow keys to navigate
             </span>
-            <span>Enter to select</span>
+            <span className="flex items-center gap-2">
+              <span>Enter to select</span>
+              <span className="text-muted-foreground/40">|</span>
+              <span>? for shortcuts</span>
+            </span>
           </div>
         </div>
       </div>

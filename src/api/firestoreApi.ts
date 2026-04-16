@@ -491,6 +491,7 @@ export const firestoreApprovals = {
       status: newStatus,
       decided_by: auth.currentUser?.email || 'you',
       decided_at: now,
+      ...(notes ? { notes, decision_notes: notes } : {}),
     };
   },
 };
@@ -516,6 +517,16 @@ export const firestoreBudget = {
   },
 
   update: async (data: Partial<BudgetConfigOut>): Promise<BudgetConfigOut> => {
+    // Validate numeric fields before writing
+    if (data.global_monthly_budget != null && (typeof data.global_monthly_budget !== 'number' || data.global_monthly_budget < 0)) {
+      throw new Error('Monthly budget must be a non-negative number');
+    }
+    if (data.global_daily_budget != null && (typeof data.global_daily_budget !== 'number' || data.global_daily_budget < 0)) {
+      throw new Error('Daily budget must be a non-negative number');
+    }
+    if (data.alert_threshold_pct != null && (typeof data.alert_threshold_pct !== 'number' || data.alert_threshold_pct < 0 || data.alert_threshold_pct > 100)) {
+      throw new Error('Alert threshold must be between 0 and 100');
+    }
     const ref = doc(db, 'users', getUid(), 'budget', 'config');
     const snap = await getDoc(ref);
     const existing = snap.exists() ? snap.data() : {};
@@ -889,9 +900,13 @@ export const firestoreMemory = {
   },
 
   bulkImport: async (memories: MemoryCreate[]): Promise<MemoryImportResult> => {
+    const existingMemories = await getAllDocs<MemoryOut>('memories');
+    const existingCount = existingMemories.length;
     let imported = 0;
+    const batchTimestamp = Date.now();
+    const batchSuffix = Math.random().toString(36).slice(2, 9);
     for (const data of memories.slice(0, 1000)) {
-      const id = `m-${Date.now()}-${imported}`;
+      const id = `m-${batchTimestamp}-${imported}-${batchSuffix}`;
       const entry: MemoryOut = {
         id,
         type: (data.type as MemoryOut['type']) || 'user',
@@ -905,7 +920,7 @@ export const firestoreMemory = {
       await setDoc(userDoc('memories', id), entry);
       imported++;
     }
-    return { imported, skipped: Math.max(0, memories.length - 1000), total_after_import: imported };
+    return { imported, skipped: Math.max(0, memories.length - 1000), total_after_import: existingCount + imported };
   },
 
   export: async (format: 'json' | 'csv' = 'json', type?: string): Promise<string> => {
@@ -1273,7 +1288,8 @@ export const firestoreSettings = {
     const ref = doc(db, 'users', uid);
     await setDoc(ref, data, { merge: true });
     const snap = await getDoc(ref);
-    return { id: uid, email: snap.data()?.email || '', name: snap.data()?.name || '' };
+    const userData = snap.data() || {};
+    return { id: uid, email: userData.email || '', name: userData.name || '' };
   },
 
   setProviderKey: async (provider: string, _api_key: string): Promise<ProviderKeyOut> => {

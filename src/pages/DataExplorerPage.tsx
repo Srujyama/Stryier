@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/utils';
@@ -48,7 +49,9 @@ interface SummaryStats {
 
 function timeAgo(dateStr: string): string {
   if (!dateStr) return '';
-  const diff = Date.now() - new Date(dateStr).getTime();
+  const parsed = new Date(dateStr).getTime();
+  if (isNaN(parsed)) return '';
+  const diff = Date.now() - parsed;
   if (diff < 60000) return 'Just now';
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
@@ -191,6 +194,7 @@ function DataRow({ row, expanded, onToggle, source }: {
 /* ── Main Page ── */
 
 export default function DataExplorerPage() {
+  usePageTitle('Data Explorer');
   const [searchParams, setSearchParams] = useSearchParams();
   const initialSource = (searchParams.get('source') as DataSource) || 'agent-runs';
 
@@ -346,7 +350,7 @@ export default function DataExplorerPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-fade-in">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-semibold text-foreground tracking-tight flex items-center gap-2">
@@ -372,7 +376,7 @@ export default function DataExplorerPage() {
             to="/data-explorer?source=agent-runs"
           />
           <StatCard
-            icon={DollarSign} label="Total Cost" value={`$${stats.totalCost.toFixed(2)}`}
+            icon={DollarSign} label="Total Cost" value={`$${(stats.totalCost ?? 0).toFixed(2)}`}
             sub="all time" color="text-emerald-500"
           />
           <StatCard

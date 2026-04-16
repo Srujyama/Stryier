@@ -65,7 +65,7 @@ export default function NewUserOnboarding() {
 
   const handleFinish = useCallback(async (route: string) => {
     setVisible(false);
-    try { await completeOnboarding(); } catch { /* non-fatal */ }
+    try { await completeOnboarding(); } catch (e) { if (import.meta.env.DEV) console.error('[Onboarding] Failed to persist completion:', e); }
     navigate(route);
   }, [navigate]);
 

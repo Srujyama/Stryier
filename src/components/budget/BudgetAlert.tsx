@@ -16,7 +16,7 @@ export default function BudgetAlert({ spend }: BudgetAlertProps) {
       <div>
         <p className="text-sm font-semibold text-zinc-300">Budget Alert</p>
         <p className="text-xs text-zinc-400/70">
-          {spend.utilization_pct.toFixed(0)}% of ${spend.budget_limit.toFixed(2)} monthly budget consumed
+          {(spend.utilization_pct ?? 0).toFixed(0)}% of ${(spend.budget_limit ?? 0).toFixed(2)} monthly budget consumed
         </p>
       </div>
     </div>

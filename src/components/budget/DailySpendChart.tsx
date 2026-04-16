@@ -21,7 +21,7 @@ export default function DailySpendChart({ dailySpend }: DailySpendChartProps) {
           return (
             <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group">
               <span className="text-[9px] text-zinc-600 font-mono opacity-0 group-hover:opacity-100 transition-opacity">
-                ${d.spend.toFixed(3)}
+                ${(d.spend ?? 0).toFixed(3)}
               </span>
               <div
                 className="w-full bg-gradient-to-t from-zinc-600 to-zinc-500 rounded-t min-h-[2px] group-hover:from-zinc-500 group-hover:to-zinc-400 transition-colors"

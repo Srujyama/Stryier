@@ -10,6 +10,7 @@ import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 /* ── Types ── */
 
@@ -52,8 +53,8 @@ function RegisterModal({ onClose, onCreated }: { onClose: () => void; onCreated:
 
   const handleCreate = async () => {
     if (!name.trim()) { setError('System name is required'); return; }
-    setSaving(true);
     setError('');
+    setSaving(true);
     try {
       await authedFetch<Record<string, unknown>>('/api/governance/registry', {
         method: 'POST',
@@ -127,6 +128,7 @@ function RegisterModal({ onClose, onCreated }: { onClose: () => void; onCreated:
 /* ── Main Component ── */
 
 export default function AiRegistryPage() {
+  usePageTitle('AI Registry');
   const [systems, setSystems] = useState<AISystem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -179,7 +181,7 @@ export default function AiRegistryPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6 p-4 sm:p-6 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 p-4 sm:p-6 max-w-7xl mx-auto animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -261,8 +263,24 @@ export default function AiRegistryPage() {
                 <tr>
                   <td colSpan={8} className="text-center py-12 text-muted-foreground">
                     <Layers className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                    <p>{systems.length === 0 ? 'No systems registered yet.' : 'No systems match your filters.'}</p>
-                    <p className="text-xs mt-1">Register AI systems to track and govern them.</p>
+                    <p className="font-medium text-foreground">
+                      {systems.length === 0 ? 'No AI systems registered yet' : 'No systems match your filters'}
+                    </p>
+                    <p className="text-xs mt-1 max-w-sm mx-auto">
+                      {systems.length === 0
+                        ? 'Register your AI agents, workflows, and chatbots to start governing them with policies, budgets, and approval gates.'
+                        : 'Try adjusting your search or filter criteria.'}
+                    </p>
+                    {systems.length === 0 && (
+                      <div className="flex items-center justify-center gap-2 mt-4">
+                        <button onClick={() => setShowRegister(true)} className="px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                          Register System
+                        </button>
+                        <a href="/connections/setup" className="px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:text-foreground hover:border-foreground/20 transition-colors">
+                          Connect Platform
+                        </a>
+                      </div>
+                    )}
                   </td>
                 </tr>
               )}

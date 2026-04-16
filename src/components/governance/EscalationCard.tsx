@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Textarea } from '../ui/textarea';
 import { cn } from '../../lib/utils';
+import { toast } from '../../hooks/useToast';
 
 /* ── Types ── */
 
@@ -65,8 +66,8 @@ export default function EscalationCard({ escalation, onApprove, onReject }: Esca
         await onReject(escalation.id, notes);
       }
       setDecided(action === 'approve' ? 'approved' : 'rejected');
-    } catch {
-      // Let parent handle errors; reset submitting so user can retry
+    } catch (err) {
+      toast({ title: `Failed to ${action} escalation`, description: (err as Error).message || 'Please try again', variant: 'destructive' });
     } finally {
       setSubmitting(null);
     }

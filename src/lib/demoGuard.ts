@@ -70,6 +70,13 @@ const BLOCKED_ACTIONS = new Set([
   'export cost data',
   'pause workflows',
   'upgrade plan',
+  // Governance
+  'approve requests',
+  'create policies',
+  'create memories',
+  'create scopes',
+  'register agents',
+  'connect platforms',
 ]);
 
 export function guardDemo(actionLabel?: string): boolean {
@@ -138,6 +145,13 @@ export function guardDemo(actionLabel?: string): boolean {
     'update budget settings': 'Create a free account to configure budget limits.',
     'export cost data': 'Create a free account to export cost reports.',
     'pause workflows': 'Create a free account to pause and resume workflows.',
+    // Governance
+    'approve requests': 'Create a free account to approve or reject escalated agent actions.',
+    'create policies': 'Create a free account to define governance policies for your AI agents.',
+    'create memories': 'Create a free account to store agent knowledge and memory.',
+    'create scopes': 'Create a free account to define authorization scopes for AI agents.',
+    'register agents': 'Create a free account to register and govern your AI agents.',
+    'connect platforms': 'Create a free account to connect Zapier, n8n, Make, and other platforms.',
   };
 
   const safeLabel = (actionLabel || '').replace(/[<>"'&]/g, '');

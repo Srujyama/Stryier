@@ -45,46 +45,86 @@ async function buildHeaders(opts: RequestInit, forceRefresh = false): Promise<He
   };
 }
 
-/** Authenticated fetch to the backend API */
+/** In-flight GET request deduplication */
+const inflight = new Map<string, Promise<unknown>>();
+
+/** Authenticated fetch to the backend API.
+ *  - Retries once on 401 with refreshed token
+ *  - Retries once on network error for GET requests
+ *  - Deduplicates simultaneous GET requests to the same path
+ */
 export async function authedFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
   await waitForAuth();
 
-  let res: Response;
-  try {
-    res = await fetch(`${BASE_URL}${path}`, {
-      ...opts,
-      headers: await buildHeaders(opts),
-    });
-  } catch (err) {
-    throw new Error(
-      `Network error: ${err instanceof Error ? err.message : 'Failed to fetch'}`,
-    );
+  const method = (opts.method || 'GET').toUpperCase();
+  const isGet = method === 'GET' && !opts.body;
+
+  // Deduplicate concurrent GETs to the same path
+  if (isGet && inflight.has(path)) {
+    return inflight.get(path) as Promise<T>;
   }
 
-  // Retry once with a force-refreshed token on 401
-  if (res.status === 401 && auth.currentUser) {
+  const doFetch = async (): Promise<T> => {
+    let res: Response;
     try {
       res = await fetch(`${BASE_URL}${path}`, {
         ...opts,
-        headers: await buildHeaders(opts, true),
+        headers: await buildHeaders(opts),
       });
     } catch (err) {
-      throw new Error(
-        `Network error: ${err instanceof Error ? err.message : 'Failed to fetch'}`,
-      );
+      // Retry once on network error for GET requests
+      if (isGet) {
+        await new Promise(r => setTimeout(r, 1000));
+        try {
+          res = await fetch(`${BASE_URL}${path}`, {
+            ...opts,
+            headers: await buildHeaders(opts),
+          });
+        } catch (retryErr) {
+          throw new Error(
+            `Network error: ${retryErr instanceof Error ? retryErr.message : 'Failed to fetch'}`,
+          );
+        }
+      } else {
+        throw new Error(
+          `Network error: ${err instanceof Error ? err.message : 'Failed to fetch'}`,
+        );
+      }
     }
+
+    // Retry once with a force-refreshed token on 401
+    if (res!.status === 401 && auth.currentUser) {
+      try {
+        res = await fetch(`${BASE_URL}${path}`, {
+          ...opts,
+          headers: await buildHeaders(opts, true),
+        });
+      } catch (err) {
+        throw new Error(
+          `Network error: ${err instanceof Error ? err.message : 'Failed to fetch'}`,
+        );
+      }
+    }
+
+    if (!res!.ok) {
+      const text = await res!.text().catch(() => res!.statusText);
+      throw new Error(text || `Error ${res!.status}`);
+    }
+
+    // Handle empty responses (e.g. 204 No Content)
+    const contentType = res!.headers.get('content-type');
+    if (res!.status === 204 || !contentType?.includes('application/json')) {
+      return {} as T;
+    }
+
+    return res!.json();
+  };
+
+  if (isGet) {
+    const promise = doFetch().finally(() => inflight.delete(path));
+    inflight.set(path, promise);
+    return promise;
   }
 
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(text || `Error ${res.status}`);
-  }
-
-  // Handle empty responses (e.g. 204 No Content)
-  const contentType = res.headers.get('content-type');
-  if (res.status === 204 || !contentType?.includes('application/json')) {
-    return undefined as unknown as T;
-  }
-
-  return res.json();
+  return doFetch();
 }

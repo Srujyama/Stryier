@@ -37,8 +37,8 @@ export default function StatsGrid({ stats }: StatsGridProps) {
     },
     {
       label: 'Month Spend',
-      value: `$${stats.total_spend_this_month.toFixed(2)}`,
-      sub: `$${stats.budget_remaining.toFixed(2)} remaining`,
+      value: `$${(stats.total_spend_this_month ?? 0).toFixed(2)}`,
+      sub: `$${(stats.budget_remaining ?? 0).toFixed(2)} remaining`,
       icon: DollarSign,
       gradient: 'from-emerald-500/10 to-emerald-500/5',
       iconColor: 'text-emerald-400',

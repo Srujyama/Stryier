@@ -25,7 +25,7 @@ export default function SpendByModel({ perModel }: SpendByModelProps) {
                   {m.provider} · {(m.input_tokens + m.output_tokens).toLocaleString()} tokens
                 </p>
               </div>
-              <span className="text-sm font-bold font-mono text-foreground">${m.spend.toFixed(4)}</span>
+              <span className="text-sm font-bold font-mono text-foreground">${(m.spend ?? 0).toFixed(4)}</span>
             </div>
           ))
         )}

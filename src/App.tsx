@@ -50,6 +50,7 @@ const RunExplorerPage = lazyLoad(() => import('./pages/RunExplorerPage'));
 const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
 const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPage'));
 const DataExplorerPage = lazyLoad(() => import('./pages/DataExplorerPage'));
+const NotFoundPage = lazyLoad(() => import('./pages/NotFoundPage'));
 
 // ── Docs ──
 const DocsLayout = lazyLoad(() => import('./pages/docs/DocsLayout'));
@@ -90,8 +91,12 @@ const PlatformGuides = lazyLoad(() => import('./pages/docs/PlatformGuides'));
 
 function Spinner() {
   return (
-    <div className="flex items-center justify-center h-screen bg-background">
-      <div className="w-8 h-8 border-2 border-muted-foreground/30 border-t-primary rounded-full animate-spin" />
+    <div className="flex flex-col items-center justify-center h-screen bg-background gap-4">
+      <div className="relative">
+        <div className="w-10 h-10 border-2 border-muted/40 rounded-full" />
+        <div className="absolute inset-0 w-10 h-10 border-2 border-transparent border-t-primary rounded-full animate-spin" />
+      </div>
+      <p className="text-xs text-muted-foreground/60 font-medium tracking-wide">Loading</p>
     </div>
   );
 }
@@ -205,7 +210,7 @@ export default function App() {
               <Route path="api" element={<APIReference />} />
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </AppInit>

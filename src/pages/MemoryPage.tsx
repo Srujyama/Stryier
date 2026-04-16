@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
 import type { MemoryOut, MemoryInsights } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -114,6 +115,7 @@ const pulseKeyframes = `
 /* ── Component ─────────────────────────────────────────────── */
 
 export default function MemoryPage() {
+  usePageTitle('Memory');
   const api = useApi();
 
   /* State — core */

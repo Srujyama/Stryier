@@ -67,13 +67,17 @@ export default function FeaturesPage() {
   useEffect(() => {
     document.title = 'Features — Stryda AI Agent Governance';
     // Scroll to hash after content loads
+    let timer: ReturnType<typeof setTimeout> | undefined;
     if (window.location.hash) {
-      setTimeout(() => {
+      timer = setTimeout(() => {
         const el = document.querySelector(window.location.hash);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 300);
     }
-    return () => { document.title = 'Stryda — AI Agent Accountability Platform'; };
+    return () => {
+      if (timer) clearTimeout(timer);
+      document.title = 'Stryda — AI Agent Accountability Platform';
+    };
   }, []);
   return (
     <div className="lp" role="main">

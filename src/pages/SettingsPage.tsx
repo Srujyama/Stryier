@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useAuthStore } from '../stores/authStore';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
 import {
   updateProfile as firebaseUpdateProfile,
@@ -634,8 +635,9 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   };
 
   const copyKey = (text: string) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(text).catch(() => {});
     setCopiedKey(true);
+    showToast('success', 'Copied to clipboard');
     setTimeout(() => setCopiedKey(false), 2000);
   };
 
@@ -727,6 +729,7 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
 // ── Main Settings Page ──────────────────────────────────────────────
 
 export default function SettingsPage() {
+  usePageTitle('Settings');
   const user = useAuthStore((s) => s.user);
   const firebaseUser = useAuthStore((s) => s.firebaseUser);
   const api = useApi();
@@ -754,7 +757,7 @@ export default function SettingsPage() {
 
   // Profile enhancements — load from localStorage
   const loadPref = <T,>(key: string, fallback: T): T => {
-    try { const v = localStorage.getItem(`stryda-settings-${key}`); return v !== null ? JSON.parse(v) : fallback; } catch { return fallback; }
+    try { const v = localStorage.getItem(`stryda-settings-${key}`); return v !== null ? JSON.parse(v) : fallback; } catch (e) { if (import.meta.env.DEV) console.warn(`[Settings] Failed to load pref '${key}':`, e); return fallback; }
   };
   const savePref = (key: string, value: unknown) => {
     try { localStorage.setItem(`stryda-settings-${key}`, JSON.stringify(value)); } catch { /* ignore */ }

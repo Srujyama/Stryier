@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { ArrowLeft, Mail, ArrowRight, GitBranch, Shield, DollarSign, Database, Sparkles } from 'lucide-react';
 import { LogoIcon } from '../common/Logo';
 
 export default function AuthPage() {
+  useEffect(() => { document.title = 'Sign In - Stryda'; return () => { document.title = 'Stryda'; }; }, []);
   const [mode, setMode] = useState<'choice' | 'login' | 'register' | 'forgot'>('choice');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -451,9 +452,34 @@ export default function AuthPage() {
                       id="auth-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                       className="auth-input" placeholder="Min 6 characters" required minLength={6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     />
+                    {mode === 'register' && password.length > 0 && (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex gap-1">
+                          {[1, 2, 3, 4].map(level => {
+                            const strength = (password.length >= 6 ? 1 : 0) + (password.length >= 8 ? 1 : 0) + (/[A-Z]/.test(password) && /[a-z]/.test(password) ? 1 : 0) + (/[0-9!@#$%^&*]/.test(password) ? 1 : 0);
+                            const colors = ['bg-red-500', 'bg-amber-500', 'bg-emerald-400', 'bg-emerald-500'];
+                            return (
+                              <div
+                                key={level}
+                                className="h-1 flex-1 rounded-full transition-colors duration-300"
+                                style={{ background: level <= strength ? undefined : 'var(--lp-border)' }}
+                                {...(level <= strength ? { className: `h-1 flex-1 rounded-full transition-colors duration-300 ${colors[strength - 1]}` } : {})}
+                              />
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px]" style={{ color: 'var(--lp-subtle)' }}>
+                          {password.length < 6 ? 'Too short' : password.length < 8 ? 'Weak' : /[A-Z]/.test(password) && /[0-9!@#$%^&*]/.test(password) ? 'Strong' : 'Moderate'}
+                        </p>
+                      </div>
+                    )}
                   </div>
                   {mode === 'login' && (
-                    <div className="flex justify-end -mt-1">
+                    <div className="flex items-center justify-between -mt-1">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" defaultChecked className="w-3.5 h-3.5 rounded border accent-violet-500" />
+                        <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>Remember me</span>
+                      </label>
                       <button
                         type="button"
                         onClick={() => switchMode('forgot')}

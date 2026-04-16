@@ -1086,13 +1086,13 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
                   <DollarSign size={16} className="text-emerald-400" aria-hidden="true" />
                   <span className="font-medium">Estimated Cost</span>
                 </div>
-                <p className="text-2xl font-semibold">${costEstimate.monthly_estimate.toFixed(2)}<span className="text-sm font-normal text-muted-foreground">/month</span></p>
+                <p className="text-2xl font-semibold">${(costEstimate.monthly_estimate ?? 0).toFixed(2)}<span className="text-sm font-normal text-muted-foreground">/month</span></p>
                 {costEstimate.breakdown && costEstimate.breakdown.length > 0 && (
                   <div className="mt-3 space-y-1.5 text-sm">
                     {costEstimate.breakdown.map((b, i) => (
                       <div key={i} className="flex justify-between text-muted-foreground">
                         <span>{b.label}</span>
-                        <span>${b.amount.toFixed(2)}</span>
+                        <span>${(b.amount ?? 0).toFixed(2)}</span>
                       </div>
                     ))}
                   </div>
@@ -1146,7 +1146,7 @@ function NewDeploymentWizard({ onCreated }: { onCreated: () => void }) {
               {costEstimate && (
                 <div className="flex justify-between pt-2 border-t border-border">
                   <span className="font-medium">Estimated Cost</span>
-                  <span className="font-medium text-emerald-400">${costEstimate.monthly_estimate.toFixed(2)}/mo</span>
+                  <span className="font-medium text-emerald-400">${(costEstimate.monthly_estimate ?? 0).toFixed(2)}/mo</span>
                 </div>
               )}
             </CardContent>
@@ -1327,7 +1327,7 @@ function CostCalculator() {
               ) : estimate ? (
                 <>
                   <p className="text-4xl font-bold mb-4">
-                    ${estimate.monthly_estimate.toFixed(2)}
+                    ${(estimate.monthly_estimate ?? 0).toFixed(2)}
                     <span className="text-base font-normal text-muted-foreground">/mo</span>
                   </p>
                   {estimate.breakdown && estimate.breakdown.length > 0 && (
@@ -1335,7 +1335,7 @@ function CostCalculator() {
                       {estimate.breakdown.map((b, i) => (
                         <div key={i} className="flex justify-between text-sm">
                           <span className="text-muted-foreground">{b.label}</span>
-                          <span>${b.amount.toFixed(2)}</span>
+                          <span>${(b.amount ?? 0).toFixed(2)}</span>
                         </div>
                       ))}
                     </div>

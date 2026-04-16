@@ -31,7 +31,7 @@ import {
 function CodeBlock({ code, language = 'bash', title }: { code: string; language?: string; title?: string }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
-    navigator.clipboard.writeText(code);
+    navigator.clipboard.writeText(code).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -97,7 +97,7 @@ function Endpoint({
   };
 
   const handleCopyPath = () => {
-    navigator.clipboard.writeText(path);
+    navigator.clipboard.writeText(path).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

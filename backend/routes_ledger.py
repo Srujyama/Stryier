@@ -99,7 +99,7 @@ async def list_ledger(
         except ValueError:
             raise HTTPException(400, "Invalid date_to format")
 
-    # Total count (with filters)
+    # Total count (with all filters applied)
     count_q = select(func.count(AccountabilityLedger.id)).where(AccountabilityLedger.user_id == user.id)
     if agent_id:
         count_q = count_q.where(AccountabilityLedger.agent_id == agent_id)
@@ -107,6 +107,18 @@ async def list_ledger(
         count_q = count_q.where(AccountabilityLedger.action_type == action_type)
     if result:
         count_q = count_q.where(AccountabilityLedger.authorization_result == result)
+    if source_platform:
+        count_q = count_q.where(AccountabilityLedger.source_platform == source_platform)
+    if date_from:
+        try:
+            count_q = count_q.where(AccountabilityLedger.created_at >= datetime.fromisoformat(date_from).replace(tzinfo=timezone.utc))
+        except ValueError:
+            pass  # Already validated above
+    if date_to:
+        try:
+            count_q = count_q.where(AccountabilityLedger.created_at <= datetime.fromisoformat(date_to).replace(tzinfo=timezone.utc))
+        except ValueError:
+            pass  # Already validated above
     total = (await db.execute(count_q)).scalar() or 0
 
     query = query.order_by(desc(AccountabilityLedger.created_at)).offset(offset).limit(limit)

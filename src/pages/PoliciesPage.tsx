@@ -11,6 +11,7 @@ import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 /* ── Types ── */
 
@@ -178,6 +179,7 @@ function CreatePolicyModal({ onClose, onCreated }: { onClose: () => void; onCrea
 /* ── Main Component ── */
 
 export default function PoliciesPage() {
+  usePageTitle('Policies');
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -259,7 +261,7 @@ export default function PoliciesPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6 p-4 sm:p-6 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 p-4 sm:p-6 max-w-7xl mx-auto animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -335,6 +337,57 @@ export default function PoliciesPage() {
           )}
         </div>
       </div>
+
+      {/* Quick Templates (shown when no policies exist) */}
+      {policies.length === 0 && (
+        <Card className="border-dashed">
+          <div className="p-5">
+            <h3 className="text-sm font-semibold text-foreground mb-1">Quick Start Templates</h3>
+            <p className="text-xs text-muted-foreground mb-4">Create a policy from a template in one click</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {[
+                { name: 'Cost Limit per Run', type: 'cost_limit', severity: 'high', enforcement: 'pause', desc: 'Pause agents that exceed $5 per run' },
+                { name: 'Approval for Emails', type: 'approval', severity: 'medium', enforcement: 'pause', desc: 'Require human approval before sending emails' },
+                { name: 'PII Detection', type: 'pii_handling', severity: 'critical', enforcement: 'block', desc: 'Block actions containing PII data' },
+                { name: 'Rate Limit', type: 'rate_limit', severity: 'medium', enforcement: 'block', desc: 'Limit agents to 100 actions per hour' },
+                { name: 'Content Safety', type: 'content_filter', severity: 'high', enforcement: 'block', desc: 'Block harmful or inappropriate AI output' },
+                { name: 'Action Timeout', type: 'timeout', severity: 'low', enforcement: 'alert', desc: 'Alert when actions take longer than 30 seconds' },
+              ].map(tpl => (
+                <button
+                  key={tpl.name}
+                  onClick={async () => {
+                    try {
+                      await authedFetch('/api/governance/policies', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          name: tpl.name,
+                          description: tpl.desc,
+                          policy_type: tpl.type,
+                          severity: tpl.severity,
+                          enforcement_action: tpl.enforcement,
+                          config: {},
+                          status: 'active',
+                          scope: 'all',
+                        }),
+                      });
+                      toast({ title: 'Policy created from template', description: tpl.name, variant: 'success' });
+                      fetchPolicies();
+                    } catch (e) {
+                      toast({ title: 'Failed to create policy', variant: 'destructive' });
+                    }
+                  }}
+                  className="flex items-start gap-3 p-3 rounded-lg border border-border/60 hover:border-border hover:bg-accent/30 transition-all text-left"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-foreground">{tpl.name}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">{tpl.desc}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Policies Table */}
       <Card>

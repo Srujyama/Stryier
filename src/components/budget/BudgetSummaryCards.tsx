@@ -6,28 +6,33 @@ interface BudgetSummaryCardsProps {
 }
 
 export default function BudgetSummaryCards({ spend }: BudgetSummaryCardsProps) {
+  const monthSpend = spend.total_month_spend ?? 0;
+  const remaining = spend.budget_remaining ?? 0;
+  const utilization = spend.utilization_pct ?? 0;
+  const limit = spend.budget_limit ?? 0;
+
   const cards = [
     {
       label: 'Month Spend',
-      value: `$${spend.total_month_spend.toFixed(2)}`,
+      value: `$${monthSpend.toFixed(2)}`,
       gradient: 'from-zinc-500/20 to-zinc-500/20',
       borderColor: 'border-zinc-500/10',
     },
     {
       label: 'Remaining',
-      value: `$${spend.budget_remaining.toFixed(2)}`,
-      gradient: spend.budget_remaining < 0 ? 'from-zinc-500/20 to-zinc-500/20' : 'from-zinc-500/20 to-zinc-500/20',
-      borderColor: spend.budget_remaining < 0 ? 'border-zinc-500/10' : 'border-zinc-500/10',
+      value: `$${remaining.toFixed(2)}`,
+      gradient: remaining < 0 ? 'from-zinc-500/20 to-zinc-500/20' : 'from-zinc-500/20 to-zinc-500/20',
+      borderColor: remaining < 0 ? 'border-zinc-500/10' : 'border-zinc-500/10',
     },
     {
       label: 'Utilization',
-      value: `${spend.utilization_pct.toFixed(1)}%`,
-      gradient: spend.utilization_pct > 80 ? 'from-zinc-500/20 to-zinc-500/20' : 'from-zinc-500/10 to-zinc-500/10',
-      borderColor: spend.utilization_pct > 80 ? 'border-zinc-500/10' : 'border-border',
+      value: `${utilization.toFixed(1)}%`,
+      gradient: utilization > 80 ? 'from-zinc-500/20 to-zinc-500/20' : 'from-zinc-500/10 to-zinc-500/10',
+      borderColor: utilization > 80 ? 'border-zinc-500/10' : 'border-border',
     },
     {
       label: 'Budget Cap',
-      value: `$${spend.budget_limit.toFixed(2)}`,
+      value: `$${limit.toFixed(2)}`,
       gradient: 'from-zinc-500/10 to-zinc-500/10',
       borderColor: 'border-border',
     },

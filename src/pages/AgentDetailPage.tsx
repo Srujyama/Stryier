@@ -20,6 +20,8 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Progress } from '../components/ui/progress';
@@ -171,7 +173,7 @@ function CopyHash({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
-      onClick={() => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
+      onClick={() => { navigator.clipboard.writeText(text).catch(() => {}); setCopied(true); toast({ title: 'Copied to clipboard', variant: 'success', duration: 2000 }); setTimeout(() => setCopied(false), 2000); }}
       className="inline-flex items-center gap-1 text-xs transition-opacity hover:opacity-70"
       style={{ color: 'var(--stryda-ink3)' }}
       title="Copy full identity hash"
@@ -214,6 +216,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
    ═══════════════════════════════════════════════════════════════ */
 
 export default function AgentDetailPage() {
+  usePageTitle('Agent Details');
   const { id } = useParams<{ id: string }>();
 
   const [agent, setAgent] = useState<GovernanceAgent | null>(null);

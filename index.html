@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stryda — AI Agent Accountability Platform</title>
     <meta name="description" content="Stryda governs AI agents on Zapier, n8n, and Make. Every action authorized. Every run logged. Every cost capped. Start free." />
@@ -13,6 +14,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Stryda — AI Agent Accountability Platform" />
     <meta name="twitter:description" content="Govern AI agents on Zapier, n8n, and Make. Every action authorized. Every run logged." />
+    <link rel="canonical" href="https://stryda.ai/" />
+    <meta name="theme-color" content="#FAFAF8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300;1,9..40,400;1,9..40,500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -23,6 +29,23 @@
       if (window.POSTHOG_KEY) {
         posthog.init(window.POSTHOG_KEY, {api_host: 'https://us.i.posthog.com', person_profiles: 'identified_only'});
       }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Stryda",
+      "description": "AI Agent Accountability Platform with runtime enforcement, approval gates, cost controls, and compliance frameworks.",
+      "url": "https://stryda.ai",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web",
+      "offers": {
+        "@type": "Offer",
+        "price": "49",
+        "priceCurrency": "USD",
+        "description": "Starter plan with 5 connected agents"
+      }
+    }
     </script>
     <!--SSR_META-->
   </head>
