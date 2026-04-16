@@ -240,7 +240,7 @@ export default function GettingStarted() {
             {
               icon: Globe,
               title: 'Stryda Account',
-              desc: 'Sign up at stryda.ai or click "Try Demo" for an instant sandbox with sample data.',
+              desc: 'Sign up for free at stryda.ai to get started.',
             },
             {
               icon: Key,
@@ -278,9 +278,8 @@ export default function GettingStarted() {
           Get your first automation running in under five minutes.
         </p>
 
-        <Callout type="tip" title="Demo Mode">
-          Don't have API keys yet? Use "Try Demo" to explore with pre-configured sandbox data. Demo
-          users can create and edit workflows but cannot trigger live runs.
+        <Callout type="tip" title="Getting Started">
+          Sign up for free at stryda.ai. You'll need at least one AI provider API key (Anthropic, OpenAI, or Google) to run workflows.
         </Callout>
 
         <ol className="space-y-5 mt-2">

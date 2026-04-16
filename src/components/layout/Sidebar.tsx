@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, MessageSquare, Cpu, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
+  MoreHorizontal, HelpCircle, Sun, Moon, MessageSquare, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
   Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
   ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText,
 } from 'lucide-react';
@@ -41,7 +41,6 @@ const sections: SectionDef[] = [
     label: 'Govern',
     items: [
       { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-      { to: '/agents', icon: Cpu, label: 'Agents' },
       { to: '/scopes/new', icon: Shield, label: 'Scopes' },
       { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
     ],

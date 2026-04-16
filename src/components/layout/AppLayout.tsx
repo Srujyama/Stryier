@@ -2,9 +2,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import Sidebar from './Sidebar';
-import DemoTour from '../common/DemoTour';
 import NewUserOnboarding from '../common/NewUserOnboarding';
-import DemoUpgradePrompt from '../common/DemoUpgradePrompt';
 import { LogoIcon } from '../common/Logo';
 
 export default function AppLayout() {
@@ -76,10 +74,7 @@ export default function AppLayout() {
       <main className="flex-1 overflow-auto pt-14 md:pt-0">
         <Outlet />
       </main>
-      {/* Guest users see DemoTour; new authenticated users see onboarding */}
-      <DemoTour />
       <NewUserOnboarding />
-      <DemoUpgradePrompt />
     </div>
   );
 }

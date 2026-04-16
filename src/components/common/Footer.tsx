@@ -26,7 +26,6 @@ const footerLinks = [
       { label: 'LinkedIn', to: 'https://www.linkedin.com/company/stryda-ai/', external: true },
       { label: 'X (Twitter)', to: 'https://x.com/stryda_ai', external: true },
       { label: 'Reddit', to: 'https://www.reddit.com/r/StrydaAI/', external: true },
-      { label: 'Instagram', to: 'https://instagram.com/stryda.ai', external: true },
       { label: 'Email', to: 'mailto:info@stryda.ai', external: true },
     ],
   },

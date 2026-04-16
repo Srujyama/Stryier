@@ -4,7 +4,6 @@ import {
   AlertTriangle, Download, FileText, Calendar, TrendingUp, Shield, RefreshCw,
   ChevronDown, ChevronUp, ExternalLink, Clock,
 } from 'lucide-react';
-import { guardDemo } from '../lib/demoGuard';
 import { waitForAuth } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import { Button } from '../components/ui/button';
@@ -260,7 +259,6 @@ export default function BillingPage() {
   // ------- Handlers -------
 
   const handleUpgrade = async (planKey: string) => {
-    if (!guardDemo('upgrade plans')) return;
     setLoadingPlan(planKey);
     try {
       const backendUrl = getBackendUrl();
