@@ -28,39 +28,22 @@ if SENTRY_DSN:
 from fastapi.responses import FileResponse
 from database import init_db
 from auth import get_current_user
+# ── Active routes ──
 from routes_auth import router as auth_router
-from routes_workflows import router as workflows_router
 from routes_approvals import router as approvals_router
 from routes_budget import router as budget_router
 from routes_dashboard import router as dashboard_router
-from routes_templates import router as templates_router
 from routes_memory import router as memory_router
 from routes_notifications import router as notifications_router
-from routes_integrations import router as integrations_router
 from routes_webhooks import router as webhooks_router
 from routes_teams import router as teams_router
 from routes_secrets import router as secrets_router
-from routes_chatbots import router as chatbots_router, embed_router
-from routes_agents import router as agents_router
-from routes_tables import router as tables_router
-from routes_forms import router as forms_router, form_public_router
+from routes_agents import router as agents_router  # Used by governance agent registration
 from routes_billing import router as billing_router
 from routes_audit import router as audit_router
 from routes_public_api import router as public_api_router
 from routes_admin import router as admin_router
-from routes_deploy import router as deploy_router
-from routes_import import router as import_router
-from routes_compat import router as compat_router
-from routes_crm import router as crm_router
-from routes_knowledge import router as knowledge_router
-from routes_dashboards import router as dashboards_router
 from routes_files import router as files_router
-from routes_domains import router as domains_router
-from routes_api_gateway import router as api_gateway_router
-from routes_email import router as email_router
-from routes_notification_channels import router as notification_channels_router
-from routes_scheduling import router as scheduling_router
-from routes_marketplace import router as marketplace_router
 from routes_policies import router as policies_router
 from routes_compliance import router as compliance_router
 from routes_risk import router as risk_router
@@ -251,42 +234,45 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# API routes
+# ── Active API routes ──
 app.include_router(auth_router)
-app.include_router(workflows_router)
 app.include_router(approvals_router)
 app.include_router(budget_router)
 app.include_router(dashboard_router)
-app.include_router(templates_router)
 app.include_router(memory_router)
 app.include_router(notifications_router)
-app.include_router(integrations_router)
 app.include_router(webhooks_router)
 app.include_router(teams_router)
 app.include_router(secrets_router)
-app.include_router(chatbots_router)
-app.include_router(embed_router)
-app.include_router(agents_router)
-app.include_router(tables_router)
-app.include_router(forms_router)
-app.include_router(form_public_router)
+app.include_router(agents_router)  # Used by governance agent registration
 app.include_router(billing_router)
 app.include_router(audit_router)
 app.include_router(public_api_router)
 app.include_router(admin_router)
-app.include_router(deploy_router)
-app.include_router(import_router)
-app.include_router(compat_router)
-app.include_router(crm_router)
-app.include_router(knowledge_router)
-app.include_router(dashboards_router)
 app.include_router(files_router)
-app.include_router(domains_router)
-app.include_router(api_gateway_router)
-app.include_router(email_router)
-app.include_router(notification_channels_router)
-app.include_router(scheduling_router)
-app.include_router(marketplace_router)
+
+# ── ARCHIVED routes — do not enable until unarchived ──
+# app.include_router(workflows_router)
+# app.include_router(templates_router)
+# app.include_router(integrations_router)
+# app.include_router(chatbots_router)
+# app.include_router(embed_router)
+# app.include_router(tables_router)
+# app.include_router(forms_router)
+# app.include_router(form_public_router)
+# app.include_router(deploy_router)
+# app.include_router(import_router)
+# app.include_router(compat_router)
+# app.include_router(crm_router)
+# app.include_router(knowledge_router)
+# app.include_router(dashboards_router)
+# app.include_router(domains_router)
+# app.include_router(api_gateway_router)
+# app.include_router(email_router)
+# app.include_router(notification_channels_router)
+# app.include_router(scheduling_router)
+# app.include_router(marketplace_router)
+# ── END ARCHIVED ──
 app.include_router(policies_router)
 app.include_router(compliance_router)
 app.include_router(risk_router)
