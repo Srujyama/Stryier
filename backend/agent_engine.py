@@ -19,6 +19,7 @@ from guardrails import validate_input, validate_output, check_permission_scope
 from integrations_catalog import get_app, get_all_apps
 from engine import _execute_generic_integration
 from ai_service import check_ai_access
+from governance_engine import evaluate_action
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
     total_cost = 0.0
     total_tokens = 0
     max_iterations = agent.max_actions_per_run or 10
+    anomaly_tracker = _RunAnomalyTracker()
 
     # Include initial input if provided
     if run.input_data:
@@ -139,9 +141,18 @@ async def execute_agent(run_id: str, db: AsyncSession):
                     user_api_key=user_api_key,
                 )
             except Exception as ai_err:
-                err_cat = _categorize_error(ai_err)
+                err_cat = _categorize_error(str(ai_err))
                 err_msg = f"AI call failed: {err_cat}. {str(ai_err)[:200]}"
                 logger.error(f"Agent {agent.id} AI call failed: {err_cat}")
+                # Log the failure with full context before failing the run
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="error", status="error",
+                    error_message=err_msg, error_category=err_cat,
+                    duration_ms=int((time.time() - ai_start) * 1000),
+                    cost=0.0, input_tokens=0, output_tokens=0, model=agent.model,
+                    tool_output_summary=f"AI call failed at step {step_num}. System prompt length: {len(system_prompt)} chars. User message length: {len(user_message)} chars.",
+                )
                 await _fail_run(run, db, err_msg)
                 return
             ai_duration_ms = int((time.time() - ai_start) * 1000)
@@ -189,13 +200,14 @@ async def execute_agent(run_id: str, db: AsyncSession):
 
             thought = parsed.get("thought", "")
 
-            # Log the thought step
+            # Log the thought step (including full AI response for debugging)
             await _log_action(
                 db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
                 step_number=step_num, action_type="thought", status="success",
                 tool_output_summary=_truncate(thought), duration_ms=ai_duration_ms,
                 cost=step_cost, input_tokens=ai_input_tokens,
                 output_tokens=ai_output_tokens, model=agent.model,
+                raw_ai_response=_truncate(raw_text, 10000),
             )
 
             # ── Final answer path ──
@@ -229,6 +241,28 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
 
+            # ── Payload size check ──
+            input_size = len(json.dumps(action_input, default=str)) if isinstance(action_input, dict) else len(str(action_input))
+            if input_size > MAX_TOOL_INPUT_SIZE:
+                tool_output = {"status": "error", "error": f"Tool input too large ({input_size:,} bytes, max {MAX_TOOL_INPUT_SIZE:,})"}
+                step_entry["tool_output"] = tool_output
+                step_entry["tool_status"] = "blocked"
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="tool_result", tool_name=action,
+                    status="blocked", error_message=f"Payload size {input_size} exceeds limit {MAX_TOOL_INPUT_SIZE}",
+                    error_category="validation", duration_ms=0,
+                )
+                steps.append(step_entry)
+                conversation_history.append(
+                    f"Step {step_num}:\nThought: {thought}\nAction: {action}\n"
+                    f"Observation: Tool input too large, action blocked."
+                )
+                run.steps = steps
+                run.total_steps = step_num
+                await db.commit()
+                continue
+
             # Log tool_call
             await _log_action(
                 db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
@@ -260,17 +294,45 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 await db.commit()
                 continue
 
-            # ── Permission scope check ──
+            # ── Governance engine authorization ──
+            # Every tool call is evaluated against authorization scopes,
+            # cost caps, hard rules, and governance policies before execution.
             scope_tool = action.split(".", 1)[0] if "." in action else action
-            if not check_permission_scope(scope_tool, "execute", agent.permission_scopes or []):
-                tool_output = {"status": "error", "error": f"Permission denied: '{action}' not in agent scopes"}
+            try:
+                gov_decision = await evaluate_action(
+                    agent_id=agent.id,
+                    action_type=action,
+                    action_detail=_sanitize_input(action_input if isinstance(action_input, dict) else {}),
+                    cost_estimate=step_cost,
+                    user_id=agent.user_id,
+                    db=db,
+                    model=agent.model,
+                    tokens=step_tokens,
+                    source_platform="agent_engine",
+                    run_id=run.id,
+                )
+            except Exception as gov_err:
+                logger.error(f"Governance engine error for agent {agent.id}: {gov_err}")
+                # Fail closed — deny on governance error
+                gov_decision = {"result": "denied", "reason": f"Governance engine error: {str(gov_err)[:200]}"}
+
+            gov_result = gov_decision.get("result", "denied")
+
+            gov_ledger_id = gov_decision.get("ledger_entry_id")
+
+            if gov_result == "denied":
+                tool_output = {"status": "error", "error": f"Governance denied: {gov_decision.get('reason', 'No authorization')}"}
                 step_entry["tool_output"] = tool_output
                 step_entry["tool_status"] = "blocked"
+                step_entry["governance_result"] = gov_result
+                step_entry["governance_reason"] = gov_decision.get("reason", "")
+                step_entry["governance_ledger_id"] = gov_ledger_id
                 await _log_action(
                     db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
                     step_number=step_num, action_type="tool_result", tool_name=action,
-                    status="blocked", error_message=f"Permission scope denied for {action}",
+                    status="blocked", error_message=f"Governance denied: {gov_decision.get('reason', '')}",
                     error_category="validation", duration_ms=0,
+                    governance_ledger_id=gov_ledger_id,
                 )
                 steps.append(step_entry)
                 conversation_history.append(
@@ -282,9 +344,8 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 await db.commit()
                 continue
 
-            # ── Dangerous action approval gate ──
-            dangerous_list = agent.dangerous_action_approval or []
-            if action in dangerous_list or scope_tool in dangerous_list:
+            if gov_result == "escalated":
+                # Governance requires human approval — pause the run
                 approval = AgentApproval(
                     run_id=run.id,
                     agent_id=agent.id,
@@ -300,11 +361,17 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 await _log_action(
                     db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
                     step_number=step_num, action_type="approval_request", tool_name=action,
-                    status="blocked", error_message=f"Awaiting approval for dangerous action: {action}",
+                    status="blocked",
+                    error_message=f"Governance escalated: {gov_decision.get('reason', '')}",
                     duration_ms=0,
+                    governance_ledger_id=gov_ledger_id,
                 )
-                logger.info(f"Agent run {run_id} paused: awaiting approval for {action}")
+                logger.info(f"Agent run {run_id} paused: governance escalation for {action} — {gov_decision.get('reason', '')}")
                 return
+
+            # gov_result == "authorized" — proceed with execution
+            step_entry["governance_result"] = "authorized"
+            step_entry["governance_ledger_id"] = gov_ledger_id
 
             # ── Input guardrails ──
             guardrails_cfg = agent.guardrails_config or {}
@@ -370,6 +437,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
                     step_number=step_num, action_type="tool_result", tool_name=action,
                     tool_output_summary=_truncate(output_str), status="success",
                     duration_ms=tool_duration_ms,
+                    governance_ledger_id=gov_ledger_id,
                 )
             except Exception as e:
                 tool_duration_ms = int((time.time() - tool_start) * 1000)
@@ -388,6 +456,76 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 )
 
             steps.append(step_entry)
+
+            # ── Anomaly detection ──
+            tool_succeeded = step_entry.get("tool_status") == "success"
+            anomaly_tracker.record_result(tool_succeeded, step_cost)
+
+            # Check for repeated identical actions
+            repeat_anomaly = anomaly_tracker.check_repeated_action(
+                action, action_input if isinstance(action_input, dict) else {}
+            )
+            if repeat_anomaly and repeat_anomaly["count"] >= 4:
+                # Halt on 4+ repetitions — agent is stuck in a loop
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="anomaly",
+                    tool_name=action, status="error",
+                    error_message=repeat_anomaly["message"],
+                    error_category="anomaly_repeated_action",
+                )
+                steps.append({
+                    "step": step_num + 1,
+                    "thought": "Anomaly detected — agent halted",
+                    "final_answer": f"Stopped: {repeat_anomaly['message']}",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                run.status = "completed"
+                run.output = {"anomaly": repeat_anomaly}
+                run.steps = steps
+                run.total_steps = step_num + 1
+                run.total_tokens = total_tokens
+                run.total_cost = total_cost
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                return
+
+            # Check error rate spike
+            error_anomaly = anomaly_tracker.check_error_rate()
+            if error_anomaly:
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="anomaly",
+                    status="error", error_message=error_anomaly["message"],
+                    error_category="anomaly_error_rate",
+                )
+                steps.append({
+                    "step": step_num + 1,
+                    "thought": "Anomaly detected — too many errors",
+                    "final_answer": f"Stopped: {error_anomaly['message']}",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                run.status = "completed"
+                run.output = {"anomaly": error_anomaly}
+                run.steps = steps
+                run.total_steps = step_num + 1
+                run.total_tokens = total_tokens
+                run.total_cost = total_cost
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                return
+
+            # Check cost velocity (log but don't halt — just warn)
+            cost_anomaly = anomaly_tracker.check_cost_velocity()
+            if cost_anomaly:
+                await _log_action(
+                    db, run_id=run.id, agent_id=agent.id, user_id=agent.user_id,
+                    step_number=step_num, action_type="anomaly",
+                    status="success",  # warning, not halt
+                    error_message=cost_anomaly["message"],
+                    error_category="anomaly_cost_velocity",
+                )
+                logger.warning(f"Agent {agent.id} run {run.id}: {cost_anomaly['message']}")
 
             # Add to conversation context for next iteration
             conversation_history.append(
@@ -612,16 +750,160 @@ async def _execute_agent_action(
     return result
 
 
+def _is_url_safe(url: str) -> tuple[bool, str]:
+    """Check if a URL is safe to fetch (SSRF protection).
+
+    Blocks:
+      - Private/internal IP ranges (127.x, 10.x, 172.16-31.x, 192.168.x, 169.254.x)
+      - localhost and common internal hostnames
+      - Non-HTTP schemes (file://, ftp://, gopher://, etc.)
+      - Cloud metadata endpoints
+    """
+    from urllib.parse import urlparse
+    import ipaddress
+
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return False, "Invalid URL format"
+
+    # Scheme check — only HTTP/HTTPS allowed
+    if parsed.scheme not in ("http", "https"):
+        return False, f"Blocked scheme: {parsed.scheme}. Only http/https allowed."
+
+    hostname = (parsed.hostname or "").lower().strip()
+    if not hostname:
+        return False, "No hostname in URL"
+
+    # Block common internal hostnames
+    blocked_hosts = {"localhost", "host.docker.internal", "kubernetes.default", "metadata.google.internal"}
+    if hostname in blocked_hosts:
+        return False, f"Blocked internal hostname: {hostname}"
+
+    # Block cloud metadata endpoints
+    metadata_paths = ["/latest/meta-data", "/metadata/v1", "/computeMetadata"]
+    if any(p in (parsed.path or "") for p in metadata_paths):
+        return False, "Blocked: cloud metadata endpoint"
+
+    # Resolve hostname and check for private IPs
+    try:
+        ip = ipaddress.ip_address(hostname)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            return False, f"Blocked private/reserved IP: {hostname}"
+    except ValueError:
+        # Not an IP literal — that's fine, it's a domain name
+        # We can't DNS-resolve here without going async, but the scheme + host checks
+        # cover the most critical SSRF vectors
+        pass
+
+    return True, ""
+
+
+# Maximum size for tool input payloads (500KB)
+MAX_TOOL_INPUT_SIZE = 512_000
+
+
+class _RunAnomalyTracker:
+    """Tracks anomalies within a single agent run.
+
+    Detects:
+      - Repeated identical actions (same tool + same input hash)
+      - Error rate spikes (>60% failure rate after 5+ actions)
+      - Cost velocity anomalies (step costs 10x higher than running average)
+    """
+
+    def __init__(self):
+        self.action_hashes: dict[str, int] = {}  # hash -> count
+        self.error_count = 0
+        self.action_count = 0
+        self.step_costs: list[float] = []
+        self.anomalies: list[dict] = []
+
+    def _hash_action(self, tool: str, tool_input: dict) -> str:
+        import hashlib
+        canonical = json.dumps({"tool": tool, "input": tool_input}, sort_keys=True, default=str)
+        return hashlib.sha256(canonical.encode()).hexdigest()[:16]
+
+    def check_repeated_action(self, tool: str, tool_input: dict) -> dict | None:
+        """Returns anomaly dict if the same action has been repeated too many times."""
+        h = self._hash_action(tool, tool_input)
+        self.action_hashes[h] = self.action_hashes.get(h, 0) + 1
+        if self.action_hashes[h] >= 3:
+            anomaly = {
+                "type": "repeated_action",
+                "tool": tool,
+                "count": self.action_hashes[h],
+                "message": f"Agent repeated identical action '{tool}' {self.action_hashes[h]} times",
+            }
+            self.anomalies.append(anomaly)
+            return anomaly
+        return None
+
+    def record_result(self, success: bool, cost: float):
+        """Track error rate and cost velocity."""
+        self.action_count += 1
+        if not success:
+            self.error_count += 1
+        self.step_costs.append(cost)
+
+    def check_error_rate(self) -> dict | None:
+        """Returns anomaly if error rate exceeds threshold."""
+        if self.action_count >= 5:
+            rate = self.error_count / self.action_count
+            if rate > 0.6:
+                anomaly = {
+                    "type": "error_rate_spike",
+                    "error_rate": round(rate, 2),
+                    "errors": self.error_count,
+                    "total": self.action_count,
+                    "message": f"Error rate {rate:.0%} ({self.error_count}/{self.action_count} actions failed)",
+                }
+                self.anomalies.append(anomaly)
+                return anomaly
+        return None
+
+    def check_cost_velocity(self) -> dict | None:
+        """Returns anomaly if latest step cost is 10x the running average."""
+        if len(self.step_costs) < 3:
+            return None
+        avg = sum(self.step_costs[:-1]) / len(self.step_costs[:-1])
+        latest = self.step_costs[-1]
+        if avg > 0 and latest > avg * 10:
+            anomaly = {
+                "type": "cost_velocity",
+                "latest_cost": latest,
+                "avg_cost": round(avg, 6),
+                "multiplier": round(latest / avg, 1),
+                "message": f"Step cost ${latest:.4f} is {latest/avg:.0f}x the running average ${avg:.4f}",
+            }
+            self.anomalies.append(anomaly)
+            return anomaly
+        return None
+
+
 async def _execute_web_browse(action_input: dict) -> dict:
     """Fetch a URL and return its text content with HTML tags stripped."""
     url = action_input.get("url", "").strip()
     if not url:
         return {"status": "error", "error": "No URL provided. Include a 'url' field."}
 
+    # SSRF protection
+    safe, reason = _is_url_safe(url)
+    if not safe:
+        return {"status": "error", "error": f"URL blocked: {reason}"}
+
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=30,
+            follow_redirects=True,
+            max_redirects=5,
+        ) as client:
             resp = await client.get(url)
             resp.raise_for_status()
+            # Check response size before reading full body
+            content_length = resp.headers.get("content-length")
+            if content_length and int(content_length) > 5_000_000:
+                return {"status": "error", "error": "Response too large (>5MB). Skipping."}
             html = resp.text
     except httpx.HTTPError as e:
         return {"status": "error", "error": f"Failed to fetch URL: {str(e)}"}

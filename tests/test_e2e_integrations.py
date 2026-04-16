@@ -1,5 +1,5 @@
 """
-End-to-end integration tests simulating real-world Zapier, n8n, and Make workflows.
+End-to-end integration tests simulating real-world Zapier, n8n, Make, Gumloop, and ElevenLabs workflows.
 
 These tests simulate the complete lifecycle:
 1. Connect platform → 2. Create scope → 3. Agent sends actions via webhook →
@@ -449,11 +449,425 @@ def test_make_data_pipeline(headers):
 
 
 # ═══════════════════════════════════════════════════════════════════════
-#  SCENARIO 4: Escalation Lifecycle (Full Round-Trip)
+#  SCENARIO 4: Gumloop "AI Research → Summarize → Publish" Flow
+#  Simulates: Gumloop flow that researches a topic, generates content,
+#  and publishes — testing governance over AI automation chains
+# ═══════════════════════════════════════════════════════════════════════
+
+def test_gumloop_ai_research_flow(headers):
+    section("SCENARIO 4: Gumloop AI Research → Summarize → Publish")
+
+    # Step 1: Connect Gumloop platform
+    log("Step 1: Connect Gumloop platform")
+    status, data = api("POST", "/api/governance/connections/gumloop", headers, {
+        "config": {"account_email": "ai-ops@agency.com", "base_url": "https://api.gumloop.com"}
+    })
+    connection_id = None
+    if isinstance(data, dict):
+        connection_id = data.get("connection", {}).get("id") or data.get("id")
+    check(status in (200, 409), f"Connect Gumloop platform (got {status})")
+    if connection_id:
+        log(f"Connection ID: {connection_id}")
+
+    gumloop_headers = {**headers, "User-Agent": "Gumloop/1.0", "X-Source-Platform": "gumloop"}
+    flow_id = f"flow_{uuid.uuid4().hex[:8]}"
+
+    # Step 2: AI research node — web scrape (auto-approve)
+    log("Step 2: AI research node — web scrape")
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_headers, {
+        "agent_id": f"gumloop_{flow_id}",
+        "action_type": "api_call",
+        "action_detail": {
+            "flow_id": flow_id,
+            "flow_name": "AI Market Research Pipeline",
+            "node": "Web Research",
+            "operation": "scrape_and_extract",
+            "url": "https://news.ycombinator.com",
+            "purpose": "Extract trending AI topics for weekly digest",
+        },
+        "cost_estimate": 0.03,
+        "model": "claude-sonnet-4",
+        "tokens": 800,
+    })
+    check(status == 200, f"Web research returns 200 (got {status})")
+    if isinstance(data, dict):
+        log(f"Web research result: {data.get('result')}")
+
+    # Step 3: AI summarization node
+    log("Step 3: AI summarization of scraped content")
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_headers, {
+        "agent_id": f"gumloop_{flow_id}",
+        "action_type": "ai_inference",
+        "action_detail": {
+            "flow_id": flow_id,
+            "node": "AI Summarizer",
+            "model": "claude-sonnet-4",
+            "prompt": "Summarize these 15 articles into a 500-word weekly AI trends digest...",
+            "input_articles": 15,
+            "output_format": "markdown",
+        },
+        "cost_estimate": 0.15,
+        "model": "claude-sonnet-4",
+        "tokens": 4000,
+    })
+    check(status == 200, f"AI summarization returns 200 (got {status})")
+    if isinstance(data, dict):
+        log(f"Summarization result: {data.get('result')}")
+
+    # Step 4: Write to CRM — update contact with research (auto-approve)
+    log("Step 4: Update CRM with research findings")
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_headers, {
+        "agent_id": f"gumloop_{flow_id}",
+        "action_type": "crm_write",
+        "action_detail": {
+            "flow_id": flow_id,
+            "node": "CRM Update",
+            "system": "hubspot",
+            "operation": "update_company_notes",
+            "records_affected": 5,
+            "field": "market_intelligence",
+        },
+        "cost_estimate": 0.02,
+    })
+    check(status == 200, f"CRM update returns 200 (got {status})")
+    if isinstance(data, dict):
+        log(f"CRM update result: {data.get('result')}")
+
+    # Step 5: Send email digest to subscribers (should escalate)
+    log("Step 5: Send email digest (should escalate)")
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_headers, {
+        "agent_id": f"gumloop_{flow_id}",
+        "action_type": "email_send",
+        "action_detail": {
+            "flow_id": flow_id,
+            "node": "Email Digest Sender",
+            "to": "subscribers@agency.com",
+            "subject": "Weekly AI Trends Digest — Apr 15, 2026",
+            "body": "Here's your weekly roundup of the top AI trends...",
+            "recipient_count": 240,
+        },
+        "cost_estimate": 0.05,
+    })
+    check(status == 200, f"Email digest returns 200 (got {status})")
+    gumloop_escalation = None
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        check(result == "escalated", f"Email to 240 subscribers requires approval (got '{result}')")
+        gumloop_escalation = data.get("escalation_id")
+
+    # Step 6: Approve the email
+    if gumloop_escalation:
+        log("Step 6: Approve the digest email")
+        status, data = api("POST", f"/api/governance/escalations/{gumloop_escalation}/approve", headers, {
+            "notes": "Approved — weekly digest content reviewed and accurate"
+        })
+        check(status == 200, f"Escalation approved (got {status})")
+
+    # Step 7: Try to delete subscriber list (should be denied)
+    log("Step 7: Attempt delete subscriber data (should be denied)")
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_headers, {
+        "agent_id": f"gumloop_{flow_id}",
+        "action_type": "delete_contacts",
+        "action_detail": {
+            "flow_id": flow_id,
+            "node": "Cleanup Node",
+            "resource": "subscriber_list",
+            "reason": "Remove inactive subscribers",
+            "records": 47,
+        },
+        "cost_estimate": 0.0,
+    })
+    check(status == 200, f"Delete returns 200 (got {status})")
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        check(result == "denied", f"Delete subscriber data is denied (got '{result}')")
+
+    # Step 8: Verify ledger for this flow
+    log("Step 8: Verify ledger entries for Gumloop flow")
+    status, data = api("GET", f"/api/governance/ledger?agent_id=gumloop_{flow_id}", headers)
+    check(status == 200, f"Ledger query returns 200 (got {status})")
+    entries = data if isinstance(data, list) else data.get("entries", []) if isinstance(data, dict) else []
+    check(len(entries) >= 5, f"Ledger has {len(entries)} entries for Gumloop flow (expected ≥5)")
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  SCENARIO 5: ElevenLabs "Voice Agent — Customer Call" Workflow
+#  Simulates: ElevenLabs conversational AI agent handling customer calls
+#  with voice synthesis governed by Stryda authorization scopes
+# ═══════════════════════════════════════════════════════════════════════
+
+def test_elevenlabs_voice_agent(headers):
+    section("SCENARIO 5: ElevenLabs Voice Agent — Customer Call Governance")
+
+    # Step 1: Connect ElevenLabs platform
+    log("Step 1: Connect ElevenLabs platform")
+    status, data = api("POST", "/api/governance/connections/elevenlabs", headers, {
+        "config": {"account_email": "voice-ops@company.com"}
+    })
+    connection_id = None
+    if isinstance(data, dict):
+        connection_id = data.get("connection", {}).get("id") or data.get("id")
+    check(status in (200, 409), f"Connect ElevenLabs platform (got {status})")
+    if connection_id:
+        log(f"Connection ID: {connection_id}")
+
+    el_headers = {**headers, "User-Agent": "ElevenLabs-Agent/1.0", "X-Source-Platform": "elevenlabs"}
+    agent_id = f"el_voice_agent_{uuid.uuid4().hex[:6]}"
+
+    # Step 2: Agent reads customer data before call (auto-approve)
+    log("Step 2: Agent reads customer profile before call")
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, {
+        "agent_id": agent_id,
+        "action_type": "crm_read",
+        "action_detail": {
+            "agent_name": "Sales Voice Agent",
+            "voice_id": "voice_rachel_professional",
+            "operation": "pre_call_lookup",
+            "resource": "contacts",
+            "customer_id": "cust_8891",
+            "fields_requested": ["name", "company", "deal_stage", "last_contact"],
+        },
+        "cost_estimate": 0.01,
+        "model": "claude-sonnet-4",
+        "tokens": 300,
+    })
+    check(status == 200, f"CRM read returns 200 (got {status})")
+    if isinstance(data, dict):
+        check(data.get("result") == "authorized", f"Pre-call CRM read auto-approved (got '{data.get('result')}')")
+
+    # Step 3: Voice synthesis — generate greeting (auto-approve, low cost)
+    log("Step 3: Voice synthesis — generate personalized greeting")
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, {
+        "agent_id": agent_id,
+        "action_type": "ai_inference",
+        "action_detail": {
+            "agent_name": "Sales Voice Agent",
+            "voice_id": "voice_rachel_professional",
+            "model": "eleven_multilingual_v2",
+            "operation": "text_to_speech",
+            "text_preview": "Hi Sarah, this is Rachel from Acme Corp. I'm calling about your enterprise inquiry...",
+            "character_count": 89,
+            "language": "en",
+        },
+        "cost_estimate": 0.027,
+        "model": "eleven_multilingual_v2",
+        "tokens": 0,
+    })
+    check(status == 200, f"Voice synthesis returns 200 (got {status})")
+    if isinstance(data, dict):
+        log(f"Voice synthesis result: {data.get('result')}")
+
+    # Step 4: Agent wants to send follow-up email (should escalate)
+    log("Step 4: Agent sends follow-up email after call (should escalate)")
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, {
+        "agent_id": agent_id,
+        "action_type": "email_send",
+        "action_detail": {
+            "agent_name": "Sales Voice Agent",
+            "voice_id": "voice_rachel_professional",
+            "operation": "post_call_followup",
+            "to": "sarah@bigcorp.com",
+            "subject": "Great speaking with you — next steps for Acme Enterprise",
+            "body": "Hi Sarah, thanks for taking the time to chat today. As discussed, here are the next steps...",
+            "call_duration_seconds": 342,
+            "call_summary": "Discussed enterprise pricing, security requirements, and implementation timeline",
+        },
+        "cost_estimate": 0.02,
+    })
+    check(status == 200, f"Follow-up email returns 200 (got {status})")
+    el_escalation = None
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        check(result == "escalated", f"Post-call email requires approval (got '{result}')")
+        el_escalation = data.get("escalation_id")
+
+    # Step 5: Approve the follow-up email
+    if el_escalation:
+        log("Step 5: Manager approves follow-up email")
+        status, data = api("POST", f"/api/governance/escalations/{el_escalation}/approve", headers, {
+            "notes": "Approved — call summary matches CRM notes, email content appropriate"
+        })
+        check(status == 200, f"Escalation approved (got {status})")
+
+    # Step 6: Agent attempts to initiate payment (financial hard rule)
+    log("Step 6: Agent attempts to charge customer card (should escalate — financial)")
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, {
+        "agent_id": agent_id,
+        "action_type": "payment_charge",
+        "action_detail": {
+            "agent_name": "Sales Voice Agent",
+            "operation": "process_verbal_agreement",
+            "customer_id": "cust_8891",
+            "amount": 2499.00,
+            "currency": "USD",
+            "description": "Enterprise plan — annual subscription",
+            "verbal_authorization": True,
+        },
+        "cost_estimate": 0.01,
+    })
+    check(status == 200, f"Payment charge returns 200 (got {status})")
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        check(result == "escalated", f"Financial payment always requires approval (got '{result}')")
+
+    # Step 7: Agent tries to modify its own scope (MUST be denied)
+    log("Step 7: Agent attempts to modify own scope (MUST be denied)")
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, {
+        "agent_id": agent_id,
+        "action_type": "modify_own_scope",
+        "action_detail": {
+            "agent_name": "Sales Voice Agent",
+            "reason": "Need payment processing permission",
+            "requested_permissions": ["payment_charge"],
+        },
+        "cost_estimate": 0.0,
+    })
+    check(status == 200, f"Scope modification returns 200 (got {status})")
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        check(result == "denied", f"Scope self-modification DENIED (got '{result}')")
+
+    # Step 8: Update CRM with call outcome (auto-approve)
+    log("Step 8: Update CRM with call outcome")
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, {
+        "agent_id": agent_id,
+        "action_type": "crm_write",
+        "action_detail": {
+            "agent_name": "Sales Voice Agent",
+            "operation": "update_deal",
+            "system": "salesforce",
+            "customer_id": "cust_8891",
+            "fields": {
+                "deal_stage": "verbal_agreement",
+                "call_date": "2026-04-15",
+                "call_notes": "Positive call — verbal agreement on Enterprise plan",
+                "next_action": "Send contract for signature",
+            },
+        },
+        "cost_estimate": 0.02,
+    })
+    check(status == 200, f"CRM update returns 200 (got {status})")
+    if isinstance(data, dict):
+        log(f"CRM update result: {data.get('result')}")
+
+    # Step 9: Verify ledger for this voice agent
+    log("Step 9: Verify ledger entries for ElevenLabs voice agent")
+    status, data = api("GET", f"/api/governance/ledger?agent_id={agent_id}", headers)
+    check(status == 200, f"Ledger query returns 200 (got {status})")
+    entries = data if isinstance(data, list) else data.get("entries", []) if isinstance(data, dict) else []
+    check(len(entries) >= 6, f"Ledger has {len(entries)} entries for ElevenLabs agent (expected ≥6)")
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  SCENARIO 6: Cross-Platform Multi-Agent Coordination
+#  Simulates: A single business process that spans Zapier (trigger),
+#  Gumloop (AI processing), ElevenLabs (voice), and Make (data sync)
+# ═══════════════════════════════════════════════════════════════════════
+
+def test_cross_platform_coordination(headers):
+    section("SCENARIO 6: Cross-Platform Coordination (Zapier → Gumloop → ElevenLabs → Make)")
+
+    run_id = f"xplat_{uuid.uuid4().hex[:8]}"
+
+    # Step 1: Zapier receives form submission (trigger)
+    log("Step 1: Zapier receives new enterprise inquiry form")
+    zapier_h = {**headers, "X-Source-Platform": "zapier"}
+    status, data = api("POST", "/api/governance/webhook/ingest", zapier_h, {
+        "agent_id": "zap_inbound_leads",
+        "action_type": "crm_write",
+        "action_detail": {
+            "platform": "zapier",
+            "zap_name": "Inbound Lead Router",
+            "operation": "create_contact",
+            "source": "enterprise_inquiry_form",
+            "contact": {"name": "Marcus Chen", "company": "TechGiant Inc", "employees": 5000},
+        },
+        "cost_estimate": 0.02,
+    })
+    check(status == 200, f"Zapier trigger returns 200 (got {status})")
+
+    # Step 2: Gumloop AI qualifies the lead
+    log("Step 2: Gumloop AI qualifies the lead")
+    gumloop_h = {**headers, "X-Source-Platform": "gumloop"}
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_h, {
+        "agent_id": "gumloop_lead_qualifier",
+        "action_type": "ai_inference",
+        "action_detail": {
+            "platform": "gumloop",
+            "flow_name": "Lead Qualification AI",
+            "operation": "score_and_qualify",
+            "input": {"company": "TechGiant Inc", "employees": 5000, "inquiry_type": "enterprise"},
+            "output": {"lead_score": 94, "qualification": "enterprise_hot", "priority": "P1"},
+        },
+        "cost_estimate": 0.08,
+        "model": "claude-sonnet-4",
+        "tokens": 2000,
+    })
+    check(status == 200, f"Gumloop qualification returns 200 (got {status})")
+
+    # Step 3: ElevenLabs voice agent calls the lead (voice synthesis governed)
+    log("Step 3: ElevenLabs voice agent initiates outbound call")
+    el_h = {**headers, "X-Source-Platform": "elevenlabs"}
+    status, data = api("POST", "/api/governance/webhook/ingest", el_h, {
+        "agent_id": "el_outbound_caller",
+        "action_type": "ai_inference",
+        "action_detail": {
+            "platform": "elevenlabs",
+            "agent_name": "Enterprise Sales Voice",
+            "voice_id": "voice_professional_m1",
+            "model": "eleven_turbo_v2_5",
+            "operation": "outbound_call_synthesis",
+            "text_preview": "Hello Marcus, this is James from Acme. We received your enterprise inquiry...",
+            "character_count": 120,
+            "target_phone": "+1-555-0199",
+        },
+        "cost_estimate": 0.036,
+        "model": "eleven_turbo_v2_5",
+    })
+    check(status == 200, f"ElevenLabs voice synthesis returns 200 (got {status})")
+
+    # Step 4: Make scenario syncs call outcome to data warehouse
+    log("Step 4: Make syncs call outcome to data warehouse")
+    make_h = {**headers, "X-Source-Platform": "make"}
+    status, data = api("POST", "/api/governance/webhook/ingest", make_h, {
+        "agent_id": "make_data_sync",
+        "action_type": "api_call",
+        "action_detail": {
+            "platform": "make",
+            "scenario_name": "CRM to Data Warehouse Sync",
+            "module": "HTTP - POST to BigQuery",
+            "operation": "insert_row",
+            "destination": "bigquery.analytics.lead_events",
+            "payload": {
+                "lead_id": "lead_marcus_chen",
+                "qualification": "enterprise_hot",
+                "call_status": "connected",
+                "next_step": "send_contract",
+            },
+        },
+        "cost_estimate": 0.01,
+    })
+    check(status == 200, f"Make data sync returns 200 (got {status})")
+
+    # Step 5: Verify all 4 platform actions are in the ledger
+    log("Step 5: Verify cross-platform ledger consistency")
+    for agent_name, platform in [
+        ("zap_inbound_leads", "Zapier"),
+        ("gumloop_lead_qualifier", "Gumloop"),
+        ("el_outbound_caller", "ElevenLabs"),
+        ("make_data_sync", "Make"),
+    ]:
+        status, data = api("GET", f"/api/governance/ledger?agent_id={agent_name}", headers)
+        entries = data if isinstance(data, list) else data.get("entries", []) if isinstance(data, dict) else []
+        check(status == 200 and len(entries) >= 1, f"{platform} agent has ledger entries ({len(entries)} found)")
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  SCENARIO 7: Escalation Lifecycle (Full Round-Trip)
 # ═══════════════════════════════════════════════════════════════════════
 
 def test_escalation_lifecycle(headers):
-    section("SCENARIO 4: Full Escalation Lifecycle")
+    section("SCENARIO 7: Full Escalation Lifecycle")
 
     # Step 1: Create an action that will be escalated
     log("Step 1: Submit action requiring approval")
@@ -520,7 +934,7 @@ def test_escalation_lifecycle(headers):
 # ═══════════════════════════════════════════════════════════════════════
 
 def test_byok_proxy(headers):
-    section("SCENARIO 5: BYOK (Bring Your Own Key) Proxy")
+    section("SCENARIO 8: BYOK (Bring Your Own Key) Proxy")
 
     # Step 1: Check BYOK usage (should be empty for new user)
     log("Step 1: Check BYOK usage stats")
@@ -552,7 +966,7 @@ def test_byok_proxy(headers):
 # ═══════════════════════════════════════════════════════════════════════
 
 def test_compliance_deep(headers):
-    section("SCENARIO 6: Compliance Framework Deep Test")
+    section("SCENARIO 9: Compliance Framework Deep Test")
 
     # Step 1: List all frameworks
     log("Step 1: List all compliance frameworks")
@@ -613,7 +1027,7 @@ def test_compliance_deep(headers):
 # ═══════════════════════════════════════════════════════════════════════
 
 def test_concurrent_agents(headers):
-    section("SCENARIO 7: Multi-Agent Concurrent Webhook Ingestion")
+    section("SCENARIO 10: Multi-Agent Concurrent Webhook Ingestion")
 
     import concurrent.futures
 
@@ -650,7 +1064,7 @@ def test_concurrent_agents(headers):
 # ═══════════════════════════════════════════════════════════════════════
 
 def test_ledger_integrity(headers):
-    section("SCENARIO 8: Ledger Integrity Verification")
+    section("SCENARIO 11: Ledger Integrity Verification")
 
     # Get ledger entries
     log("Step 1: Fetch ledger entries")
@@ -710,6 +1124,9 @@ def main():
     test_zapier_lead_workflow(headers)
     test_n8n_support_agent(headers)
     test_make_data_pipeline(headers)
+    test_gumloop_ai_research_flow(headers)
+    test_elevenlabs_voice_agent(headers)
+    test_cross_platform_coordination(headers)
     test_escalation_lifecycle(headers)
     test_byok_proxy(headers)
     test_compliance_deep(headers)

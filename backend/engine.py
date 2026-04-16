@@ -1036,8 +1036,8 @@ async def _execute_ai_node(
             user_api_key=user_api_key,
         )
     except Exception as e:
-        err_info = categorize_error(e)
-        raise RuntimeError(f"AI call failed ({err_info['category']}): {err_info['message']}")
+        err_category, err_message = categorize_error(e)
+        raise RuntimeError(f"AI call failed ({err_category}): {err_message}")
 
     # Log cost
     cost_log = CostLog(

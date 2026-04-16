@@ -15,7 +15,14 @@ from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import User, UserAddon, BudgetConfig, UserProviderKey, new_id
+from models import (
+    User, UserAddon, BudgetConfig, UserProviderKey, new_id,
+    Agent, AgentRun, AgentActionLog, AgentApproval,
+    Workflow, WorkflowRun, CostLog,
+    AccountabilityLedger, Escalation, AuditLog,
+    GovernancePolicy, PolicyViolation,
+    AuthorizationScope,
+)
 from auth import get_current_user
 from encryption import encrypt_value
 from audit_helpers import audit_log
@@ -399,3 +406,543 @@ async def list_users(
         ],
         "total": total,
     }
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Admin data access — security investigation & user data browsing
+# All endpoints below require is_admin=True
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+def _require_admin(user: User):
+    """Raise 403 if user is not an admin."""
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+
+@router.get("/users/{user_id}/summary")
+async def admin_user_summary(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get a comprehensive summary of a user's account — agents, runs, costs, violations."""
+    _require_admin(user)
+
+    target = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Counts
+    agent_count = (await db.execute(select(func.count()).select_from(Agent).where(Agent.user_id == user_id))).scalar() or 0
+    workflow_count = (await db.execute(select(func.count()).select_from(Workflow).where(Workflow.user_id == user_id))).scalar() or 0
+    total_runs = (await db.execute(
+        select(func.count()).select_from(AgentRun).join(Agent).where(Agent.user_id == user_id)
+    )).scalar() or 0
+    total_ledger = (await db.execute(
+        select(func.count()).select_from(AccountabilityLedger).where(AccountabilityLedger.user_id == user_id)
+    )).scalar() or 0
+    total_violations = (await db.execute(
+        select(func.count()).select_from(PolicyViolation).where(PolicyViolation.user_id == user_id)
+    )).scalar() or 0
+    total_escalations = (await db.execute(
+        select(func.count()).select_from(Escalation).where(Escalation.user_id == user_id)
+    )).scalar() or 0
+
+    # Total spend
+    total_spend = (await db.execute(
+        select(func.coalesce(func.sum(AccountabilityLedger.cost_usd), 0.0)).where(
+            AccountabilityLedger.user_id == user_id,
+            AccountabilityLedger.authorization_result == "authorized",
+        )
+    )).scalar() or 0.0
+
+    # Denied count
+    denied_count = (await db.execute(
+        select(func.count()).select_from(AccountabilityLedger).where(
+            AccountabilityLedger.user_id == user_id,
+            AccountabilityLedger.authorization_result == "denied",
+        )
+    )).scalar() or 0
+
+    # Budget config
+    budget = (await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user_id))).scalar_one_or_none()
+
+    return {
+        "user": {
+            "id": target.id,
+            "email": target.email,
+            "name": target.name,
+            "plan": target.plan,
+            "is_admin": getattr(target, "is_admin", False),
+            "created_at": target.created_at.isoformat() if target.created_at else None,
+            "trial_ends_at": target.trial_ends_at.isoformat() if target.trial_ends_at else None,
+        },
+        "counts": {
+            "agents": agent_count,
+            "workflows": workflow_count,
+            "total_runs": total_runs,
+            "ledger_entries": total_ledger,
+            "policy_violations": total_violations,
+            "escalations": total_escalations,
+            "denied_actions": denied_count,
+        },
+        "financials": {
+            "total_spend_usd": round(total_spend, 4),
+            "monthly_budget": budget.global_monthly_budget if budget else None,
+            "daily_budget": budget.global_daily_budget if budget else None,
+            "current_month_spend": budget.current_month_spend if budget else 0.0,
+        },
+    }
+
+
+@router.get("/users/{user_id}/agents")
+async def admin_user_agents(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List all agents belonging to a user. Admin only."""
+    _require_admin(user)
+
+    q = select(Agent).where(Agent.user_id == user_id).order_by(Agent.created_at.desc())
+    count_q = select(func.count()).select_from(Agent).where(Agent.user_id == user_id)
+    total = (await db.execute(count_q)).scalar() or 0
+    agents = (await db.execute(q.limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "agents": [
+            {
+                "id": a.id,
+                "name": a.name,
+                "model": a.model,
+                "is_active": a.is_active,
+                "kill_switch": a.kill_switch,
+                "sandbox_mode": a.sandbox_mode,
+                "compliance_score": a.compliance_score,
+                "reputation_tier": a.reputation_tier,
+                "total_actions": a.total_actions,
+                "total_violations": a.total_violations,
+                "max_cost_per_run": a.max_cost_per_run,
+                "permission_scopes": a.permission_scopes,
+                "allowed_integrations": a.allowed_integrations,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in agents
+        ],
+        "total": total,
+    }
+
+
+@router.get("/users/{user_id}/runs")
+async def admin_user_runs(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    agent_id: str | None = Query(None),
+    status: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """List all agent runs for a user. Admin only."""
+    _require_admin(user)
+
+    q = select(AgentRun).join(Agent).where(Agent.user_id == user_id)
+    count_q = select(func.count()).select_from(AgentRun).join(Agent).where(Agent.user_id == user_id)
+    if agent_id:
+        q = q.where(AgentRun.agent_id == agent_id)
+        count_q = count_q.where(AgentRun.agent_id == agent_id)
+    if status:
+        q = q.where(AgentRun.status == status)
+        count_q = count_q.where(AgentRun.status == status)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    runs = (await db.execute(q.order_by(AgentRun.started_at.desc()).limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "runs": [
+            {
+                "id": r.id,
+                "agent_id": r.agent_id,
+                "status": r.status,
+                "trigger": r.trigger,
+                "total_steps": r.total_steps,
+                "total_tokens": r.total_tokens,
+                "total_cost": r.total_cost,
+                "input_data": r.input_data,
+                "output": r.output,
+                "steps": r.steps,
+                "started_at": r.started_at.isoformat() if r.started_at else None,
+                "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            }
+            for r in runs
+        ],
+        "total": total,
+    }
+
+
+@router.get("/users/{user_id}/action-logs")
+async def admin_user_action_logs(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    run_id: str | None = Query(None),
+    action_type: str | None = Query(None),
+    status: str | None = Query(None),
+    tool_name: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """List all agent action logs for a user. Admin only — full step-by-step history."""
+    _require_admin(user)
+
+    q = select(AgentActionLog).where(AgentActionLog.user_id == user_id)
+    count_q = select(func.count()).select_from(AgentActionLog).where(AgentActionLog.user_id == user_id)
+    if run_id:
+        q = q.where(AgentActionLog.run_id == run_id)
+        count_q = count_q.where(AgentActionLog.run_id == run_id)
+    if action_type:
+        q = q.where(AgentActionLog.action_type == action_type)
+        count_q = count_q.where(AgentActionLog.action_type == action_type)
+    if status:
+        q = q.where(AgentActionLog.status == status)
+        count_q = count_q.where(AgentActionLog.status == status)
+    if tool_name:
+        q = q.where(AgentActionLog.tool_name == tool_name)
+        count_q = count_q.where(AgentActionLog.tool_name == tool_name)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    logs = (await db.execute(q.order_by(AgentActionLog.created_at.desc()).limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "action_logs": [
+            {
+                "id": l.id,
+                "run_id": l.run_id,
+                "agent_id": l.agent_id,
+                "step_number": l.step_number,
+                "action_type": l.action_type,
+                "tool_name": l.tool_name,
+                "tool_input": l.tool_input,
+                "tool_output_summary": l.tool_output_summary,
+                "status": l.status,
+                "error_message": l.error_message,
+                "error_category": l.error_category,
+                "duration_ms": l.duration_ms,
+                "cost": l.cost,
+                "input_tokens": l.input_tokens,
+                "output_tokens": l.output_tokens,
+                "model": l.model,
+                "created_at": l.created_at.isoformat() if l.created_at else None,
+            }
+            for l in logs
+        ],
+        "total": total,
+    }
+
+
+@router.get("/users/{user_id}/ledger")
+async def admin_user_ledger(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    agent_id: str | None = Query(None),
+    authorization_result: str | None = Query(None),
+    source_platform: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """Browse the accountability ledger for a user. Admin only — full governance history."""
+    _require_admin(user)
+
+    q = select(AccountabilityLedger).where(AccountabilityLedger.user_id == user_id)
+    count_q = select(func.count()).select_from(AccountabilityLedger).where(AccountabilityLedger.user_id == user_id)
+    if agent_id:
+        q = q.where(AccountabilityLedger.agent_id == agent_id)
+        count_q = count_q.where(AccountabilityLedger.agent_id == agent_id)
+    if authorization_result:
+        q = q.where(AccountabilityLedger.authorization_result == authorization_result)
+        count_q = count_q.where(AccountabilityLedger.authorization_result == authorization_result)
+    if source_platform:
+        q = q.where(AccountabilityLedger.source_platform == source_platform)
+        count_q = count_q.where(AccountabilityLedger.source_platform == source_platform)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    entries = (await db.execute(q.order_by(AccountabilityLedger.created_at.desc()).limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "ledger_entries": [
+            {
+                "id": e.id,
+                "agent_id": e.agent_id,
+                "agent_name": e.agent_name,
+                "action_type": e.action_type,
+                "action_detail": e.action_detail,
+                "authorization_result": e.authorization_result,
+                "authorization_reason": e.authorization_reason,
+                "scope_id": e.scope_id,
+                "policy_id": e.policy_id,
+                "cost_usd": e.cost_usd,
+                "tokens_used": e.tokens_used,
+                "model_used": e.model_used,
+                "duration_ms": e.duration_ms,
+                "input_hash": e.input_hash,
+                "integrity_hash": e.integrity_hash,
+                "source_platform": e.source_platform,
+                "ip_address": e.ip_address,
+                "scope_snapshot": e.scope_snapshot,
+                "created_at": e.created_at.isoformat() if e.created_at else None,
+            }
+            for e in entries
+        ],
+        "total": total,
+    }
+
+
+@router.get("/users/{user_id}/audit-logs")
+async def admin_user_audit_logs(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    resource_type: str | None = Query(None),
+    action: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    """Browse audit logs for a user. Admin only."""
+    _require_admin(user)
+
+    q = select(AuditLog).where(AuditLog.user_id == user_id)
+    count_q = select(func.count()).select_from(AuditLog).where(AuditLog.user_id == user_id)
+    if resource_type:
+        q = q.where(AuditLog.resource_type == resource_type)
+        count_q = count_q.where(AuditLog.resource_type == resource_type)
+    if action:
+        q = q.where(AuditLog.action == action)
+        count_q = count_q.where(AuditLog.action == action)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    logs = (await db.execute(q.order_by(AuditLog.created_at.desc()).limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "audit_logs": [
+            {
+                "id": l.id,
+                "action": l.action,
+                "resource_type": l.resource_type,
+                "resource_id": l.resource_id,
+                "resource_name": l.resource_name,
+                "details": l.details,
+                "ip_address": l.ip_address,
+                "user_agent": l.user_agent,
+                "integrity_hash": l.integrity_hash,
+                "created_at": l.created_at.isoformat() if l.created_at else None,
+            }
+            for l in logs
+        ],
+        "total": total,
+    }
+
+
+@router.get("/users/{user_id}/escalations")
+async def admin_user_escalations(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    status: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Browse escalations for a user. Admin only."""
+    _require_admin(user)
+
+    q = select(Escalation).where(Escalation.user_id == user_id)
+    count_q = select(func.count()).select_from(Escalation).where(Escalation.user_id == user_id)
+    if status:
+        q = q.where(Escalation.status == status)
+        count_q = count_q.where(Escalation.status == status)
+
+    total = (await db.execute(count_q)).scalar() or 0
+    entries = (await db.execute(q.order_by(Escalation.created_at.desc()).limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "escalations": [
+            {
+                "id": e.id,
+                "agent_id": e.agent_id,
+                "agent_name": getattr(e, "agent_name", ""),
+                "action_type": e.action_type,
+                "action_detail": e.action_detail,
+                "reason": e.reason,
+                "status": e.status,
+                "decided_by": e.decided_by,
+                "decided_at": e.decided_at.isoformat() if e.decided_at else None,
+                "decision_notes": getattr(e, "decision_notes", ""),
+                "expires_at": e.expires_at.isoformat() if e.expires_at else None,
+                "created_at": e.created_at.isoformat() if e.created_at else None,
+            }
+            for e in entries
+        ],
+        "total": total,
+    }
+
+
+@router.get("/users/{user_id}/violations")
+async def admin_user_violations(
+    user_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Browse policy violations for a user. Admin only."""
+    _require_admin(user)
+
+    q = select(PolicyViolation).where(PolicyViolation.user_id == user_id)
+    count_q = select(func.count()).select_from(PolicyViolation).where(PolicyViolation.user_id == user_id)
+    total = (await db.execute(count_q)).scalar() or 0
+    entries = (await db.execute(q.order_by(PolicyViolation.created_at.desc()).limit(limit).offset(offset))).scalars().all()
+
+    return {
+        "violations": [
+            {
+                "id": v.id,
+                "policy_id": v.policy_id,
+                "policy_name": v.policy_name,
+                "system_type": v.system_type,
+                "system_id": v.system_id,
+                "system_name": v.system_name,
+                "violation_details": v.violation_details,
+                "action_taken": v.action_taken,
+                "resolved": v.resolved,
+                "resolved_at": v.resolved_at.isoformat() if v.resolved_at else None,
+                "resolved_by": v.resolved_by,
+                "created_at": v.created_at.isoformat() if v.created_at else None,
+            }
+            for v in entries
+        ],
+        "total": total,
+    }
+
+
+@router.get("/platform-stats")
+async def admin_platform_stats(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Platform-wide statistics for the admin dashboard."""
+    _require_admin(user)
+
+    total_users = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
+    total_agents = (await db.execute(select(func.count()).select_from(Agent))).scalar() or 0
+    total_agent_runs = (await db.execute(select(func.count()).select_from(AgentRun))).scalar() or 0
+    total_workflows = (await db.execute(select(func.count()).select_from(Workflow))).scalar() or 0
+    total_ledger_entries = (await db.execute(select(func.count()).select_from(AccountabilityLedger))).scalar() or 0
+    total_escalations = (await db.execute(select(func.count()).select_from(Escalation))).scalar() or 0
+    total_violations = (await db.execute(select(func.count()).select_from(PolicyViolation))).scalar() or 0
+
+    # Auth results breakdown
+    authorized_count = (await db.execute(
+        select(func.count()).select_from(AccountabilityLedger).where(AccountabilityLedger.authorization_result == "authorized")
+    )).scalar() or 0
+    denied_count = (await db.execute(
+        select(func.count()).select_from(AccountabilityLedger).where(AccountabilityLedger.authorization_result == "denied")
+    )).scalar() or 0
+    escalated_count = (await db.execute(
+        select(func.count()).select_from(AccountabilityLedger).where(AccountabilityLedger.authorization_result == "escalated")
+    )).scalar() or 0
+
+    # Total platform spend
+    total_spend = (await db.execute(
+        select(func.coalesce(func.sum(AccountabilityLedger.cost_usd), 0.0)).where(
+            AccountabilityLedger.authorization_result == "authorized"
+        )
+    )).scalar() or 0.0
+
+    # Total tokens
+    total_tokens = (await db.execute(
+        select(func.coalesce(func.sum(AccountabilityLedger.tokens_used), 0))
+    )).scalar() or 0
+
+    return {
+        "users": total_users,
+        "agents": total_agents,
+        "agent_runs": total_agent_runs,
+        "workflows": total_workflows,
+        "ledger_entries": total_ledger_entries,
+        "escalations": total_escalations,
+        "policy_violations": total_violations,
+        "authorization_breakdown": {
+            "authorized": authorized_count,
+            "denied": denied_count,
+            "escalated": escalated_count,
+        },
+        "total_spend_usd": round(total_spend, 2),
+        "total_tokens": total_tokens,
+    }
+
+
+@router.post("/users/{user_id}/agents/{agent_id}/kill-switch")
+async def admin_toggle_kill_switch(
+    user_id: str,
+    agent_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    enable: bool = Query(True),
+):
+    """Toggle an agent's kill switch. Admin only — for security emergencies."""
+    _require_admin(user)
+
+    agent = (await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.user_id == user_id)
+    )).scalar_one_or_none()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    agent.kill_switch = enable
+    await db.commit()
+    await audit_log(db, user.id, "admin_kill_switch", "agent", agent_id, {
+        "target_user_id": user_id, "agent_name": agent.name, "kill_switch": enable,
+    }, request)
+    await db.commit()
+
+    return {"status": "ok", "agent_id": agent_id, "kill_switch": enable}
+
+
+@router.get("/search")
+async def admin_global_search(
+    q: str = Query(..., min_length=1, max_length=200, description="Search query"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """Global search across users, agents, and ledger entries. Admin only."""
+    _require_admin(user)
+
+    pattern = f"%{q}%"
+    results = []
+
+    # Search users
+    user_results = (await db.execute(
+        select(User).where(User.email.ilike(pattern) | User.name.ilike(pattern)).limit(limit)
+    )).scalars().all()
+    for u in user_results:
+        results.append({
+            "type": "user", "id": u.id, "label": u.email,
+            "sublabel": u.name, "plan": u.plan,
+        })
+
+    # Search agents
+    agent_results = (await db.execute(
+        select(Agent).where(Agent.name.ilike(pattern) | Agent.goal.ilike(pattern)).limit(limit)
+    )).scalars().all()
+    for a in agent_results:
+        results.append({
+            "type": "agent", "id": a.id, "user_id": a.user_id,
+            "label": a.name, "sublabel": a.goal[:100] if a.goal else "",
+        })
+
+    return {"results": results[:limit], "query": q}

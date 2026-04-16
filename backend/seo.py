@@ -84,12 +84,12 @@ _CONTENT = {
     <li>Kill switches — one-click emergency stop with full state capture</li>
     <li>Cost governance — per-run, per-agent, per-team budgets with automatic enforcement</li>
     <li>Policy engine — visual rule builder, no code required</li>
-    <li>Compliance frameworks — EU AI Act, NIST AI RMF, ISO 42001, SOC 2, HIPAA</li>
+    <li>Compliance frameworks — EU AI Act, NIST AI RMF, ISO 42001, SOC 2, GDPR</li>
     <li>Runtime monitoring — real-time observability across all AI systems</li>
   </ul>
-  <p>228 integrations. 22 AI models. Sub-100ms authorization checks. SHA-256 tamper-evident audit ledger.</p>
+  <p>5 live integrations with 220+ planned. 25 AI models. Fast authorization checks. SHA-256 tamper-evident audit ledger.</p>
   <h2>Regulatory compliance</h2>
-  <p>EU AI Act, NIST AI RMF, ISO 42001, Colorado SB24-205, NYC Local Law 144, GDPR, SOC 2, HIPAA — all supported with automated reporting and deadline tracking.</p>
+  <p>EU AI Act, NIST AI RMF, ISO 42001, Colorado SB24-205, NYC Local Law 144, GDPR, SOC 2 — compliance tracking with automated evidence collection and deadline tracking.</p>
 </article>
 """,
     "/features": """
@@ -154,7 +154,7 @@ _CONTENT = {
     <li>SSO / SAML authentication</li>
     <li>Self-hosted deployment option</li>
     <li>Dedicated support with SLA</li>
-    <li>HIPAA and SOC 2 compliance</li>
+    <li>SOC 2 and GDPR compliance tracking</li>
     <li>White-label option</li>
   </ul>
 </article>

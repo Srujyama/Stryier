@@ -292,8 +292,8 @@ export default function MemoryDocs() {
         </div>
 
         <Callout type="info" title="Vector search is optional">
-          Pinecone-based semantic search is available on Pro and Enterprise plans. On the
-          free plan, memories are searchable via keyword matching in Firestore.
+          Pinecone-based semantic search is available on Governance and Compliance plans. On the
+          Starter plan, memories are searchable via keyword matching in Firestore.
         </Callout>
       </section>
 

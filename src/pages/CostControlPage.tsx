@@ -747,7 +747,7 @@ function AnalyticsUpsell() {
             <Button className="w-full" onClick={() => { if (!guardDemo('upgrade plan')) return; }}>
               <Lock size={14} aria-hidden="true" /> Upgrade to Unlock
             </Button>
-            <p className="text-[10px] text-muted-foreground mt-3">Also included with Enterprise plan</p>
+            <p className="text-[10px] text-muted-foreground mt-3">Also included with Governance and Compliance plans</p>
           </CardContent>
         </Card>
       </div>

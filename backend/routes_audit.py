@@ -20,6 +20,28 @@ from feature_gates import get_user_limits, get_user_addons
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
 
+
+# ── Retention helper ─────────────────────────────────────────────────
+
+
+async def _get_retention_days(user: User, db: AsyncSession) -> int:
+    """Return the effective audit retention window in days for this user.
+
+    Checks governance subscription first, falls back to base plan limits.
+    Returns -1 for unlimited retention.
+    """
+    from models import GovernanceSubscription
+    result = await db.execute(
+        select(GovernanceSubscription).where(GovernanceSubscription.user_id == user.id)
+    )
+    gov_sub = result.scalar_one_or_none()
+    if gov_sub and gov_sub.audit_retention_days:
+        return gov_sub.audit_retention_days
+
+    limits = await get_user_limits(user, db)
+    return limits.get("audit_retention_days", 30)
+
+
 # ── Validation constants ──────────────────────────────────────────────
 MAX_FILTER_LENGTH = 100
 _ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,64}$")
@@ -74,24 +96,16 @@ async def list_audit_logs(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    """List audit logs for the current user, newest first."""
-    # Check audit access — free users have 0 retention (no access)
-    limits = await get_user_limits(user, db)
-    retention_days = limits.get("audit_retention_days", 0)
-    if retention_days == 0:
-        raise HTTPException(
-            status_code=403,
-            detail="Audit trail requires a paid plan. Cloud plan includes 7-day retention. Add the Audit Trail & Compliance add-on for 365-day retention.",
-        )
-
+    """List audit logs for the current user, newest first. Respects plan retention window."""
     resource_type = _validate_optional_filter(resource_type, "resource_type", VALID_RESOURCE_TYPES)
     action = _validate_optional_filter(action, "action", VALID_ACTIONS)
 
     q = select(AuditLog).where(AuditLog.user_id == user.id)
 
-    # Enforce retention window
-    if retention_days < 365:
-        cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    # Apply retention window — only show logs within the user's plan retention period
+    retention = await _get_retention_days(user, db)
+    if retention > 0:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention)
         q = q.where(AuditLog.created_at >= cutoff)
     if resource_type:
         q = q.where(AuditLog.resource_type == resource_type)
@@ -102,9 +116,8 @@ async def list_audit_logs(
     result = await db.execute(q)
     logs = result.scalars().all()
 
-    # Get total count (must mirror all filters including retention window)
     count_q = select(func.count()).select_from(AuditLog).where(AuditLog.user_id == user.id)
-    if retention_days < 365:
+    if retention > 0:
         count_q = count_q.where(AuditLog.created_at >= cutoff)
     if resource_type:
         count_q = count_q.where(AuditLog.resource_type == resource_type)
@@ -126,7 +139,7 @@ async def list_audit_logs(
         "total": total,
         "limit": limit,
         "offset": offset,
-        "retention_days": retention_days,
+        "retention_days": retention,
     }
 
 
@@ -168,8 +181,7 @@ async def audit_stats(
     ).group_by(AuditLog.action)
     by_action = {row[0]: row[1] for row in (await db.execute(by_action_q)).all()}
 
-    limits = await get_user_limits(user, db)
-    retention_days = limits.get("audit_retention_days", 0)
+    retention_days = await _get_retention_days(user, db)
 
     return {
         "total": total,
@@ -571,3 +583,69 @@ async def log_audit(
     )
     await db.flush()
     return entry
+
+
+# ── Retention enforcement ────────────────────────────────────────────
+
+
+@router.post("/enforce-retention")
+async def enforce_retention(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete audit logs older than the user's plan retention window.
+
+    This is the real enforcement mechanism behind the per-plan retention
+    claims (Starter=30d, Governance=1yr, Compliance=3yr). Should be called
+    periodically via cron or on user request.
+    """
+    retention = await _get_retention_days(user, db)
+
+    if retention <= 0:
+        return {"deleted": 0, "retention_days": retention, "message": "Unlimited retention — nothing to purge."}
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=retention)
+
+    # Count rows to be deleted
+    count_q = select(func.count()).select_from(AuditLog).where(
+        AuditLog.user_id == user.id,
+        AuditLog.created_at < cutoff,
+    )
+    expired_count = (await db.execute(count_q)).scalar() or 0
+
+    if expired_count == 0:
+        return {"deleted": 0, "retention_days": retention, "message": "No expired audit logs."}
+
+    # Delete in batches to avoid long locks
+    from sqlalchemy import delete
+    batch_size = 1000
+    total_deleted = 0
+
+    while True:
+        # Get IDs of a batch of expired logs
+        batch_ids_q = (
+            select(AuditLog.id)
+            .where(AuditLog.user_id == user.id, AuditLog.created_at < cutoff)
+            .limit(batch_size)
+        )
+        batch_ids = [row[0] for row in (await db.execute(batch_ids_q)).all()]
+        if not batch_ids:
+            break
+
+        await db.execute(
+            delete(AuditLog).where(AuditLog.id.in_(batch_ids))
+        )
+        await db.commit()
+        total_deleted += len(batch_ids)
+
+        if len(batch_ids) < batch_size:
+            break
+
+    logger.info("Retention enforced for user=%s: deleted %d logs older than %d days", user.id, total_deleted, retention)
+
+    return {
+        "deleted": total_deleted,
+        "retention_days": retention,
+        "cutoff": cutoff.isoformat(),
+        "message": f"Purged {total_deleted} audit log(s) older than {retention} days.",
+    }

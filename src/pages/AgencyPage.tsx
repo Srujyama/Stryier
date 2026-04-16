@@ -48,7 +48,7 @@ const VALUE_PROPS = [
   },
 ];
 
-const PLATFORMS = ['Zapier', 'Make', 'n8n', 'Other'];
+const PLATFORMS = ['Zapier', 'Make', 'n8n', 'Gumloop', 'ElevenLabs', 'Other'];
 
 const STATS = [
   { n: '40%', l: 'average margin on governance services' },

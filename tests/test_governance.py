@@ -706,7 +706,7 @@ def test_platform_connectors(headers):
         check(False, f"POST connect n8n unexpected {status}")
 
     # Get setup instructions
-    for platform in ["zapier", "make", "n8n"]:
+    for platform in ["zapier", "make", "n8n", "gumloop", "elevenlabs"]:
         status, data = api("GET", f"/api/governance/connections/setup/{platform}", headers)
         if status == 200:
             check(True, f"GET setup instructions for {platform}")
@@ -1047,11 +1047,89 @@ def test_make_webhook(headers):
 
 
 # ═══════════════════════════════════════════════════════════
-#  22. HARD RULES ENFORCEMENT
+#  22. GUMLOOP-STYLE WEBHOOK PAYLOAD
+# ═══════════════════════════════════════════════════════════
+
+def test_gumloop_webhook(headers):
+    section("22. Gumloop-style Webhook Payload")
+
+    gumloop_headers = {
+        **headers,
+        "User-Agent": "Gumloop/1.0",
+        "X-Source-Platform": "gumloop",
+    }
+
+    gumloop_payload = {
+        "agent_id": "gumloop_flow_research_01",
+        "action_type": "ai_inference",
+        "action_detail": {
+            "flow_id": "flow_research_01",
+            "flow_name": "AI Content Pipeline",
+            "node": "Summarize Articles",
+            "operation": "text_generation",
+            "model": "claude-sonnet-4",
+            "input_count": 12,
+            "output_format": "markdown",
+        },
+        "cost_estimate": 0.12,
+        "model": "claude-sonnet-4",
+        "tokens": 3500,
+    }
+
+    status, data = api("POST", "/api/governance/webhook/ingest", gumloop_headers, gumloop_payload)
+    check(status == 200, f"Gumloop webhook ingestion returns 200 (got {status})")
+
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        log(f"Gumloop action result: {result}")
+        check(result != "", f"Gumloop webhook returns a result (got '{result}')")
+
+
+# ═══════════════════════════════════════════════════════════
+#  23. ELEVENLABS-STYLE WEBHOOK PAYLOAD
+# ═══════════════════════════════════════════════════════════
+
+def test_elevenlabs_webhook(headers):
+    section("23. ElevenLabs-style Webhook Payload")
+
+    el_headers = {
+        **headers,
+        "User-Agent": "ElevenLabs-Agent/1.0",
+        "X-Source-Platform": "elevenlabs",
+    }
+
+    el_payload = {
+        "agent_id": "el_voice_agent_sales",
+        "action_type": "ai_inference",
+        "action_detail": {
+            "agent_name": "Sales Outbound Voice",
+            "voice_id": "voice_rachel_pro",
+            "model": "eleven_multilingual_v2",
+            "operation": "text_to_speech",
+            "text_preview": "Hello, this is Rachel from Acme Corp calling about your inquiry...",
+            "character_count": 68,
+            "language": "en",
+        },
+        "cost_estimate": 0.02,
+        "model": "eleven_multilingual_v2",
+        "tokens": 0,
+    }
+
+    status, data = api("POST", "/api/governance/webhook/ingest", el_headers, el_payload)
+    check(status == 200, f"ElevenLabs webhook ingestion returns 200 (got {status})")
+
+    if isinstance(data, dict):
+        result = data.get("result", "")
+        log(f"ElevenLabs action result: {result}")
+        check(result != "", f"ElevenLabs webhook returns a result (got '{result}')")
+
+
+# ═══════════════════════════════════════════════════════════
+#  24. HARD RULES ENFORCEMENT
 # ═══════════════════════════════════════════════════════════
 
 def test_hard_rules(headers):
-    section("22. Hard Rules Enforcement")
+    section("24. Hard Rules Enforcement")
 
     # Test: agent cannot modify its own scope (MUST be denied)
     modify_scope_action = {
@@ -1178,6 +1256,8 @@ def main():
     test_zapier_webhook(headers)
     test_n8n_webhook(headers)
     test_make_webhook(headers)
+    test_gumloop_webhook(headers)
+    test_elevenlabs_webhook(headers)
     test_hard_rules(headers)
     test_core_api(headers)
 

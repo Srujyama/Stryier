@@ -13,15 +13,20 @@ interface LogoIconProps {
 export function LogoIcon({ size = 28, className = '' }: LogoIconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className}>
-      {/* Shield body */}
-      <path d="M32 4L8 16V32C8 44 18 54 32 60C46 54 56 44 56 32V16L32 4Z" fill="none" stroke="#3b82f6" strokeWidth="3" />
-      {/* Inner shield fill */}
-      <path d="M32 10L14 19V32C14 41 22 49 32 54C42 49 50 41 50 32V19L32 10Z" fill="rgba(59,130,246,0.08)" />
-      {/* Checkmark */}
-      <path d="M22 32L29 39L42 24" stroke="#3b82f6" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      {/* Pulse dots */}
-      <circle cx="14" cy="14" r="3" fill="#06b6d4" />
-      <circle cx="50" cy="14" r="3" fill="#7c3aed" />
+      {/* Top node (blue) */}
+      <rect x="22" y="4" width="20" height="16" rx="4" fill="#2D8CFF" />
+      {/* Vertical line from top node */}
+      <path d="M32 20 L32 30" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      {/* Horizontal bar */}
+      <path d="M14 30 L50 30" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      {/* Left vertical line */}
+      <path d="M14 30 L14 40" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      {/* Right vertical line */}
+      <path d="M50 30 L50 40" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      {/* Bottom-left node (green) */}
+      <rect x="4" y="40" width="20" height="16" rx="4" fill="#34C759" />
+      {/* Bottom-right node (purple) */}
+      <rect x="40" y="40" width="20" height="16" rx="4" fill="#7B61FF" />
     </svg>
   );
 }
