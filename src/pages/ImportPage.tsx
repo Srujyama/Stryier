@@ -199,7 +199,7 @@ export default function ImportPage() {
   const steps = ['Select Source', 'Upload', 'Preview', 'Import'];
 
   return (
-    <div className="p-8 lg:p-12 max-w-5xl mx-auto animate-fade-in">
+    <div className="p-4 sm:p-8 lg:p-12 max-w-5xl mx-auto animate-fade-in">
       <div className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight">Import</h1>
         <p className="text-muted-foreground mt-1">

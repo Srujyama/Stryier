@@ -282,7 +282,7 @@ export default function TemplatesPage() {
   };
 
   return (
-    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+    <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
       <div className="flex items-start justify-between mb-8">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Templates</h1>

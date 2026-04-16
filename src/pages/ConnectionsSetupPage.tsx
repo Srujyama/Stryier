@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   ArrowRight, ArrowLeft, Check, Copy, Loader2, Zap, Globe, GitBranch,
-  CheckCircle2, AlertCircle, ExternalLink, Code2, RefreshCw,
+  CheckCircle2, AlertCircle, ExternalLink, Code2, RefreshCw, Workflow, Mic,
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { cn } from '../lib/utils';
@@ -9,7 +9,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 
-type Platform = 'zapier' | 'make' | 'n8n';
+type Platform = 'zapier' | 'make' | 'n8n' | 'gumloop' | 'elevenlabs';
 type Step = 'choose' | 'connect' | 'verify' | 'done';
 
 interface SetupInstructions {
@@ -43,6 +43,20 @@ const PLATFORMS: { id: Platform; name: string; icon: React.ReactNode; color: str
     icon: <GitBranch size={28} />,
     color: '#EA4B71',
     desc: 'Add an HTTP Request node in your n8n workflows for policy enforcement.',
+  },
+  {
+    id: 'gumloop',
+    name: 'Gumloop',
+    icon: <Workflow size={28} />,
+    color: '#3B82F6',
+    desc: 'Add governance to your Gumloop AI automation flows with an HTTP Request node.',
+  },
+  {
+    id: 'elevenlabs',
+    name: 'ElevenLabs',
+    icon: <Mic size={28} />,
+    color: '#000000',
+    desc: 'Govern voice synthesis and text-to-speech actions from your ElevenLabs agents.',
   },
 ];
 
@@ -149,7 +163,7 @@ export default function ConnectionsSetupPage() {
   const platformInfo = platform ? PLATFORMS.find(p => p.id === platform) : null;
 
   return (
-    <div className="min-h-screen bg-background text-foreground p-6">
+    <div className="min-h-screen bg-background text-foreground p-4 sm:p-6">
       <div className="max-w-3xl mx-auto">
         {/* Header */}
         <div className="mb-8">

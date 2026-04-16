@@ -37,9 +37,9 @@ export default function Footer() {
 
   return (
     <footer style={{ background: 'var(--lp-bg)', borderTop: '1px solid var(--lp-border)' }} role="contentinfo" aria-label="Site footer">
-      <div className="max-w-[1080px] mx-auto px-6 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-10 mb-10">
-          <div className="md:col-span-2">
+      <div className="max-w-[1080px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-5 gap-8 sm:gap-10 mb-8 sm:mb-10">
+          <div className="col-span-2 md:col-span-2">
             <Link to="/" className="flex items-center gap-2.5 mb-3" aria-label="Stryda home">
               <LogoIcon size={22} />
               <span className="text-[14px] font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>

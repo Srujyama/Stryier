@@ -352,14 +352,14 @@ export default function ApprovalsPage() {
   }).length;
 
   return (
-    <div className="p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
-      <div className="mb-10">
-        <h1 className="text-3xl font-semibold tracking-tight">Approvals</h1>
-        <p className="text-muted-foreground mt-1">Review and approve agent actions before they execute</p>
+    <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
+      <div className="mb-6 sm:mb-10">
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">Approvals</h1>
+        <p className="text-sm sm:text-base text-muted-foreground mt-1">Review and approve agent actions before they execute</p>
       </div>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-10">
         {[
           { icon: Clock, label: 'Pending', value: pending.length, color: 'text-amber-500', bg: 'bg-amber-500/10' },
           { icon: AlertTriangle, label: 'Needs Attention', value: needsAttention, color: needsAttention > 0 ? 'text-red-500' : 'text-muted-foreground', bg: needsAttention > 0 ? 'bg-red-500/10' : 'bg-muted' },
