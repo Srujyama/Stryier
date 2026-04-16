@@ -41,8 +41,12 @@ const sections: SectionDef[] = [
     label: 'Govern',
     items: [
       { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/ai-registry', icon: Layers, label: 'AI Registry' },
       { to: '/scopes/new', icon: Shield, label: 'Scopes' },
+      { to: '/policies', icon: ScrollText, label: 'Policies' },
       { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
+      { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
+      { to: '/risk', icon: AlertTriangle, label: 'Risk' },
     ],
   },
   {
@@ -53,6 +57,7 @@ const sections: SectionDef[] = [
       { to: '/audit', icon: BookOpen, label: 'Audit Ledger' },
       { to: '/data-explorer', icon: Database, label: 'Data Explorer' },
       { to: '/costs', icon: DollarSign, label: 'Costs' },
+      { to: '/memory', icon: FileSearch, label: 'Memory' },
     ],
   },
   {
@@ -60,7 +65,8 @@ const sections: SectionDef[] = [
     label: 'Connect',
     items: [
       { to: '/connections/setup', icon: Plug, label: 'Platforms' },
-      { to: '/policies', icon: ScrollText, label: 'Policies' },
+      { to: '/agents/new', icon: Globe, label: 'Register Agent' },
+      { to: '/connections', icon: ArrowLeftRight, label: 'Integrations' },
     ],
   },
   {

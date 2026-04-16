@@ -533,6 +533,14 @@ export default function AgentDetailPage() {
 
           {/* ── TAB: Ledger ── */}
           <TabsContent value="ledger" className="space-y-4 animate-fade-in">
+            {/* Deep link to Data Explorer */}
+            <Link
+              to={`/data-explorer?source=ledger&q=${encodeURIComponent(agent?.name || '')}`}
+              className="inline-flex items-center gap-1.5 text-xs hover:underline"
+              style={{ color: 'var(--stryda-ink3)' }}
+            >
+              <Activity size={12} /> View all data for this agent in Data Explorer <ChevronRight size={10} />
+            </Link>
             {/* Filter bar */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">

@@ -123,19 +123,9 @@ async def check_audit_access(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Check audit trail access and return retention days based on governance plan."""
-    from models import GovernanceSubscription
-    result = await db.execute(
-        select(GovernanceSubscription).where(GovernanceSubscription.user_id == user.id)
-    )
-    gov_sub = result.scalar_one_or_none()
-    if gov_sub and gov_sub.audit_retention_days:
-        retention_days = gov_sub.audit_retention_days
-    else:
-        # Default retention from base plan
-        limits = await get_user_limits(user, db)
-        retention_days = limits.get("audit_retention_days", 30)
-    return {"retention_days": retention_days}
+    """Check audit trail access and return retention days.
+    All plans now have forever retention (-1) — audit data is never deleted."""
+    return {"retention_days": -1}
 
 
 async def check_memory_limit(

@@ -28,42 +28,15 @@ const LandingPage = lazyLoad(() => import('./pages/LandingPage'));
 const FeaturesPage = lazyLoad(() => import('./pages/landing/FeaturesPage'));
 const HowItWorksPage = lazyLoad(() => import('./pages/landing/HowItWorksPage'));
 const PricingPage = lazyLoad(() => import('./pages/landing/PricingPage'));
+// ── Active pages ──
 const DashboardPage = lazyLoad(() => import('./pages/DashboardPage'));
-const WorkflowsPage = lazyLoad(() => import('./pages/WorkflowsPage'));
-const WorkflowEditorPage = lazyLoad(() => import('./pages/WorkflowEditorPage'));
 const ApprovalsPage = lazyLoad(() => import('./pages/ApprovalsPage'));
 const CostControlPage = lazyLoad(() => import('./pages/CostControlPage'));
-const TemplatesPage = lazyLoad(() => import('./pages/TemplatesPage'));
 const MemoryPage = lazyLoad(() => import('./pages/MemoryPage'));
 const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'));
 const ConnectionsPage = lazyLoad(() => import('./pages/ConnectionsPage'));
-const ChatbotsPage = lazyLoad(() => import('./pages/ChatbotsPage'));
-const ChatbotEditorPage = lazyLoad(() => import('./pages/ChatbotEditorPage'));
-// Agent builder removed — Stryda governs external agents, not builds them
-const TablesPage = lazyLoad(() => import('./pages/TablesPage'));
-const TableEditorPage = lazyLoad(() => import('./pages/TableEditorPage'));
-const FormsPage = lazyLoad(() => import('./pages/FormsPage'));
-const FormBuilderPage = lazyLoad(() => import('./pages/FormBuilderPage'));
 const AuditPage = lazyLoad(() => import('./pages/AuditPage'));
-const DeployPage = lazyLoad(() => import('./pages/DeployPage'));
-const ImportPage = lazyLoad(() => import('./pages/ImportPage'));
 const BillingPage = lazyLoad(() => import('./pages/BillingPage'));
-const DocsLayout = lazyLoad(() => import('./pages/docs/DocsLayout'));
-const GettingStarted = lazyLoad(() => import('./pages/docs/GettingStarted'));
-const WorkflowBuilder = lazyLoad(() => import('./pages/docs/WorkflowBuilder'));
-const HumanInTheLoop = lazyLoad(() => import('./pages/docs/HumanInTheLoop'));
-const CostControlDocs = lazyLoad(() => import('./pages/docs/CostControl'));
-const APIReference = lazyLoad(() => import('./pages/docs/APIReference'));
-const IntegrationsDocs = lazyLoad(() => import('./pages/docs/Integrations'));
-const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
-const MemoryDocs = lazyLoad(() => import('./pages/docs/MemoryDocs'));
-const CrmPage = lazyLoad(() => import('./pages/CrmPage'));
-const KnowledgePage = lazyLoad(() => import('./pages/KnowledgePage'));
-const DashboardBuilderPage = lazyLoad(() => import('./pages/DashboardBuilderPage'));
-const EmailPage = lazyLoad(() => import('./pages/EmailPage'));
-const SchedulingPage = lazyLoad(() => import('./pages/SchedulingPage'));
-const MarketplacePage = lazyLoad(() => import('./pages/MarketplacePage'));
-const ApiGatewayPage = lazyLoad(() => import('./pages/ApiGatewayPage'));
 const PoliciesPage = lazyLoad(() => import('./pages/PoliciesPage'));
 const CompliancePage = lazyLoad(() => import('./pages/CompliancePage'));
 const RiskPage = lazyLoad(() => import('./pages/RiskPage'));
@@ -76,6 +49,42 @@ const RunExplorerPage = lazyLoad(() => import('./pages/RunExplorerPage'));
 const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
 const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPage'));
 const DataExplorerPage = lazyLoad(() => import('./pages/DataExplorerPage'));
+
+// ── Docs ──
+const DocsLayout = lazyLoad(() => import('./pages/docs/DocsLayout'));
+const GettingStarted = lazyLoad(() => import('./pages/docs/GettingStarted'));
+const APIReference = lazyLoad(() => import('./pages/docs/APIReference'));
+const PolicyEngineDocs = lazyLoad(() => import('./pages/docs/PolicyEngine'));
+const ComplianceDocs = lazyLoad(() => import('./pages/docs/ComplianceDocs'));
+const AiRegistryDocs = lazyLoad(() => import('./pages/docs/AiRegistryDocs'));
+const RiskDocs = lazyLoad(() => import('./pages/docs/RiskDocs'));
+
+// ── ARCHIVED — do not use until unarchived ──
+// const WorkflowsPage = lazyLoad(() => import('./pages/WorkflowsPage'));
+// const WorkflowEditorPage = lazyLoad(() => import('./pages/WorkflowEditorPage'));
+// const ChatbotsPage = lazyLoad(() => import('./pages/ChatbotsPage'));
+// const ChatbotEditorPage = lazyLoad(() => import('./pages/ChatbotEditorPage'));
+// const TablesPage = lazyLoad(() => import('./pages/TablesPage'));
+// const TableEditorPage = lazyLoad(() => import('./pages/TableEditorPage'));
+// const FormsPage = lazyLoad(() => import('./pages/FormsPage'));
+// const FormBuilderPage = lazyLoad(() => import('./pages/FormBuilderPage'));
+// const TemplatesPage = lazyLoad(() => import('./pages/TemplatesPage'));
+// const DeployPage = lazyLoad(() => import('./pages/DeployPage'));
+// const ImportPage = lazyLoad(() => import('./pages/ImportPage'));
+// const CrmPage = lazyLoad(() => import('./pages/CrmPage'));
+// const KnowledgePage = lazyLoad(() => import('./pages/KnowledgePage'));
+// const DashboardBuilderPage = lazyLoad(() => import('./pages/DashboardBuilderPage'));
+// const EmailPage = lazyLoad(() => import('./pages/EmailPage'));
+// const SchedulingPage = lazyLoad(() => import('./pages/SchedulingPage'));
+// const MarketplacePage = lazyLoad(() => import('./pages/MarketplacePage'));
+// const ApiGatewayPage = lazyLoad(() => import('./pages/ApiGatewayPage'));
+// const WorkflowBuilder = lazyLoad(() => import('./pages/docs/WorkflowBuilder'));
+// const HumanInTheLoop = lazyLoad(() => import('./pages/docs/HumanInTheLoop'));
+// const CostControlDocs = lazyLoad(() => import('./pages/docs/CostControl'));
+// const IntegrationsDocs = lazyLoad(() => import('./pages/docs/Integrations'));
+// const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
+// const MemoryDocs = lazyLoad(() => import('./pages/docs/MemoryDocs'));
+// ── END ARCHIVED ──
 
 function Spinner() {
   return (
@@ -142,28 +151,13 @@ export default function App() {
             {/* Protected app */}
             <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
               <Route path="dashboard" element={<DashboardPage />} />
-              <Route path="workflows" element={<WorkflowsPage />} />
               <Route path="approvals" element={<ApprovalsPage />} />
               <Route path="costs" element={<CostControlPage />} />
-              <Route path="templates" element={<TemplatesPage />} />
               <Route path="memory" element={<MemoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="connections" element={<ConnectionsPage />} />
-              <Route path="chatbots" element={<ChatbotsPage />} />
-              {/* Agent builder removed — governance routes kept below */}
-              <Route path="tables" element={<TablesPage />} />
-              <Route path="forms" element={<FormsPage />} />
               <Route path="audit" element={<AuditPage />} />
-              <Route path="deploy" element={<DeployPage />} />
-              <Route path="import" element={<ImportPage />} />
               <Route path="billing" element={<BillingPage />} />
-              <Route path="crm" element={<CrmPage />} />
-              <Route path="knowledge" element={<KnowledgePage />} />
-              <Route path="dashboard-builder" element={<DashboardBuilderPage />} />
-              <Route path="email" element={<EmailPage />} />
-              <Route path="scheduling" element={<SchedulingPage />} />
-              <Route path="marketplace" element={<MarketplacePage />} />
-              <Route path="api-gateway" element={<ApiGatewayPage />} />
               <Route path="policies" element={<PoliciesPage />} />
               <Route path="compliance" element={<CompliancePage />} />
               <Route path="risk" element={<RiskPage />} />
@@ -177,22 +171,35 @@ export default function App() {
               <Route path="data-explorer" element={<DataExplorerPage />} />
             </Route>
 
+            {/* ARCHIVED routes — do not use until unarchived
+            <Route path="workflows" element={<WorkflowsPage />} />
             <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
+            <Route path="chatbots" element={<ChatbotsPage />} />
             <Route path="/chatbots/:id" element={<ProtectedRoute><ChatbotEditorPage /></ProtectedRoute>} />
-            {/* Agent editor removed — Stryda governs external agents */}
+            <Route path="tables" element={<TablesPage />} />
             <Route path="/tables/:id" element={<ProtectedRoute><TableEditorPage /></ProtectedRoute>} />
+            <Route path="forms" element={<FormsPage />} />
             <Route path="/forms/:id" element={<ProtectedRoute><FormBuilderPage /></ProtectedRoute>} />
+            <Route path="templates" element={<TemplatesPage />} />
+            <Route path="deploy" element={<DeployPage />} />
+            <Route path="import" element={<ImportPage />} />
+            <Route path="crm" element={<CrmPage />} />
+            <Route path="knowledge" element={<KnowledgePage />} />
+            <Route path="dashboard-builder" element={<DashboardBuilderPage />} />
+            <Route path="email" element={<EmailPage />} />
+            <Route path="scheduling" element={<SchedulingPage />} />
+            <Route path="marketplace" element={<MarketplacePage />} />
+            <Route path="api-gateway" element={<ApiGatewayPage />} />
+            END ARCHIVED */}
 
             {/* Documentation pages */}
             <Route path="/docs" element={<DocsLayout />}>
               <Route index element={<GettingStarted />} />
-              <Route path="workflow-builder" element={<WorkflowBuilder />} />
-              <Route path="human-in-the-loop" element={<HumanInTheLoop />} />
-              <Route path="cost-control" element={<CostControlDocs />} />
-              <Route path="memory" element={<MemoryDocs />} />
+              <Route path="policy-engine" element={<PolicyEngineDocs />} />
+              <Route path="compliance" element={<ComplianceDocs />} />
+              <Route path="ai-registry" element={<AiRegistryDocs />} />
+              <Route path="risk" element={<RiskDocs />} />
               <Route path="api" element={<APIReference />} />
-              <Route path="integrations" element={<IntegrationsDocs />} />
-              <Route path="templates" element={<TemplatesDocs />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
