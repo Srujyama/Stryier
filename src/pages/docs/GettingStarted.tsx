@@ -101,7 +101,7 @@ const quickLinks = [
   { to: '/docs/human-in-the-loop', icon: UserCheck, title: 'Approval Gates', description: 'Mid-execution human approval with configurable escalation and timeout policies.' },
   { to: '/docs/cost-control', icon: DollarSign, title: 'Cost Governance', description: 'Per-run, per-agent, and per-team budget controls with automatic enforcement.' },
   { to: '/docs/api', icon: Code2, title: 'API Reference', description: 'REST API for governance, policies, compliance, and runtime enforcement.' },
-  { to: '/docs/integrations', icon: Plug, title: 'Integrations', description: '223 integrations across 27 categories including Slack, email, CRM, and more.' },
+  { to: '/docs/integrations', icon: Plug, title: 'Integrations', description: '5 live integrations (Slack, Gmail, Discord, Sheets, Outlook) with 220+ coming soon across 28 categories.' },
   { to: '/docs/templates', icon: LayoutTemplate, title: 'Templates', description: 'Pre-built governance policy templates and workflow patterns.' },
 ];
 
@@ -205,7 +205,7 @@ export default function GettingStarted() {
             {
               icon: Zap,
               title: 'Compliance Ready',
-              desc: 'EU AI Act, NIST AI RMF, ISO 42001, SOC 2, HIPAA',
+              desc: 'EU AI Act, NIST AI RMF, ISO 42001, SOC 2, GDPR compliance tracking',
               color: 'text-blue-400',
               bg: 'bg-blue-500/10',
             },
@@ -292,7 +292,7 @@ export default function GettingStarted() {
             {
               step: '2',
               title: 'Add your AI provider key',
-              desc: 'Open Settings (gear icon, bottom-left) > API Keys. Click "Add Key", choose a provider (Anthropic, OpenAI, or Google), paste your key, and click Save. You need at least one key to run AI nodes. Keys are encrypted at rest with AES-256.',
+              desc: 'Open Settings (gear icon, bottom-left) > API Keys. Click "Add Key", choose a provider (Anthropic, OpenAI, or Google), paste your key, and click Save. You need at least one key to run AI nodes. Keys are encrypted at rest.',
             },
             {
               step: '3',
@@ -473,7 +473,7 @@ console.log(run.run_id, run.status); // "run_abc123" "running"`}
               {
                 icon: Brain,
                 title: 'AI Model Router',
-                desc: 'Routes prompts to 22 models across Anthropic, OpenAI, and Google. Calculates token usage and cost per call in real time.',
+                desc: 'Routes prompts to 25 models across Anthropic, OpenAI, and Google. Calculates token usage and cost per call in real time.',
               },
               {
                 icon: Database,
@@ -576,7 +576,7 @@ console.log(run.run_id, run.status); // "run_abc123" "running"`}
       <section className="space-y-5">
         <h2 className="text-2xl font-semibold text-foreground">Supported AI Models</h2>
         <p className="text-muted-foreground leading-relaxed">
-          Stryda routes prompts to 22 models across three providers. Choose the best model for
+          Stryda routes prompts to 25 models across three providers. Choose the best model for
           each step based on quality, speed, and cost.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

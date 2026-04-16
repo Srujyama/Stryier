@@ -131,7 +131,7 @@ const nodeTypes = [
     bgColor: 'bg-violet-500/10',
     borderColor: 'border-violet-500/20',
     description: 'Sends a prompt to an LLM and returns the raw response text.',
-    details: 'Configure the model (Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro, and 16 more), system prompt, temperature (0.0-2.0), and max tokens. The prompt can reference outputs from upstream nodes via {{node_id.output}} template syntax. Common uses: drafting replies, scoring leads, generating summaries, and any freeform LLM task.',
+    details: 'Configure the model (Claude Opus 4, Sonnet 4.5, GPT-4.1, Gemini 2.5 Pro, and 21 more), system prompt, temperature (0.0-2.0), and max tokens. The prompt can reference outputs from upstream nodes via {{node_id.output}} template syntax. Common uses: drafting replies, scoring leads, generating summaries, and any freeform LLM task.',
     example: `// AI Action: score a lead 1-10
 {
   "type": "ai_action",

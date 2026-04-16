@@ -27,7 +27,7 @@ const FEATURES = [
   {
     icon: Pause, title: 'Mid-Execution Approval Gates',
     desc: 'Pause any AI workflow mid-run for human review. The engine serializes state, notifies reviewers, and waits. Resume exactly where it left off.',
-    bullets: ['Pause at any step — not just deployment, but during execution', 'Full execution context shown to reviewer', 'Notify via Slack, email, or in-app', 'Configurable timeout: auto-approve, auto-reject, or escalate', 'No other governance platform offers this'],
+    bullets: ['Pause at any step — not just deployment, but during execution', 'Full execution context shown to reviewer', 'Notify via Slack, email, or in-app', 'Configurable timeout: auto-approve, auto-reject, or escalate', 'A capability most governance tools lack'],
   },
   {
     icon: Power, title: 'Kill Switches',
@@ -54,7 +54,7 @@ const FEATURES = [
 const CAPS = [
   { icon: Layers, t: 'AI System Registry', d: 'Catalog every AI system. Risk classification. Owner assignment.' },
   { icon: AlertTriangle, t: 'Risk Assessment', d: 'Score systems on bias, privacy, operational, regulatory risk.' },
-  { icon: FileSearch, t: 'Audit Trail', d: 'Immutable logs of every AI decision, approval, and action.' },
+  { icon: FileSearch, t: 'Audit Trail', d: 'Tamper-evident logs of every AI decision, approval, and action.' },
   { icon: Scale, t: 'Compliance Reports', d: 'Generate audit-ready reports for any regulatory framework.' },
   { icon: Eye, t: 'Runtime Monitoring', d: 'See what every agent is doing. PII detection. Content filtering.' },
   { icon: Lock, t: 'Sandbox Mode', d: 'Test governance policies safely before enforcing in production.' },
@@ -73,7 +73,7 @@ export default function FeaturesPage() {
       <section className="fp-hero">
         <R><p className="h-tag">Features</p></R>
         <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>AI governance that actually governs</h1></R>
-        <R d={80}><p className="fp-sub">Runtime enforcement, not just compliance documentation. Five core systems that no other platform offers.</p></R>
+        <R d={80}><p className="fp-sub">Runtime enforcement, not just compliance documentation. Five core governance systems purpose-built for no-code AI stacks.</p></R>
       </section>
 
       {/* Feature rows */}
