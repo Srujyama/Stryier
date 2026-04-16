@@ -13,7 +13,7 @@ from models import (
     ComplianceRequirement, RiskAssessment, AISystemRegistry,
     Approval, BudgetConfig, CostLog, Workflow, Agent, Chatbot,
 )
-from auth import get_current_user
+from auth import get_current_user_or_api_key as get_current_user
 
 logger = logging.getLogger(__name__)
 
