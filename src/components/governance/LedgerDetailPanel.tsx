@@ -29,7 +29,7 @@ interface LedgerDetailPanelProps {
 
 function resultColor(result: LedgerResult) {
   switch (result) {
-    case 'allowed':
+    case 'authorized':
       return { bg: 'var(--stryda-green-bg)', text: 'var(--stryda-green)' };
     case 'denied':
       return { bg: 'var(--stryda-red-bg)', text: 'var(--stryda-red)' };

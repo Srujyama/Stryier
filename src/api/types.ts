@@ -465,10 +465,11 @@ export interface GovernanceAgent {
 
 // ── Governance Ledger ──
 
-export type LedgerResult = 'allowed' | 'denied' | 'escalated' | 'rate_limited' | 'budget_exceeded';
+export type LedgerResult = 'authorized' | 'denied' | 'escalated' | 'rate_limited' | 'budget_exceeded';
 
 export interface LedgerEntry {
   id: string;
+  user_id: string;
   agent_id: string;
   agent_name: string;
   run_id: string;
@@ -476,12 +477,23 @@ export interface LedgerEntry {
   action_type: string;
   action_category: string;
   action_detail: Record<string, unknown>;
+  authorization_result: LedgerResult;
+  authorization_reason: string;
   result: LedgerResult;
+  reason: string;
+  scope_id: string;
   scope_name: string;
+  policy_id: string;
   rule_triggered: string;
   check_duration_ms: number;
   cost: number;
+  cost_usd: number;
+  tokens_used: number;
+  model_used: string;
   duration_ms: number;
+  input_hash: string;
+  output_hash: string;
+  source_platform: string;
   ai_inference?: {
     model: string;
     tokens_in: number;
