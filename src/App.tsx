@@ -59,6 +59,7 @@ const PolicyEngineDocs = lazyLoad(() => import('./pages/docs/PolicyEngine'));
 const ComplianceDocs = lazyLoad(() => import('./pages/docs/ComplianceDocs'));
 const AiRegistryDocs = lazyLoad(() => import('./pages/docs/AiRegistryDocs'));
 const RiskDocs = lazyLoad(() => import('./pages/docs/RiskDocs'));
+const PlatformGuides = lazyLoad(() => import('./pages/docs/PlatformGuides'));
 
 // ── ARCHIVED — do not use until unarchived ──
 // const WorkflowsPage = lazyLoad(() => import('./pages/WorkflowsPage'));
@@ -200,6 +201,7 @@ export default function App() {
               <Route path="compliance" element={<ComplianceDocs />} />
               <Route path="ai-registry" element={<AiRegistryDocs />} />
               <Route path="risk" element={<RiskDocs />} />
+              <Route path="platforms" element={<PlatformGuides />} />
               <Route path="api" element={<APIReference />} />
             </Route>
 
