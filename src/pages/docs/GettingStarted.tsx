@@ -189,7 +189,7 @@ export default function GettingStarted() {
         <p className="text-muted-foreground leading-relaxed">
           Stryda is an AI governance platform with runtime enforcement. While other platforms document
           what your AI policies should be, Stryda enforces them during execution — mid-run approval gates,
-          kill switches, cost controls, and compliance automation. Build workflows, deploy agents, and
+          cost caps, agent pausing, and compliance automation. Build workflows, deploy agents, and
           ensure every AI action is governed, auditable, and cost-controlled.
         </p>
 
@@ -198,14 +198,14 @@ export default function GettingStarted() {
             {
               icon: Shield,
               title: 'Runtime Governance',
-              desc: 'Policies, approval gates, kill switches, sandbox mode',
+              desc: 'Policies, approval gates, cost caps, agent pausing',
               color: 'text-violet-400',
               bg: 'bg-violet-500/10',
             },
             {
               icon: Zap,
               title: 'Compliance Ready',
-              desc: 'EU AI Act, NIST AI RMF, ISO 42001, SOC 2, GDPR compliance tracking',
+              desc: 'EU AI Act, NIST AI RMF, ISO 42001, SOC 2 (export-ready), GDPR compliance tracking',
               color: 'text-blue-400',
               bg: 'bg-blue-500/10',
             },
@@ -483,7 +483,7 @@ console.log(run.run_id, run.status); // "run_abc123" "running"`}
               {
                 icon: Plug,
                 title: 'Integrations Layer',
-                desc: '223 connectors for external services. Webhook inbound/outbound, Slack, email, CRM, cloud storage, and more.',
+                desc: '5 live connectors (Slack, Gmail, Discord, Sheets, Outlook) with 220+ more planned. Webhook inbound/outbound, HTTP requests, and more.',
               },
               {
                 icon: Shield,

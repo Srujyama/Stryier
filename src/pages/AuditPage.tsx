@@ -204,7 +204,7 @@ function exportToPdf(logs: AuditEntry[], stats: AuditStats | null) {
     <div><div class="stat-label">Total Events</div><div class="stat-value">${stats.total}</div></div>
     <div><div class="stat-label">Today</div><div class="stat-value">${stats.today}</div></div>
     <div><div class="stat-label">This Week</div><div class="stat-value">${stats.this_week}</div></div>
-    <div><div class="stat-label">Retention</div><div class="stat-value">${stats.retention_days}d</div></div>
+    <div><div class="stat-label">Retention</div><div class="stat-value">Forever</div></div>
   </div>` : ''}
   <table>
     <thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Name</th><th>User</th><th>IP</th></tr></thead>
@@ -303,17 +303,15 @@ export default function AuditPage() {
       }
 
       if (!isPolling) {
-        // Try fetching premium endpoints -- 403 means no addon
-        const anomalyRes = await fetch(`${backendUrl}/api/audit/anomalies`, { headers });
-        if (anomalyRes.ok) {
-          setHasAddon(true);
-          setAnomalyData(await anomalyRes.json());
+        // All audit features are now available to every user — no addon check needed
+        setHasAddon(true);
+        try {
+          const anomalyRes = await fetch(`${backendUrl}/api/audit/anomalies`, { headers });
+          if (anomalyRes.ok) setAnomalyData(await anomalyRes.json());
 
           const reportRes = await fetch(`${backendUrl}/api/audit/compliance-report?period=month`, { headers });
           if (reportRes.ok) setComplianceReport(await reportRes.json());
-        } else {
-          setHasAddon(false);
-        }
+        } catch { /* non-critical */ }
       }
     } catch (e) {
       if (!isPolling) {
@@ -654,7 +652,7 @@ export default function AuditPage() {
               {hasAddon ? (
                 <div className="flex items-center gap-1">
                   <div className="h-1.5 rounded-full bg-violet-500 w-24" />
-                  <span className="text-[10px] text-muted-foreground">365d premium</span>
+                  <span className="text-[10px] text-muted-foreground">Forever retention</span>
                 </div>
               ) : (
                 <button
@@ -669,7 +667,7 @@ export default function AuditPage() {
         </CardContent>
       </Card>
 
-      {/* ── Security Score Card (premium) ── */}
+      {/* ── Security Score Card  ── */}
       {hasAddon && anomalyData && (
         <Card className={cn('mb-6 overflow-hidden border-0 shadow-lg')}>
           <div className={cn('bg-gradient-to-r p-6', riskBg(anomalyData.risk_score))}>
@@ -715,7 +713,7 @@ export default function AuditPage() {
         </Card>
       )}
 
-      {/* ── Anomaly Alerts Panel (premium) ── */}
+      {/* ── Anomaly Alerts Panel  ── */}
       {hasAddon && visibleAnomalies.length > 0 && (
         <div className="space-y-3 mb-6">
           <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-2">
@@ -787,7 +785,7 @@ export default function AuditPage() {
         </div>
       )}
 
-      {/* ── Export & Compliance Panel (premium or upsell) ── */}
+      {/* ── Export & Compliance Panel  ── */}
       <div className="relative mb-8">
         {!hasAddon && (
           <div className="absolute inset-0 z-10 backdrop-blur-sm bg-background/60 rounded-xl flex flex-col items-center justify-center gap-4 p-6">
@@ -900,7 +898,7 @@ export default function AuditPage() {
         </Card>
       </div>
 
-      {/* ── Compliance Summary (premium or upsell) ── */}
+      {/* ── Compliance Summary  ── */}
       <div className="relative mb-8">
         {!hasAddon && (
           <div className="absolute inset-0 z-10 backdrop-blur-sm bg-background/60 rounded-xl flex items-center justify-center">

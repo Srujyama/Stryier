@@ -413,33 +413,37 @@ export default function DashboardPage() {
       iconBg: 'bg-violet-500/10',
       iconColor: 'text-violet-600 dark:text-violet-400',
       alert: false,
+      link: '/agents',
     },
     {
       label: 'Pending Escalations',
       value: pendingEscalations,
-      sub: pendingEscalations > 0 ? 'require review' : 'all clear',
+      sub: pendingEscalations > 0 ? 'require review \u2192' : 'all clear',
       icon: AlertTriangle,
       iconBg: pendingEscalations > 5 ? 'bg-red-500/10' : pendingEscalations > 0 ? 'bg-amber-500/10' : 'bg-emerald-500/10',
       iconColor: pendingEscalations > 5 ? 'text-red-600 dark:text-red-400' : pendingEscalations > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400',
       alert: pendingEscalations > 0,
+      link: '/approvals',
     },
     {
       label: 'Actions Today',
       value: actionsToday,
-      sub: 'ledger entries today',
+      sub: 'view run history \u2192',
       icon: Activity,
       iconBg: 'bg-blue-500/10',
       iconColor: 'text-blue-600 dark:text-blue-400',
       alert: false,
+      link: '/runs',
     },
     {
       label: 'Cost Today',
       value: formatCost(costToday),
-      sub: dashboard?.budget_utilization != null ? `${(typeof dashboard.budget_utilization === 'number' ? dashboard.budget_utilization : (dashboard.budget_utilization as { utilization_pct?: number })?.utilization_pct ?? 0).toFixed(0)}% of budget` : 'tracked spend',
+      sub: dashboard?.budget_utilization != null ? `${(typeof dashboard.budget_utilization === 'number' ? dashboard.budget_utilization : (dashboard.budget_utilization as { utilization_pct?: number })?.utilization_pct ?? 0).toFixed(0)}% of budget \u2192` : 'view cost details \u2192',
       icon: DollarSign,
       iconBg: 'bg-emerald-500/10',
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       alert: false,
+      link: '/costs',
     },
   ];
 
@@ -478,12 +482,13 @@ export default function DashboardPage() {
           <Card
             key={kpi.label}
             className={cn(
-              'rounded-xl border bg-card hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-default animate-fade-in-up',
+              'rounded-xl border bg-card hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-pointer animate-fade-in-up',
               kpi.alert && pendingEscalations > 5 ? 'border-red-500/50' :
               kpi.alert ? 'border-amber-500/50' :
               'border-border/60',
             )}
             style={{ animationDelay: `${i * 80}ms` }}
+            onClick={() => kpi.link && navigate(kpi.link)}
           >
             <CardContent className="p-4 sm:p-5">
               <div className="flex items-start justify-between mb-3">

@@ -752,14 +752,21 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordSaving, setPasswordSaving] = useState(false);
 
-  // Profile enhancements
-  const [timezone, setTimezone] = useState('America/Los_Angeles');
-  const [notifEmail, setNotifEmail] = useState(true);
-  const [notifInApp, setNotifInApp] = useState(true);
-  const [notifWorkflowRun, setNotifWorkflowRun] = useState(true);
-  const [notifWorkflowFail, setNotifWorkflowFail] = useState(true);
-  const [notifTeamInvite, setNotifTeamInvite] = useState(true);
-  const [notifWeeklyDigest, setNotifWeeklyDigest] = useState(false);
+  // Profile enhancements — load from localStorage
+  const loadPref = <T,>(key: string, fallback: T): T => {
+    try { const v = localStorage.getItem(`stryda-settings-${key}`); return v !== null ? JSON.parse(v) : fallback; } catch { return fallback; }
+  };
+  const savePref = (key: string, value: unknown) => {
+    try { localStorage.setItem(`stryda-settings-${key}`, JSON.stringify(value)); } catch { /* ignore */ }
+  };
+  const [timezone, setTimezone] = useState(() => loadPref('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Los_Angeles'));
+  const [notifEmail, setNotifEmail] = useState(() => loadPref('notif-email', true));
+  const [notifInApp, setNotifInApp] = useState(() => loadPref('notif-inapp', true));
+  const [notifWorkflowRun, setNotifWorkflowRun] = useState(() => loadPref('notif-workflow-run', true));
+  const [notifWorkflowFail, setNotifWorkflowFail] = useState(() => loadPref('notif-workflow-fail', true));
+  const [notifTeamInvite, setNotifTeamInvite] = useState(() => loadPref('notif-team-invite', true));
+  const [notifWeeklyDigest, setNotifWeeklyDigest] = useState(() => loadPref('notif-weekly-digest', false));
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(user?.photoURL || null);
 
   // API Keys
   const [anthropicKey, setAnthropicKey] = useState('');
@@ -948,13 +955,31 @@ export default function SettingsPage() {
             <CardHeader><CardTitle>Profile Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-4 mb-4">
-                {/* Avatar with upload placeholder */}
+                {/* Avatar with upload */}
                 <div className="relative group">
-                  <div className="w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center text-xl font-bold text-primary">
-                    {(profileName || 'U')[0].toUpperCase()}
-                  </div>
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="Avatar" className="w-16 h-16 rounded-full object-cover border-2 border-primary/20" />
+                  ) : (
+                    <div className="w-16 h-16 rounded-full bg-primary/10 border-2 border-primary/20 flex items-center justify-center text-xl font-bold text-primary">
+                      {(profileName || 'U')[0].toUpperCase()}
+                    </div>
+                  )}
                   <button
-                    onClick={() => showToast('success', 'Avatar upload coming soon')}
+                    onClick={() => {
+                      const input = document.createElement('input');
+                      input.type = 'file';
+                      input.accept = 'image/*';
+                      input.onchange = (e) => {
+                        const file = (e.target as HTMLInputElement).files?.[0];
+                        if (file) {
+                          if (file.size > 2 * 1024 * 1024) { showToast('error', 'Image must be under 2MB'); return; }
+                          const reader = new FileReader();
+                          reader.onload = () => { setAvatarUrl(reader.result as string); showToast('success', 'Avatar updated'); };
+                          reader.readAsDataURL(file);
+                        }
+                      };
+                      input.click();
+                    }}
                     aria-label="Upload avatar"
                     className="absolute inset-0 w-16 h-16 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                   >
@@ -967,7 +992,7 @@ export default function SettingsPage() {
                   {user?.isGuest && <Badge variant="warning" className="mt-1">Guest</Badge>}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="settings-display-name" className="text-xs text-muted-foreground mb-1 block">Display Name</label>
                   <Input id="settings-display-name" value={profileName} onChange={e => setProfileName(e.target.value)} aria-label="Display name" />
@@ -992,7 +1017,7 @@ export default function SettingsPage() {
             <CardContent>
               <select
                 value={timezone}
-                onChange={e => { setTimezone(e.target.value); showToast('success', `Timezone set to ${e.target.value}`); }}
+                onChange={e => { setTimezone(e.target.value); savePref('timezone', e.target.value); showToast('success', `Timezone set to ${e.target.value}`); }}
                 aria-label="Timezone"
                 className="flex h-9 w-full max-w-xs rounded-md border border-border bg-background px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
               >
@@ -1019,14 +1044,14 @@ export default function SettingsPage() {
                       <p className="text-sm">Email notifications</p>
                       <p className="text-xs text-muted-foreground">Receive notifications via email</p>
                     </div>
-                    <ToggleSwitch enabled={notifEmail} onToggle={() => setNotifEmail(!notifEmail)} label="Toggle email notifications" />
+                    <ToggleSwitch enabled={notifEmail} onToggle={() => { const v = !notifEmail; setNotifEmail(v); savePref('notif-email', v); showToast('success', v ? 'Email notifications enabled' : 'Email notifications disabled'); }} label="Toggle email notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">In-app notifications</p>
                       <p className="text-xs text-muted-foreground">Show notifications within the app</p>
                     </div>
-                    <ToggleSwitch enabled={notifInApp} onToggle={() => setNotifInApp(!notifInApp)} label="Toggle in-app notifications" />
+                    <ToggleSwitch enabled={notifInApp} onToggle={() => { const v = !notifInApp; setNotifInApp(v); savePref('notif-inapp', v); showToast('success', v ? 'In-app notifications enabled' : 'In-app notifications disabled'); }} label="Toggle in-app notifications" />
                   </div>
                 </div>
               </div>
@@ -1042,28 +1067,28 @@ export default function SettingsPage() {
                       <p className="text-sm">Workflow runs</p>
                       <p className="text-xs text-muted-foreground">Notify when a workflow completes</p>
                     </div>
-                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => setNotifWorkflowRun(!notifWorkflowRun)} label="Toggle workflow run notifications" />
+                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => { const v = !notifWorkflowRun; setNotifWorkflowRun(v); savePref('notif-workflow-run', v); }} label="Toggle workflow run notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">Workflow failures</p>
                       <p className="text-xs text-muted-foreground">Alert when a workflow fails or errors</p>
                     </div>
-                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => setNotifWorkflowFail(!notifWorkflowFail)} label="Toggle workflow failure alerts" />
+                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => { const v = !notifWorkflowFail; setNotifWorkflowFail(v); savePref('notif-workflow-fail', v); }} label="Toggle workflow failure alerts" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">Team invitations</p>
                       <p className="text-xs text-muted-foreground">Notify when someone joins the team</p>
                     </div>
-                    <ToggleSwitch enabled={notifTeamInvite} onToggle={() => setNotifTeamInvite(!notifTeamInvite)} label="Toggle team invitation notifications" />
+                    <ToggleSwitch enabled={notifTeamInvite} onToggle={() => { const v = !notifTeamInvite; setNotifTeamInvite(v); savePref('notif-team-invite', v); }} label="Toggle team invitation notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm">Weekly digest</p>
                       <p className="text-xs text-muted-foreground">Weekly summary of workflow activity</p>
                     </div>
-                    <ToggleSwitch enabled={notifWeeklyDigest} onToggle={() => setNotifWeeklyDigest(!notifWeeklyDigest)} label="Toggle weekly digest" />
+                    <ToggleSwitch enabled={notifWeeklyDigest} onToggle={() => { const v = !notifWeeklyDigest; setNotifWeeklyDigest(v); savePref('notif-weekly-digest', v); }} label="Toggle weekly digest" />
                   </div>
                 </div>
               </div>
@@ -1086,7 +1111,7 @@ export default function SettingsPage() {
             )}>
               <CardContent className="space-y-3 pt-0">
                 <Input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" aria-label="Current password" />
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (min 8)" aria-label="New password" />
                   <Input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" aria-label="Confirm new password" />
                 </div>

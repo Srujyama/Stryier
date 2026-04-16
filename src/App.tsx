@@ -79,8 +79,8 @@ const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPa
 
 function Spinner() {
   return (
-    <div className="flex items-center justify-center h-screen bg-[#050508]">
-      <div className="w-8 h-8 border-2 border-zinc-500 border-t-transparent rounded-full animate-spin" />
+    <div className="flex items-center justify-center h-screen bg-background">
+      <div className="w-8 h-8 border-2 border-muted-foreground/30 border-t-primary rounded-full animate-spin" />
     </div>
   );
 }

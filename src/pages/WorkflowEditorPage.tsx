@@ -60,7 +60,7 @@ interface ApprovalStep {
 
 type GovernanceTab = 'versions' | 'policy' | 'approvals';
 
-const COMPLIANCE_OPTIONS = ['GDPR', 'HIPAA', 'SOX', 'PCI-DSS', 'FERPA'];
+const COMPLIANCE_OPTIONS = ['GDPR', 'SOX', 'PCI-DSS', 'FERPA', 'EU AI Act'];
 const ROLE_OPTIONS = ['admin', 'owner', 'reviewer', 'security', 'compliance'];
 const TIMEOUT_ACTIONS = ['approve', 'reject', 'escalate'];
 

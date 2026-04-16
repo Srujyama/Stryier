@@ -70,7 +70,13 @@ export default function ConnectionsSetupPage() {
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<'success' | 'fail' | 'waiting' | null>(null);
   const [verifyMessage, setVerifyMessage] = useState('');
-  const [discoveredAgents, setDiscoveredAgents] = useState<string[]>([]);
+  const [discoveredAgents, setDiscoveredAgents] = useState<{ id: string; name: string; status: string; description: string }[]>([]);
+  // Platform credential inputs
+  const [apiKey, setApiKey] = useState('');
+  const [n8nBaseUrl, setN8nBaseUrl] = useState('');
+  const [makeZone, setMakeZone] = useState('us1');
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
 
   const fetchInstructions = useCallback(async (p: Platform) => {
     setLoading(true);
@@ -105,9 +111,18 @@ export default function ConnectionsSetupPage() {
       // First ensure a connection exists
       let connectionId = instructions?.connection_id;
       if (!connectionId) {
+        const config: Record<string, unknown> = { setup_wizard: true };
+        if (platform === 'n8n' && n8nBaseUrl) config.base_url = n8nBaseUrl;
+        if (platform === 'make') config.zone = makeZone;
         const connData = await authedFetch<{ connection?: { id: string }; id?: string }>(
           `/api/governance/connections/${platform}`,
-          { method: 'POST', body: JSON.stringify({ config: { setup_wizard: true } }) }
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              access_token: apiKey || undefined,
+              config,
+            }),
+          }
         );
         connectionId = connData?.connection?.id || connData?.id || null;
       }
@@ -262,6 +277,61 @@ export default function ConnectionsSetupPage() {
                         {copied ? <Check size={12} /> : <Copy size={12} />}
                       </Button>
                     </div>
+                  </CardContent>
+                </Card>
+
+                {/* API Key + Platform Config */}
+                <Card className="bg-card border-border">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm text-foreground">Platform API Key</CardTitle>
+                    <CardDescription className="text-xs text-muted-foreground">
+                      {platform === 'elevenlabs'
+                        ? 'Enter your ElevenLabs API key (found in Profile Settings) to discover your agents and voices.'
+                        : platform === 'n8n'
+                        ? 'Enter your n8n API key and instance URL to discover workflows and pull run history.'
+                        : platform === 'make'
+                        ? 'Enter your Make API token (found in Profile > API) to discover scenarios.'
+                        : `Enter your ${platformInfo?.name || ''} API key to automatically discover agents and sync run data.`}
+                      {' '}This is optional — webhook governance works without it.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div>
+                      <label className="text-xs font-medium text-muted-foreground mb-1 block">API Key / Token</label>
+                      <input
+                        type="password"
+                        value={apiKey}
+                        onChange={e => setApiKey(e.target.value)}
+                        placeholder={platform === 'elevenlabs' ? 'xi-xxxxxxxxxxxx' : platform === 'make' ? 'your-make-api-token' : 'your-api-key'}
+                        className="w-full px-3 py-2 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                      />
+                    </div>
+                    {platform === 'n8n' && (
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground mb-1 block">n8n Instance URL</label>
+                        <input
+                          type="url"
+                          value={n8nBaseUrl}
+                          onChange={e => setN8nBaseUrl(e.target.value)}
+                          placeholder="https://your-n8n-instance.com"
+                          className="w-full px-3 py-2 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                        />
+                      </div>
+                    )}
+                    {platform === 'make' && (
+                      <div>
+                        <label className="text-xs font-medium text-muted-foreground mb-1 block">Make Zone</label>
+                        <select
+                          value={makeZone}
+                          onChange={e => setMakeZone(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-muted border border-border rounded-lg text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                        >
+                          <option value="us1">US (us1.make.com)</option>
+                          <option value="eu1">EU (eu1.make.com)</option>
+                          <option value="eu2">EU2 (eu2.make.com)</option>
+                        </select>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
 
@@ -434,6 +504,62 @@ export default function ConnectionsSetupPage() {
                       Your {platformInfo?.name} account is connected to Stryda governance.
                     </p>
                   </div>
+
+                  {/* Discover Agents button */}
+                  {apiKey && (
+                    <div className="pt-2">
+                      <Button
+                        onClick={async () => {
+                          if (!instructions?.connection_id) return;
+                          setSyncing(true);
+                          setSyncMessage('');
+                          try {
+                            const syncData = await authedFetch<{
+                              agents_discovered: number;
+                              agents_created: number;
+                              total_agents: number;
+                              warning?: string;
+                              api_error?: string;
+                            }>(`/api/governance/connections/${instructions.connection_id}/sync`, { method: 'POST' });
+                            if (syncData.api_error) {
+                              setSyncMessage(`API error: ${syncData.api_error}`);
+                            } else if (syncData.agents_discovered === 0) {
+                              setSyncMessage(syncData.warning || `No agents found on ${platformInfo?.name}. Make sure your API key has access to list workflows.`);
+                            } else {
+                              setSyncMessage(`Found ${syncData.agents_discovered} agents (${syncData.agents_created} new)`);
+                              // Load discovered agents
+                              try {
+                                const agentsData = await authedFetch<{ agents: { id: string; name: string; status: string; description: string }[] }>(
+                                  `/api/governance/connections/${instructions.connection_id}/agents`
+                                );
+                                setDiscoveredAgents(agentsData.agents || []);
+                              } catch { /* non-critical */ }
+                            }
+                          } catch (err) {
+                            setSyncMessage((err as Error).message || 'Sync failed');
+                          } finally {
+                            setSyncing(false);
+                          }
+                        }}
+                        disabled={syncing}
+                        variant="outline"
+                      >
+                        {syncing ? (
+                          <><Loader2 size={14} className="animate-spin mr-1.5" /> Discovering agents...</>
+                        ) : (
+                          <><RefreshCw size={14} className="mr-1.5" /> Discover Agents from {platformInfo?.name}</>
+                        )}
+                      </Button>
+                      {syncMessage && (
+                        <p className="text-xs text-muted-foreground mt-2">{syncMessage}</p>
+                      )}
+                    </div>
+                  )}
+                  {!apiKey && (
+                    <p className="text-xs text-muted-foreground">
+                      Add an API key during setup to automatically discover your {platformInfo?.name} agents.
+                    </p>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -442,7 +568,7 @@ export default function ConnectionsSetupPage() {
             {discoveredAgents.length > 0 && (
               <Card className="bg-card border-border">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm text-foreground">Discovered Agents</CardTitle>
+                  <CardTitle className="text-sm text-foreground">Discovered Agents ({discoveredAgents.length})</CardTitle>
                   <CardDescription className="text-xs text-muted-foreground">
                     These automations were detected. They have been assigned the default governance scope.
                   </CardDescription>
@@ -450,19 +576,23 @@ export default function ConnectionsSetupPage() {
                 <CardContent>
                   <div className="space-y-2">
                     {discoveredAgents.map(agent => (
-                      <div key={agent} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-zinc-950/50">
+                      <div key={agent.id} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-muted/30">
                         <div
                           className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                           style={{ background: `${platformInfo?.color}12`, color: platformInfo?.color }}
                         >
-                          {platformInfo?.icon ? <Zap size={14} /> : <Globe size={14} />}
+                          <Zap size={14} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm text-foreground truncate">{agent}</div>
-                          <div className="text-xs text-muted-foreground">{platformInfo?.name} automation</div>
+                          <div className="text-sm text-foreground truncate">{agent.name}</div>
+                          <div className="text-xs text-muted-foreground">{agent.description || `${platformInfo?.name} automation`}</div>
                         </div>
-                        <Badge variant="outline" className="border-emerald-500/30 text-emerald-400 text-[10px]">
-                          Governed
+                        <Badge variant="outline" className={
+                          agent.status === 'active'
+                            ? 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[10px]'
+                            : 'border-amber-500/30 text-amber-600 dark:text-amber-400 text-[10px]'
+                        }>
+                          {agent.status === 'active' ? 'Active' : 'Paused'}
                         </Badge>
                       </div>
                     ))}

@@ -170,7 +170,7 @@ async def ledger_stats(
 
     # By source platform
     by_platform = {}
-    for platform in ("zapier", "make", "n8n", "api", "manual"):
+    for platform in ("zapier", "make", "n8n", "gumloop", "elevenlabs", "api", "manual"):
         count = (await db.execute(
             select(func.count(AccountabilityLedger.id)).where(
                 and_(base, AccountabilityLedger.source_platform == platform)

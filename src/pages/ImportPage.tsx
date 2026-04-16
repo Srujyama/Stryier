@@ -13,7 +13,7 @@ import { Textarea } from '../components/ui/textarea';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-type ImportSource = 'zapier' | 'n8n' | 'stryda';
+type ImportSource = 'zapier' | 'n8n' | 'make' | 'gumloop' | 'elevenlabs' | 'stryda';
 
 interface PreviewNode {
   original_name: string;
@@ -72,11 +72,50 @@ const SOURCES: { key: ImportSource; label: string; description: string; tagline:
     ],
   },
   {
+    key: 'make',
+    label: 'Make',
+    description: 'Import Make scenarios exported as JSON. Supports most module types.',
+    tagline: 'Migrate your Make scenarios with module mapping.',
+    color: 'text-violet-400',
+    exportSteps: [
+      'Open your scenario in the Make editor',
+      'Click the three-dot menu (⋯) at the bottom',
+      'Select "Export Blueprint"',
+      'Upload the downloaded .json file here',
+    ],
+  },
+  {
+    key: 'gumloop',
+    label: 'Gumloop',
+    description: 'Import Gumloop AI automation flows exported as JSON.',
+    tagline: 'Bring your Gumloop AI flows into Stryda governance.',
+    color: 'text-emerald-400',
+    exportSteps: [
+      'Open your flow in the Gumloop editor',
+      'Click the export or download option',
+      'Save the .json file to your computer',
+      'Upload the downloaded .json file here',
+    ],
+  },
+  {
+    key: 'elevenlabs',
+    label: 'ElevenLabs',
+    description: 'Import ElevenLabs agent configurations for voice synthesis governance.',
+    tagline: 'Govern your ElevenLabs voice agents with Stryda.',
+    color: 'text-blue-400',
+    exportSteps: [
+      'Go to your ElevenLabs agent settings',
+      'Export the agent configuration as JSON',
+      'Save the .json file to your computer',
+      'Upload the downloaded .json file here',
+    ],
+  },
+  {
     key: 'stryda',
     label: 'Stryda',
     description: 'Import a Stryda workflow backup to restore or clone across accounts.',
     tagline: 'Restore from a Stryda export or move between environments.',
-    color: 'text-violet-400',
+    color: 'text-zinc-400',
     exportSteps: [
       'Open the workflow you want to export',
       'Click the ⋯ menu → "Export as JSON"',
