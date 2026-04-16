@@ -38,6 +38,10 @@ window.addEventListener('unhandledrejection', (e) => {
 // Clear the reload flag after successful load
 sessionStorage.removeItem('chunk_reload');
 
+// Remove server-rendered SEO content after React mounts (prevents duplicate content)
+const ssrContent = document.getElementById('ssr-content');
+if (ssrContent) ssrContent.remove();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

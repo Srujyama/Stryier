@@ -406,23 +406,27 @@ if STATIC_DIR.exists():
             return FileResponse(str(file_path))
 
         # SPA fallback — index.html for client-side routing
-        # Inject PostHog key into the HTML so it's configurable via env vars
+        # Inject SEO meta tags, pre-rendered content, and PostHog key
         import json as _json
         from config import POSTHOG_API_KEY
+        from seo import inject_seo
+        from fastapi.responses import HTMLResponse
+
+        html_path = STATIC_DIR / "index.html"
+        html_content = html_path.read_text()
+
+        # Inject route-specific SEO content (meta tags + crawler-visible HTML)
+        route_path = f"/{full_path}" if full_path else "/"
+        html_content = inject_seo(html_content, route_path)
+
+        # Inject PostHog analytics key
         if POSTHOG_API_KEY:
-            html_path = STATIC_DIR / "index.html"
-            html_content = html_path.read_text()
             html_content = html_content.replace(
                 "if (window.POSTHOG_KEY)",
                 f"window.POSTHOG_KEY={_json.dumps(POSTHOG_API_KEY)}; if (window.POSTHOG_KEY)"
             )
-            from fastapi.responses import HTMLResponse
-            return HTMLResponse(html_content, headers={"Cache-Control": "no-cache"})
 
-        return FileResponse(
-            str(STATIC_DIR / "index.html"),
-            headers={"Cache-Control": "no-cache"},
-        )
+        return HTMLResponse(html_content, headers={"Cache-Control": "no-cache"})
 
 
 if __name__ == "__main__":
