@@ -124,7 +124,7 @@ function tierStyle(tier: ReputationTier): { bg: string; text: string; label: str
 
 function resultBadgeStyle(result: LedgerResult) {
   switch (result) {
-    case 'allowed':
+    case 'authorized':
       return { bg: 'var(--stryda-green-bg)', text: 'var(--stryda-green)' };
     case 'denied':
       return { bg: 'var(--stryda-red-bg)', text: 'var(--stryda-red)' };
@@ -241,7 +241,13 @@ export default function AgentDetailPage() {
       authedFetch<GovernanceEscalation[] | { items: GovernanceEscalation[] }>(`/api/governance/escalations?agent_id=${id}`).catch(() => []),
     ]).then(([agentData, ledgerData, escalationData]) => {
       setAgent(agentData);
-      setLedger(Array.isArray(ledgerData) ? ledgerData : (ledgerData as { items: LedgerEntry[] })?.items ?? []);
+      const rawLedger = Array.isArray(ledgerData) ? ledgerData : (ledgerData as { items: LedgerEntry[] })?.items ?? [];
+      setLedger(rawLedger.map((e: LedgerEntry) => ({
+        ...e,
+        result: e.result ?? e.authorization_result ?? 'denied',
+        reason: e.reason ?? e.authorization_reason ?? '',
+        cost: e.cost ?? e.cost_usd ?? 0,
+      } as LedgerEntry)));
       setEscalations(Array.isArray(escalationData) ? escalationData : (escalationData as { items: GovernanceEscalation[] })?.items ?? []);
     }).catch((err) => {
       setError(err instanceof Error ? err.message : 'Failed to load agent details');
@@ -543,7 +549,7 @@ export default function AgentDetailPage() {
                   }}
                 >
                   <option value="all">All Results</option>
-                  <option value="allowed">Allowed</option>
+                  <option value="authorized">Allowed</option>
                   <option value="denied">Denied</option>
                   <option value="escalated">Escalated</option>
                   <option value="rate_limited">Rate Limited</option>
