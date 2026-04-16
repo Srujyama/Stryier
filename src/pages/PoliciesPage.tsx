@@ -10,6 +10,7 @@ import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 
 /* ── Types ── */
 
@@ -98,6 +99,7 @@ function CreatePolicyModal({ onClose, onCreated }: { onClose: () => void; onCrea
         }),
       });
       if (res && !res.error) {
+        toast({ title: 'Policy created', description: name.trim(), variant: 'success' });
         onCreated();
         onClose();
       } else {
@@ -111,15 +113,15 @@ function CreatePolicyModal({ onClose, onCreated }: { onClose: () => void; onCrea
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="create-policy-title">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
       <div className="relative bg-card border border-border rounded-2xl shadow-xl w-full max-w-lg mx-4 p-6 space-y-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Create Policy</h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground"><X size={18} /></button>
+          <h2 id="create-policy-title" className="text-lg font-semibold">Create Policy</h2>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground" aria-label="Close dialog"><X size={18} /></button>
         </div>
 
-        {error && <p className="text-sm text-red-500 bg-red-500/10 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-500 bg-red-500/10 rounded-lg px-3 py-2">{error}</p>}
 
         <div className="space-y-4">
           <div>
@@ -206,8 +208,10 @@ export default function PoliciesPage() {
     try {
       await authedFetch(`/api/governance/policies/${id}`, { method: 'DELETE' });
       setPolicies(prev => prev.filter(p => p.id !== id));
+      toast({ title: 'Policy deleted', variant: 'default' });
     } catch (e) {
       console.error('Failed to delete policy:', e);
+      toast({ title: 'Failed to delete policy', variant: 'destructive' });
     }
   };
 
@@ -219,8 +223,10 @@ export default function PoliciesPage() {
         body: JSON.stringify({ status: newStatus }),
       });
       setPolicies(prev => prev.map(p => p.id === policy.id ? { ...p, status: newStatus } : p));
+      toast({ title: `Policy ${newStatus === 'active' ? 'enabled' : 'disabled'}`, variant: newStatus === 'active' ? 'success' : 'default' });
     } catch (e) {
       console.error('Failed to update policy:', e);
+      toast({ title: 'Failed to update policy', variant: 'destructive' });
     }
   };
 

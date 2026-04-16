@@ -218,7 +218,7 @@ export default function BillingPage() {
 
     // Dashboard stats
     api.dashboard.get().then(stats => {
-      setUsageStats({ workflows: stats.total_workflows, runsThisMonth: stats.total_runs, teamMembers: 1 });
+      setUsageStats({ workflows: stats?.total_workflows ?? 0, runsThisMonth: stats?.total_runs ?? 0, teamMembers: 1 });
     }).catch((err) => {
       addFetchError('usage', err);
     });

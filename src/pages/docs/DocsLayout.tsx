@@ -53,32 +53,26 @@ const sidebarSections: SidebarSection[] = [
     title: 'Governance',
     items: [
       { to: '/docs/policy-engine', label: 'Policy Engine', icon: Shield },
-      { to: '/docs/workflow-builder', label: 'Workflows & Policies', icon: Blocks },
-      { to: '/docs/human-in-the-loop', label: 'Approval Gates', icon: UserCheck },
-      { to: '/docs/cost-control', label: 'Cost Governance', icon: DollarSign },
-      { to: '/docs/memory', label: 'Agent Memory', icon: Brain },
+      { to: '/docs/ai-registry', label: 'AI System Registry', icon: Layers },
+      { to: '/docs/risk', label: 'Risk Assessment', icon: FileText },
     ],
   },
   {
     title: 'Compliance',
     items: [
       { to: '/docs/compliance', label: 'Compliance Frameworks', icon: Shield },
-      { to: '/docs/ai-registry', label: 'AI System Registry', icon: Layers },
-      { to: '/docs/risk', label: 'Risk Assessment', icon: FileText },
     ],
   },
   {
     title: 'Platforms',
     items: [
-      { to: '/docs/platforms', label: 'Zapier, n8n, Make, ElevenLabs, Gumloop', icon: Plug },
+      { to: '/docs/platforms', label: 'Zapier, n8n, Make & More', icon: Plug },
     ],
   },
   {
     title: 'Reference',
     items: [
       { to: '/docs/api', label: 'API Reference', icon: Code2 },
-      { to: '/docs/integrations', label: 'Integrations', icon: Plug },
-      { to: '/docs/templates', label: 'Templates', icon: LayoutTemplate },
     ],
   },
 ];

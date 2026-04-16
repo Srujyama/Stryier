@@ -140,7 +140,8 @@ export function guardDemo(actionLabel?: string): boolean {
     'pause workflows': 'Create a free account to pause and resume workflows.',
   };
 
-  const msg = messages[actionLabel] || `Sign up to ${actionLabel}. The demo lets you explore but this feature requires an account.`;
+  const safeLabel = (actionLabel || '').replace(/[<>"'&]/g, '');
+  const msg = messages[actionLabel] || `Sign up to ${safeLabel}. The demo lets you explore but this feature requires an account.`;
 
   if (typeof window !== 'undefined') {
     const existing = document.getElementById('demo-guard-toast');
@@ -158,10 +159,15 @@ export function guardDemo(actionLabel?: string): boolean {
       box-shadow: 0 8px 24px rgba(0,0,0,0.3);
       max-width: 440px; line-height: 1.5;
     `;
-    toast.innerHTML = `
-      <span style="color: var(--color-muted-foreground, #a1a1aa)">${msg}</span>
-      <a href="/login" style="color: #8b5cf6; font-weight:500; text-decoration:none; white-space:nowrap; border: 1px solid rgba(139,92,246,0.3); padding: 6px 14px; border-radius: 8px; font-size: 12px;">Sign Up Free</a>
-    `;
+    const msgSpan = document.createElement('span');
+    msgSpan.style.color = 'var(--color-muted-foreground, #a1a1aa)';
+    msgSpan.textContent = msg;
+    const signUpLink = document.createElement('a');
+    signUpLink.href = '/login';
+    signUpLink.textContent = 'Sign Up Free';
+    signUpLink.style.cssText = 'color: #8b5cf6; font-weight:500; text-decoration:none; white-space:nowrap; border: 1px solid rgba(139,92,246,0.3); padding: 6px 14px; border-radius: 8px; font-size: 12px;';
+    toast.appendChild(msgSpan);
+    toast.appendChild(signUpLink);
 
     if (!document.getElementById('demo-guard-styles')) {
       const style = document.createElement('style');

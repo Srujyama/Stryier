@@ -216,13 +216,14 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     try {
       const result = await signInAnonymously(auth);
+      clearTimeout(safetyTimer);
       log('guestLogin', 'signInAnonymously returned:', result.user.uid, 'isAnonymous:', result.user.isAnonymous);
       // onAuthStateChanged will set user and clear loading
     } catch (e: unknown) {
+      clearTimeout(safetyTimer);
       const msg = friendlyAuthError(e);
       log('guestLogin', 'ERROR:', msg, e);
       set({ error: msg, loading: false });
-      clearTimeout(safetyTimer);
     }
   },
 

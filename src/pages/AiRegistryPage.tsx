@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
+import { toast } from '../hooks/useToast';
 
 /* ── Types ── */
 
@@ -64,6 +65,7 @@ function RegisterModal({ onClose, onCreated }: { onClose: () => void; onCreated:
           status: 'active',
         }),
       });
+      toast({ title: 'AI system registered', description: name.trim(), variant: 'success' });
       onCreated();
       onClose();
     } catch (e) {
@@ -150,8 +152,10 @@ export default function AiRegistryPage() {
     try {
       await authedFetch(`/api/governance/registry/${id}`, { method: 'DELETE' });
       setSystems(prev => prev.filter(s => s.id !== id));
+      toast({ title: 'AI system removed', variant: 'default' });
     } catch (e) {
       console.error('Failed to delete system:', e);
+      toast({ title: 'Failed to remove system', variant: 'destructive' });
     }
   };
 

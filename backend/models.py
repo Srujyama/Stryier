@@ -142,6 +142,7 @@ class Approval(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     run_id: Mapped[str] = mapped_column(String(36), ForeignKey("workflow_runs.id"), nullable=False)
     node_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    node_label: Mapped[str] = mapped_column(String(255), default="")
     reason: Mapped[str] = mapped_column(String(50), nullable=False)
     context_data: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(50), default="pending")
@@ -398,7 +399,7 @@ class ChatbotConversation(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     chatbot_id: Mapped[str] = mapped_column(String(36), ForeignKey("chatbots.id"), nullable=False)
     session_id: Mapped[str] = mapped_column(String(100), nullable=False)
-    messages: Mapped[dict] = mapped_column(JSON, default=list)
+    messages: Mapped[list] = mapped_column(JSON, default=list)
     visitor_info: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(20), default="active")
     total_tokens: Mapped[int] = mapped_column(Integer, default=0)
@@ -452,8 +453,8 @@ class Agent(Base):
     instructions: Mapped[str] = mapped_column(Text, default="")
     model: Mapped[str] = mapped_column(String(100), default="claude-sonnet-4-20250514")
     # Tool access
-    allowed_integrations: Mapped[dict] = mapped_column(JSON, default=list)
-    allowed_actions: Mapped[dict] = mapped_column(JSON, default=list)
+    allowed_integrations: Mapped[list] = mapped_column(JSON, default=list)
+    allowed_actions: Mapped[list] = mapped_column(JSON, default=list)
     # Guardrails
     require_approval: Mapped[bool] = mapped_column(Boolean, default=False)
     max_actions_per_run: Mapped[int] = mapped_column(Integer, default=10)
@@ -466,9 +467,9 @@ class Agent(Base):
     # Governance
     guardrails_config: Mapped[dict] = mapped_column(JSON, default=dict)  # {pii_detection, pii_action, content_filter_keywords, ...}
     sandbox_mode: Mapped[bool] = mapped_column(Boolean, default=False)
-    permission_scopes: Mapped[dict] = mapped_column(JSON, default=list)  # ["slack:read", "slack:write", "gmail:send"]
+    permission_scopes: Mapped[list] = mapped_column(JSON, default=list)  # ["slack:read", "slack:write", "gmail:send"]
     kill_switch: Mapped[bool] = mapped_column(Boolean, default=False)
-    dangerous_action_approval: Mapped[dict] = mapped_column(JSON, default=list)  # ["gmail:send", "http_request"]
+    dangerous_action_approval: Mapped[list] = mapped_column(JSON, default=list)  # ["gmail:send", "http_request"]
     # Reputation system
     compliance_score: Mapped[int] = mapped_column(Integer, default=100)
     reputation_tier: Mapped[str] = mapped_column(String(20), default="new")  # new, established, trusted, verified, certified
@@ -491,7 +492,7 @@ class AgentRun(Base):
     trigger: Mapped[str] = mapped_column(String(20), default="manual")
     input_data: Mapped[dict] = mapped_column(JSON, default=dict)
     output: Mapped[dict] = mapped_column(JSON, default=dict)
-    steps: Mapped[dict] = mapped_column(JSON, default=list)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
     total_steps: Mapped[int] = mapped_column(Integer, default=0)
     total_tokens: Mapped[int] = mapped_column(Integer, default=0)
     total_cost: Mapped[float] = mapped_column(Float, default=0.0)
@@ -569,8 +570,8 @@ class Table(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), default="Untitled Table")
     description: Mapped[str] = mapped_column(Text, default="")
-    fields: Mapped[dict] = mapped_column(JSON, default=list)  # [{id, name, type, required, default}]
-    views: Mapped[dict] = mapped_column(JSON, default=list)   # [{id, name, filters, sort, hidden_fields}]
+    fields: Mapped[list] = mapped_column(JSON, default=list)  # [{id, name, type, required, default}]
+    views: Mapped[list] = mapped_column(JSON, default=list)   # [{id, name, filters, sort, hidden_fields}]
     record_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
@@ -602,7 +603,7 @@ class Form(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), default="Untitled Form")
     description: Mapped[str] = mapped_column(Text, default="")
-    fields: Mapped[dict] = mapped_column(JSON, default=list)  # [{id, label, type, required, options, placeholder}]
+    fields: Mapped[list] = mapped_column(JSON, default=list)  # [{id, label, type, required, options, placeholder}]
     # Appearance
     primary_color: Mapped[str] = mapped_column(String(10), default="#7C3AED")
     submit_text: Mapped[str] = mapped_column(String(100), default="Submit")
@@ -879,7 +880,7 @@ class Dashboard(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), default="Untitled Dashboard")
     description: Mapped[str] = mapped_column(Text, default="")
-    layout: Mapped[dict] = mapped_column(JSON, default=list)  # array of widget positions
+    layout: Mapped[list] = mapped_column(JSON, default=list)  # array of widget positions
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     is_shared: Mapped[bool] = mapped_column(Boolean, default=False)
     share_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
@@ -923,10 +924,10 @@ class StoredFile(Base):
     storage_path: Mapped[str] = mapped_column(Text, nullable=False)
     folder: Mapped[str] = mapped_column(String(255), default="/")
     description: Mapped[str] = mapped_column(Text, default="")
-    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
     public_url: Mapped[str] = mapped_column(String(500), default="")
-    referenced_by: Mapped[dict] = mapped_column(JSON, default=list)  # [{type: "workflow"|"agent"|"chatbot"|"knowledge", id: str}]
+    referenced_by: Mapped[list] = mapped_column(JSON, default=list)  # [{type: "workflow"|"agent"|"chatbot"|"knowledge", id: str}]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -964,7 +965,7 @@ class CrmCompany(Base):
     logo_url: Mapped[str] = mapped_column(String(500), default="")
     address: Mapped[dict] = mapped_column(JSON, default=dict)
     custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
-    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -994,7 +995,7 @@ class CrmContact(Base):
     source: Mapped[str] = mapped_column(String(20), default="manual")  # manual, form, chatbot, import, workflow
     source_id: Mapped[str] = mapped_column(String(36), default="")
     custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
-    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
     last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
@@ -1027,7 +1028,7 @@ class CrmDeal(Base):
     actual_close_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     assigned_to: Mapped[str] = mapped_column(String(255), default="")
     custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
-    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -1065,7 +1066,7 @@ class CrmPipeline(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    stages: Mapped[dict] = mapped_column(JSON, default=list)  # [{id, name, color, probability}]
+    stages: Mapped[list] = mapped_column(JSON, default=list)  # [{id, name, color, probability}]
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -1090,7 +1091,7 @@ class KnowledgePage(Base):
     icon: Mapped[str] = mapped_column(String(10), default="")
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
-    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -1214,7 +1215,7 @@ class SchedulingPage(Base):
     embed_id: Mapped[str] = mapped_column(String(20), unique=True, default=lambda: "sp_" + new_id()[:12])
     connected_workflow_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("workflows.id"), nullable=True)
     connected_calendar_integration_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("integrations.id"), nullable=True)
-    custom_fields: Mapped[dict] = mapped_column(JSON, default=list)  # extra fields to collect [{id, label, type, required}]
+    custom_fields: Mapped[list] = mapped_column(JSON, default=list)  # extra fields to collect [{id, label, type, required}]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -1270,11 +1271,11 @@ class MarketplaceListing(Base):
     long_description: Mapped[str] = mapped_column(Text, default="")
     icon: Mapped[str] = mapped_column(String(50), default="")
     category: Mapped[str] = mapped_column(String(50), default="operations")  # marketing, sales, support, operations, hr, finance, dev
-    tags: Mapped[dict] = mapped_column(JSON, default=list)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
     pricing_type: Mapped[str] = mapped_column(String(20), default="free")  # free, one_time, subscription
     price_cents: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(3), default="USD")
-    screenshots: Mapped[dict] = mapped_column(JSON, default=list)  # list of URLs
+    screenshots: Mapped[list] = mapped_column(JSON, default=list)  # list of URLs
     demo_url: Mapped[str] = mapped_column(String(500), default="")
     documentation: Mapped[str] = mapped_column(Text, default="")
     version: Mapped[str] = mapped_column(String(20), default="1.0.0")
@@ -1512,7 +1513,7 @@ class AuthorizationScope(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
-    rules: Mapped[dict] = mapped_column(JSON, default=list)
+    rules: Mapped[list] = mapped_column(JSON, default=list)
     # rules format: [
     #   { "action_type": "crm_read", "permission": "auto_approve" },
     #   { "action_type": "email_send", "permission": "require_approval" },
@@ -1549,11 +1550,11 @@ class Escalation(Base):
     decision_notes: Mapped[str] = mapped_column(Text, default="")
     execution_state: Mapped[dict] = mapped_column(JSON, default=dict)  # serialized state for resume
     notification_sent: Mapped[bool] = mapped_column(Boolean, default=False)
-    notification_channels: Mapped[dict] = mapped_column(JSON, default=list)  # ["slack", "email"]
+    notification_channels: Mapped[list] = mapped_column(JSON, default=list)  # ["slack", "email"]
     # Multi-approver support (Compliance plan)
     required_approvals: Mapped[int] = mapped_column(Integer, default=1)  # how many unique approvers needed
     current_approvals: Mapped[int] = mapped_column(Integer, default=0)  # how many have approved so far
-    approval_chain: Mapped[dict] = mapped_column(JSON, default=list)  # [{email, decided_at, notes}]
+    approval_chain: Mapped[list] = mapped_column(JSON, default=list)  # [{email, decided_at, notes}]
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Database,
   Search,
@@ -30,6 +30,7 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
+import { toast } from '../hooks/useToast';
 import { useApi } from '../api/useApi';
 import type { MemoryOut, MemoryInsights } from '../api/client';
 import { Button } from '../components/ui/button';
@@ -215,6 +216,7 @@ export default function MemoryPage() {
       setNewType('user');
       setNewWorkflow('');
       setShowAdd(false);
+      toast({ title: 'Memory added', variant: 'success' });
       await fetchMemories();
     } catch (e) {
       setAddError((e as Error).message || 'Failed to add memory');
@@ -231,25 +233,30 @@ export default function MemoryPage() {
     setConfirmDeleteId(null);
     try {
       await api.memory.delete(id);
+      toast({ title: 'Memory deleted', variant: 'default' });
       api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); setError(prev => prev || 'Failed to refresh stats'); });
     } catch (e) {
       setMemories(prev);
       setError(`Failed to delete memory: ${(e as Error).message || 'Unknown error'}`);
+      toast({ title: 'Failed to delete memory', variant: 'destructive' });
     }
   };
 
   const handleBulkDelete = async () => {
     if (!guardDemo('delete memories')) return;
     if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
     const prev = [...memories];
     setMemories(m => m.filter(x => !selectedIds.has(x.id)));
     try {
       await Promise.all([...selectedIds].map(id => api.memory.delete(id)));
       setSelectedIds(new Set());
+      toast({ title: `${count} ${count === 1 ? 'memory' : 'memories'} deleted`, variant: 'default' });
       api.memory.stats().then(s => setStats(s as typeof stats)).catch((e: Error) => { if (import.meta.env.DEV) console.error('[Memory] stats:', e); setError(prev => prev || 'Failed to refresh stats'); });
     } catch (e) {
       setMemories(prev);
       setError(`Failed to delete ${selectedIds.size} memories: ${(e as Error).message || 'Unknown error'}`);
+      toast({ title: 'Bulk delete failed', variant: 'destructive' });
     }
   };
 
@@ -405,14 +412,14 @@ export default function MemoryPage() {
       }).filter((m): m is MemoryOut => m !== null)
     : memories;
 
-  const displayMemories = [...unsortedMemories].sort((a, b) => {
+  const displayMemories = useMemo(() => [...unsortedMemories].sort((a, b) => {
     switch (sortBy) {
       case 'oldest': return (a.created_at || '').localeCompare(b.created_at || '');
       case 'relevance': return (b.relevance ?? 0) - (a.relevance ?? 0);
       case 'content_length': return (b.content?.length ?? 0) - (a.content?.length ?? 0);
       default: return (b.created_at || '').localeCompare(a.created_at || '');
     }
-  });
+  }), [unsortedMemories, sortBy]);
 
   /* ── Pagination ──────────────────────────────────────────── */
   const totalPages = Math.max(1, Math.ceil(displayMemories.length / PAGE_SIZE));
@@ -424,9 +431,10 @@ export default function MemoryPage() {
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
 
   useEffect(() => {
-    const lastTag = newTags.split(',').pop()?.trim().toLowerCase() || '';
+    const parts = newTags.split(',').map(s => s.trim());
+    const lastTag = (parts[parts.length - 1] || '').toLowerCase();
     if (lastTag.length > 0) {
-      const matches = existingTags.filter(t => t.toLowerCase().includes(lastTag) && !newTags.split(',').map(s => s.trim()).includes(t));
+      const matches = existingTags.filter(t => t.toLowerCase().includes(lastTag) && !parts.includes(t));
       setTagSuggestions(matches.slice(0, 5));
       setShowTagSuggestions(matches.length > 0);
     } else {

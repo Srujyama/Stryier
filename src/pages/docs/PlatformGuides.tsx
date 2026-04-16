@@ -33,8 +33,8 @@ export default function PlatformGuides() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight mb-3">Platform Integration Guides</h1>
         <p className="text-muted-foreground leading-relaxed">
-          How to connect Zapier, n8n, Make, ElevenLabs, and Gumloop to Stryda so every agent action
-          is governed, logged, and retained forever.
+          Connect any platform to Stryda with a single webhook URL. No API keys, no OAuth, no developer accounts.
+          Every agent action is governed, logged, and retained forever.
         </p>
       </div>
 
@@ -52,33 +52,40 @@ export default function PlatformGuides() {
       <section id="how-it-works" className="space-y-4 scroll-mt-20">
         <h2 className="text-xl font-semibold">How it works</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Stryda integrates with external platforms in two ways:
+          Your platform calls Stryda. Not the other way around. No API keys. No OAuth. No developer accounts.
+          Just a webhook URL.
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="border border-border rounded-lg p-4">
-            <h3 className="text-sm font-semibold mb-2">1. Webhook governance (real-time)</h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Your workflow calls Stryda's webhook before executing an action. Stryda evaluates
-              the action against your scopes and policies, and returns <strong>AUTHORIZED</strong>,
-              <strong> ESCALATED</strong>, or <strong>DENIED</strong> in under 100ms. Your workflow
-              only proceeds if authorized.
-            </p>
-          </div>
-          <div className="border border-border rounded-lg p-4">
-            <h3 className="text-sm font-semibold mb-2">2. API sync (discovery + history)</h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Stryda calls your platform's API to discover agents/workflows and pull run history.
-              This requires an API key. Discovered agents appear in your Data Explorer and can be
-              assigned governance scopes.
-            </p>
-          </div>
-        </div>
         <div className="border border-border rounded-lg p-4 bg-muted/30">
+          <h3 className="text-sm font-semibold mb-2">The webhook is the integration</h3>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            <strong className="text-foreground">Both work together.</strong> Webhook governance gives
-            you real-time enforcement. API sync gives you visibility into what exists on the platform
-            and what happened historically. You can use one or both.
+            Your Zap or workflow runs. Before it takes any action, it sends a POST request to your
+            Stryda webhook URL. Stryda receives it, checks it against your authorization scopes, and
+            returns <strong>AUTHORIZED</strong>, <strong>ESCALATED</strong>, or <strong>DENIED</strong> in
+            under 100ms. Your workflow reads the response and either continues or stops.
           </p>
+          <p className="text-xs text-muted-foreground leading-relaxed mt-2">
+            Think of it like a bouncer at a door. The bouncer doesn't have a key to your house.
+            People come to the bouncer, the bouncer checks their name against the list, and either
+            lets them through or turns them away. The bouncer never goes anywhere.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="border border-primary/20 rounded-lg p-4 bg-primary/5">
+            <h3 className="text-sm font-semibold mb-2">Webhook governance (the core product)</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Go to <strong>Platforms</strong>, pick your platform, get your webhook URL. Paste it into
+              a webhook step in your automation tool. That single URL is the entire integration.
+              Works with Zapier, n8n, Make, Gumloop, and ElevenLabs. No API key needed.
+            </p>
+          </div>
+          <div className="border border-border rounded-lg p-4">
+            <h3 className="text-sm font-semibold mb-2">API sync (optional bonus)</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Optionally add an API key to let Stryda auto-discover your agents and workflows.
+              This saves you from manually tracking which automations exist. Without it, you just
+              add the webhook step to each workflow yourself. Same governance, same enforcement.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -94,9 +101,10 @@ export default function PlatformGuides() {
           <p className="text-sm text-muted-foreground leading-relaxed">
             Add a "Webhooks by Zapier" action step before any consequential action in your Zap.
             This step calls Stryda, gets a governance decision, and the next step only runs if authorized.
+            No API key needed — just your webhook URL.
           </p>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link> and connect Zapier. Copy your webhook URL.</li>
+            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select Zapier, and copy your webhook URL.</li>
             <li>In your Zap, add a <strong>Webhooks by Zapier &gt; POST</strong> action before the step you want to govern.</li>
             <li>Set the URL to your Stryda webhook URL.</li>
             <li>Set Payload Type to JSON. Map these fields:</li>
@@ -127,10 +135,12 @@ export default function PlatformGuides() {
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">Discovering Zaps via API</h3>
+          <h3 className="text-base font-semibold">Optional: Auto-discover Zaps via API</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Add your Zapier API key during connection setup. Stryda calls <code className="bg-muted px-1 rounded">api.zapier.com/v2/zaps</code> to
-            discover all your Zaps and their status. Each discovered Zap can be assigned a governance scope.
+            Optionally add your Zapier API key during setup to let Stryda auto-discover your Zaps.
+            Stryda calls <code className="bg-muted px-1 rounded">api.zapier.com/v2/zaps</code> to
+            find all your Zaps and their status. This is a convenience feature — without it you simply
+            add the webhook step to each Zap manually. Same governance either way.
           </p>
         </div>
       </PlatformSection>
@@ -145,8 +155,7 @@ export default function PlatformGuides() {
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, connect n8n. Enter your <strong>n8n API key</strong> and <strong>instance URL</strong> (e.g. <code className="bg-muted px-1 rounded">https://your-n8n.example.com</code>).</li>
-            <li>Copy your webhook URL.</li>
+            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select n8n, and copy your webhook URL. No API key needed.</li>
             <li>In your n8n workflow, add an <strong>HTTP Request</strong> node before any AI action node.</li>
             <li>Set Method: POST, URL: your Stryda webhook URL.</li>
             <li>Body Content Type: JSON. Body:</li>
@@ -190,11 +199,12 @@ return [{ json: response }];`} />
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">Discovering workflows via API</h3>
+          <h3 className="text-base font-semibold">Optional: Auto-discover workflows via API</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            With your API key and instance URL configured, Stryda calls <code className="bg-muted px-1 rounded">/api/v1/workflows</code> to
-            discover all workflows with node counts and status. Execution history is pulled
-            via <code className="bg-muted px-1 rounded">/api/v1/executions</code>.
+            Optionally add your n8n API key and instance URL to let Stryda auto-discover your workflows.
+            Stryda calls <code className="bg-muted px-1 rounded">/api/v1/workflows</code> to
+            find all workflows with node counts and status. Without it, just add the HTTP Request node
+            to each workflow manually.
           </p>
         </div>
       </PlatformSection>
@@ -209,8 +219,7 @@ return [{ json: response }];`} />
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, connect Make. Select your zone (US or EU). Enter your Make API token (found in Profile &gt; API).</li>
-            <li>Copy your webhook URL.</li>
+            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select Make, choose your region, and copy your webhook URL. No API key needed.</li>
             <li>In your scenario, add an <strong>HTTP &gt; Make a request</strong> module before your AI action module.</li>
             <li>URL: your Stryda webhook URL. Method: POST. Body type: Raw, Content type: JSON.</li>
           </ol>
@@ -233,11 +242,11 @@ return [{ json: response }];`} />
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">Discovering scenarios via API</h3>
+          <h3 className="text-base font-semibold">Optional: Auto-discover scenarios via API</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Stryda calls <code className="bg-muted px-1 rounded">{'<zone>.make.com/api/v2/scenarios'}</code> to discover your scenarios.
-            Execution logs are pulled via <code className="bg-muted px-1 rounded">/api/v2/scenarios/{'{id}'}/logs</code> with
-            operations count, duration, and error details.
+            Optionally add your Make API token to let Stryda auto-discover your scenarios.
+            Stryda calls <code className="bg-muted px-1 rounded">{'<zone>.make.com/api/v2/scenarios'}</code> to find them.
+            Without it, just add the HTTP module to each scenario manually.
           </p>
         </div>
       </PlatformSection>
@@ -252,8 +261,7 @@ return [{ json: response }];`} />
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, connect ElevenLabs. Enter your <strong>xi-api-key</strong> (found in Profile Settings).</li>
-            <li>Copy your webhook URL.</li>
+            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select ElevenLabs, and copy your webhook URL. No API key needed.</li>
             <li>In your application code, call Stryda's webhook before each ElevenLabs API call:</li>
           </ol>
           <CodeBlock title="ElevenLabs pre-check (Python)" code={`import requests
@@ -280,9 +288,9 @@ audio = elevenlabs.generate(text=text, voice="Rachel")`} />
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">What Stryda discovers</h3>
+          <h3 className="text-base font-semibold">Optional: Auto-discover with API key</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            With your API key, Stryda discovers:
+            Optionally add your xi-api-key to let Stryda auto-discover your ElevenLabs resources:
           </p>
           <ul className="text-sm text-muted-foreground space-y-1 list-disc list-inside">
             <li><strong>Conversational AI agents</strong> via <code className="bg-muted px-1 rounded">/v1/convai/agents</code> -- name, language, voice config</li>
@@ -302,8 +310,7 @@ audio = elevenlabs.generate(text=text, voice="Rachel")`} />
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, connect Gumloop. Enter your API key.</li>
-            <li>Copy your webhook URL.</li>
+            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select Gumloop, and copy your webhook URL. No API key needed.</li>
             <li>In your Gumloop flow, add an <strong>HTTP Request</strong> node before any AI action node.</li>
             <li>Method: POST. URL: your Stryda webhook URL. Body (JSON):</li>
           </ol>
@@ -325,11 +332,10 @@ audio = elevenlabs.generate(text=text, voice="Rachel")`} />
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">API discovery</h3>
+          <h3 className="text-base font-semibold">Optional: Auto-discover flows via API</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Stryda calls <code className="bg-muted px-1 rounded">/api/v1/flows</code> to discover your flows and
-            <code className="bg-muted px-1 rounded"> /api/v1/flows/{'{id}'}/runs</code> for execution history.
-            Gumloop's API is evolving -- if an endpoint isn't available yet, Stryda falls back gracefully.
+            Optionally add your Gumloop API key to let Stryda auto-discover your flows.
+            Without it, just add the HTTP Request node to each flow manually.
           </p>
         </div>
       </PlatformSection>

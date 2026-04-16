@@ -168,7 +168,15 @@ async def approval_stats(
         .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
         .where(Workflow.user_id == user.id)
     )
-    row = (await db.execute(base)).one()
+    row = (await db.execute(base)).one_or_none()
+    if row is None:
+        return {
+            "total_pending": 0,
+            "total_decided": 0,
+            "avg_response_time_minutes": 0.0,
+            "approval_rate_percent": 0.0,
+            "overdue_count": 0,
+        }
     total_pending = row.total_pending
     total_decided = row.total_decided
     total_approved = row.total_approved
@@ -335,11 +343,16 @@ async def decide_approval(
 
     # Check if our update actually changed anything (idempotency check)
     if update_result.rowcount == 0:
-        # Someone else got there first
-        await db.refresh(approval)
+        # Someone else got there first — re-fetch from DB to get current state
+        fresh_result = await db.execute(
+            select(Approval).where(Approval.id == approval_id)
+        )
+        fresh_approval = fresh_result.scalar_one_or_none()
+        current_status = fresh_approval.status if fresh_approval else "unknown"
+        decided_by = fresh_approval.decided_by if fresh_approval else "unknown"
         raise HTTPException(
             status_code=400,
-            detail=f"Approval was already {approval.status} (concurrent decision)"
+            detail=f"Approval was already {current_status} by {decided_by} (concurrent decision)"
         )
 
     # Refresh to get updated state

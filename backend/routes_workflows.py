@@ -402,7 +402,7 @@ async def _run_in_background(run_id: str):
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
         except Exception:
-            logger.warning("Failed to persist run failure status for run in workflow %s", workflow_id, exc_info=True)
+            logger.warning("Failed to persist run failure status for run %s", run_id, exc_info=True)
 
 
 @router.get("/{workflow_id}/runs")
