@@ -52,6 +52,7 @@ const sidebarSections: SidebarSection[] = [
   {
     title: 'Governance',
     items: [
+      { to: '/docs/policy-engine', label: 'Policy Engine', icon: Shield },
       { to: '/docs/workflow-builder', label: 'Workflows & Policies', icon: Blocks },
       { to: '/docs/human-in-the-loop', label: 'Approval Gates', icon: UserCheck },
       { to: '/docs/cost-control', label: 'Cost Governance', icon: DollarSign },
@@ -59,10 +60,18 @@ const sidebarSections: SidebarSection[] = [
     ],
   },
   {
+    title: 'Compliance',
+    items: [
+      { to: '/docs/compliance', label: 'Compliance Frameworks', icon: Shield },
+      { to: '/docs/ai-registry', label: 'AI System Registry', icon: Layers },
+      { to: '/docs/risk', label: 'Risk Assessment', icon: FileText },
+    ],
+  },
+  {
     title: 'Reference',
     items: [
       { to: '/docs/api', label: 'API Reference', icon: Code2 },
-      { to: '/docs/integrations', label: 'Integrations', icon: Plug, badge: '223' },
+      { to: '/docs/integrations', label: 'Integrations', icon: Plug },
       { to: '/docs/templates', label: 'Templates', icon: LayoutTemplate },
     ],
   },

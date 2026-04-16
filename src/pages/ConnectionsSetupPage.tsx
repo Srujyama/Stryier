@@ -28,7 +28,14 @@ const PLATFORMS: { id: Platform; name: string; icon: React.ReactNode; color: str
     name: 'Zapier',
     icon: <Zap size={28} />,
     color: '#FF4A00',
-    desc: 'Connect your Zaps to Stryda governance. Add a webhook action before critical steps.',
+    desc: 'Govern Zaps (full enforcement via webhook step) and Zapier Agents (tool-call integration).',
+  },
+  {
+    id: 'n8n',
+    name: 'n8n',
+    icon: <GitBranch size={28} />,
+    color: '#EA4B71',
+    desc: 'Best integration. HTTP Request node + pause-and-resume escalation callbacks.',
   },
   {
     id: 'make',
@@ -38,25 +45,18 @@ const PLATFORMS: { id: Platform; name: string; icon: React.ReactNode; color: str
     desc: 'Add an HTTP module to your Make scenarios for governance evaluation.',
   },
   {
-    id: 'n8n',
-    name: 'n8n',
-    icon: <GitBranch size={28} />,
-    color: '#EA4B71',
-    desc: 'Add an HTTP Request node in your n8n workflows for policy enforcement.',
-  },
-  {
     id: 'gumloop',
     name: 'Gumloop',
     icon: <Workflow size={28} />,
     color: '#3B82F6',
-    desc: 'Add governance to your Gumloop AI automation flows with an HTTP Request node.',
+    desc: 'Govern your Gumloop AI automation flows with an HTTP Request node.',
   },
   {
     id: 'elevenlabs',
     name: 'ElevenLabs',
     icon: <Mic size={28} />,
     color: '#000000',
-    desc: 'Govern voice synthesis and text-to-speech actions from your ElevenLabs agents.',
+    desc: 'Govern voice synthesis and conversational AI agents from ElevenLabs.',
   },
 ];
 

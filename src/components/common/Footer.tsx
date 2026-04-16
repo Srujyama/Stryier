@@ -14,10 +14,10 @@ const footerLinks = [
   {
     title: 'Platform',
     links: [
-      { label: 'Policy Engine', to: '/features#policy-engine' },
-      { label: 'Compliance', to: '/features#compliance-frameworks' },
-      { label: 'AI Registry', to: '/features#ai-system-registry' },
-      { label: 'Risk Assessment', to: '/features#risk-assessment' },
+      { label: 'Policy Engine', to: '/docs/policy-engine' },
+      { label: 'Compliance', to: '/docs/compliance' },
+      { label: 'AI Registry', to: '/docs/ai-registry' },
+      { label: 'Risk Assessment', to: '/docs/risk' },
     ],
   },
   {

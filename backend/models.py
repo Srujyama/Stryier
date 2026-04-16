@@ -850,13 +850,12 @@ class AuditLog(Base):
 # Base plans: free, cloud (pay per task), self_hosted ($10/mo)
 # Add-ons unlock premium features on top of any plan
 PLAN_LIMITS = {
-    "free":        {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3,  "memory_entries": 50,   "audit_retention_days": 7,    "semantic_search": False},
-    "cloud":       {"tasks_per_month": 99999, "workflows": 999, "team_members": 1,  "chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 200,  "audit_retention_days": 30,   "semantic_search": False},
+    "free":        {"tasks_per_month": 100,   "workflows": 5,   "team_members": 1,  "chatbots": 1,  "agents": 1,  "tables": 3,  "forms": 3,  "ai_models": 3,  "memory_entries": 50,   "audit_retention_days": -1,   "semantic_search": False},
+    "cloud":       {"tasks_per_month": 99999, "workflows": 999, "team_members": 1,  "chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 200,  "audit_retention_days": -1,   "semantic_search": False},
     "self_hosted":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": -1,   "semantic_search": False},
     "enterprise":  {"tasks_per_month": 99999, "workflows": 999, "team_members": 999,"chatbots": 999,"agents": 999,"tables": 999,"forms": 999,"ai_models": 22, "memory_entries": 99999,"audit_retention_days": -1,   "semantic_search": True},
 }
-# audit_retention_days: 7 (free), 30 (cloud/starter), 365 (governance), 1095 (compliance), -1 (self_hosted/enterprise = forever).
-# Governed by governance plan tier. Retention enforcement runs via /api/audit/enforce-retention.
+# audit_retention_days = -1 means forever. All data retained indefinitely for every plan.
 
 # Add-on features — each unlocks on top of the base plan
 ADDON_FEATURES = {
@@ -1681,6 +1680,79 @@ class AgencyApplication(Base):
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     message: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, contacted, approved, rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Data Lake — stores every piece of agent run data from all platforms ──
+
+
+class AgentDataLake(Base):
+    """Comprehensive data lake for all agent activity across platforms.
+
+    Every run, step, input, output, error, and metric from Zapier, Make, n8n,
+    Gumloop, and ElevenLabs is stored here for safe-keeping.
+    """
+    __tablename__ = "agent_data_lake"
+    __table_args__ = (
+        Index("ix_datalake_user_id", "user_id"),
+        Index("ix_datalake_agent_id", "agent_id"),
+        Index("ix_datalake_platform", "platform"),
+        Index("ix_datalake_event_type", "event_type"),
+        Index("ix_datalake_created_at", "created_at"),
+        Index("ix_datalake_external_run_id", "external_run_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)  # DiscoveredAgent or Agent ID
+    connection_id: Mapped[str] = mapped_column(String(36), default="")  # PlatformConnection ID
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n, gumloop, elevenlabs
+    external_run_id: Mapped[str] = mapped_column(String(200), default="")  # Platform's run/execution ID
+    external_agent_id: Mapped[str] = mapped_column(String(200), default="")  # Zap ID, scenario ID, etc.
+
+    # Event classification
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    # run_started, run_completed, run_failed, step_executed, action_authorized,
+    # action_denied, action_escalated, error_occurred, cost_logged, webhook_received
+
+    # Run-level data
+    run_status: Mapped[str] = mapped_column(String(20), default="")  # running, completed, failed, paused
+    run_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    run_completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    run_duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    total_steps: Mapped[int] = mapped_column(Integer, default=0)
+
+    # Step-level data
+    step_number: Mapped[int] = mapped_column(Integer, default=0)
+    step_name: Mapped[str] = mapped_column(String(255), default="")
+    action_type: Mapped[str] = mapped_column(String(100), default="")
+
+    # Full input/output capture
+    input_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    output_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    error_data: Mapped[dict] = mapped_column(JSON, default=dict)  # error message, stack trace, category
+
+    # Cost and token tracking
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    model_used: Mapped[str] = mapped_column(String(100), default="")
+
+    # Governance decision (if any)
+    governance_result: Mapped[str] = mapped_column(String(20), default="")  # authorized, denied, escalated, ""
+    governance_reason: Mapped[str] = mapped_column(Text, default="")
+    ledger_entry_id: Mapped[str] = mapped_column(String(36), default="")  # Link to AccountabilityLedger
+    scope_id: Mapped[str] = mapped_column(String(36), default="")
+
+    # Metadata and raw platform payload
+    raw_payload: Mapped[dict] = mapped_column(JSON, default=dict)  # Full raw webhook/API response
+    metadata_: Mapped[dict] = mapped_column("metadata", JSON, default=dict)  # Tags, labels, custom fields
+    ip_address: Mapped[str] = mapped_column(String(45), default="")
+    user_agent: Mapped[str] = mapped_column(String(500), default="")
+
+    # Integrity
+    data_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of input+output for tamper detection
+
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

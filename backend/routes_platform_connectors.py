@@ -490,32 +490,62 @@ async def pull_agent_runs(
         logger.error(f"Pull runs failed for {conn.platform} agent {agent.external_id}: {e}")
         return {"error": str(e)[:200], "runs_imported": 0}
 
-    # Import runs as ledger entries for governance tracking
+    # Import runs as ledger entries + data lake for full storage
+    from models import AgentDataLake
+    import hashlib as _hashlib, json as _json
+
     imported = 0
     for run_data in runs:
-        # Check for duplicate by external_id in action_detail
         ext_id = run_data.get("external_id", "")
+        run_status = run_data.get("status", "unknown")
+        run_detail = {
+            "external_run_id": ext_id,
+            "steps": run_data.get("steps", 0),
+            "error": run_data.get("error"),
+            "started_at": run_data.get("started_at"),
+            "completed_at": run_data.get("completed_at"),
+            "metadata": run_data.get("metadata", {}),
+        }
 
         ledger_entry = AccountabilityLedger(
             id=new_id(),
             user_id=user.id,
             agent_id=agent.external_id,
             agent_name=agent.name,
-            action_type=f"platform_run_{run_data.get('status', 'unknown')}",
-            action_detail={
-                "external_run_id": ext_id,
-                "steps": run_data.get("steps", 0),
-                "error": run_data.get("error"),
-                "started_at": run_data.get("started_at"),
-                "completed_at": run_data.get("completed_at"),
-                "metadata": run_data.get("metadata", {}),
-            },
+            action_type=f"platform_run_{run_status}",
+            action_detail=run_detail,
             authorization_result="authorized",
             authorization_reason=f"Imported from {conn.platform} run history",
             cost_usd=run_data.get("cost_estimate", 0.0),
             source_platform=conn.platform,
         )
         db.add(ledger_entry)
+
+        # Store full run data in data lake
+        lake_hash = _hashlib.sha256(
+            _json.dumps(run_data, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        lake_entry = AgentDataLake(
+            id=new_id(),
+            user_id=user.id,
+            agent_id=agent.id,
+            connection_id=connection_id,
+            platform=conn.platform,
+            external_run_id=ext_id,
+            external_agent_id=agent.external_id,
+            event_type="run_completed" if run_status == "completed" else f"run_{run_status}",
+            run_status=run_status,
+            run_started_at=datetime.fromisoformat(run_data["started_at"]) if run_data.get("started_at") else None,
+            run_completed_at=datetime.fromisoformat(run_data["completed_at"]) if run_data.get("completed_at") else None,
+            total_steps=run_data.get("steps", 0),
+            input_data=run_detail,
+            output_data=run_data.get("metadata", {}),
+            error_data={"error": run_data.get("error")} if run_data.get("error") else {},
+            cost_usd=run_data.get("cost_estimate", 0.0),
+            raw_payload=run_data,
+            data_hash=lake_hash,
+        )
+        db.add(lake_entry)
         imported += 1
 
     # Update agent stats
@@ -661,64 +691,134 @@ async def get_setup_instructions(
     connection_id = conn.id if conn else None
 
     if platform == "zapier":
+        if not conn:
+            return {
+                "platform": "zapier",
+                "connection_id": None,
+                "connected": False,
+                "error": "Connect your Zapier account first. Enter your Zapier API key above to generate a real webhook URL.",
+                "steps": ["1. Enter your Zapier API key above and click Connect to get your webhook URL."],
+                "webhook_url": "",
+                "webhook_secret": "",
+            }
+
         return {
             "platform": "zapier",
             "connection_id": connection_id,
-            "connected": conn is not None,
-            "steps": [
-                "1. Connect Zapier above to generate your unique webhook URL",
-                "2. In your Zap, add a 'Webhooks by Zapier' action step before any AI action",
-                "3. Choose 'POST' as the action event",
-                "4. Set the URL to the webhook URL below",
-                "5. Set Payload Type to 'JSON'",
-                "6. Map your Zap data fields to the payload structure shown below",
-                "7. The webhook will return AUTHORIZED, ESCALATED, or DENIED",
-                "8. Add a Filter step: only continue if result = 'authorized'",
-            ],
+            "connected": True,
             "webhook_url": webhook_url,
             "webhook_secret": webhook_secret,
-            "example_payload": {
-                "agent_id": "{{zap_id}}",
-                "action_type": "email_send",
-                "action_detail": {
-                    "to": "{{email}}",
-                    "subject": "{{subject}}",
-                    "body_preview": "{{body_preview}}",
+
+            # ── For Zaps (linear workflows) — full enforcement ──
+            "zaps": {
+                "integration_mode": "webhook_step",
+                "coverage": "full",
+                "description": "Zaps follow a fixed trigger→action sequence. Insert a Stryda webhook step before any action to get real-time governance enforcement.",
+                "steps": [
+                    "1. Open your Zap in the Zapier editor",
+                    "2. Add a 'Webhooks by Zapier' action step BEFORE any action you want governed",
+                    "3. Choose 'POST' as the action event",
+                    f"4. Set the URL to: {webhook_url}",
+                    "5. Set Payload Type to 'JSON'",
+                    "6. Map your Zap data fields to the payload (see example below)",
+                    "7. Add a Filter step after the webhook: only continue if result = 'authorized'",
+                    "8. If result is 'escalated' or 'denied', the Zap stops — a human reviews in Stryda",
+                ],
+                "example_payload": {
+                    "agent_id": "{{zap_id}}",
+                    "action_type": "email_send",
+                    "action_detail": {
+                        "to": "{{email}}",
+                        "subject": "{{subject}}",
+                        "body_preview": "{{body_preview}}",
+                    },
+                    "cost_estimate": 0.01,
+                    "source_platform": "zapier",
                 },
-                "cost_estimate": 0.01,
-                "source_platform": "zapier",
+                "example_filter": {
+                    "field": "{{webhook_response__result}}",
+                    "condition": "Text exactly matches",
+                    "value": "authorized",
+                },
+                "code_snippet": (
+                    "// Zapier Code step (alternative to Webhooks action)\n"
+                    "const response = await fetch('" + webhook_url + "', {\n"
+                    "  method: 'POST',\n"
+                    "  headers: {\n"
+                    "    'Content-Type': 'application/json',\n"
+                    "    'X-Webhook-Secret': '" + webhook_secret + "'\n"
+                    "  },\n"
+                    "  body: JSON.stringify({\n"
+                    "    agent_id: inputData.zap_id,\n"
+                    "    action_type: inputData.action_type || 'api_call',\n"
+                    "    action_detail: { description: inputData.description },\n"
+                    "    cost_estimate: parseFloat(inputData.cost || '0.01'),\n"
+                    "    source_platform: 'zapier'\n"
+                    "  })\n"
+                    "});\n"
+                    "const result = await response.json();\n"
+                    "if (result.result !== 'authorized') {\n"
+                    "  throw new Error(`Action ${result.result}: ${result.reason}`);\n"
+                    "}\n"
+                    "return result;"
+                ),
             },
-            "example_filter": {
-                "field": "{{webhook_response__result}}",
-                "condition": "Text exactly matches",
-                "value": "authorized",
+
+            # ── For Zapier Agents (autonomous) — tool-call integration ──
+            "zapier_agents": {
+                "integration_mode": "tool_call",
+                "coverage": "partial",
+                "description": (
+                    "Zapier Agents are autonomous — they reason and decide actions dynamically at runtime. "
+                    "You cannot insert a webhook step into their decision loop like you can with Zaps. "
+                    "Instead, configure the agent to call Stryda as an external tool before any consequential action."
+                ),
+                "steps": [
+                    "1. Open your Zapier Agent configuration",
+                    "2. Add a custom tool / HTTP action to the agent's available tools",
+                    f"3. Set the tool URL to: {webhook_url}",
+                    "4. Set the tool method to POST with JSON body",
+                    "5. In the agent's system prompt, add this instruction:",
+                    '   "Before sending any email, modifying any record, touching financial data, or taking any action '
+                    'that could affect real systems, you MUST call the Stryda governance tool first. '
+                    'Send the action_type and action_detail. Only proceed if the result is authorized. '
+                    'If the result is escalated or denied, stop and tell the user why."',
+                    "6. Test the agent — it should call Stryda before consequential actions",
+                ],
+                "limitations": [
+                    "Relies on the agent following its system prompt instructions",
+                    "The agent could skip the governance check if it reasons around the instruction",
+                    "This is middleware integration, not enforced infrastructure",
+                    "For mission-critical governance, use Zaps instead of Zapier Agents",
+                ],
+                "system_prompt_snippet": (
+                    "GOVERNANCE RULE: Before taking ANY action that modifies external systems "
+                    "(sending emails, updating CRM records, processing payments, deleting data, "
+                    "or calling external APIs), you MUST first call the Stryda governance tool.\n\n"
+                    "Send a POST request to " + webhook_url + " with:\n"
+                    '{"agent_id": "YOUR_AGENT_ID", "action_type": "the_action", '
+                    '"action_detail": {"description": "what you are about to do"}, '
+                    '"cost_estimate": 0.01, "source_platform": "zapier_agent"}\n\n'
+                    "Check the response:\n"
+                    "- If result is 'authorized': proceed with the action\n"
+                    "- If result is 'escalated': STOP and tell the user a human needs to approve this\n"
+                    "- If result is 'denied': STOP and tell the user why the action was blocked"
+                ),
             },
-            "zapier_template_url": "https://zapier.com/shared/stryda-governance-check",
-            "code_snippet": (
-                "// Zapier Code step (alternative to Webhooks action)\n"
-                "const response = await fetch('" + webhook_url + "', {\n"
-                "  method: 'POST',\n"
-                "  headers: {\n"
-                "    'Content-Type': 'application/json',\n"
-                "    'X-Webhook-Secret': '" + webhook_secret + "'\n"
-                "  },\n"
-                "  body: JSON.stringify({\n"
-                "    agent_id: inputData.zap_id,\n"
-                "    action_type: inputData.action_type || 'api_call',\n"
-                "    action_detail: { description: inputData.description },\n"
-                "    cost_estimate: parseFloat(inputData.cost || '0.01'),\n"
-                "    source_platform: 'zapier'\n"
-                "  })\n"
-                "});\n"
-                "const result = await response.json();\n"
-                "if (result.result !== 'authorized') {\n"
-                "  throw new Error(`Action ${result.result}: ${result.reason}`);\n"
-                "}\n"
-                "return result;"
-            ),
         }
 
     elif platform == "make":
+        if not conn:
+            return {
+                "platform": "make",
+                "connection_id": None,
+                "connected": False,
+                "error": "Connect your Make.com account first. Enter your Make API token above.",
+                "steps": ["1. Enter your Make.com API token above and click Connect."],
+                "webhook_url": "",
+                "webhook_secret": "",
+            }
+
         return {
             "platform": "make",
             "connection_id": connection_id,
@@ -787,22 +887,56 @@ async def get_setup_instructions(
         }
 
     elif platform == "n8n":
+        if not conn:
+            return {
+                "platform": "n8n",
+                "connection_id": None,
+                "connected": False,
+                "error": "Connect your n8n instance first. Enter your n8n API key and instance URL above.",
+                "steps": ["1. Enter your n8n API key and instance URL above and click Connect."],
+                "webhook_url": "",
+                "webhook_secret": "",
+            }
+
         return {
             "platform": "n8n",
             "connection_id": connection_id,
-            "connected": conn is not None,
+            "connected": True,
+            "integration_quality": "best",
+            "description": (
+                "n8n is the cleanest integration. Every workflow is a sequence of nodes. "
+                "Add an HTTP Request node pointing to Stryda before any action node. "
+                "n8n also supports native webhooks and callbacks, which means the "
+                "pause-and-resume escalation flow works end-to-end — when a human approves "
+                "in Stryda, n8n can resume the workflow automatically."
+            ),
             "steps": [
-                "1. Connect n8n above to generate your unique webhook URL",
-                "2. Add an 'HTTP Request' node before any AI action node",
+                "1. Open your workflow in the n8n editor",
+                "2. Add an 'HTTP Request' node BEFORE any action node you want governed",
                 "3. Set Method to POST",
-                "4. Set URL to the webhook URL below",
+                f"4. Set URL to: {webhook_url}",
                 "5. Set Body Content Type to 'JSON'",
-                "6. Set Body Parameters using the template below, mapping fields from your workflow",
+                "6. Map your workflow fields to the JSON body (see template below)",
                 "7. Add an 'IF' node after the HTTP Request",
                 "8. Condition: {{$json.result}} equals 'authorized'",
-                "9. True branch -> your AI action node",
-                "10. False branch -> notification or stop node",
+                "9. True branch → connect to your action node (email, CRM update, etc.)",
+                "10. False branch → connect to a 'Stop and Error' node or notification",
             ],
+            "escalation_callback": {
+                "description": (
+                    "n8n supports pause-and-resume for escalated actions. When Stryda escalates "
+                    "an action, the workflow pauses. When a human approves in Stryda, a callback "
+                    "webhook resumes the n8n workflow automatically."
+                ),
+                "steps": [
+                    "1. In the 'IF' node's False branch, add a 'Wait' node",
+                    "2. Set the Wait node to 'Resume on webhook call'",
+                    "3. Copy the Wait node's webhook URL",
+                    "4. In Stryda, go to the agent's escalation settings",
+                    "5. Set the callback URL to the Wait node's webhook URL",
+                    "6. When a human approves in Stryda, n8n automatically resumes the workflow",
+                ],
+            },
             "webhook_url": webhook_url,
             "webhook_secret": webhook_secret,
             "example_payload": {
@@ -887,10 +1021,21 @@ async def get_setup_instructions(
         }
 
     elif platform == "gumloop":
+        if not conn:
+            return {
+                "platform": "gumloop",
+                "connection_id": None,
+                "connected": False,
+                "error": "Connect your Gumloop account first. Enter your API key above.",
+                "steps": ["1. Enter your Gumloop API key above and click Connect."],
+                "webhook_url": "",
+                "webhook_secret": "",
+            }
+
         return {
             "platform": "gumloop",
             "connection_id": connection_id,
-            "connected": conn is not None,
+            "connected": True,
             "steps": [
                 "1. Connect Gumloop above to generate your unique webhook URL",
                 "2. Open your Gumloop flow in the editor",
@@ -942,10 +1087,21 @@ async def get_setup_instructions(
         }
 
     elif platform == "elevenlabs":
+        if not conn:
+            return {
+                "platform": "elevenlabs",
+                "connection_id": None,
+                "connected": False,
+                "error": "Connect your ElevenLabs account first. Enter your API key above.",
+                "steps": ["1. Enter your ElevenLabs API key above and click Connect."],
+                "webhook_url": "",
+                "webhook_secret": "",
+            }
+
         return {
             "platform": "elevenlabs",
             "connection_id": connection_id,
-            "connected": conn is not None,
+            "connected": True,
             "steps": [
                 "1. Connect ElevenLabs above to generate your unique webhook URL",
                 "2. Go to your ElevenLabs agent settings in the ElevenLabs dashboard",
