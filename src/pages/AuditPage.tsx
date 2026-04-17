@@ -456,7 +456,7 @@ export default function AuditPage() {
   const paginatedLogs = sortedLogs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   // Reset page when filters/sort change
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   useEffect(() => { setCurrentPage(1); }, [filter, dateFrom, dateTo, userFilter, severityFilter, sortBy]);
 
   const visibleAnomalies = (anomalyData?.anomalies || []).filter(

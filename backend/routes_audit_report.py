@@ -325,8 +325,10 @@ async def _fetch_report_data(
         })
     data["agent_stats"] = agent_stats
 
-    # Ledger entries (action log)
+    # Ledger entries (action log), with tamper-detection
     if include_ledger:
+        from governance_engine import verify_integrity
+
         ledger_query = (
             select(AccountabilityLedger)
             .where(base_filter)
@@ -335,8 +337,33 @@ async def _fetch_report_data(
         )
         ledger_entries = (await db.execute(ledger_query)).scalars().all()
         data["ledger_entries"] = ledger_entries
+
+        tampered: list[str] = []
+        for entry in ledger_entries:
+            if not entry.integrity_hash:
+                continue  # legacy rows without a hash — can't verify
+            payload = {
+                "id": entry.id,
+                "agent_id": entry.agent_id,
+                "action_type": entry.action_type,
+                "action_detail": entry.action_detail or {},
+                "authorization_result": entry.authorization_result,
+                "cost_usd": entry.cost_usd,
+                "created_at": entry.created_at,
+                "integrity_hash": entry.integrity_hash,
+            }
+            if not verify_integrity(payload):
+                tampered.append(entry.id)
+
+        data["integrity"] = {
+            "verified": len(ledger_entries) - len(tampered),
+            "tampered_ids": tampered,
+            "tampered_count": len(tampered),
+            "total_checked": len(ledger_entries),
+        }
     else:
         data["ledger_entries"] = []
+        data["integrity"] = {"verified": 0, "tampered_ids": [], "tampered_count": 0, "total_checked": 0}
 
     # Compliance frameworks
     if include_compliance:

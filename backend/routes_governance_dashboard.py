@@ -11,9 +11,10 @@ from database import get_db
 from models import (
     User, GovernancePolicy, PolicyViolation, ComplianceFramework,
     ComplianceRequirement, RiskAssessment, AISystemRegistry,
-    Approval, BudgetConfig, CostLog, Workflow, Agent, Chatbot,
+    Approval, Budget, CostLog, Workflow, WorkflowRun, Agent, Chatbot,
 )
 from auth import get_current_user_or_api_key as get_current_user
+from budget_service import get_or_create_account_budget
 
 logger = logging.getLogger(__name__)
 
@@ -103,16 +104,23 @@ async def governance_dashboard(
         })
 
     # ── Budget utilization ──
-    budget_result = await db.execute(
-        select(BudgetConfig).where(BudgetConfig.user_id == user.id)
+    # Spend is derived from CostLog (since the legacy counter was removed)
+    # against the account-scope Budget cap.
+    account = await get_or_create_account_budget(db, user.id)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    spend_q = await db.execute(
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
     )
-    budget_config = budget_result.scalar_one_or_none()
+    current_spend = float(spend_q.scalar() or 0.0)
+    await db.commit()
     budget_utilization = {
-        "monthly_budget": budget_config.global_monthly_budget if budget_config else 0,
-        "current_spend": budget_config.current_month_spend if budget_config else 0,
+        "monthly_budget": account.amount,
+        "current_spend": round(current_spend, 4),
         "utilization_pct": round(
-            (budget_config.current_month_spend / budget_config.global_monthly_budget * 100)
-            if budget_config and budget_config.global_monthly_budget > 0 else 0, 1
+            (current_spend / account.amount * 100) if account.amount > 0 else 0, 1
         ),
     }
 
@@ -194,12 +202,19 @@ async def governance_score_detail(
         approval_responsiveness = 100  # No approvals = perfect
 
     # ── Cost governance: % under budget ──
-    budget_result = await db.execute(
-        select(BudgetConfig).where(BudgetConfig.user_id == user.id)
+    account = await get_or_create_account_budget(db, user.id)
+    await db.commit()
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    spend_q = await db.execute(
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
     )
-    budget = budget_result.scalar_one_or_none()
-    if budget and budget.global_monthly_budget > 0:
-        utilization = budget.current_month_spend / budget.global_monthly_budget
+    current_spend = float(spend_q.scalar() or 0.0)
+    if account.amount > 0:
+        utilization = current_spend / account.amount
         cost_governance = max(0, min(100, round((1 - max(0, utilization - 0.5)) * 100, 1)))
     else:
         cost_governance = 50  # No budget set = neutral

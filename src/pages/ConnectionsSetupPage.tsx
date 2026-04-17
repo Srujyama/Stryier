@@ -72,10 +72,22 @@ interface PlatformInfo {
   supportsWebhook: boolean;
   mcpSteps: string[];
   mcpDocsUrl: string;
+  // One-line hint shown directly under the key input.
   apiKeyHelp?: string;
+  // Step-by-step instructions for generating the key. Rendered in an
+  // expandable panel so users don't have to hunt through provider docs.
+  apiKeySteps?: string[];
+  // Deep link to the exact page in the provider UI where the key is created.
+  apiKeyDocsUrl?: string;
+  // Plan / billing caveat (e.g. "Pro tier and above") so users aren't
+  // surprised when the provider gates the feature.
+  apiKeyPlan?: string;
 }
 
-const MCP_SERVER_URL = 'https://mcp.stryda.ai';
+// MCP server: Cloudflare CNAME mcp.stryda.ai → stryda.ai, same origin as the API.
+// Override with VITE_MCP_URL if you front it with a different origin later.
+const MCP_SERVER_URL =
+  (import.meta.env.VITE_MCP_URL as string | undefined) || 'https://mcp.stryda.ai/api/mcp';
 
 const PLATFORMS: PlatformInfo[] = [
   {
@@ -91,12 +103,22 @@ const PLATFORMS: PlatformInfo[] = [
       'Select the Stryda tool you want to call',
     ],
     mcpDocsUrl: 'https://zapier.com/apps/mcp-client',
-    apiKeyHelp: 'Find this at zapier.com/developer/api-keys',
+    apiKeyHelp: 'Personal API key (not an OAuth token). Starts with "sk-".',
+    apiKeyDocsUrl: 'https://developer.zapier.com/',
+    apiKeyPlan: 'Any paid Zapier plan. Developer account required to access the Developer Platform.',
+    apiKeySteps: [
+      'Sign in at zapier.com, then open developer.zapier.com and accept the Developer Platform terms.',
+      'Click your avatar (top-right) → "Developer Hub".',
+      'Open the "Account" menu in the top nav → "API Keys" (direct link: developer.zapier.com/partner-portal/api-keys).',
+      'Click "Generate API Key". Name it "Stryda" and set scope to Read + Write.',
+      'Copy the sk-... token immediately — Zapier will not show it again.',
+      'Paste it below. Stryda calls api.zapier.com/v2/zaps to verify it works before saving.',
+    ],
   },
   {
     id: 'n8n', name: 'n8n', icon: <GitBranch size={28} />, color: '#EA4B71',
-    desc: 'MCP Client Tool node or HTTP webhook. No API key needed.',
-    keyLabel: 'n8n API Key', keyPlaceholder: 'n8n-api-xxxxxxxx', extraFields: ['base_url'],
+    desc: 'MCP Client Tool node or HTTP webhook. Instance URL + API key required.',
+    keyLabel: 'n8n API Key', keyPlaceholder: 'n8n_api_...', extraFields: ['base_url'],
     supportsMcp: true, supportsWebhook: true,
     mcpSteps: [
       'Open your workflow',
@@ -105,11 +127,22 @@ const PLATFORMS: PlatformInfo[] = [
       'Select which Stryda tool to call',
     ],
     mcpDocsUrl: 'https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-langchain.mcpclienttool/',
-    apiKeyHelp: 'Found in n8n Settings > API',
+    apiKeyHelp: 'n8n API keys are instance-scoped — one per n8n instance.',
+    apiKeyDocsUrl: 'https://docs.n8n.io/api/authentication/',
+    apiKeyPlan: 'n8n Cloud: any plan. Self-hosted: public API must be enabled (it is, by default).',
+    apiKeySteps: [
+      'Open your n8n instance in a browser. For n8n Cloud that is https://<your-subdomain>.app.n8n.cloud, for self-hosted it is your own URL.',
+      'Click the user menu (bottom-left avatar) → "Settings".',
+      'In the Settings sidebar choose "n8n API".',
+      'Click "Create an API key". Give it a label like "Stryda" and expiry (90 days is fine).',
+      'Copy the full key — it will not be shown again after you close the dialog.',
+      'Also copy your instance URL (the https://... part before /workflows) into the Instance URL field below.',
+      'Stryda calls {instance}/api/v1/workflows to verify the key before saving.',
+    ],
   },
   {
     id: 'make', name: 'Make', icon: <Globe size={28} />, color: '#6D00CC',
-    desc: 'MCP module or HTTP module in your scenarios. No API key needed.',
+    desc: 'MCP module or HTTP module in your scenarios. Zone + API token required.',
     keyLabel: 'Make API Token', keyPlaceholder: 'your-make-api-token', extraFields: ['zone'],
     supportsMcp: true, supportsWebhook: true,
     mcpSteps: [
@@ -119,7 +152,17 @@ const PLATFORMS: PlatformInfo[] = [
       'Select the Stryda tool to call from the action dropdown',
     ],
     mcpDocsUrl: 'https://www.make.com/en/help/apps/mcp',
-    apiKeyHelp: 'Found in Make Profile > API',
+    apiKeyHelp: 'Make uses "Authorization: Token" (not Bearer). Your zone = the subdomain in your Make dashboard URL.',
+    apiKeyDocsUrl: 'https://developers.make.com/api-documentation/authentication',
+    apiKeyPlan: 'Core plan or above. Free plans cannot create API tokens.',
+    apiKeySteps: [
+      'Sign in at make.com and note the zone in your URL bar — e.g. "us1" in us1.make.com, or "eu1" / "eu2". Select that same zone below.',
+      'Click your profile avatar (top-right) → "Profile".',
+      'Open the "API / MFA" tab (some plans label it just "API").',
+      'Click "Add token". Give it a name ("Stryda") and select these scopes: "scenarios:read", "scenarios:write", "user:read".',
+      'Click "Save". Copy the token that appears — it is only shown once.',
+      'Paste the token below and pick the correct zone. Stryda probes https://<zone>.make.com/api/v2/users/me to verify.',
+    ],
   },
   {
     id: 'claude', name: 'Claude', icon: <Bot size={28} />, color: '#C96442',
@@ -127,30 +170,49 @@ const PLATFORMS: PlatformInfo[] = [
     keyLabel: '', keyPlaceholder: '',
     supportsMcp: true, supportsWebhook: false,
     mcpSteps: [
-      'Go to Claude settings → MCP Servers',
-      'Click Add server',
-      'Paste the MCP Server URL and Bearer Token',
-      'Claude now has access to Stryda tools natively',
+      'Click Connect below to generate a Bearer Token (Stryda does this — no Claude API key required).',
+      'Open Claude Desktop → Settings → Developer → "Edit Config".',
+      'Add an "mcpServers" entry with url = https://mcp.stryda.ai/api/mcp and headers.Authorization = "Bearer <your-token-from-below>".',
+      'Quit and reopen Claude Desktop. The Stryda tools appear in the tool picker.',
     ],
     mcpDocsUrl: 'https://docs.claude.com/en/docs/mcp',
   },
   {
     id: 'gumloop', name: 'Gumloop', icon: <Workflow size={28} />, color: '#3B82F6',
-    desc: 'Add an HTTP Request node to your Gumloop flows. No API key needed.',
-    keyLabel: 'Gumloop API Key', keyPlaceholder: 'your-gumloop-key',
+    desc: 'Auto-discover your Gumloop flows and govern them.',
+    keyLabel: 'Gumloop API Key', keyPlaceholder: 'gl_...',
     supportsMcp: false, supportsWebhook: true,
     mcpSteps: [],
     mcpDocsUrl: '',
-    apiKeyHelp: 'Found in your Gumloop account settings',
+    apiKeyHelp: 'Gumloop API keys are workspace-scoped.',
+    apiKeyDocsUrl: 'https://docs.gumloop.com/api-reference/authentication',
+    apiKeyPlan: 'Pro plan and above. Free and Starter plans cannot generate API keys.',
+    apiKeySteps: [
+      'Sign in at gumloop.com.',
+      'Click your avatar (top-right) → "Settings".',
+      'Open the "Workspace" section → "Credentials" tab (direct link: gumloop.com/settings/profile/credentials).',
+      'Click "Generate new API key". Label it "Stryda".',
+      'Copy the key — Gumloop only displays it once.',
+      'Paste below. Stryda probes api.gumloop.com/api/v1/list_saved_items with a Bearer header to verify.',
+    ],
   },
   {
     id: 'elevenlabs', name: 'ElevenLabs', icon: <Mic size={28} />, color: '#000000',
-    desc: 'Add a webhook call before voice synthesis. No API key needed.',
-    keyLabel: 'ElevenLabs API Key', keyPlaceholder: 'xi-xxxxxxxxxxxx',
+    desc: 'Govern voice agents and text-to-speech calls before they run.',
+    keyLabel: 'ElevenLabs API Key', keyPlaceholder: 'sk_...',
     supportsMcp: false, supportsWebhook: true,
     mcpSteps: [],
     mcpDocsUrl: '',
-    apiKeyHelp: 'Found in ElevenLabs Profile > API Keys',
+    apiKeyHelp: 'ElevenLabs uses the xi-api-key header. Free tier keys work for validation but may rate-limit quickly.',
+    apiKeyDocsUrl: 'https://elevenlabs.io/docs/api-reference/authentication',
+    apiKeyPlan: 'Any plan, including Free. Conversational AI agents require Creator tier or above.',
+    apiKeySteps: [
+      'Sign in at elevenlabs.io.',
+      'Click your avatar (bottom-left) → "Profile + API key" (or go directly to elevenlabs.io/app/settings/api-keys).',
+      'Click "Create API key". Name it "Stryda" and grant at minimum: "voices:read", "user:read", "convai:read".',
+      'Copy the sk_... key immediately — ElevenLabs will never show it again.',
+      'Paste below. Stryda calls api.elevenlabs.io/v1/user to verify the key before saving.',
+    ],
   },
 ];
 
@@ -216,7 +278,7 @@ export default function ConnectionsSetupPage() {
   useEffect(() => {
     if (!connected || !platformInfo?.supportsMcp || mcpTools.length > 0 || loadingTools) return;
     setLoadingTools(true);
-    authedFetch<{ tools: McpTool[] }>('/api/mcp/tools')
+    authedFetch<{ tools: McpTool[] }>('/api/v1/mcp/tools')
       .then(data => {
         setMcpTools((data.tools || []).map(t => ({ name: t.name, description: t.description })));
       })
@@ -281,7 +343,16 @@ export default function ConnectionsSetupPage() {
       if (platform === 'n8n' && n8nBaseUrl) config.base_url = n8nBaseUrl;
       if (platform === 'make') config.zone = makeZone;
 
-      const connData = await authedFetch<{ connection?: ConnectionResult; id?: string; webhook_url?: string; webhook_secret?: string }>(
+      const connData = await authedFetch<{
+        connection?: ConnectionResult;
+        id?: string;
+        webhook_url?: string;
+        webhook_secret?: string;
+        validated?: boolean;
+        warning?: string;
+        agents_discovered?: number;
+        agents_created?: number;
+      }>(
         `/api/governance/connections/${platform}`,
         {
           method: 'POST',
@@ -299,10 +370,13 @@ export default function ConnectionsSetupPage() {
       setConnection(connResult);
 
       await loadSetup(platform, connResult.connection_id);
+      const discovered = connData?.agents_discovered ?? 0;
+      const baseDesc = platformInfo?.supportsMcp ? 'MCP + webhook credentials ready' : 'Webhook URL ready';
+      const agentDesc = discovered > 0 ? ` — discovered ${discovered} agent${discovered === 1 ? '' : 's'}` : '';
       toast({
-        title: `${platformInfo?.name || platform} connected`,
-        description: platformInfo?.supportsMcp ? 'MCP + webhook credentials ready' : 'Webhook URL ready',
-        variant: 'success',
+        title: connData?.warning ? `${platformInfo?.name || platform} connected (degraded)` : `${platformInfo?.name || platform} connected`,
+        description: connData?.warning || `${baseDesc}${agentDesc}`,
+        variant: connData?.warning ? 'default' : 'success',
       });
 
       if (apiKey && connResult.connection_id) {
@@ -603,6 +677,12 @@ function ConnectForm({
   n8nBaseUrl: string;
   setN8nBaseUrl: (v: string) => void;
 }) {
+  // Default the API-key instructions panel open the first time a user lands
+  // on a platform that has step-by-step directions, so they don't have to
+  // discover it. Collapsible once they've read it.
+  const [showKeySteps, setShowKeySteps] = useState<boolean>(
+    Boolean(platformInfo?.apiKeySteps?.length),
+  );
   if (!platformInfo) return null;
   return (
     <div className="space-y-6">
@@ -648,57 +728,157 @@ function ConnectForm({
             </div>
           )}
 
-          <Button onClick={onConnect} disabled={connecting} className="w-full h-11 text-sm" size="lg">
-            {connecting ? (
-              <><Loader2 size={16} className="animate-spin mr-2" /> Generating credentials...</>
-            ) : (
-              <><Shield size={16} className="mr-2" /> Connect {platformInfo.name}</>
-            )}
-          </Button>
+          {platformInfo.keyLabel && (() => {
+            const keyRequired = platform !== 'claude';
+            const n8nUrlRequired = platform === 'n8n';
+            return (
+              <div className="space-y-3 border-t border-border pt-3">
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {keyRequired
+                    ? `Paste your ${platformInfo.name} API credential. Stryda validates it against ${platformInfo.name} before saving — no silent success.`
+                    : `Optional: add an API key so Stryda can auto-discover your agents.`}
+                </p>
 
-          {platformInfo.keyLabel && (
-            <div className="border-t border-border pt-3">
-              <button
-                onClick={() => setShowApiKey(!showApiKey)}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors w-full"
-              >
-                {showApiKey ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                <span>Optional: Add API key to auto-discover agents</span>
-              </button>
-              {showApiKey && (
-                <div className="mt-3 space-y-3">
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    An API key lets Stryda read your {platformInfo.name} account to automatically discover your agents/workflows.
-                    Without it, you add the webhook step or MCP action manually. Same governance either way.
-                  </p>
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">{platformInfo.keyLabel}</label>
+                {platformInfo.apiKeySteps && platformInfo.apiKeySteps.length > 0 && (
+                  <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowKeySteps(!showKeySteps)}
+                      className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/50 transition-colors"
+                    >
+                      <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+                        <Info size={14} className="text-primary" />
+                        How to get your {platformInfo.name} API key
+                      </span>
+                      {showKeySteps ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    </button>
+                    {showKeySteps && (
+                      <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-border">
+                        {platformInfo.apiKeyPlan && (
+                          <div className="text-[11px] text-amber-500/90 flex items-start gap-1.5">
+                            <AlertCircle size={12} className="shrink-0 mt-0.5" />
+                            <span><strong>Plan requirement:</strong> {platformInfo.apiKeyPlan}</span>
+                          </div>
+                        )}
+                        <ol className="space-y-1.5 text-[12px] text-muted-foreground leading-relaxed list-decimal list-inside">
+                          {platformInfo.apiKeySteps.map((step, i) => (
+                            <li key={i}>{step}</li>
+                          ))}
+                        </ol>
+                        {platformInfo.apiKeyDocsUrl && (
+                          <a
+                            href={platformInfo.apiKeyDocsUrl}
+                            target="_blank" rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                          >
+                            Open {platformInfo.name} docs <ExternalLink size={10} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                    {platformInfo.keyLabel}{keyRequired ? ' *' : ''}
+                  </label>
+                  <div className="relative">
                     <input
-                      type="password"
+                      type={showApiKey ? 'text' : 'password'}
                       value={apiKey}
                       onChange={e => setApiKey(e.target.value)}
                       placeholder={platformInfo.keyPlaceholder}
                       autoComplete="off"
-                      className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      className="w-full px-3 py-2.5 pr-10 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                       onKeyDown={e => { if (e.key === 'Enter') onConnect(); }}
                     />
-                    {platformInfo.apiKeyHelp && (
-                      <p className="text-[11px] text-muted-foreground mt-1.5">{platformInfo.apiKeyHelp}</p>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey(!showApiKey)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                      aria-label={showApiKey ? 'Hide key' : 'Show key'}
+                    >
+                      {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
                   </div>
-                  {platform === 'n8n' && (
-                    <div>
-                      <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Instance URL</label>
-                      <input
-                        type="url" value={n8nBaseUrl} onChange={e => setN8nBaseUrl(e.target.value)}
-                        placeholder="https://your-n8n.example.com"
-                        autoComplete="off"
-                        className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                      />
+                  {platformInfo.apiKeyHelp && (
+                    <p className="text-[11px] text-muted-foreground mt-1.5">{platformInfo.apiKeyHelp}</p>
+                  )}
+                </div>
+                {platform === 'n8n' && (
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Instance URL *</label>
+                    <input
+                      type="url" value={n8nBaseUrl} onChange={e => setN8nBaseUrl(e.target.value)}
+                      placeholder="https://your-n8n.example.com"
+                      autoComplete="off"
+                      className="w-full px-3 py-2.5 text-sm bg-muted border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                    <p className="text-[11px] text-muted-foreground mt-1.5">
+                      Your n8n instance's public URL — e.g. https://acme.app.n8n.cloud for n8n Cloud,
+                      or whatever hostname your self-hosted instance is reachable at.
+                    </p>
+                  </div>
+                )}
+                <Button
+                  onClick={onConnect}
+                  disabled={connecting || (keyRequired && !apiKey.trim()) || (n8nUrlRequired && !n8nBaseUrl.trim())}
+                  className="w-full h-11 text-sm"
+                  size="lg"
+                >
+                  {connecting ? (
+                    <><Loader2 size={16} className="animate-spin mr-2" /> Validating with {platformInfo.name}...</>
+                  ) : (
+                    <><Shield size={16} className="mr-2" /> Connect {platformInfo.name}</>
+                  )}
+                </Button>
+              </div>
+            );
+          })()}
+
+          {!platformInfo.keyLabel && (
+            <div className="space-y-3 border-t border-border pt-3">
+              {platformInfo.mcpSteps.length > 0 && (
+                <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowKeySteps(!showKeySteps)}
+                    className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/50 transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+                      <Info size={14} className="text-primary" />
+                      How to connect {platformInfo.name} to Stryda MCP
+                    </span>
+                    {showKeySteps ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                  {showKeySteps && (
+                    <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-border">
+                      <ol className="space-y-1.5 text-[12px] text-muted-foreground leading-relaxed list-decimal list-inside">
+                        {platformInfo.mcpSteps.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ol>
+                      {platformInfo.mcpDocsUrl && (
+                        <a
+                          href={platformInfo.mcpDocsUrl}
+                          target="_blank" rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                        >
+                          {platformInfo.name} MCP docs <ExternalLink size={10} />
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>
               )}
+              <Button onClick={onConnect} disabled={connecting} className="w-full h-11 text-sm" size="lg">
+                {connecting ? (
+                  <><Loader2 size={16} className="animate-spin mr-2" /> Generating credentials...</>
+                ) : (
+                  <><Shield size={16} className="mr-2" /> Connect {platformInfo.name}</>
+                )}
+              </Button>
             </div>
           )}
         </CardContent>

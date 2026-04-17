@@ -8,10 +8,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '../components/ui/dialog';
 import { cn } from '../lib/utils';
 import { authedFetch } from '../lib/authedFetch';
+import { useApi } from '../api/useApi';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { guardDemo } from '../lib/demoGuard';
 
 /* ── Types ── */
 
@@ -70,13 +75,30 @@ function scoreLabel(score: number): string {
 
 /* ── Component ── */
 
+type SystemType = 'workflow' | 'agent' | 'chatbot';
+
+interface SystemOption {
+  id: string;
+  name: string;
+  type: SystemType;
+}
+
 export default function RiskPage() {
   usePageTitle('Risk Assessment');
+  const api = useApi();
   const [stats, setStats] = useState<RiskStats | null>(null);
   const [categories, setCategories] = useState<Record<string, CategoryData>>({});
   const [assessments, setAssessments] = useState<RiskAssessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [eventFilter, setEventFilter] = useState<string>('All');
+
+  // New Assessment modal state
+  const [assessOpen, setAssessOpen] = useState(false);
+  const [assessType, setAssessType] = useState<SystemType>('workflow');
+  const [assessSystemId, setAssessSystemId] = useState<string>('');
+  const [availableSystems, setAvailableSystems] = useState<SystemOption[]>([]);
+  const [systemsLoading, setSystemsLoading] = useState(false);
+  const [assessing, setAssessing] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -99,6 +121,57 @@ export default function RiskPage() {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  // Load the user's systems of the selected type whenever the modal opens
+  // or the type picker changes. Workflows come from the main Firestore
+  // list; agents/chatbots come from the backend `/api/agents` and
+  // `/api/chatbots` endpoints.
+  const loadSystemsForType = useCallback(async (type: SystemType) => {
+    setSystemsLoading(true);
+    setAvailableSystems([]);
+    setAssessSystemId('');
+    try {
+      if (type === 'workflow') {
+        const wfs = await api.workflows.list();
+        setAvailableSystems(wfs.map(w => ({ id: w.id, name: w.name || 'Untitled workflow', type: 'workflow' })));
+      } else if (type === 'agent') {
+        const resp = await authedFetch<{ agents?: { id: string; name: string }[] } | { id: string; name: string }[]>('/api/agents').catch(() => ({ agents: [] }));
+        const agents = Array.isArray(resp) ? resp : resp.agents ?? [];
+        setAvailableSystems(agents.map(a => ({ id: a.id, name: a.name || 'Untitled agent', type: 'agent' })));
+      } else {
+        const resp = await authedFetch<{ chatbots?: { id: string; name: string }[] } | { id: string; name: string }[]>('/api/chatbots').catch(() => ({ chatbots: [] }));
+        const bots = Array.isArray(resp) ? resp : resp.chatbots ?? [];
+        setAvailableSystems(bots.map(c => ({ id: c.id, name: c.name || 'Untitled chatbot', type: 'chatbot' })));
+      }
+    } catch (e) {
+      toast({ title: 'Failed to load systems', description: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setSystemsLoading(false);
+    }
+  }, [api.workflows]);
+
+  useEffect(() => {
+    if (assessOpen) loadSystemsForType(assessType);
+  }, [assessOpen, assessType, loadSystemsForType]);
+
+  const submitAssessment = useCallback(async () => {
+    if (!assessSystemId || assessing) return;
+    if (!guardDemo('run risk assessment')) return;
+    setAssessing(true);
+    try {
+      await authedFetch(`/api/governance/risk/assess/${assessType}/${assessSystemId}`, {
+        method: 'POST',
+      });
+      toast({ title: 'Assessment complete', description: 'Risk score updated.', variant: 'success' });
+      setAssessOpen(false);
+      setAssessSystemId('');
+      await fetchData();
+    } catch (e) {
+      toast({ title: 'Assessment failed', description: (e as Error).message, variant: 'destructive' });
+    } finally {
+      setAssessing(false);
+    }
+  }, [assessType, assessSystemId, assessing, fetchData]);
 
   const catEntries = Object.entries(categories);
   const overallScore = stats?.avg_score ?? 0;
@@ -125,7 +198,7 @@ export default function RiskPage() {
             <FileWarning className="mr-2 h-4 w-4" />
             Export Report
           </Button>
-          <Button size="sm">
+          <Button size="sm" onClick={() => setAssessOpen(true)}>
             <Brain className="mr-2 h-4 w-4" />
             New Assessment
           </Button>
@@ -269,6 +342,83 @@ export default function RiskPage() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={assessOpen} onOpenChange={setAssessOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="h-5 w-5 text-primary" />
+              New Risk Assessment
+            </DialogTitle>
+            <DialogDescription>
+              Pick a system to score across bias, privacy, security, transparency,
+              operational and regulatory risk categories.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                System type
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(['workflow', 'agent', 'chatbot'] as SystemType[]).map(t => (
+                  <Button
+                    key={t}
+                    type="button"
+                    variant={assessType === t ? 'default' : 'outline'}
+                    size="sm"
+                    className="capitalize"
+                    onClick={() => setAssessType(t)}
+                  >
+                    {t}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                System
+              </label>
+              {systemsLoading ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground py-3">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Loading {assessType}s…
+                </div>
+              ) : availableSystems.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-3">
+                  No {assessType}s found. Create one first and then run an assessment.
+                </p>
+              ) : (
+                <select
+                  value={assessSystemId}
+                  onChange={e => setAssessSystemId(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="">Select a {assessType}…</option>
+                  {availableSystems.map(s => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setAssessOpen(false)} disabled={assessing}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={submitAssessment} disabled={!assessSystemId || assessing}>
+              {assessing ? (
+                <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> Scoring…</>
+              ) : (
+                <><Brain className="mr-2 h-3.5 w-3.5" /> Run assessment</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

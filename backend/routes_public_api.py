@@ -100,11 +100,20 @@ async def run_workflow(
     if not wf:
         raise HTTPException(status_code=404, detail="Workflow not found")
 
-    body = {}
+    body: dict = {}
     try:
         body = await request.json()
-    except Exception:
-        pass
+    except (ValueError, RuntimeError):
+        # Empty or malformed body is fine for this endpoint — the caller may
+        # be invoking with no input. Anything else (e.g. cancelled request)
+        # will bubble up naturally.
+        body = {}
+
+    # Budget dispatch gate.
+    from budget_service import can_start_run
+    allowed, reason = await can_start_run(db, user.id, wf.id)
+    if not allowed:
+        raise HTTPException(status_code=402, detail=f"Budget exceeded: {reason}")
 
     run = WorkflowRun(
         workflow_id=wf.id, status="running",
@@ -378,11 +387,14 @@ async def run_agent(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    body = {}
+    body: dict = {}
     try:
         body = await request.json()
-    except Exception:
-        pass
+    except (ValueError, RuntimeError):
+        # Empty or malformed body is fine for this endpoint — the caller may
+        # be invoking with no input. Anything else (e.g. cancelled request)
+        # will bubble up naturally.
+        body = {}
 
     run = AgentRun(agent_id=agent.id, status="running", trigger="api", input_data=body.get("input_data", {}))
     db.add(run)

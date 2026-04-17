@@ -2,6 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { installGlobalErrorReporter } from './lib/errorReporter'
+
+// Capture window.onerror + unhandledrejection events and report to backend.
+// Runs before chunk-reload logic below so genuine crashes get logged; chunk
+// errors are filtered out inside the reporter itself.
+installGlobalErrorReporter();
 
 // Handle chunk load failures from stale cache after deploys
 // When a new version is deployed, old chunk filenames no longer exist

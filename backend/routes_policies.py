@@ -306,6 +306,79 @@ async def create_policy(
     return _policy_to_dict(policy)
 
 
+# ── Violations ──
+# MUST be declared before `/{policy_id}` so FastAPI matches the literal path
+# `/violations` before the path-param `/{policy_id}` swallows it.
+
+@router.get("/violations", name="list_violations_under_policies")
+async def list_violations(
+    policy_id: Optional[str] = None,
+    resolved: Optional[bool] = None,
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List policy violations with optional filtering."""
+    query = select(PolicyViolation).where(PolicyViolation.user_id == user.id)
+    if policy_id:
+        query = query.where(PolicyViolation.policy_id == policy_id)
+    if resolved is not None:
+        query = query.where(PolicyViolation.resolved == resolved)
+    query = query.order_by(desc(PolicyViolation.created_at)).offset(offset).limit(limit)
+
+    result = await db.execute(query)
+    violations = result.scalars().all()
+
+    count_query = select(func.count(PolicyViolation.id)).where(PolicyViolation.user_id == user.id)
+    if policy_id:
+        count_query = count_query.where(PolicyViolation.policy_id == policy_id)
+    if resolved is not None:
+        count_query = count_query.where(PolicyViolation.resolved == resolved)
+    total = (await db.execute(count_query)).scalar() or 0
+
+    return {
+        "violations": [_violation_to_dict(v) for v in violations],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.post("/violations/{violation_id}/resolve", name="resolve_violation_under_policies")
+async def resolve_violation(
+    violation_id: str,
+    body: ViolationResolve,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Resolve a policy violation."""
+    result = await db.execute(
+        select(PolicyViolation).where(PolicyViolation.id == violation_id, PolicyViolation.user_id == user.id)
+    )
+    violation = result.scalar_one_or_none()
+    if not violation:
+        raise HTTPException(404, "Violation not found")
+
+    if violation.resolved:
+        raise HTTPException(400, "Violation is already resolved")
+
+    violation.resolved = True
+    violation.resolved_at = datetime.now(timezone.utc)
+    violation.resolved_by = user.email
+    if body.notes:
+        violation.violation_details = {**(violation.violation_details or {}), "resolution_notes": body.notes}
+
+    await db.commit()
+    await db.refresh(violation)
+
+    await audit_log(db, user.id, "violation_resolved", "policy_violation", violation.id, {"policy_id": violation.policy_id, "notes": body.notes}, request)
+    return _violation_to_dict(violation)
+
+
+# ── Policy CRUD by ID ──
+
 @router.get("/{policy_id}")
 async def get_policy(
     policy_id: str,
@@ -399,71 +472,5 @@ async def toggle_policy(
     return _policy_to_dict(policy)
 
 
-# ── Violations ──
-
-@router.get("/violations", name="list_violations_under_policies")
-async def list_violations(
-    policy_id: Optional[str] = None,
-    resolved: Optional[bool] = None,
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """List policy violations with optional filtering."""
-    query = select(PolicyViolation).where(PolicyViolation.user_id == user.id)
-    if policy_id:
-        query = query.where(PolicyViolation.policy_id == policy_id)
-    if resolved is not None:
-        query = query.where(PolicyViolation.resolved == resolved)
-    query = query.order_by(desc(PolicyViolation.created_at)).offset(offset).limit(limit)
-
-    result = await db.execute(query)
-    violations = result.scalars().all()
-
-    # Total count for pagination
-    count_query = select(func.count(PolicyViolation.id)).where(PolicyViolation.user_id == user.id)
-    if policy_id:
-        count_query = count_query.where(PolicyViolation.policy_id == policy_id)
-    if resolved is not None:
-        count_query = count_query.where(PolicyViolation.resolved == resolved)
-    total = (await db.execute(count_query)).scalar() or 0
-
-    return {
-        "violations": [_violation_to_dict(v) for v in violations],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
-
-
-@router.post("/violations/{violation_id}/resolve", name="resolve_violation_under_policies")
-async def resolve_violation(
-    violation_id: str,
-    body: ViolationResolve,
-    request: Request,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Resolve a policy violation."""
-    result = await db.execute(
-        select(PolicyViolation).where(PolicyViolation.id == violation_id, PolicyViolation.user_id == user.id)
-    )
-    violation = result.scalar_one_or_none()
-    if not violation:
-        raise HTTPException(404, "Violation not found")
-
-    if violation.resolved:
-        raise HTTPException(400, "Violation is already resolved")
-
-    violation.resolved = True
-    violation.resolved_at = datetime.now(timezone.utc)
-    violation.resolved_by = user.email
-    if body.notes:
-        violation.violation_details = {**(violation.violation_details or {}), "resolution_notes": body.notes}
-
-    await db.commit()
-    await db.refresh(violation)
-
-    await audit_log(db, user.id, "violation_resolved", "policy_violation", violation.id, {"policy_id": violation.policy_id, "notes": body.notes}, request)
-    return _violation_to_dict(violation)
+# Violation routes are declared earlier in the file (before `/{policy_id}`) so
+# FastAPI matches `/violations` as a literal path instead of `{policy_id}="violations"`.

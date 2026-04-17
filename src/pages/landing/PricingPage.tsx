@@ -69,10 +69,10 @@ const PLANS = [
     highlight: false,
     features: [
       'Everything in Governance',
-      'SOC 2-ready export format (not a certification)',
+      'SOC 2-aligned audit export format',
       'Agent identity registry — permanent governance record per agent',
       '3-year audit log retention',
-      'Multi-approver escalations — require sign-off from 2+ unique reviewers before agent proceeds',
+      'Multi-approver escalations — require sign-off from multiple reviewers before agent proceeds',
       'Unlimited team members',
       'Priority support — 4-hour response SLA',
       'Early access to insurance infrastructure tier',
@@ -93,9 +93,9 @@ const COMPARE_ROWS: { feature: string; starter: string; governance: string; comp
   { feature: 'Bring your own API key', starter: '—', governance: '✓', compliance: '✓' },
   { feature: 'Scope certificates', starter: '—', governance: '✓', compliance: '✓' },
   { feature: 'Team members', starter: '1', governance: '10', compliance: 'Unlimited' },
-  { feature: 'SOC 2-ready export format', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'SOC 2-aligned export', starter: '—', governance: '—', compliance: '✓' },
   { feature: 'Agent identity registry', starter: '—', governance: '—', compliance: '✓' },
-  { feature: 'Multi-approver escalations (2+ reviewers)', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Multi-approver escalations', starter: '—', governance: '—', compliance: '✓' },
   { feature: 'Priority support', starter: '—', governance: '—', compliance: '✓' },
 ];
 
@@ -122,7 +122,7 @@ const FAQ = [
   },
   {
     q: 'What is the difference between Governance and Compliance?',
-    a: 'Governance is designed for agencies and startups who need audit trails and escalation workflows. Compliance is designed for regulated industries — healthcare, financial services, legal — that have specific retention requirements (3 years vs 1 year), need SOC 2-ready export formats for auditors, and require multi-approver sign-off (2+ reviewers) for high-stakes actions.',
+    a: 'Governance is designed for agencies and startups who need audit trails and escalation workflows. Compliance is designed for regulated industries — healthcare, financial services, legal — that have specific retention requirements, need SOC 2-aligned documentation, and require multi-approver workflows for high-stakes actions.',
   },
   {
     q: 'Can I change plans later?',

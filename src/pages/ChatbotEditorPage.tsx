@@ -331,7 +331,7 @@ export default function ChatbotEditorPage() {
         setLoadError((e as Error).message || 'Failed to load chatbot');
       })
       .finally(() => setLoading(false));
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id]);  
 
   useEffect(() => { fetchChatbot(); }, [fetchChatbot]);
 

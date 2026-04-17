@@ -26,6 +26,7 @@ from models import (
 )
 from auth import get_current_user_or_api_key as get_current_user
 from audit_helpers import audit_log
+from credential_validators import validate_credentials, ValidationResult
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +103,23 @@ async def _create_connection(
     body: ConnectPlatformBody,
     user: User,
     db: AsyncSession,
-) -> PlatformConnection:
-    """Create a platform connection with webhook URL, secret, and default scope."""
+) -> tuple[PlatformConnection, ValidationResult]:
+    """Create a platform connection with webhook URL, secret, and default scope.
+
+    Before any DB write we probe the supplied credential against the
+    platform's real API via ``validate_credentials``. Explicit 401/403/
+    bad-config rejections surface as HTTP 400 so the frontend can display
+    the real reason instead of silently recording a dead connection.
+    Provider outages (timeouts, 5xx) are logged but do not block creation —
+    the connection is recorded with a degraded flag so the user can retry
+    sync later.
+    """
+    # Probe credentials BEFORE any DB work. No-op for claude and unknown
+    # platforms — the dispatcher returns ok in those cases.
+    validation = await validate_credentials(platform, body.access_token, body.config or {})
+    if not validation.ok:
+        raise HTTPException(status_code=400, detail=validation.error or "Credential validation failed")
+
     # Check for existing active connection to this platform
     result = await db.execute(
         select(PlatformConnection).where(
@@ -163,6 +179,18 @@ async def _create_connection(
 
         scope_id = default_scope.id
 
+    # Merge validation metadata into config so downstream discovery knows
+    # the confirmed base_url / zone / user_id without re-probing. Never store
+    # the token itself in config — access_token is the secured column.
+    merged_config = dict(body.config or {})
+    if validation.metadata:
+        for key, value in validation.metadata.items():
+            if value is None:
+                continue
+            merged_config.setdefault(key, value)
+    if validation.provider_unreachable:
+        merged_config["_validation_degraded"] = True
+
     connection = PlatformConnection(
         id=connection_id,
         user_id=user.id,
@@ -173,7 +201,7 @@ async def _create_connection(
         webhook_url=webhook_url,
         webhook_secret=webhook_secret,
         scope_id=scope_id,
-        config=body.config,
+        config=merged_config,
     )
     db.add(connection)
     await db.commit()
@@ -181,14 +209,14 @@ async def _create_connection(
 
     await audit_log(
         db, user.id, "platform_connected", "platform_connection", connection.id,
-        details={"platform": platform},
+        details={"platform": platform, "provider_reachable": not validation.provider_unreachable},
     )
 
     logger.info(
         "Platform connected: %s (connection %s) for user %s",
         platform, connection.id, user.id,
     )
-    return connection
+    return connection, validation
 
 
 # ── Endpoints ──
@@ -209,19 +237,92 @@ async def list_connections(
     return {"connections": [_connection_to_dict(c) for c in connections]}
 
 
+async def _auto_sync_on_connect(conn: PlatformConnection, user: User, db: AsyncSession) -> dict:
+    """Best-effort agent discovery right after a successful connect.
+
+    Non-fatal: if the platform's list endpoint fails we return counts=0 and
+    let the user trigger a manual sync later. Runs only when we have an
+    access_token — there's nothing to discover without one.
+    """
+    from platform_clients import discover_agents as _discover
+
+    if not conn.access_token or conn.platform not in ("zapier", "make", "n8n", "elevenlabs", "gumloop"):
+        return {"agents_discovered": 0, "agents_created": 0}
+
+    try:
+        discovered = await _discover(conn.platform, conn.access_token, conn.config or {})
+    except Exception as e:  # noqa: BLE001 — best-effort
+        logger.warning("Auto-sync for %s failed: %s", conn.platform, e)
+        return {"agents_discovered": 0, "agents_created": 0, "sync_error": str(e)[:200]}
+
+    created = 0
+    for agent_data in discovered:
+        ext_id = agent_data.get("external_id", "")
+        if not ext_id:
+            continue
+        existing = (await db.execute(
+            select(DiscoveredAgent).where(
+                and_(
+                    DiscoveredAgent.connection_id == conn.id,
+                    DiscoveredAgent.external_id == ext_id,
+                )
+            )
+        )).scalar_one_or_none()
+        if existing:
+            continue
+        db.add(DiscoveredAgent(
+            id=new_id(),
+            user_id=user.id,
+            connection_id=conn.id,
+            platform=conn.platform,
+            external_id=ext_id,
+            name=agent_data.get("name", "Unknown"),
+            description=agent_data.get("description", ""),
+            status=agent_data.get("status", "active"),
+            metadata_=agent_data.get("metadata", {}),
+        ))
+        created += 1
+
+    conn.last_sync_at = datetime.now(timezone.utc)
+    conn.discovered_agents = (conn.discovered_agents or 0) + created
+    await db.commit()
+    await db.refresh(conn)
+    return {"agents_discovered": len(discovered), "agents_created": created}
+
+
+def _connect_response(conn: PlatformConnection, validation: ValidationResult, sync: dict, hint: str) -> dict:
+    payload = {
+        "connection": _connection_to_dict(conn),
+        "webhook_secret": conn.webhook_secret,
+        "setup_hint": hint,
+        "validated": not validation.provider_unreachable,
+        "agents_discovered": sync.get("agents_discovered", 0),
+        "agents_created": sync.get("agents_created", 0),
+    }
+    if validation.provider_unreachable:
+        payload["warning"] = (
+            f"Could not reach {conn.platform} to verify the credential — "
+            "connection saved. Click Sync once the provider is reachable."
+        )
+    if sync.get("sync_error"):
+        payload["sync_error"] = sync["sync_error"]
+    return payload
+
+
 @router.post("/zapier")
 async def connect_zapier(
     body: ConnectPlatformBody = ConnectPlatformBody(),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Connect Zapier to Stryda governance. Generates a unique webhook URL."""
-    conn = await _create_connection("zapier", body, user, db)
-    return {
-        "connection": _connection_to_dict(conn),
-        "webhook_secret": conn.webhook_secret,
-        "setup_hint": "Add a Webhooks by Zapier action in your Zap pointing to the webhook_url.",
-    }
+    """Connect Zapier to Stryda governance. Validates the API key against
+    Zapier's REST API, then discovers Zaps."""
+    conn, validation = await _create_connection("zapier", body, user, db)
+    sync = await _auto_sync_on_connect(conn, user, db)
+    return _connect_response(
+        conn, validation, sync,
+        "Add a Webhooks by Zapier action in your Zap pointing to the webhook_url.",
+    )
 
 
 @router.post("/make")
@@ -230,13 +331,14 @@ async def connect_make(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Connect Make (Integromat) to Stryda governance. Generates a unique webhook URL."""
-    conn = await _create_connection("make", body, user, db)
-    return {
-        "connection": _connection_to_dict(conn),
-        "webhook_secret": conn.webhook_secret,
-        "setup_hint": "Add an HTTP module in your Make scenario pointing to the webhook_url.",
-    }
+    """Connect Make to Stryda governance. Validates the zone-scoped API
+    token against Make, then discovers scenarios."""
+    conn, validation = await _create_connection("make", body, user, db)
+    sync = await _auto_sync_on_connect(conn, user, db)
+    return _connect_response(
+        conn, validation, sync,
+        "Add an HTTP module in your Make scenario pointing to the webhook_url.",
+    )
 
 
 @router.post("/n8n")
@@ -245,13 +347,14 @@ async def connect_n8n(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Connect n8n to Stryda governance. Generates a unique webhook URL."""
-    conn = await _create_connection("n8n", body, user, db)
-    return {
-        "connection": _connection_to_dict(conn),
-        "webhook_secret": conn.webhook_secret,
-        "setup_hint": "Add an HTTP Request node before any AI action in your n8n workflow.",
-    }
+    """Connect an n8n instance (Cloud or self-hosted). Validates the API
+    key against the instance's /api/v1/workflows endpoint."""
+    conn, validation = await _create_connection("n8n", body, user, db)
+    sync = await _auto_sync_on_connect(conn, user, db)
+    return _connect_response(
+        conn, validation, sync,
+        "Add an HTTP Request node before any AI action in your n8n workflow.",
+    )
 
 
 @router.post("/gumloop")
@@ -260,13 +363,15 @@ async def connect_gumloop(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Connect Gumloop to Stryda governance. Generates a unique webhook URL."""
-    conn = await _create_connection("gumloop", body, user, db)
-    return {
-        "connection": _connection_to_dict(conn),
-        "webhook_secret": conn.webhook_secret,
-        "setup_hint": "Add an HTTP Request node in your Gumloop flow pointing to the webhook_url.",
-    }
+    """Connect Gumloop to Stryda governance. Gumloop's API surface is
+    evolving, so validation is best-effort — a degraded warning is surfaced
+    if probing fails."""
+    conn, validation = await _create_connection("gumloop", body, user, db)
+    sync = await _auto_sync_on_connect(conn, user, db)
+    return _connect_response(
+        conn, validation, sync,
+        "Add an HTTP Request node in your Gumloop flow pointing to the webhook_url.",
+    )
 
 
 @router.post("/elevenlabs")
@@ -275,13 +380,14 @@ async def connect_elevenlabs(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Connect ElevenLabs to Stryda governance. Generates a unique webhook URL."""
-    conn = await _create_connection("elevenlabs", body, user, db)
-    return {
-        "connection": _connection_to_dict(conn),
-        "webhook_secret": conn.webhook_secret,
-        "setup_hint": "Add a webhook URL in your ElevenLabs agent settings pointing to the webhook_url.",
-    }
+    """Connect ElevenLabs to Stryda governance. Validates the xi-api-key
+    header against /v1/user, then discovers agents and voices."""
+    conn, validation = await _create_connection("elevenlabs", body, user, db)
+    sync = await _auto_sync_on_connect(conn, user, db)
+    return _connect_response(
+        conn, validation, sync,
+        "Add a webhook URL in your ElevenLabs agent settings pointing to the webhook_url.",
+    )
 
 
 @router.post("/claude")
@@ -290,13 +396,13 @@ async def connect_claude(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Register Claude as an MCP client. Generates a bearer token for MCP authentication."""
-    conn = await _create_connection("claude", body, user, db)
-    return {
-        "connection": _connection_to_dict(conn),
-        "webhook_secret": conn.webhook_secret,
-        "setup_hint": "Paste the MCP server URL and bearer token into Claude's MCP Servers settings.",
-    }
+    """Register Claude as an MCP client. Issues a bearer token that Claude
+    Desktop / Cursor uses to authenticate against /api/mcp/*."""
+    conn, validation = await _create_connection("claude", body, user, db)
+    return _connect_response(
+        conn, validation, {},
+        "Paste the MCP server URL (https://mcp.stryda.ai/api/mcp) and bearer token into Claude's MCP Servers settings.",
+    )
 
 
 @router.delete("/{connection_id}")

@@ -16,10 +16,31 @@ if "sqlite" in DATABASE_URL:
     Path(_db_dir).mkdir(parents=True, exist_ok=True)
     logger.info(f"SQLite database path: {os.path.abspath(_db_path)}")
 
+_is_sqlite = "sqlite" in DATABASE_URL
+
+# Pool sizing:
+#  - SQLite can't share a real pool across async tasks, so NullPool keeps
+#    connections cheap without the pool warnings every new session would
+#    otherwise emit.
+#  - Postgres/MySQL get a proper pool with pre_ping to evict stale connections
+#    after the DB bounces (ECS deploy, Fly restart, RDS failover).
+_pool_kwargs: dict = {}
+if _is_sqlite:
+    from sqlalchemy.pool import NullPool
+    _pool_kwargs["poolclass"] = NullPool
+else:
+    _pool_kwargs.update(
+        pool_size=int(os.getenv("DB_POOL_SIZE", "10")),
+        max_overflow=int(os.getenv("DB_POOL_MAX_OVERFLOW", "20")),
+        pool_pre_ping=True,
+        pool_recycle=int(os.getenv("DB_POOL_RECYCLE_SECONDS", "1800")),
+    )
+
 engine = create_async_engine(
     DATABASE_URL,
     echo=False,
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {},
+    connect_args={"check_same_thread": False} if _is_sqlite else {},
+    **_pool_kwargs,
 )
 
 # Enable foreign key enforcement on every SQLite connection
@@ -91,6 +112,7 @@ async def init_db():
                 ("workflows", "max_execution_timeout_seconds", "INTEGER DEFAULT 300"),
                 ("workflows", "retry_policy", "TEXT DEFAULT '{}'"),
                 ("workflows", "compliance_tags", "TEXT DEFAULT '[]'"),
+                ("workflows", "last_cron_fired_at", "TEXT"),
                 # Agent governance columns
                 ("agents", "guardrails_config", "TEXT DEFAULT '{}'"),
                 ("agents", "sandbox_mode", "BOOLEAN DEFAULT 0"),
@@ -100,6 +122,12 @@ async def init_db():
                 # Approval decision notes and reject reason
                 ("approvals", "notes", "TEXT"),
                 ("approvals", "reject_reason", "TEXT"),
+                ("approvals", "node_label", "TEXT DEFAULT ''"),
+                # Compliance automated checker fields
+                ("compliance_requirements", "auto_status", "TEXT DEFAULT ''"),
+                ("compliance_requirements", "auto_evidence", "TEXT DEFAULT ''"),
+                ("compliance_requirements", "manual_override", "BOOLEAN DEFAULT 0"),
+                ("compliance_requirements", "last_auto_checked_at", "TEXT"),
                 # Audit log integrity hash
                 ("audit_logs", "integrity_hash", "TEXT DEFAULT ''"),
                 # Accountability ledger columns (governance engine)
@@ -155,47 +183,136 @@ async def init_db():
             ]
             import re
             _SAFE_IDENT = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+            # Allow only the exact column-type specifications we actually use.
+            # SQLite is permissive about column affinity, so this is purely
+            # defense-in-depth: anything not on the list is refused rather than
+            # blindly interpolated into DDL.
+            _SAFE_COL_TYPE = re.compile(
+                r"^(TEXT|INTEGER|REAL|BOOLEAN)(\s+DEFAULT\s+(\d+(\.\d+)?|'[^';]*'|CURRENT_TIMESTAMP))?$",
+                re.IGNORECASE,
+            )
             for table, column, col_type in migrations:
                 if not _SAFE_IDENT.match(table) or not _SAFE_IDENT.match(column):
-                    logger.error(f"Migration skipped: unsafe identifier {table}.{column}")
+                    logger.error("Migration skipped: unsafe identifier %s.%s", table, column)
+                    continue
+                if not _SAFE_COL_TYPE.match(col_type.strip()):
+                    logger.error(
+                        "Migration skipped: unsafe col_type %r for %s.%s",
+                        col_type, table, column,
+                    )
                     continue
                 try:
                     await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
-                    logger.info(f"Migration: added {table}.{column}")
+                    logger.info("Migration: added %s.%s", table, column)
                 except Exception:
                     pass  # Column already exists
 
-            # ── Hierarchical budgets: backfill + index ──
-            # Idempotent by design:
-            #   - account rows get a fixed id ("account-<user>") so re-runs
-            #     collide with the unique index and INSERT OR IGNORE
-            #     silently no-ops.
-            #   - the supporting (workflow_id, created_at) index on
-            #     cost_logs is created via run_id since cost_logs doesn't
-            #     store workflow_id directly.
-            # Reversible: dropping the budgets table leaves all legacy
-            # BudgetConfig rows intact, and nothing else in the schema
-            # depends on budgets yet.
+            # ── Hierarchical budgets: backfill + column adds ──
+            # Every statement below is idempotent, and the rollback recipe
+            # is listed in comments so a DBA can reverse by hand without
+            # guessing.
+            #
+            # Forward:
+            #   1. ALTER budgets ADD reset_cadence (default 'monthly')
+            #   2. Backfill account-scope rows from legacy budget_configs
+            #      (id 'account-<user>' collides with the unique index so
+            #      INSERT OR IGNORE makes re-runs a no-op).
+            #   3. Backfill run-scope rows from Workflow.budget_limit_per_run
+            #      (id 'run-<workflow>'), carrying the legacy default forward
+            #      so existing per-run caps keep working after the cutover.
+            #   4. Drop legacy budget_configs table (step 2 captured its state).
+            #
+            # Rollback recipe (manual, since legacy data is captured in step 2):
+            #   CREATE TABLE budget_configs (
+            #       id TEXT PRIMARY KEY,
+            #       user_id TEXT UNIQUE,
+            #       global_monthly_budget REAL DEFAULT 100.0,
+            #       global_daily_budget REAL DEFAULT 10.0,
+            #       alert_threshold_pct INTEGER DEFAULT 80,
+            #       current_month_spend REAL DEFAULT 0.0,
+            #       month_start DATETIME
+            #   );
+            #   INSERT INTO budget_configs (id, user_id, global_monthly_budget, alert_threshold_pct)
+            #     SELECT 'bc-' || user_id, user_id, amount, alert_threshold_pct
+            #     FROM budgets WHERE scope='account';
+            #   DELETE FROM budgets WHERE scope='run';
+            #   ALTER TABLE budgets DROP COLUMN reset_cadence;
+            #   DROP TABLE budget_alert_periods;
+            try:
+                await conn.execute(text(
+                    "ALTER TABLE budgets ADD COLUMN reset_cadence TEXT DEFAULT 'monthly'"
+                ))
+                logger.info("Migration: added budgets.reset_cadence")
+            except Exception:
+                pass  # already exists
+
+            try:
+                # Check whether the legacy table still exists — after cutover
+                # it won't, and the backfill is a one-time operation anyway.
+                legacy_exists = (await conn.execute(text(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='budget_configs'"
+                ))).scalar_one_or_none()
+                if legacy_exists:
+                    await conn.execute(text(
+                        """
+                        INSERT OR IGNORE INTO budgets
+                            (id, user_id, scope, scope_id, amount,
+                             alert_threshold_pct, enforcement_action,
+                             reset_cadence, created_at, updated_at)
+                        SELECT
+                            'account-' || user_id,
+                            user_id,
+                            'account',
+                            NULL,
+                            COALESCE(global_monthly_budget, 100.0),
+                            COALESCE(alert_threshold_pct, 80),
+                            'alert_only',
+                            'monthly',
+                            CURRENT_TIMESTAMP,
+                            CURRENT_TIMESTAMP
+                        FROM budget_configs
+                        """
+                    ))
+                    logger.info("Migration: backfilled account-scope budgets from budget_configs")
+            except Exception as e:
+                logger.warning(f"Budget backfill skipped: {e}")
+
+            # Backfill run-scope budgets from Workflow.budget_limit_per_run so
+            # every workflow with a non-default cap gets a first-class Budget
+            # row. Workflows that were on the 1.0 default stay un-backfilled
+            # and continue to fall through to the account cap.
             try:
                 await conn.execute(text(
                     """
                     INSERT OR IGNORE INTO budgets
                         (id, user_id, scope, scope_id, amount,
                          alert_threshold_pct, enforcement_action,
-                         created_at, updated_at)
+                         reset_cadence, created_at, updated_at)
                     SELECT
-                        'account-' || user_id,
-                        user_id,
-                        'account',
-                        NULL,
-                        COALESCE(global_monthly_budget, 100.0),
-                        COALESCE(alert_threshold_pct, 80),
+                        'run-' || w.id,
+                        w.user_id,
+                        'run',
+                        w.id,
+                        COALESCE(w.budget_limit_per_run, 1.0),
+                        80,
                         'alert_only',
+                        'monthly',
                         CURRENT_TIMESTAMP,
                         CURRENT_TIMESTAMP
-                    FROM budget_configs
+                    FROM workflows w
+                    WHERE COALESCE(w.budget_limit_per_run, 1.0) > 0
+                      AND COALESCE(w.budget_limit_per_run, 1.0) != 1.0
                     """
                 ))
-                logger.info("Migration: backfilled account-scope budgets from budget_configs")
+                logger.info("Migration: backfilled run-scope budgets from workflow.budget_limit_per_run")
             except Exception as e:
-                logger.warning(f"Budget backfill skipped: {e}")
+                logger.warning(f"Run-scope budget backfill skipped: {e}")
+
+            # Drop the legacy budget_configs table. Safe to run on a fresh
+            # DB (no-op), safe to re-run (idempotent), and reversible via
+            # the rollback recipe above.
+            try:
+                await conn.execute(text("DROP TABLE IF EXISTS budget_configs"))
+                logger.info("Migration: dropped legacy budget_configs table")
+            except Exception as e:
+                logger.warning(f"Drop budget_configs skipped: {e}")

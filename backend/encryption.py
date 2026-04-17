@@ -1,6 +1,7 @@
 """Encryption utilities for storing API keys and secrets at rest."""
 
 import base64
+import binascii
 import hashlib
 import logging
 import os
@@ -11,17 +12,58 @@ logger = logging.getLogger(__name__)
 
 _is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION"))
 
+# Minimum entropy for a passphrase-style ENCRYPTION_KEY. Below this we refuse
+# to start rather than silently derive a weak Fernet key.
+_MIN_PASSPHRASE_LEN = 32
+
+_cached_key: bytes | None = None
+
+
+def _derive_key(material: str) -> bytes:
+    """Turn an env value into a 32-byte Fernet key.
+
+    Accepts three formats:
+      * 32 raw bytes encoded as 64 hex characters (preferred)
+      * 32 raw bytes encoded as urlsafe base64 (44 chars, Fernet native)
+      * a sufficiently long passphrase — hashed with SHA-256
+    """
+    # Hex-encoded 32-byte key
+    if len(material) == 64:
+        try:
+            raw = bytes.fromhex(material)
+            if len(raw) == 32:
+                return raw
+        except ValueError:
+            pass
+
+    # urlsafe base64 (Fernet's native format)
+    if len(material) == 44:
+        try:
+            raw = base64.urlsafe_b64decode(material)
+            if len(raw) == 32:
+                return raw
+        except binascii.Error:
+            pass
+
+    if len(material) < _MIN_PASSPHRASE_LEN:
+        raise RuntimeError(
+            f"ENCRYPTION_KEY is too short ({len(material)} chars). Use 32-byte "
+            "hex, 32-byte base64, or a passphrase of at least "
+            f"{_MIN_PASSPHRASE_LEN} characters. Generate one with: "
+            "python -c 'import os; print(os.urandom(32).hex())'"
+        )
+
+    return hashlib.sha256(material.encode()).digest()
+
 
 def _get_key() -> bytes:
-    """Get encryption key from environment.
+    global _cached_key
+    if _cached_key is not None:
+        return _cached_key
 
-    Uses SHA-256 key derivation to ensure proper 32-byte key regardless
-    of input length. Raises in production if ENCRYPTION_KEY is not configured.
-    Falls back to a dev-only key in local development with a warning.
-    """
     if ENCRYPTION_KEY:
-        # Derive a proper 32-byte key using SHA-256 instead of null-byte padding
-        return hashlib.sha256(ENCRYPTION_KEY.encode()).digest()
+        _cached_key = _derive_key(ENCRYPTION_KEY)
+        return _cached_key
 
     if _is_production:
         raise RuntimeError(
@@ -33,20 +75,19 @@ def _get_key() -> bytes:
         "ENCRYPTION_KEY not set — using insecure dev-only key. "
         "Do NOT use this in production."
     )
-    return hashlib.sha256(b"stryda-dev-key-change-me").digest()
+    _cached_key = hashlib.sha256(b"stryda-dev-key-change-me").digest()
+    return _cached_key
+
+
+def _fernet() -> Fernet:
+    return Fernet(base64.urlsafe_b64encode(_get_key()))
 
 
 def encrypt_value(plaintext: str) -> str:
     """Encrypt a string value. Returns base64-encoded ciphertext."""
-    key_material = _get_key()
-    fernet_key = base64.urlsafe_b64encode(key_material)
-    f = Fernet(fernet_key)
-    return f.encrypt(plaintext.encode()).decode()
+    return _fernet().encrypt(plaintext.encode()).decode()
 
 
 def decrypt_value(ciphertext: str) -> str:
     """Decrypt a base64-encoded ciphertext back to plaintext."""
-    key_material = _get_key()
-    fernet_key = base64.urlsafe_b64encode(key_material)
-    f = Fernet(fernet_key)
-    return f.decrypt(ciphertext.encode()).decode()
+    return _fernet().decrypt(ciphertext.encode()).decode()

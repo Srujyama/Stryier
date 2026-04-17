@@ -6,6 +6,7 @@ agents, and policies. Extends the existing vector_service.py
 infrastructure beyond just memory search.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -48,8 +49,16 @@ def _make_gov_id(resource_type: str, resource_id: str) -> str:
 
 
 async def _embed_text(text: str) -> list[float] | None:
-    """Generate embedding for text, using OpenAI or fallback."""
-    return await _get_embedding(text)
+    """Generate an embedding suitable for Pinecone, or None if unavailable.
+
+    We refuse to return the hash-fallback vector here — it lives in a
+    different space from the OpenAI vectors already in the index and would
+    silently pollute semantic-search results.
+    """
+    vec, is_fallback = await _get_embedding(text)
+    if vec is None or is_fallback:
+        return None
+    return vec
 
 
 # ── Index governance data into Pinecone ──
@@ -98,7 +107,7 @@ async def _index_ledger_entries(db: AsyncSession, user_id: str, days: int, batch
 
     if vectors:
         for i in range(0, len(vectors), batch_size):
-            idx.upsert(vectors=vectors[i:i + batch_size])
+            await asyncio.to_thread(idx.upsert, vectors=vectors[i:i + batch_size])
 
     return len(vectors)
 
@@ -141,7 +150,7 @@ async def _index_audit_logs(db: AsyncSession, user_id: str, days: int, batch_siz
 
     if vectors:
         for i in range(0, len(vectors), batch_size):
-            idx.upsert(vectors=vectors[i:i + batch_size])
+            await asyncio.to_thread(idx.upsert, vectors=vectors[i:i + batch_size])
 
     return len(vectors)
 
@@ -180,7 +189,7 @@ async def _index_agents(db: AsyncSession, user_id: str) -> int:
 
     if vectors:
         for i in range(0, len(vectors), 100):
-            idx.upsert(vectors=vectors[i:i + 100])
+            await asyncio.to_thread(idx.upsert, vectors=vectors[i:i + 100])
 
     return len(vectors)
 
@@ -220,7 +229,7 @@ async def _index_policies(db: AsyncSession, user_id: str) -> int:
 
     if vectors:
         for i in range(0, len(vectors), 100):
-            idx.upsert(vectors=vectors[i:i + 100])
+            await asyncio.to_thread(idx.upsert, vectors=vectors[i:i + 100])
 
     return len(vectors)
 
@@ -254,7 +263,8 @@ async def semantic_search(
         embedding = await _embed_text(body.query)
         if embedding:
             try:
-                results = idx.query(
+                results = await asyncio.to_thread(
+                    idx.query,
                     vector=embedding,
                     top_k=body.limit,
                     include_metadata=True,

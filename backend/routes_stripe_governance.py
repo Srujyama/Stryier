@@ -138,7 +138,7 @@ GOVERNANCE_PLANS = {
         },
         "feature_list": [
             "Everything in Governance",
-            "SOC 2-ready export format (not a certification)",
+            "SOC 2-aligned audit export format",
             "Agent identity registry",
             "3-year audit log retention",
             "Multi-approver escalations",

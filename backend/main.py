@@ -54,7 +54,6 @@ from routes_scopes import router as scopes_router
 from routes_escalations import router as escalations_router
 from routes_ledger import router as ledger_router
 from routes_platform_connectors import router as platform_connectors_router
-from routes_seed import router as seed_router
 from routes_audit_report import router as audit_report_router
 from routes_slack import router as slack_router
 from routes_stripe_governance import router as gov_billing_router, agency_router, setup_router as gov_setup_router
@@ -65,6 +64,8 @@ from routes_semantic_search import router as semantic_search_router
 from routes_anomaly import router as anomaly_router
 from routes_policy_packs import router as policy_packs_router
 from routes_data_lake import router as data_lake_router
+from routes_integrations import router as integrations_router
+from mcp_server import router as mcp_router
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -91,15 +92,23 @@ async def _approval_expiry_loop():
 
 
 async def _cron_scheduler_loop():
-    """Background loop that checks for cron-triggered workflows every 60 seconds."""
+    """Background loop that fires cron-triggered workflows.
+
+    Idempotence: ``Workflow.last_cron_fired_at`` is persisted every time we
+    queue a run so restarts, parallel workers, and tight loops can't double-
+    fire. The fire condition is ``prev_scheduled(now) > last_cron_fired_at``
+    where ``prev_scheduled(now)`` is the most recent time the cron should have
+    run at or before ``now``.
+
+    Catch-up: we only enqueue the single most recent missed run. If the
+    backend is offline for 3 hours on an hourly cron we fire *once*, not
+    three times — overspending on catch-up is worse than skipping.
+    """
     from database import async_session
     from sqlalchemy import select
     from models import Workflow, WorkflowRun, new_id
-    from engine import execute_workflow
     from croniter import croniter
-    from datetime import datetime, timezone
-
-    last_check = datetime.now(timezone.utc)
+    from datetime import datetime, timezone, timedelta
 
     while True:
         try:
@@ -108,8 +117,9 @@ async def _cron_scheduler_loop():
             async with async_session() as db:
                 result = await db.execute(
                     select(Workflow).where(
-                        Workflow.trigger_type == "schedule",
-                        Workflow.is_active == True,
+                        # Support both legacy 'schedule' and canonical 'cron' trigger names
+                        Workflow.trigger_type.in_(("schedule", "cron")),
+                        Workflow.is_active == True,  # noqa: E712 — SQLA needs ==
                         Workflow.cron_expression != "",
                     )
                 )
@@ -117,40 +127,89 @@ async def _cron_scheduler_loop():
 
                 for wf in workflows:
                     try:
-                        cron = croniter(wf.cron_expression, last_check)
-                        next_time = cron.get_next(datetime)
-                        if next_time <= now:
-                            run = WorkflowRun(
-                                id=new_id(),
-                                workflow_id=wf.id,
-                                status="running",
-                                input_data={"trigger": "cron", "scheduled_at": now.isoformat()},
-                                triggered_by="schedule",
-                            )
-                            db.add(run)
-                            await db.commit()
-                            logger.info(f"Cron trigger: starting run for workflow '{wf.name}' ({wf.id})")
-                            asyncio.create_task(_cron_run_bg(run.id))
-                    except Exception as e:
-                        logger.warning(f"Cron check failed for workflow {wf.id}: {e}")
+                        # Most-recent scheduled tick at-or-before ``now``. croniter's
+                        # get_prev() returns the strictly-previous tick, so a job
+                        # scheduled for exactly now() would be missed — we bias by
+                        # a microsecond so "prev of (now + 1µs)" includes the current
+                        # tick and the scheduler still fires on its own boundary.
+                        bias = now + timedelta(microseconds=1)
+                        cron = croniter(wf.cron_expression, bias)
+                        prev_scheduled = cron.get_prev(datetime)
 
-            last_check = now
+                        # Ensure both sides are timezone-aware for comparison
+                        if prev_scheduled.tzinfo is None:
+                            prev_scheduled = prev_scheduled.replace(tzinfo=timezone.utc)
+
+                        already_fired = wf.last_cron_fired_at
+                        if already_fired is not None and already_fired.tzinfo is None:
+                            already_fired = already_fired.replace(tzinfo=timezone.utc)
+
+                        if already_fired is not None and already_fired >= prev_scheduled:
+                            continue  # already handled this tick
+
+                        # Budget dispatch gate — skip cron tick when a blocking
+                        # scope is over cap. The scheduler is the first line of
+                        # defense for `pause_new_runs`; engine re-checks per node.
+                        from budget_service import can_start_run
+                        allowed, reason = await can_start_run(db, wf.user_id, wf.id)
+                        if not allowed:
+                            logger.info(
+                                "Cron trigger skipped for workflow %s: %s",
+                                wf.id, reason,
+                            )
+                            # Mark the tick as handled so we don't re-evaluate
+                            # this same scheduled time next minute. Budget
+                            # caps naturally unwind on the 1st of the month
+                            # and the next scheduled tick will fire then.
+                            wf.last_cron_fired_at = now
+                            await db.commit()
+                            continue
+
+                        run = WorkflowRun(
+                            id=new_id(),
+                            workflow_id=wf.id,
+                            status="running",
+                            input_data={
+                                "trigger": "cron",
+                                "scheduled_at": prev_scheduled.isoformat(),
+                                "fired_at": now.isoformat(),
+                            },
+                            triggered_by="schedule",
+                        )
+                        db.add(run)
+                        wf.last_cron_fired_at = now
+                        await db.commit()
+                        logger.info(
+                            "Cron trigger: enqueued run %s for workflow %s (%s)",
+                            run.id, wf.name, wf.id,
+                        )
+                        asyncio.create_task(_cron_run_bg(run.id))
+                    except Exception:
+                        logger.exception("Cron evaluation failed for workflow %s", wf.id)
         except asyncio.CancelledError:
             break
-        except Exception as e:
-            logger.error(f"Cron scheduler error: {e}", exc_info=True)
+        except Exception:
+            logger.exception("Cron scheduler tick failed")
             await asyncio.sleep(30)
 
 
 async def _cron_run_bg(run_id: str):
     from database import async_session
     from engine import execute_workflow
-    async with async_session() as db:
-        await execute_workflow(run_id, db)
+    try:
+        async with async_session() as db:
+            await execute_workflow(run_id, db)
+    except Exception:
+        logger.exception("Cron background run %s failed", run_id)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Fail fast if required env vars are missing in production — better to
+    # crash-loop the container than silently boot and 500 on first request.
+    from config import validate_config
+    validate_config()
+
     await init_db()
     await seed_templates()
 
@@ -178,7 +237,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-from config import ALLOWED_ORIGINS, IS_PRODUCTION, FRONTEND_URL
+from config import ALLOWED_ORIGINS, IS_PRODUCTION, FRONTEND_URL, EMBED_ALLOWED_ORIGINS
 import time
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -200,14 +259,30 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         return response
 app.add_middleware(RequestLoggingMiddleware)
 
-# Allow any origin for embed widget (chatbot runs on customer websites)
+# Embed widget CORS — chatbot runs on customer websites, so we allow configured origins only.
+# No credentials accepted on /api/embed/*, so a permissive (non-credentialed) CORS policy is safe.
+# Restrict to a configured allowlist via EMBED_ALLOWED_ORIGINS env var (default "*").
 class EmbedCORSMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        path = request.url.path
+        # Only act on actual embed endpoints — guard against prefix collisions with
+        # future routes that happen to share the string prefix.
+        if not path.startswith("/api/embed/"):
+            return await call_next(request)
+
+        origin = request.headers.get("origin", "")
+        allow = "*" in EMBED_ALLOWED_ORIGINS
+        if not allow and origin in EMBED_ALLOWED_ORIGINS:
+            allow = True
+
         response = await call_next(request)
-        if request.url.path.startswith("/api/embed/"):
-            response.headers["Access-Control-Allow-Origin"] = "*"
+        if allow:
+            response.headers["Access-Control-Allow-Origin"] = "*" if "*" in EMBED_ALLOWED_ORIGINS else origin
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
             response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            # Credentials are intentionally NOT allowed on /api/embed/* —
+            # this keeps wildcard-origin safe from CSRF.
+            response.headers["Vary"] = "Origin"
         return response
 app.add_middleware(EmbedCORSMiddleware)
 
@@ -251,28 +326,6 @@ app.include_router(public_api_router)
 app.include_router(admin_router)
 app.include_router(files_router)
 
-# ── ARCHIVED routes — do not enable until unarchived ──
-# app.include_router(workflows_router)
-# app.include_router(templates_router)
-# app.include_router(integrations_router)
-# app.include_router(chatbots_router)
-# app.include_router(embed_router)
-# app.include_router(tables_router)
-# app.include_router(forms_router)
-# app.include_router(form_public_router)
-# app.include_router(deploy_router)
-# app.include_router(import_router)
-# app.include_router(compat_router)
-# app.include_router(crm_router)
-# app.include_router(knowledge_router)
-# app.include_router(dashboards_router)
-# app.include_router(domains_router)
-# app.include_router(api_gateway_router)
-# app.include_router(email_router)
-# app.include_router(notification_channels_router)
-# app.include_router(scheduling_router)
-# app.include_router(marketplace_router)
-# ── END ARCHIVED ──
 app.include_router(policies_router)
 app.include_router(compliance_router)
 app.include_router(risk_router)
@@ -283,7 +336,6 @@ app.include_router(scopes_router)
 app.include_router(escalations_router)
 app.include_router(ledger_router)
 app.include_router(platform_connectors_router)
-app.include_router(seed_router)
 app.include_router(audit_report_router)
 app.include_router(slack_router)
 app.include_router(gov_billing_router)
@@ -296,6 +348,8 @@ app.include_router(semantic_search_router)
 app.include_router(anomaly_router)
 app.include_router(data_lake_router)
 app.include_router(policy_packs_router)
+app.include_router(integrations_router)
+app.include_router(mcp_router)
 
 
 @app.get("/api/health")
@@ -340,6 +394,49 @@ logger.addHandler(_buf_handler)
 async def get_logs(n: int = 100, _user=Depends(get_current_user)):
     """View recent server logs (authenticated). Use ?n=200 for more lines."""
     return {"logs": list(_log_buffer)[-n:]}
+
+
+# ── Client-side error ingestion ──
+# Unauthenticated by design — the frontend's global error reporter posts here
+# from sessions that may not yet be authenticated (login pages, landing).
+# We cap body size (16KB) and rate-limit per IP to keep this safe.
+_client_error_buckets: dict[str, list[float]] = {}
+_CLIENT_ERROR_WINDOW_S = 60
+_CLIENT_ERROR_MAX_PER_WINDOW = 30
+_CLIENT_ERROR_MAX_BODY = 16 * 1024
+
+@app.post("/api/client-errors")
+async def ingest_client_error(request: Request):
+    # Size cap — drop anything oversized before parsing.
+    body = await request.body()
+    if len(body) > _CLIENT_ERROR_MAX_BODY:
+        return {"ok": False, "reason": "too_large"}
+
+    # Rate-limit per IP.
+    client_host = request.client.host if request.client else "unknown"
+    now = time.time()
+    bucket = _client_error_buckets.setdefault(client_host, [])
+    bucket[:] = [t for t in bucket if now - t < _CLIENT_ERROR_WINDOW_S]
+    if len(bucket) >= _CLIENT_ERROR_MAX_PER_WINDOW:
+        return {"ok": False, "reason": "rate_limited"}
+    bucket.append(now)
+
+    try:
+        import json as _json
+        payload = _json.loads(body or b"{}")
+    except Exception:
+        return {"ok": False, "reason": "bad_json"}
+
+    # Surface in server logs + Sentry (if configured). The log buffer picks it
+    # up automatically via our root handler; Sentry picks it up because we log
+    # at WARNING level, which its Python integration captures as a breadcrumb.
+    logger.warning(
+        "client_error kind=%s url=%s msg=%s",
+        payload.get("kind"),
+        payload.get("url"),
+        (payload.get("message") or "")[:500],
+    )
+    return {"ok": True}
 
 
 # Serve static frontend in production

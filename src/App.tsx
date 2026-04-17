@@ -9,7 +9,7 @@ import AppLayout from './components/layout/AppLayout';
 // Lazy import with auto-reload on stale chunk 404.
 // After deploy, old chunk hashes no longer exist. This catches the import error
 // and forces a full page reload to get the new index.html with correct hashes.
-function lazyLoad(factory: () => Promise<{ default: React.ComponentType<any> }>) {
+function lazyLoad(factory: () => Promise<{ default: React.ComponentType<Record<string, unknown>> }>) {
   return lazy(() =>
     factory().catch((err) => {
       const reloaded = sessionStorage.getItem('chunk_reload');
@@ -34,8 +34,6 @@ const ApprovalsPage = lazyLoad(() => import('./pages/ApprovalsPage'));
 const CostControlPage = lazyLoad(() => import('./pages/CostControlPage'));
 const MemoryPage = lazyLoad(() => import('./pages/MemoryPage'));
 const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'));
-// ARCHIVED — old workflow builder integrations (220+ apps), not governance
-// const ConnectionsPage = lazyLoad(() => import('./pages/ConnectionsPage'));
 const AuditPage = lazyLoad(() => import('./pages/AuditPage'));
 const BillingPage = lazyLoad(() => import('./pages/BillingPage'));
 const PoliciesPage = lazyLoad(() => import('./pages/PoliciesPage'));
@@ -62,32 +60,6 @@ const AiRegistryDocs = lazyLoad(() => import('./pages/docs/AiRegistryDocs'));
 const RiskDocs = lazyLoad(() => import('./pages/docs/RiskDocs'));
 const PlatformGuides = lazyLoad(() => import('./pages/docs/PlatformGuides'));
 
-// ── ARCHIVED — do not use until unarchived ──
-// const WorkflowsPage = lazyLoad(() => import('./pages/WorkflowsPage'));
-// const WorkflowEditorPage = lazyLoad(() => import('./pages/WorkflowEditorPage'));
-// const ChatbotsPage = lazyLoad(() => import('./pages/ChatbotsPage'));
-// const ChatbotEditorPage = lazyLoad(() => import('./pages/ChatbotEditorPage'));
-// const TablesPage = lazyLoad(() => import('./pages/TablesPage'));
-// const TableEditorPage = lazyLoad(() => import('./pages/TableEditorPage'));
-// const FormsPage = lazyLoad(() => import('./pages/FormsPage'));
-// const FormBuilderPage = lazyLoad(() => import('./pages/FormBuilderPage'));
-// const TemplatesPage = lazyLoad(() => import('./pages/TemplatesPage'));
-// const DeployPage = lazyLoad(() => import('./pages/DeployPage'));
-// const ImportPage = lazyLoad(() => import('./pages/ImportPage'));
-// const CrmPage = lazyLoad(() => import('./pages/CrmPage'));
-// const KnowledgePage = lazyLoad(() => import('./pages/KnowledgePage'));
-// const DashboardBuilderPage = lazyLoad(() => import('./pages/DashboardBuilderPage'));
-// const EmailPage = lazyLoad(() => import('./pages/EmailPage'));
-// const SchedulingPage = lazyLoad(() => import('./pages/SchedulingPage'));
-// const MarketplacePage = lazyLoad(() => import('./pages/MarketplacePage'));
-// const ApiGatewayPage = lazyLoad(() => import('./pages/ApiGatewayPage'));
-// const WorkflowBuilder = lazyLoad(() => import('./pages/docs/WorkflowBuilder'));
-// const HumanInTheLoop = lazyLoad(() => import('./pages/docs/HumanInTheLoop'));
-// const CostControlDocs = lazyLoad(() => import('./pages/docs/CostControl'));
-// const IntegrationsDocs = lazyLoad(() => import('./pages/docs/Integrations'));
-// const TemplatesDocs = lazy(() => import('./pages/docs/Templates'));
-// const MemoryDocs = lazyLoad(() => import('./pages/docs/MemoryDocs'));
-// ── END ARCHIVED ──
 
 function Spinner() {
   return (
@@ -162,7 +134,6 @@ export default function App() {
               <Route path="costs" element={<CostControlPage />} />
               <Route path="memory" element={<MemoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
-              {/* ARCHIVED — old workflow builder integrations page */}
               <Route path="audit" element={<AuditPage />} />
               <Route path="billing" element={<BillingPage />} />
               <Route path="policies" element={<PoliciesPage />} />
@@ -177,27 +148,6 @@ export default function App() {
               <Route path="runs" element={<RunExplorerPage />} />
               <Route path="data-explorer" element={<DataExplorerPage />} />
             </Route>
-
-            {/* ARCHIVED routes — do not use until unarchived
-            <Route path="workflows" element={<WorkflowsPage />} />
-            <Route path="/workflows/:id" element={<ProtectedRoute><WorkflowEditorPage /></ProtectedRoute>} />
-            <Route path="chatbots" element={<ChatbotsPage />} />
-            <Route path="/chatbots/:id" element={<ProtectedRoute><ChatbotEditorPage /></ProtectedRoute>} />
-            <Route path="tables" element={<TablesPage />} />
-            <Route path="/tables/:id" element={<ProtectedRoute><TableEditorPage /></ProtectedRoute>} />
-            <Route path="forms" element={<FormsPage />} />
-            <Route path="/forms/:id" element={<ProtectedRoute><FormBuilderPage /></ProtectedRoute>} />
-            <Route path="templates" element={<TemplatesPage />} />
-            <Route path="deploy" element={<DeployPage />} />
-            <Route path="import" element={<ImportPage />} />
-            <Route path="crm" element={<CrmPage />} />
-            <Route path="knowledge" element={<KnowledgePage />} />
-            <Route path="dashboard-builder" element={<DashboardBuilderPage />} />
-            <Route path="email" element={<EmailPage />} />
-            <Route path="scheduling" element={<SchedulingPage />} />
-            <Route path="marketplace" element={<MarketplacePage />} />
-            <Route path="api-gateway" element={<ApiGatewayPage />} />
-            END ARCHIVED */}
 
             {/* Documentation pages */}
             <Route path="/docs" element={<DocsLayout />}>

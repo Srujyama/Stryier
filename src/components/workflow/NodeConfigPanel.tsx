@@ -136,9 +136,10 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   useEffect(() => {
     if (!isKnownNodeType) {
       // Node type might be an integration app — look it up in catalog
-      api.integrations.catalog({ search: nodeType }).then((raw: any) => {
-        const apps = Array.isArray(raw) ? raw : raw?.items ?? raw?.apps ?? [];
-        const match = apps.find((a: any) => a.id === nodeType);
+      api.integrations.catalog({ search: nodeType }).then((raw: unknown) => {
+        const r = raw as { items?: CatalogApp[]; apps?: CatalogApp[] } | CatalogApp[];
+        const apps = (Array.isArray(r) ? r : r?.items ?? r?.apps ?? []);
+        const match = apps.find((a) => a.id === nodeType);
         if (match) setCatalogApp(match);
       }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] catalog lookup failed:', e); setConfigError('Failed to load integration catalog'); });
     }
@@ -147,8 +148,9 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   // Load existing webhook if trigger type is webhook
   useEffect(() => {
     if (nodeType === 'trigger' && triggerType === 'webhook') {
-      api.webhooks.list().then((raw: any) => {
-        const endpoints = Array.isArray(raw) ? raw : raw?.items ?? raw?.endpoints ?? [];
+      api.webhooks.list().then((raw: unknown) => {
+        const r = raw as { items?: WebhookEndpointOut[]; endpoints?: WebhookEndpointOut[] } | WebhookEndpointOut[];
+        const endpoints = (Array.isArray(r) ? r : r?.items ?? r?.endpoints ?? []);
         if (endpoints.length > 0) setWebhookEndpoint(endpoints[0]);
       }).catch((e) => { if (import.meta.env.DEV) console.warn('[NodeConfig] webhook list failed:', e); setConfigError('Failed to load webhook endpoints'); });
     }

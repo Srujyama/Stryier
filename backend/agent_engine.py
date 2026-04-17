@@ -99,13 +99,21 @@ async def execute_agent(run_id: str, db: AsyncSession):
         return
 
     # ── Check AI access (free plan gate) and get user key ──
+    # ValueError is an explicit policy denial (free plan without a BYOK key);
+    # we fail the run. Any other exception (DB unreachable, Firestore etc.) is
+    # a real infrastructure failure — failing closed here prevents a quiet
+    # fall-back to the platform key that would bypass billing.
     try:
         user_api_key = await check_ai_access(agent.user_id, agent.model, db)
     except ValueError as e:
         await _fail_run(run, db, str(e))
         return
-    except Exception:
-        user_api_key = None  # Fallback to platform key on DB errors
+    except Exception as e:
+        logger.exception(
+            "Agent %s run %s: AI access check failed unexpectedly", agent.id, run_id
+        )
+        await _fail_run(run, db, f"AI access check failed: {type(e).__name__}")
+        return
 
     # ── Build tool definitions ──
     tool_descriptions = _build_tool_descriptions(agent)
@@ -129,6 +137,33 @@ async def execute_agent(run_id: str, db: AsyncSession):
         for step_num in range(1, max_iterations + 1):
             # Build the user message with conversation context
             user_message = _build_user_message(conversation_history, step_num)
+
+            # ── Pre-spend cost guardrail ──
+            # Refuse to make the next LLM call if the projected total would
+            # exceed the per-run budget. Projection uses the rolling average of
+            # previous steps; before any step has run we use a conservative
+            # floor so the very first call can't silently blow past the cap.
+            if agent.max_cost_per_run:
+                projected_step = (total_cost / max(step_num - 1, 1)) if step_num > 1 else 0.01
+                if total_cost + projected_step > agent.max_cost_per_run:
+                    steps.append({
+                        "step": step_num,
+                        "thought": "Cost limit would be exceeded on next step — halting before spend",
+                        "final_answer": (
+                            f"Stopped before step {step_num}: projected ${total_cost + projected_step:.4f} "
+                            f"would exceed limit ${agent.max_cost_per_run:.4f}"
+                        ),
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                    run.status = "completed"
+                    run.steps = steps
+                    run.total_steps = step_num - 1
+                    run.total_tokens = total_tokens
+                    run.total_cost = total_cost
+                    run.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+                    await _save_run_memory(run, agent, db)
+                    return
 
             # Call AI and measure duration
             ai_start = time.time()
@@ -475,7 +510,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
                     error_category="anomaly_repeated_action",
                 )
                 steps.append({
-                    "step": step_num + 1,
+                    "step": step_num,
                     "thought": "Anomaly detected — agent halted",
                     "final_answer": f"Stopped: {repeat_anomaly['message']}",
                     "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -483,7 +518,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 run.status = "completed"
                 run.output = {"anomaly": repeat_anomaly}
                 run.steps = steps
-                run.total_steps = step_num + 1
+                run.total_steps = step_num
                 run.total_tokens = total_tokens
                 run.total_cost = total_cost
                 run.completed_at = datetime.now(timezone.utc)
@@ -500,7 +535,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
                     error_category="anomaly_error_rate",
                 )
                 steps.append({
-                    "step": step_num + 1,
+                    "step": step_num,
                     "thought": "Anomaly detected — too many errors",
                     "final_answer": f"Stopped: {error_anomaly['message']}",
                     "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -508,7 +543,7 @@ async def execute_agent(run_id: str, db: AsyncSession):
                 run.status = "completed"
                 run.output = {"anomaly": error_anomaly}
                 run.steps = steps
-                run.total_steps = step_num + 1
+                run.total_steps = step_num
                 run.total_tokens = total_tokens
                 run.total_cost = total_cost
                 run.completed_at = datetime.now(timezone.utc)

@@ -29,7 +29,7 @@ const DATA_SOURCES: DataSourceDef[] = [
   { id: 'agent-runs', label: 'Agent Runs', icon: Activity, description: 'Every agent execution with steps, cost, tokens, and outcome', endpoint: '/api/agents', responseKey: 'agents' },
   { id: 'action-logs', label: 'Action Logs', icon: Shield, description: 'Step-by-step tool calls, AI reasoning, and governance decisions', endpoint: '/api/agents', responseKey: 'agents' },
   { id: 'ledger', label: 'Governance Ledger', icon: BookOpen, description: 'Every authorization decision — allowed, denied, or escalated', endpoint: '/api/governance/ledger?limit=200', responseKey: 'entries' },
-  { id: 'violations', label: 'Policy Violations', icon: AlertTriangle, description: 'Every time a governance policy was triggered', endpoint: '/api/policies/violations?limit=200', responseKey: 'violations' },
+  { id: 'violations', label: 'Policy Violations', icon: AlertTriangle, description: 'Every time a governance policy was triggered', endpoint: '/api/governance/policies/violations?limit=200', responseKey: 'violations' },
   { id: 'escalations', label: 'Escalations', icon: Clock, description: 'Actions that required human approval', endpoint: '/api/governance/escalations?limit=200', responseKey: 'escalations' },
 ];
 

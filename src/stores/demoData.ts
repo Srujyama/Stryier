@@ -18,7 +18,14 @@ export const DEMO_DASHBOARD: DashboardStats = {
 
 export const DEMO_SPEND: SpendSummary = {
   total_month_spend: 0, budget_limit: 0, budget_remaining: 0, utilization_pct: 0, alert_triggered: false,
-  per_workflow: [], per_model: [], daily_spend: [],
+  account_budget: {
+    id: 'account',
+    amount: 0,
+    alert_threshold_pct: 80,
+    enforcement_action: 'alert_only',
+    reset_cadence: 'monthly',
+  },
+  per_workflow: [], per_run: [], per_model: [], daily_spend: [],
 };
 
 export const DEMO_BUDGET: BudgetConfigOut = {

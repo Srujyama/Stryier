@@ -153,6 +153,7 @@ export default function MemoryPage() {
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   /* State — pagination + sort */
   const [page, setPage] = useState(1);
@@ -325,18 +326,29 @@ export default function MemoryPage() {
 
   /* Export */
   const handleExport = async (format: 'json' | 'csv') => {
+    setShowExportMenu(false);
     setExporting(true);
     try {
       const data = await api.memory.export(format, filter === 'all' ? undefined : filter);
-      const blob = new Blob([data], { type: format === 'csv' ? 'text/csv' : 'application/json' });
+      if (!data || (typeof data === 'string' && data.trim().length === 0)) {
+        toast({ title: 'Nothing to export', description: 'No memories match the current filter.', variant: 'default' });
+        return;
+      }
+      const blob = new Blob([data], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `memories_export.${format}`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast({ title: `Exported ${format.toUpperCase()}`, variant: 'success' });
     } catch (e) {
-      setError(`Export failed: ${(e as Error).message || 'Unknown error'}`);
+      const msg = (e as Error).message || 'Unknown error';
+      setError(`Export failed: ${msg}`);
+      toast({ title: 'Export failed', description: msg, variant: 'destructive' });
       if (import.meta.env.DEV) console.error('Export failed:', e);
     } finally {
       setExporting(false);
@@ -483,14 +495,28 @@ export default function MemoryPage() {
               <Button variant="outline" size="sm" onClick={() => setShowImport(true)} className="transition-colors">
                 <Upload size={14} aria-hidden="true" /> Import
               </Button>
-              <div className="relative group">
-                <Button variant="outline" size="sm" className="transition-colors" disabled={exporting}>
-                  <Download size={14} aria-hidden="true" /> Export <ChevronDown size={12} aria-hidden="true" />
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="transition-colors"
+                  disabled={exporting}
+                  onClick={() => setShowExportMenu(v => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={showExportMenu}
+                >
+                  {exporting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
+                  Export <ChevronDown size={12} aria-hidden="true" />
                 </Button>
-                <div className="absolute right-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-[120px]" role="menu" aria-label="Export format options">
-                  <button onClick={() => handleExport('json')} role="menuitem" className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">JSON</button>
-                  <button onClick={() => handleExport('csv')} role="menuitem" className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">CSV</button>
-                </div>
+                {showExportMenu && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setShowExportMenu(false)} aria-hidden="true" />
+                    <div className="absolute right-0 top-full mt-1 bg-card border border-border rounded-lg shadow-lg py-1 z-20 min-w-[120px]" role="menu" aria-label="Export format options">
+                      <button onClick={() => handleExport('json')} role="menuitem" className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">JSON</button>
+                      <button onClick={() => handleExport('csv')} role="menuitem" className="w-full px-3 py-1.5 text-sm text-left hover:bg-accent transition-colors">CSV</button>
+                    </div>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -831,8 +857,8 @@ export default function MemoryPage() {
 
       {/* ── Add Memory Dialog ────────────────────────────────── */}
       {showAdd && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label="Add memory">
-          <Card className="w-full max-w-lg">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label="Add memory">
+          <Card className="w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2">
@@ -947,7 +973,7 @@ export default function MemoryPage() {
                 </div>
               )}
 
-              {addError && <p role="alert" className="text-xs text-destructive">{addError}</p>}
+              {addError && <p role="alert" className="text-xs text-destructive mb-3">{addError}</p>}
               <div className="flex gap-2">
                 <Button onClick={handleAdd} disabled={adding || !newContent.trim()} className="flex-1 transition-colors">
                   {adding ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Brain size={14} aria-hidden="true" /> Save memory</>}
@@ -961,8 +987,8 @@ export default function MemoryPage() {
 
       {/* ── Import Dialog ────────────────────────────────────── */}
       {showImport && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-label="Import memories">
-          <Card className="w-full max-w-lg">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label="Import memories">
+          <Card className="w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2">
