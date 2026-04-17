@@ -10,11 +10,18 @@ from sqlalchemy import select, func, case, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import User, BudgetConfig, CostLog, WorkflowRun, Workflow
+from models import User, Budget, BudgetConfig, CostLog, WorkflowRun, Workflow
 from auth import get_current_user
 from feature_gates import get_user_addons
-from schemas import BudgetConfigUpdate, BudgetConfigOut, CostLogOut
+from schemas import (
+    BudgetConfigUpdate, BudgetConfigOut, CostLogOut,
+    BudgetIn, BudgetPatch, BudgetOut,
+)
 from audit_helpers import audit_log
+from budget_service import (
+    resolve_budget, check_enforcement, list_budgets, get_workflow_budget,
+    get_or_create_account_budget,
+)
 
 router = APIRouter(prefix="/api/budget", tags=["budget"])
 
@@ -75,11 +82,140 @@ async def update_budget_config(
     for field, value in changes.items():
         setattr(config, field, value)
 
+    # Dual-write to the new hierarchical store so engine._check_budgets
+    # and /api/budget/spend — both of which read from Budget — see the
+    # same value a legacy PUT would set here.
+    account = await get_or_create_account_budget(db, user.id)
+    if "global_monthly_budget" in changes and changes["global_monthly_budget"] is not None:
+        account.amount = float(changes["global_monthly_budget"])
+    if "alert_threshold_pct" in changes and changes["alert_threshold_pct"] is not None:
+        account.alert_threshold_pct = int(changes["alert_threshold_pct"])
+
     await db.commit()
     await db.refresh(config)
     await audit_log(db, user.id, "budget_update", "budget_config", user.id, {"old": old_values, "changes": changes}, request)
     await db.commit()
     return BudgetConfigOut.model_validate(config, from_attributes=True)
+
+
+# ── Hierarchical budget CRUD ────────────────────────────────────────────
+
+@router.get("/budgets", response_model=list[BudgetOut])
+async def list_budgets_endpoint(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = await list_budgets(db, user.id)
+    await db.commit()  # get_or_create_account_budget may have inserted
+    return [BudgetOut.model_validate(r, from_attributes=True) for r in rows]
+
+
+@router.post("/budgets", response_model=BudgetOut)
+async def upsert_budget(
+    req: BudgetIn,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if req.scope not in ("account", "workflow"):
+        raise HTTPException(status_code=400, detail="scope must be 'account' or 'workflow'")
+    if req.scope == "workflow" and not req.scope_id:
+        raise HTTPException(status_code=400, detail="scope_id is required when scope='workflow'")
+    if req.amount < 0 or req.amount > MAX_MONTHLY_BUDGET:
+        raise HTTPException(status_code=400, detail=f"amount must be between 0 and {MAX_MONTHLY_BUDGET}")
+    if req.alert_threshold_pct < MIN_ALERT_THRESHOLD_PCT or req.alert_threshold_pct > MAX_ALERT_THRESHOLD_PCT:
+        raise HTTPException(status_code=400, detail="alert_threshold_pct must be between 1 and 100")
+    if req.enforcement_action not in ("alert_only", "require_approval"):
+        raise HTTPException(status_code=400, detail="enforcement_action must be 'alert_only' or 'require_approval'")
+
+    if req.scope == "workflow":
+        # Verify the workflow belongs to this user.
+        wf_q = await db.execute(select(Workflow).where(Workflow.id == req.scope_id, Workflow.user_id == user.id))
+        if wf_q.scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="workflow not found")
+        existing = await get_workflow_budget(db, user.id, req.scope_id)
+    else:
+        existing = await get_or_create_account_budget(db, user.id)
+
+    if existing is None:
+        row = Budget(
+            user_id=user.id,
+            scope=req.scope,
+            scope_id=req.scope_id if req.scope == "workflow" else None,
+            amount=req.amount,
+            alert_threshold_pct=req.alert_threshold_pct,
+            enforcement_action=req.enforcement_action,
+        )
+        db.add(row)
+    else:
+        existing.amount = req.amount
+        existing.alert_threshold_pct = req.alert_threshold_pct
+        existing.enforcement_action = req.enforcement_action
+        row = existing
+
+    await db.commit()
+    await db.refresh(row)
+    await audit_log(
+        db, user.id, "budget_upsert", "budget", row.id,
+        {"scope": row.scope, "scope_id": row.scope_id, "amount": row.amount,
+         "alert_threshold_pct": row.alert_threshold_pct,
+         "enforcement_action": row.enforcement_action},
+        request,
+    )
+    await db.commit()
+    return BudgetOut.model_validate(row, from_attributes=True)
+
+
+@router.patch("/budgets/{budget_id}", response_model=BudgetOut)
+async def patch_budget(
+    budget_id: str,
+    req: BudgetPatch,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    row_q = await db.execute(select(Budget).where(Budget.id == budget_id, Budget.user_id == user.id))
+    row = row_q.scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="budget not found")
+    changes = req.model_dump(exclude_unset=True)
+    if "amount" in changes and changes["amount"] is not None:
+        if changes["amount"] < 0 or changes["amount"] > MAX_MONTHLY_BUDGET:
+            raise HTTPException(status_code=400, detail="amount out of range")
+        row.amount = float(changes["amount"])
+    if "alert_threshold_pct" in changes and changes["alert_threshold_pct"] is not None:
+        if changes["alert_threshold_pct"] < MIN_ALERT_THRESHOLD_PCT or changes["alert_threshold_pct"] > MAX_ALERT_THRESHOLD_PCT:
+            raise HTTPException(status_code=400, detail="alert_threshold_pct out of range")
+        row.alert_threshold_pct = int(changes["alert_threshold_pct"])
+    if "enforcement_action" in changes and changes["enforcement_action"] is not None:
+        if changes["enforcement_action"] not in ("alert_only", "require_approval"):
+            raise HTTPException(status_code=400, detail="invalid enforcement_action")
+        row.enforcement_action = changes["enforcement_action"]
+    await db.commit()
+    await db.refresh(row)
+    await audit_log(db, user.id, "budget_patch", "budget", row.id, changes, request)
+    await db.commit()
+    return BudgetOut.model_validate(row, from_attributes=True)
+
+
+@router.delete("/budgets/{budget_id}")
+async def delete_budget(
+    budget_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    row_q = await db.execute(select(Budget).where(Budget.id == budget_id, Budget.user_id == user.id))
+    row = row_q.scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="budget not found")
+    if row.scope == "account":
+        raise HTTPException(status_code=400, detail="cannot delete the account budget; patch it instead")
+    await db.delete(row)
+    await db.commit()
+    await audit_log(db, user.id, "budget_delete", "budget", budget_id, {"scope": row.scope, "scope_id": row.scope_id}, request)
+    await db.commit()
+    return {"status": "deleted", "id": budget_id}
 
 
 @router.get("/spend")
@@ -114,10 +250,30 @@ async def get_spend_summary(
         .group_by(Workflow.id, Workflow.name)
         .order_by(func.sum(CostLog.cost).desc())
     )
-    per_workflow = [
-        {"workflow_id": r[0], "workflow_name": r[1], "spend": round(r[2], 4), "run_count": r[3]}
-        for r in result.all()
-    ]
+    # Resolve each workflow's effective budget (workflow override → account
+    # fallback) and enrich the row with its own utilization. The UI used
+    # to divide every row's spend by the global budget — that's the bug
+    # this fixes.
+    per_workflow = []
+    for r in result.all():
+        wf_id, wf_name, wf_spend, wf_runs = r[0], r[1], float(r[2]), int(r[3])
+        resolved = await resolve_budget(db, user.id, wf_id)
+        enforcement = check_enforcement(resolved, wf_spend)
+        per_workflow.append({
+            "workflow_id": wf_id,
+            "workflow_name": wf_name,
+            "spend": round(wf_spend, 4),
+            "run_count": wf_runs,
+            "budget_amount": resolved.amount,
+            "budget_inherited": resolved.inherited,
+            "utilization_pct": enforcement["utilization_pct"],
+            "alert_threshold_pct": resolved.alert_threshold_pct,
+            "alert_triggered": enforcement["alert_triggered"],
+            "enforcement_action": resolved.enforcement_action,
+        })
+    # The account row may have been lazily created above; make sure the
+    # insert is persisted before we commit further down.
+    await db.commit()
 
     # Spend by model this month
     result = await db.execute(

@@ -164,3 +164,38 @@ async def init_db():
                     logger.info(f"Migration: added {table}.{column}")
                 except Exception:
                     pass  # Column already exists
+
+            # ── Hierarchical budgets: backfill + index ──
+            # Idempotent by design:
+            #   - account rows get a fixed id ("account-<user>") so re-runs
+            #     collide with the unique index and INSERT OR IGNORE
+            #     silently no-ops.
+            #   - the supporting (workflow_id, created_at) index on
+            #     cost_logs is created via run_id since cost_logs doesn't
+            #     store workflow_id directly.
+            # Reversible: dropping the budgets table leaves all legacy
+            # BudgetConfig rows intact, and nothing else in the schema
+            # depends on budgets yet.
+            try:
+                await conn.execute(text(
+                    """
+                    INSERT OR IGNORE INTO budgets
+                        (id, user_id, scope, scope_id, amount,
+                         alert_threshold_pct, enforcement_action,
+                         created_at, updated_at)
+                    SELECT
+                        'account-' || user_id,
+                        user_id,
+                        'account',
+                        NULL,
+                        COALESCE(global_monthly_budget, 100.0),
+                        COALESCE(alert_threshold_pct, 80),
+                        'alert_only',
+                        CURRENT_TIMESTAMP,
+                        CURRENT_TIMESTAMP
+                    FROM budget_configs
+                    """
+                ))
+                logger.info("Migration: backfilled account-scope budgets from budget_configs")
+            except Exception as e:
+                logger.warning(f"Budget backfill skipped: {e}")

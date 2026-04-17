@@ -25,7 +25,8 @@ import { db, auth } from '../lib/firebase';
 import { waitForAuth } from '../lib/authedFetch';
 import type {
   DashboardStats, WorkflowOut, RunOut, ApprovalOut,
-  SpendSummary, BudgetConfigOut, AnalyticsData, TemplateOut, MemoryOut,
+  SpendSummary, BudgetConfigOut, Budget, EnforcementAction,
+  AnalyticsData, TemplateOut, MemoryOut,
   MemoryCreate, MemoryStats, MemoryInsights, MemoryImportResult, MemorySimilarResult,
   WebhookEndpointOut, PlatformKeyOut,
   CatalogApp, AppConnection, CategoryCount, NotificationOut,
@@ -500,44 +501,170 @@ export const firestoreApprovals = {
 // ── Budget ──
 // ══════════════════════════════════════════════════════════════
 
+// Per-workflow budget rows live at users/{uid}/budgets/{id}, with exactly
+// one row whose scope === 'account' acting as the fallback for workflows
+// that haven't been given their own budget. The legacy
+// users/{uid}/budget/config doc is still written to on account-level
+// updates so existing consumers keep working.
+
+const LEGACY_BUDGET_DOC = () => doc(db, 'users', getUid(), 'budget', 'config');
+const BUDGETS_COL = () => userCol('budgets');
+
+/** Find (or lazily create) the single account-scope budget row.
+ *  Uses a fixed document id so concurrent callers (e.g. React strict-mode
+ *  double-mount) converge on the same doc instead of racing to create
+ *  multiple account rows. */
+const ACCOUNT_BUDGET_ID = 'account';
+
+async function getOrCreateAccountBudget(): Promise<Budget> {
+  // Prefer the fixed doc id. Falls back to scanning the collection so that
+  // users who seeded under older ids (e.g. `account-<timestamp>`) still work.
+  const fixedRef = doc(BUDGETS_COL(), ACCOUNT_BUDGET_ID);
+  const fixed = await getDoc(fixedRef);
+  if (fixed.exists()) {
+    return { id: fixed.id, ...(fixed.data() as Omit<Budget, 'id'>) };
+  }
+  const snap = await getDocs(query(BUDGETS_COL(), where('scope', '==', 'account')));
+  if (!snap.empty) {
+    // Migrate an old id to the fixed one so future reads are single-doc.
+    const d = snap.docs[0];
+    return { id: d.id, ...(d.data() as Omit<Budget, 'id'>) };
+  }
+  // Seed from the legacy global config so we don't lose the user's existing cap.
+  const legacy = await getDoc(LEGACY_BUDGET_DOC());
+  const legacyData = legacy.exists() ? (legacy.data() as Partial<BudgetConfigOut>) : {};
+  const seeded: Omit<Budget, 'id'> = {
+    scope: 'account',
+    scope_id: null,
+    amount: typeof legacyData.global_monthly_budget === 'number' ? legacyData.global_monthly_budget : 100,
+    alert_threshold_pct: typeof legacyData.alert_threshold_pct === 'number' ? legacyData.alert_threshold_pct : 80,
+    enforcement_action: 'alert_only',
+    updated_at: new Date().toISOString(),
+  };
+  await setDoc(fixedRef, seeded);
+  return { id: ACCOUNT_BUDGET_ID, ...seeded };
+}
+
+function validateBudgetFields(patch: Partial<Pick<Budget, 'amount' | 'alert_threshold_pct' | 'enforcement_action'>>) {
+  if (patch.amount != null && (typeof patch.amount !== 'number' || patch.amount < 0)) {
+    throw new Error('Budget amount must be a non-negative number');
+  }
+  if (patch.alert_threshold_pct != null && (typeof patch.alert_threshold_pct !== 'number' || patch.alert_threshold_pct < 1 || patch.alert_threshold_pct > 100)) {
+    throw new Error('Alert threshold must be between 1 and 100');
+  }
+  if (patch.enforcement_action != null && patch.enforcement_action !== 'alert_only' && patch.enforcement_action !== 'require_approval') {
+    throw new Error('enforcement_action must be alert_only or require_approval');
+  }
+}
+
 export const firestoreBudget = {
+  // ── Legacy account-config shim (kept so old callers keep working) ──
   get: async (): Promise<BudgetConfigOut> => {
-    const ref = doc(db, 'users', getUid(), 'budget', 'config');
-    const snap = await getDoc(ref);
-    if (snap.exists()) return { id: 'config', ...snap.data() } as BudgetConfigOut;
-    // Return default
-    const defaultBudget: BudgetConfigOut = {
+    const account = await getOrCreateAccountBudget();
+    const legacy = await getDoc(LEGACY_BUDGET_DOC());
+    const currentMonthSpend = legacy.exists() ? (legacy.data() as BudgetConfigOut).current_month_spend || 0 : 0;
+    const out: BudgetConfigOut = {
       id: 'config',
-      global_monthly_budget: 100.0,
-      alert_threshold_pct: 80,
-      current_month_spend: 0,
+      global_monthly_budget: account.amount,
+      alert_threshold_pct: account.alert_threshold_pct,
+      current_month_spend: currentMonthSpend,
     };
-    await setDoc(ref, defaultBudget);
-    return defaultBudget;
+    // Mirror to the legacy doc so any direct reader (dashboard, analytics) stays in sync.
+    await setDoc(LEGACY_BUDGET_DOC(), out);
+    return out;
   },
 
   update: async (data: Partial<BudgetConfigOut>): Promise<BudgetConfigOut> => {
-    // Validate numeric fields before writing
     if (data.global_monthly_budget != null && (typeof data.global_monthly_budget !== 'number' || data.global_monthly_budget < 0)) {
       throw new Error('Monthly budget must be a non-negative number');
-    }
-    if (data.global_daily_budget != null && (typeof data.global_daily_budget !== 'number' || data.global_daily_budget < 0)) {
-      throw new Error('Daily budget must be a non-negative number');
     }
     if (data.alert_threshold_pct != null && (typeof data.alert_threshold_pct !== 'number' || data.alert_threshold_pct < 0 || data.alert_threshold_pct > 100)) {
       throw new Error('Alert threshold must be between 0 and 100');
     }
-    const ref = doc(db, 'users', getUid(), 'budget', 'config');
-    const snap = await getDoc(ref);
-    const existing = snap.exists() ? snap.data() : {};
-    const updated = { ...existing, ...data, id: 'config' };
-    await setDoc(ref, updated);
-    return updated as BudgetConfigOut;
+    const account = await getOrCreateAccountBudget();
+    const next: Omit<Budget, 'id'> = {
+      scope: 'account',
+      scope_id: null,
+      amount: data.global_monthly_budget ?? account.amount,
+      alert_threshold_pct: data.alert_threshold_pct ?? account.alert_threshold_pct,
+      enforcement_action: account.enforcement_action,
+      updated_at: new Date().toISOString(),
+    };
+    await setDoc(doc(BUDGETS_COL(), account.id), next);
+    // Mirror to legacy doc.
+    const existingLegacy = await getDoc(LEGACY_BUDGET_DOC());
+    const mirror: BudgetConfigOut = {
+      id: 'config',
+      global_monthly_budget: next.amount,
+      alert_threshold_pct: next.alert_threshold_pct,
+      current_month_spend: existingLegacy.exists() ? (existingLegacy.data() as BudgetConfigOut).current_month_spend || 0 : 0,
+    };
+    await setDoc(LEGACY_BUDGET_DOC(), mirror);
+    return mirror;
+  },
+
+  // ── New per-workflow API ──
+  listBudgets: async (): Promise<Budget[]> => {
+    // Ensure the account row exists so callers can always render the fallback.
+    await getOrCreateAccountBudget();
+    const snap = await getDocs(BUDGETS_COL());
+    const rows = snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Budget, 'id'>) }));
+    // Self-heal: collapse any extra account rows that earlier (racy)
+    // versions may have left behind. Keep the fixed 'account' doc, delete
+    // the rest. Safe because they all carry the same scope.
+    const extraAccountRows = rows.filter(r => r.scope === 'account' && r.id !== ACCOUNT_BUDGET_ID);
+    if (extraAccountRows.length > 0) {
+      await Promise.all(extraAccountRows.map(r => deleteDoc(doc(BUDGETS_COL(), r.id))));
+      return rows.filter(r => r.scope !== 'account' || r.id === ACCOUNT_BUDGET_ID);
+    }
+    return rows;
+  },
+
+  getWorkflowBudget: async (workflowId: string): Promise<Budget | null> => {
+    const snap = await getDocs(
+      query(BUDGETS_COL(), where('scope', '==', 'workflow'), where('scope_id', '==', workflowId))
+    );
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    return { id: d.id, ...(d.data() as Omit<Budget, 'id'>) };
+  },
+
+  /** Upsert a per-workflow override. Pass null/undefined amount to delete. */
+  setWorkflowBudget: async (
+    workflowId: string,
+    patch: { amount: number; alert_threshold_pct?: number; enforcement_action?: EnforcementAction },
+  ): Promise<Budget> => {
+    validateBudgetFields(patch);
+    const existing = await firestoreBudget.getWorkflowBudget(workflowId);
+    const next: Omit<Budget, 'id'> = {
+      scope: 'workflow',
+      scope_id: workflowId,
+      amount: patch.amount,
+      alert_threshold_pct: patch.alert_threshold_pct ?? existing?.alert_threshold_pct ?? 80,
+      enforcement_action: patch.enforcement_action ?? existing?.enforcement_action ?? 'alert_only',
+      updated_at: new Date().toISOString(),
+    };
+    const id = existing?.id ?? `wf-${workflowId}`;
+    await setDoc(doc(BUDGETS_COL(), id), next);
+    return { id, ...next };
+  },
+
+  deleteWorkflowBudget: async (workflowId: string): Promise<void> => {
+    const existing = await firestoreBudget.getWorkflowBudget(workflowId);
+    if (!existing) return;
+    await deleteDoc(doc(BUDGETS_COL(), existing.id));
   },
 
   spend: async (): Promise<SpendSummary> => {
     const runs = await getAllDocs<RunOut>('runs');
     const budgetConfig = await firestoreBudget.get();
+    const allBudgets = await firestoreBudget.listBudgets();
+    const account = allBudgets.find(b => b.scope === 'account')
+      ?? { id: 'account', scope: 'account' as const, scope_id: null, amount: budgetConfig.global_monthly_budget || 100, alert_threshold_pct: budgetConfig.alert_threshold_pct || 80, enforcement_action: 'alert_only' as const };
+    const wfBudgetById = new Map<string, Budget>();
+    for (const b of allBudgets) {
+      if (b.scope === 'workflow' && b.scope_id) wfBudgetById.set(b.scope_id, b);
+    }
 
     const totalSpend = runs.reduce((sum, r) => sum + (r.total_cost || 0), 0);
     const budgetLimit = budgetConfig.global_monthly_budget || 100;
@@ -571,12 +698,24 @@ export const firestoreBudget = {
       budget_remaining: +(budgetLimit - totalSpend).toFixed(2),
       utilization_pct: budgetLimit > 0 ? +((totalSpend / budgetLimit) * 100).toFixed(1) : 0,
       alert_triggered: budgetLimit > 0 ? (totalSpend / budgetLimit) * 100 >= (budgetConfig.alert_threshold_pct || 80) : false,
-      per_workflow: Object.entries(wfMap).map(([wid, v]) => ({
-        workflow_id: wid,
-        workflow_name: v.name,
-        spend: +v.spend.toFixed(4),
-        run_count: v.count,
-      })),
+      per_workflow: Object.entries(wfMap).map(([wid, v]) => {
+        const wfBudget = wfBudgetById.get(wid);
+        const effective = wfBudget ?? account;
+        const inherited = !wfBudget;
+        const util = effective.amount > 0 ? (v.spend / effective.amount) * 100 : 0;
+        return {
+          workflow_id: wid,
+          workflow_name: v.name,
+          spend: +v.spend.toFixed(4),
+          run_count: v.count,
+          budget_amount: effective.amount,
+          budget_inherited: inherited,
+          utilization_pct: +util.toFixed(1),
+          alert_threshold_pct: effective.alert_threshold_pct,
+          alert_triggered: effective.amount > 0 && util >= effective.alert_threshold_pct,
+          enforcement_action: effective.enforcement_action,
+        };
+      }),
       per_model: (() => {
         // Aggregate model usage from actual run node_results
         const modelMap: Record<string, { provider: string; model: string; spend: number; input_tokens: number; output_tokens: number }> = {};

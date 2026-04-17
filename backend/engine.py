@@ -606,18 +606,59 @@ async def _check_budgets(
                 "daily_budget_limit": budget_config.global_daily_budget,
             }
 
-    # 3. Monthly budget check
-    if not exceeded and budget_config and budget_config.global_monthly_budget > 0:
-        projected_monthly = budget_config.current_month_spend + run.total_cost + est_cost
-        if projected_monthly > budget_config.global_monthly_budget:
-            exceeded = True
-            reason_data = {
-                "budget_type": "monthly",
-                "current_monthly_spend": budget_config.current_month_spend,
-                "run_cost_so_far": run.total_cost,
-                "estimated_additional": est_cost,
-                "monthly_budget_limit": budget_config.global_monthly_budget,
-            }
+    # 3. Monthly budget check — resolved per workflow (workflow override
+    #    beats account fallback). Falls back to the legacy
+    #    global_monthly_budget field if Budget resolution returns
+    #    nothing, which preserves behavior for DBs that haven't been
+    #    backfilled yet.
+    if not exceeded:
+        try:
+            from budget_service import resolve_budget  # local import to avoid a cycle at module load
+            resolved = await resolve_budget(db, workflow.user_id, workflow.id)
+        except Exception:
+            resolved = None
+
+        if resolved is not None and resolved.amount > 0:
+            # Sum this user's month-to-date spend from CostLog so we
+            # attribute to the right scope regardless of whether the
+            # legacy current_month_spend counter is in sync.
+            month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            monthly_q = await db.execute(
+                select(func.coalesce(func.sum(CostLog.cost), 0.0))
+                .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+                .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+                .where(
+                    Workflow.user_id == workflow.user_id,
+                    # workflow-scope budget? attribute to the one workflow.
+                    # account-scope? attribute across all workflows.
+                    Workflow.id == workflow.id if resolved.scope == "workflow" else Workflow.user_id == workflow.user_id,
+                    CostLog.created_at >= month_start,
+                )
+            )
+            monthly_spend = float(monthly_q.scalar() or 0.0)
+            projected_monthly = monthly_spend + run.total_cost + est_cost
+            if projected_monthly > resolved.amount:
+                exceeded = True
+                reason_data = {
+                    "budget_type": f"monthly_{resolved.scope}",
+                    "current_monthly_spend": monthly_spend,
+                    "run_cost_so_far": run.total_cost,
+                    "estimated_additional": est_cost,
+                    "monthly_budget_limit": resolved.amount,
+                    "enforcement_action": resolved.enforcement_action,
+                    "inherited_from_account": resolved.inherited,
+                }
+        elif budget_config and budget_config.global_monthly_budget > 0:
+            projected_monthly = budget_config.current_month_spend + run.total_cost + est_cost
+            if projected_monthly > budget_config.global_monthly_budget:
+                exceeded = True
+                reason_data = {
+                    "budget_type": "monthly",
+                    "current_monthly_spend": budget_config.current_month_spend,
+                    "run_cost_so_far": run.total_cost,
+                    "estimated_additional": est_cost,
+                    "monthly_budget_limit": budget_config.global_monthly_budget,
+                }
 
     if not exceeded:
         return "continue"

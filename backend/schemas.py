@@ -133,6 +133,44 @@ class BudgetConfigOut(BaseModel):
     current_month_spend: float
 
 
+# ── Hierarchical budgets (new) ──
+class BudgetIn(BaseModel):
+    scope: str  # 'account' | 'workflow'
+    scope_id: str | None = None  # workflow_id when scope='workflow'
+    amount: float
+    alert_threshold_pct: int = 80
+    enforcement_action: str = "alert_only"  # 'alert_only' | 'require_approval'
+
+
+class BudgetPatch(BaseModel):
+    amount: float | None = None
+    alert_threshold_pct: int | None = None
+    enforcement_action: str | None = None
+
+
+class BudgetOut(BaseModel):
+    id: str
+    scope: str
+    scope_id: str | None
+    amount: float
+    alert_threshold_pct: int
+    enforcement_action: str
+
+
+class PerWorkflowSpend(BaseModel):
+    workflow_id: str
+    workflow_name: str
+    spend: float
+    run_count: int
+    # ── per-workflow budget resolution ──
+    budget_amount: float
+    budget_inherited: bool
+    utilization_pct: float
+    alert_threshold_pct: int
+    alert_triggered: bool
+    enforcement_action: str
+
+
 class CostLogOut(BaseModel):
     id: str
     run_id: str

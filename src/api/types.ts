@@ -132,13 +132,43 @@ export interface BudgetConfigOut {
   current_month_spend: number;
 }
 
+// Per-workflow (or account) budget row. Stored in Firestore under
+//   users/{uid}/budgets/{id}  — with scope='account' being the single
+// fallback used when a workflow has no override.
+export type BudgetScope = 'account' | 'workflow';
+export type EnforcementAction = 'alert_only' | 'require_approval';
+
+export interface Budget {
+  id: string;
+  scope: BudgetScope;
+  scope_id: string | null;          // null for account, workflow.id for workflow
+  amount: number;                   // monthly cap, USD
+  alert_threshold_pct: number;      // 1–100
+  enforcement_action: EnforcementAction;
+  updated_at?: string;
+}
+
 export interface SpendSummary {
   total_month_spend: number;
   budget_limit: number;
   budget_remaining: number;
   utilization_pct: number;
   alert_triggered: boolean;
-  per_workflow: { workflow_id: string; workflow_name: string; spend: number; run_count: number }[];
+  per_workflow: {
+    workflow_id: string;
+    workflow_name: string;
+    spend: number;
+    run_count: number;
+    // ── new, per-workflow fields ──
+    // When a workflow has no Budget row of its own, these are computed
+    // against the account fallback and `budget_inherited` is true.
+    budget_amount: number;
+    budget_inherited: boolean;
+    utilization_pct: number;
+    alert_threshold_pct: number;
+    alert_triggered: boolean;
+    enforcement_action: EnforcementAction;
+  }[];
   per_model: { provider: string; model: string; spend: number; input_tokens: number; output_tokens: number }[];
   daily_spend: { date: string; spend: number }[];
 }

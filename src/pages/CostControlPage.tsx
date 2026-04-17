@@ -34,7 +34,7 @@ import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
-import type { SpendSummary, BudgetConfigOut, AnalyticsData } from '../api/client';
+import type { SpendSummary, BudgetConfigOut, AnalyticsData, EnforcementAction } from '../api/client';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent } from '../components/ui/card';
@@ -152,8 +152,36 @@ function Sparkline({ data, color = 'text-primary', className }: { data: number[]
 
 // ── Budget Enforcement Status ──
 
-function BudgetEnforcementBadge({ config }: { config: BudgetConfigOut }) {
-  const isEnforced = config.global_monthly_budget > 0;
+function BudgetEnforcementBadge({
+  config,
+  workflowCount,
+  customizedCount,
+}: {
+  config: BudgetConfigOut;
+  workflowCount: number;
+  customizedCount: number;
+}) {
+  const accountEnforced = config.global_monthly_budget > 0;
+  // Three possible states:
+  //  - No account cap set → "Soft limit only"
+  //  - Account cap set, no workflow overrides → "Enforced (account)"
+  //  - Some workflows customized → "Enforced (N of M custom)"
+  let label: string;
+  let tooltip: string;
+  let tone: 'on' | 'partial' | 'off';
+  if (!accountEnforced) {
+    tone = 'off';
+    label = 'Soft limit only';
+    tooltip = 'No account budget is set. Workflows will continue running regardless of spend. Set defaults below, then override per workflow as needed.';
+  } else if (customizedCount === 0) {
+    tone = 'on';
+    label = 'Enforced (account)';
+    tooltip = `All ${workflowCount} workflow${workflowCount === 1 ? '' : 's'} use the account default of ${f(config.global_monthly_budget)}/month. Customize per-workflow caps in the table below.`;
+  } else {
+    tone = 'partial';
+    label = `Enforced · ${customizedCount} of ${workflowCount} custom`;
+    tooltip = `${customizedCount} workflow${customizedCount === 1 ? '' : 's'} have their own monthly cap; the remaining ${Math.max(workflowCount - customizedCount, 0)} inherit the ${f(config.global_monthly_budget)} account default.`;
+  }
 
   return (
     <TooltipProvider>
@@ -161,20 +189,16 @@ function BudgetEnforcementBadge({ config }: { config: BudgetConfigOut }) {
         <TooltipTrigger asChild>
           <div className={cn(
             'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-default transition-colors',
-            isEnforced
-              ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-              : 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+            tone === 'on' && 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
+            tone === 'partial' && 'bg-primary/10 text-primary border-primary/20',
+            tone === 'off' && 'bg-amber-500/10 text-amber-500 border-amber-500/20',
           )}>
-            {isEnforced ? <Shield size={13} aria-hidden="true" /> : <ShieldAlert size={13} aria-hidden="true" />}
-            {isEnforced ? 'Budget enforced' : 'Soft limit only'}
+            {tone === 'off' ? <ShieldAlert size={13} aria-hidden="true" /> : <Shield size={13} aria-hidden="true" />}
+            {label}
           </div>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-xs">
-          {isEnforced ? (
-            <p>When spend reaches {f(config.global_monthly_budget)}, workflow runs will pause and require manual approval to resume.</p>
-          ) : (
-            <p>No hard budget is set. Workflows will continue running even if spending exceeds expectations. Set a budget to enable enforcement.</p>
-          )}
+          <p>{tooltip}</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -368,74 +392,270 @@ function BudgetAlertsSection({ config, spend, onAddAlert }: { config: BudgetConf
   );
 }
 
-// ── Top Cost Drivers (ranked with sparklines) ──
+// ── Per-Workflow Budgets (inline-editable table) ──
+//
+// A proper column-aligned table: Workflow · Spend · Budget · Utilization · Action · (edit).
+// Replaces the old "Top Cost Drivers" list. Each row measures spend
+// against the workflow's OWN budget (with an account-default fallback).
 
-function TopCostDriversCard({
+type WorkflowBudgetRow = SpendSummary['per_workflow'][number];
+
+const ACTION_LABEL: Record<EnforcementAction, string> = {
+  alert_only: 'Alert only',
+  require_approval: 'Pause + approval',
+};
+
+function WorkflowBudgetsTable({
   workflows,
-  budgetLimit,
+  accountBudget,
+  saving,
+  savingError,
+  onSave,
+  onRevert,
 }: {
-  workflows: SpendSummary['per_workflow'];
-  budgetLimit: number;
+  workflows: WorkflowBudgetRow[];
+  accountBudget: number;
+  saving: string | null;
+  savingError: string | null;
+  onSave: (workflowId: string, patch: { amount: number; alert_threshold_pct: number; enforcement_action: EnforcementAction }) => Promise<void>;
+  onRevert: (workflowId: string) => Promise<void>;
 }) {
-  const ranked = useMemo(() =>
-    [...workflows]
-      .sort((a, b) => b.spend - a.spend)
-      .slice(0, 5)
-      .map(w => ({
-        ...w,
-        costPerRun: w.run_count > 0 ? w.spend / w.run_count : 0,
-        pctOfBudget: budgetLimit > 0 ? (w.spend / budgetLimit) * 100 : 0,
-        // Generate simulated sparkline data from the workflow spend
-        sparkData: Array.from({ length: 7 }, (_, i) => {
-          const base = w.spend / 7;
-          const jitter = base * 0.3;
-          // deterministic pseudo-random from index and workflow id hash
-          const seed = (w.workflow_id.charCodeAt(0) || 65) + i;
-          return base + (Math.sin(seed * 2.7) * jitter);
-        }),
-      })),
-    [workflows, budgetLimit],
-  );
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftAmount, setDraftAmount] = useState<number>(0);
+  const [draftThreshold, setDraftThreshold] = useState<number>(80);
+  const [draftAction, setDraftAction] = useState<EnforcementAction>('alert_only');
 
-  const totalSpend = workflows.reduce((s, w) => s + w.spend, 0);
+  const ranked = useMemo(
+    () => [...workflows].sort((a, b) => b.spend - a.spend),
+    [workflows],
+  );
+  const customCount = ranked.filter(w => !w.budget_inherited).length;
+
+  const startEdit = (w: WorkflowBudgetRow) => {
+    setEditingId(w.workflow_id);
+    setDraftAmount(w.budget_amount);
+    setDraftThreshold(w.alert_threshold_pct);
+    setDraftAction(w.enforcement_action);
+  };
+  const cancelEdit = () => setEditingId(null);
+  const commitEdit = async (workflowId: string) => {
+    if (isNaN(draftAmount) || draftAmount < 0) return;
+    if (isNaN(draftThreshold) || draftThreshold < 1 || draftThreshold > 100) return;
+    await onSave(workflowId, { amount: draftAmount, alert_threshold_pct: draftThreshold, enforcement_action: draftAction });
+    setEditingId(null);
+  };
+
+  // Shared grid template keeps header + rows aligned:
+  //   name | spend | budget | utilization bar+pct | action | edit button
+  const GRID = 'grid grid-cols-[minmax(0,1.4fr)_88px_110px_minmax(140px,1fr)_128px_36px] items-center gap-4';
 
   return (
     <Card>
-      <CardContent className="p-5">
-        <div className="flex items-center gap-2 mb-5">
-          <TrendingUp size={14} className="text-muted-foreground" aria-hidden="true" />
-          <h3 className="text-sm font-semibold">Top Cost Drivers</h3>
-          <span className="text-xs text-muted-foreground ml-auto">{ranked.length} of {workflows.length} workflows</span>
+      <CardContent className="p-0">
+        {/* ── Header ── */}
+        <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <TrendingUp size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />
+            <h3 className="text-sm font-semibold">Per-Workflow Budgets</h3>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
+            {customCount > 0 && (
+              <Badge variant="secondary" className="h-5 text-[10px] font-medium">
+                {customCount} custom
+              </Badge>
+            )}
+            <span>Account default</span>
+            <span className="font-mono font-medium text-foreground tabular-nums">{f(accountBudget)}/mo</span>
+          </div>
         </div>
 
+        {savingError && (
+          <div role="alert" className="mx-5 mb-3 text-xs text-destructive bg-destructive/5 border border-destructive/20 rounded-md px-3 py-2">
+            {savingError}
+          </div>
+        )}
+
         {ranked.length > 0 ? (
-          <div className="space-y-3">
-            {ranked.map((w, i) => {
-              const pctOfTotal = totalSpend > 0 ? (w.spend / totalSpend) * 100 : 0;
-              return (
-                <div key={w.workflow_id} className="flex items-center gap-3 p-3 rounded-lg bg-muted/40 hover:bg-muted/70 transition-colors">
-                  <span className="text-sm font-bold text-muted-foreground w-5 text-center shrink-0">
-                    {i + 1}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <p className="text-sm font-medium truncate">{w.workflow_name}</p>
-                      <Badge variant="outline" className="text-[10px] h-4 shrink-0">{pctOfTotal.toFixed(1)}%</Badge>
+          <div>
+            {/* ── Column header ── */}
+            <div className={cn(GRID, 'px-5 pb-2 border-b border-border text-[10px] font-medium uppercase tracking-wide text-muted-foreground')}>
+              <div>Workflow</div>
+              <div className="text-right">Spend</div>
+              <div className="text-right">Budget</div>
+              <div>Utilization</div>
+              <div>On exceed</div>
+              <div />
+            </div>
+
+            {/* ── Rows ── */}
+            <div className="divide-y divide-border">
+              {ranked.map(w => {
+                const utilization = w.utilization_pct ?? 0;
+                const isEditing = editingId === w.workflow_id;
+                const barTone = utilization >= 100
+                  ? 'bg-red-500'
+                  : utilization >= w.alert_threshold_pct
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500';
+                const pctTone = utilization >= 100
+                  ? 'text-red-500'
+                  : utilization >= w.alert_threshold_pct
+                    ? 'text-amber-500'
+                    : 'text-muted-foreground';
+
+                return (
+                  <div
+                    key={w.workflow_id}
+                    className={cn(
+                      'group',
+                      w.alert_triggered && 'bg-amber-500/5',
+                    )}
+                  >
+                    <div className={cn(GRID, 'px-5 py-3')}>
+                      {/* Workflow name */}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium truncate">{w.workflow_name}</p>
+                          {!w.budget_inherited && (
+                            <Badge variant="secondary" className="h-4 text-[10px] shrink-0">custom</Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {w.run_count} run{w.run_count === 1 ? '' : 's'} · {f(w.run_count > 0 ? w.spend / w.run_count : 0)}/run
+                        </p>
+                      </div>
+
+                      {/* Spend */}
+                      <div className="text-right font-mono text-sm tabular-nums">{f(w.spend)}</div>
+
+                      {/* Budget */}
+                      <div className="text-right">
+                        <div className="font-mono text-sm tabular-nums">{f(w.budget_amount)}</div>
+                        {w.budget_inherited && (
+                          <div className="text-[10px] text-muted-foreground">inherited</div>
+                        )}
+                      </div>
+
+                      {/* Utilization */}
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div
+                            className={cn('h-full rounded-full transition-all duration-500', barTone)}
+                            style={{ width: `${Math.min(utilization, 100)}%` }}
+                          />
+                        </div>
+                        <span className={cn('text-xs font-mono tabular-nums w-9 text-right', pctTone)}>
+                          {utilization.toFixed(0)}%
+                        </span>
+                      </div>
+
+                      {/* Enforcement action */}
+                      <div className="text-xs text-muted-foreground">{ACTION_LABEL[w.enforcement_action]}</div>
+
+                      {/* Edit */}
+                      <div className="flex justify-end">
+                        {!isEditing && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 opacity-60 group-hover:opacity-100 transition-opacity"
+                            onClick={() => { if (!guardDemo('edit workflow budget')) return; startEdit(w); }}
+                            aria-label={`Edit budget for ${w.workflow_name}`}
+                          >
+                            <Settings size={13} aria-hidden="true" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                      <span>{f(w.costPerRun)}/run</span>
-                      <span>{w.run_count} runs</span>
-                      <span>{(w.pctOfBudget ?? 0).toFixed(1)}% of budget</span>
-                    </div>
+
+                    {isEditing && (
+                      <div className="px-5 py-4 bg-muted/30 border-t border-border">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">Monthly cap</label>
+                            <div className="relative">
+                              <DollarSign size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
+                              <Input
+                                type="number"
+                                value={draftAmount}
+                                onChange={e => setDraftAmount(Number(e.target.value))}
+                                min={0}
+                                step="0.01"
+                                className="h-8 text-sm pl-7 font-mono tabular-nums"
+                                aria-label="Monthly budget for this workflow"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">Alert at</label>
+                            <div className="relative">
+                              <Input
+                                type="number"
+                                value={draftThreshold}
+                                onChange={e => setDraftThreshold(Number(e.target.value))}
+                                min={1}
+                                max={100}
+                                className="h-8 text-sm pr-7 font-mono tabular-nums"
+                                aria-label="Alert threshold for this workflow"
+                              />
+                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">%</span>
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">On exceed</label>
+                            <select
+                              value={draftAction}
+                              onChange={e => setDraftAction(e.target.value as EnforcementAction)}
+                              className="h-8 text-sm w-full rounded-md border border-input bg-background px-2 focus:outline-none focus:ring-2 focus:ring-ring"
+                              aria-label="Enforcement action for this workflow"
+                            >
+                              <option value="alert_only">Alert only</option>
+                              <option value="require_approval">Pause + require approval</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            className="h-8"
+                            disabled={saving === w.workflow_id}
+                            onClick={() => commitEdit(w.workflow_id)}
+                          >
+                            {saving === w.workflow_id
+                              ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving</>
+                              : <><Save size={12} aria-hidden="true" /> Save</>}
+                          </Button>
+                          <Button variant="ghost" size="sm" className="h-8" onClick={cancelEdit}>Cancel</Button>
+                          <div className="flex-1" />
+                          {!w.budget_inherited && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+                              disabled={saving === w.workflow_id}
+                              onClick={async () => { if (!guardDemo('revert workflow budget')) return; await onRevert(w.workflow_id); setEditingId(null); }}
+                              title="Delete this workflow's override and fall back to the account default"
+                            >
+                              Revert to default
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <Sparkline data={w.sparkData} color={i === 0 ? 'text-red-500' : 'text-primary'} />
-                  <span className="text-sm font-mono font-semibold shrink-0">{f(w.spend)}</span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            {/* ── Footer helper ── */}
+            <div className="px-5 py-3 border-t border-border text-[11px] text-muted-foreground">
+              Workflows without a custom budget inherit the account default ({f(accountBudget)}/mo).
+            </div>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground text-center py-6">No workflow cost data yet. Run a workflow to see per-workflow spending here.</p>
+          <p className="text-sm text-muted-foreground text-center py-10 px-5">
+            No workflow cost data yet. Run a workflow to see per-workflow spending and set individual caps here.
+          </p>
         )}
       </CardContent>
     </Card>
@@ -783,7 +1003,14 @@ export default function CostControlPage() {
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const api = useApi();
   const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  useEffect(() => {
+    // Re-arm on every mount. Under React 18 strict-mode dev double-mount,
+    // the first cleanup flips this to false and a cleanup-only effect
+    // would never reset it — which made every state setter a silent
+    // no-op and left the page stuck on the loading skeleton.
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -831,6 +1058,63 @@ export default function CostControlPage() {
   };
 
   const [exportError, setExportError] = useState<string | null>(null);
+
+  // ── Per-workflow budget editing ──
+  const [savingWorkflowId, setSavingWorkflowId] = useState<string | null>(null);
+  const [workflowBudgetError, setWorkflowBudgetError] = useState<string | null>(null);
+
+  const saveWorkflowBudget = useCallback(async (
+    workflowId: string,
+    patch: { amount: number; alert_threshold_pct: number; enforcement_action: EnforcementAction },
+  ) => {
+    if (!guardDemo('update workflow budget')) return;
+    setSavingWorkflowId(workflowId);
+    setWorkflowBudgetError(null);
+    try {
+      // Firestore-backed setter; no-ops the REST path. Guarded above so we
+      // don't need a second demo check here.
+      const setter = (api.budget as unknown as {
+        setWorkflowBudget?: (id: string, p: { amount: number; alert_threshold_pct?: number; enforcement_action?: EnforcementAction }) => Promise<unknown>;
+      }).setWorkflowBudget;
+      if (!setter) throw new Error('Per-workflow budgets are not available in this environment');
+      await setter(workflowId, patch);
+      if (!mountedRef.current) return;
+      const s = await api.budget.spend();
+      if (!mountedRef.current) return;
+      setSpend(s);
+      toast({ title: 'Workflow budget updated', variant: 'success' });
+    } catch (e) {
+      if (!mountedRef.current) return;
+      setWorkflowBudgetError((e as Error).message || 'Failed to update workflow budget');
+      toast({ title: 'Failed to update workflow budget', variant: 'destructive' });
+    } finally {
+      if (mountedRef.current) setSavingWorkflowId(null);
+    }
+  }, [api]);
+
+  const revertWorkflowBudget = useCallback(async (workflowId: string) => {
+    if (!guardDemo('revert workflow budget')) return;
+    setSavingWorkflowId(workflowId);
+    setWorkflowBudgetError(null);
+    try {
+      const remover = (api.budget as unknown as {
+        deleteWorkflowBudget?: (id: string) => Promise<void>;
+      }).deleteWorkflowBudget;
+      if (!remover) throw new Error('Per-workflow budgets are not available in this environment');
+      await remover(workflowId);
+      if (!mountedRef.current) return;
+      const s = await api.budget.spend();
+      if (!mountedRef.current) return;
+      setSpend(s);
+      toast({ title: 'Reverted to account default', variant: 'success' });
+    } catch (e) {
+      if (!mountedRef.current) return;
+      setWorkflowBudgetError((e as Error).message || 'Failed to revert workflow budget');
+      toast({ title: 'Failed to revert workflow budget', variant: 'destructive' });
+    } finally {
+      if (mountedRef.current) setSavingWorkflowId(null);
+    }
+  }, [api]);
 
   const handleExport = async () => {
     if (exporting) return;
@@ -944,11 +1228,11 @@ export default function CostControlPage() {
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground mb-2">Cost Control</h1>
           <p className="text-sm text-muted-foreground max-w-md mx-auto mb-8">
-            No spend data yet. Once you run workflows, you'll see a breakdown of costs by workflow, model, and day. Set budgets to auto-pause agents that exceed limits.
+            No spend data yet. Set a default monthly cap below — once workflows start running, you can override it per workflow from the Per-Workflow Budgets table.
           </p>
           <div className="flex gap-3 justify-center mb-8">
             <Button variant="outline" onClick={() => setEditBudget(true)}>
-              <Settings size={14} aria-hidden="true" /> Set your budget
+              <Settings size={14} aria-hidden="true" /> Set default budget
             </Button>
           </div>
 
@@ -1001,7 +1285,11 @@ export default function CostControlPage() {
           <div>
             <div className="flex items-center gap-3 mb-1">
               <h1 className="text-3xl font-semibold tracking-tight">Cost Control</h1>
-              <BudgetEnforcementBadge config={config} />
+              <BudgetEnforcementBadge
+                config={config}
+                workflowCount={perWorkflow.length}
+                customizedCount={perWorkflow.filter(w => !w.budget_inherited).length}
+              />
             </div>
             <p className="text-muted-foreground">Monitor spend, set budgets, control agent costs</p>
           </div>
@@ -1312,9 +1600,20 @@ export default function CostControlPage() {
 
       <Separator className="mb-8" />
 
-      {/* ── Top Cost Drivers + Budget Alerts side by side ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-        <TopCostDriversCard workflows={perWorkflow} budgetLimit={spend.budget_limit} />
+      {/* ── Per-Workflow Budgets (full width — primary per-workflow surface) ── */}
+      <div className="mb-8">
+        <WorkflowBudgetsTable
+          workflows={perWorkflow}
+          accountBudget={config.global_monthly_budget}
+          saving={savingWorkflowId}
+          savingError={workflowBudgetError}
+          onSave={saveWorkflowBudget}
+          onRevert={revertWorkflowBudget}
+        />
+      </div>
+
+      {/* ── Budget Alerts ── */}
+      <div className="mb-8">
         <BudgetAlertsSection config={config} spend={spend} onAddAlert={() => setShowAlertDialog(true)} />
       </div>
 
