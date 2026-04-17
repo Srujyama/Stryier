@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCcw, Home, ArrowLeft } from 'lucide-react';
+import { reportError } from '../../lib/errorReporter';
 
 interface Props {
   children: ReactNode;
@@ -27,6 +28,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (import.meta.env.DEV) {
       console.error('[ErrorBoundary]', error, info.componentStack);
     }
+    reportError(error, { stack: info.componentStack ?? error.stack });
   }
 
   handleReset = () => {

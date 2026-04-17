@@ -1,4 +1,4 @@
-import { Shield, DollarSign, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Shield, DollarSign, CheckCircle, XCircle, Clock, Lock } from 'lucide-react';
 import type { ApprovalOut } from '../../api/client';
 import clsx from 'clsx';
 
@@ -9,7 +9,12 @@ interface ApprovalCardProps {
 }
 
 export default function ApprovalCard({ approval, index, onDecision }: ApprovalCardProps) {
-  const ctx = (approval.context_data || {}) as Record<string, string | number | Record<string, string>>;
+  const ctx = (approval.context_data || {}) as Record<string, string | number | boolean | Record<string, string>>;
+  // hard_stop budget pauses set `approvable: false`; the Approve button
+  // is disabled in that case so the human can't bypass the cap by clicking.
+  // (Reject is still allowed — it cancels the run.)
+  const isBudget = approval.reason === 'budget_exceeded';
+  const approvable = !isBudget || ctx.approvable !== false;
 
   return (
     <div
@@ -46,11 +51,16 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
             {(ctx.node_label as string) || (ctx.workflow_name as string) || approval.node_id}
           </h3>
 
-          {approval.reason === 'budget_exceeded' && (
+          {isBudget && (
             <div className="flex items-center gap-4 text-xs text-zinc-500 mb-2 font-mono">
               <span>Cost: ${Number(ctx.current_cost || 0).toFixed(4)}</span>
               <span>+${Number(ctx.estimated_additional || 0).toFixed(4)}</span>
               <span className="text-zinc-400">Limit: ${Number(ctx.budget_limit || 0).toFixed(2)}</span>
+              {!approvable && (
+                <span className="flex items-center gap-1 text-[10px] text-red-400 bg-red-500/10 border border-red-500/20 px-1.5 py-0.5 rounded-full">
+                  <Lock size={9} /> Hard stop
+                </span>
+              )}
             </div>
           )}
 
@@ -64,8 +74,15 @@ export default function ApprovalCard({ approval, index, onDecision }: ApprovalCa
         {approval.status === 'pending' && (
           <div className="flex gap-2 ml-4 shrink-0">
             <button
-              onClick={() => onDecision(approval.id, 'approve')}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs rounded-xl hover:bg-emerald-500/20 font-semibold transition-colors"
+              onClick={() => { if (approvable) onDecision(approval.id, 'approve'); }}
+              disabled={!approvable}
+              title={approvable ? 'Approve and resume the run' : 'Hard-stop budgets cannot be approved. Raise the cap in Cost Control, or reject.'}
+              className={clsx(
+                'flex items-center gap-1.5 px-4 py-2 text-xs rounded-xl font-semibold transition-colors',
+                approvable
+                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20'
+                  : 'bg-muted text-muted-foreground border border-border cursor-not-allowed opacity-60',
+              )}
             >
               <CheckCircle size={13} /> Approve
             </button>

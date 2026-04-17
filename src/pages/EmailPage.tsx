@@ -121,7 +121,7 @@ export default function EmailPage() {
   );
 
   // Reset page when filters change
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   useEffect(() => { setInboxPage(1); }, [searchQuery, inboxFilter, inboxSortBy]);
 
   const handleExportInbox = () => {

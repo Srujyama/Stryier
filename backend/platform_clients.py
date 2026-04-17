@@ -593,12 +593,15 @@ async def gumloop_discover_agents(access_token: str, config: dict) -> list[dict]
         return []
 
     agents = []
-    base_url = config.get("base_url", "https://api.gumloop.com")
+    # Normalize: accept either root (https://api.gumloop.com) or API-prefixed
+    # (https://api.gumloop.com/api/v1) URLs so later endpoint joins work.
+    raw_base = (config.get("base_url") or "https://api.gumloop.com").rstrip("/")
+    base_url = raw_base if raw_base.endswith("/api/v1") else f"{raw_base}/api/v1"
 
     try:
         async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
             resp = await client.get(
-                f"{base_url}/api/v1/flows",
+                f"{base_url}/list_saved_items",
                 headers={"Authorization": f"Bearer {access_token}"},
             )
             if resp.status_code == 401:
@@ -645,15 +648,16 @@ async def gumloop_pull_runs(
     if not access_token:
         return []
 
-    base_url = config.get("base_url", "https://api.gumloop.com")
+    raw_base = (config.get("base_url") or "https://api.gumloop.com").rstrip("/")
+    base_url = raw_base if raw_base.endswith("/api/v1") else f"{raw_base}/api/v1"
     runs = []
 
     try:
         async with httpx.AsyncClient(timeout=API_TIMEOUT) as client:
             resp = await client.get(
-                f"{base_url}/api/v1/flows/{agent_external_id}/runs",
+                f"{base_url}/get_run_history",
                 headers={"Authorization": f"Bearer {access_token}"},
-                params={"limit": 50},
+                params={"saved_item_id": agent_external_id, "limit": 50},
             )
             if resp.status_code in (401, 403, 404):
                 return []

@@ -31,7 +31,6 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     workflows: Mapped[list["Workflow"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
-    budget_config: Mapped["BudgetConfig | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
     memories: Mapped[list["Memory"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     integrations: Mapped[list["Integration"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     webhook_endpoints: Mapped[list["WebhookEndpoint"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -60,6 +59,9 @@ class Workflow(Base):
     # Trigger configuration
     trigger_type: Mapped[str] = mapped_column(String(50), default="manual")  # manual, webhook, cron, api
     cron_expression: Mapped[str] = mapped_column(String(100), default="")
+    # Last timestamp this workflow's cron fired at. Persisted so the scheduler
+    # can tell "needs a run" from "already ran recently" across restarts.
+    last_cron_fired_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     webhook_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("webhook_endpoints.id"), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="draft")
     published_canvas_data: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -163,32 +165,21 @@ class Approval(Base):
     run: Mapped["WorkflowRun"] = relationship(back_populates="approvals")
 
 
-class BudgetConfig(Base):
-    __tablename__ = "budget_configs"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), unique=True, nullable=False)
-    global_monthly_budget: Mapped[float] = mapped_column(Float, default=100.0)
-    global_daily_budget: Mapped[float] = mapped_column(Float, default=10.0)
-    alert_threshold_pct: Mapped[int] = mapped_column(Integer, default=80)
-    current_month_spend: Mapped[float] = mapped_column(Float, default=0.0)
-    month_start: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-    user: Mapped["User"] = relationship(back_populates="budget_config")
-
-
 class Budget(Base):
-    """Per-scope monthly budget.
+    """Per-scope budget for hierarchical cost control.
 
-    Replaces the single-row ``BudgetConfig`` model for the hierarchical
-    cost-control feature. Each user has exactly one row with
-    ``scope='account'`` (the fallback used when a workflow has no
-    override of its own) and zero or more rows with ``scope='workflow'``
-    (one per workflow that needs its own cap).
+    Three scopes are supported:
+      - ``account`` — safety-net cap across all workflows. Exactly one per user.
+      - ``workflow`` — per-workflow override. scope_id = workflow_id.
+      - ``run`` — per-run (per-task) cap for a single workflow. scope_id = workflow_id.
 
-    ``BudgetConfig`` is kept in the schema for rollback safety — writes
-    to the account-scope row are mirrored back to it so older code paths
-    keep working until they're cut over.
+    An enforcement pass walks the most-specific scope first (run → workflow →
+    account) and, when multiple scopes trigger, the strictest action wins
+    (``hard_stop`` > ``require_approval`` > ``pause_new_runs`` > ``alert_only``).
+
+    ``reset_cadence`` is stored on every row but the UI currently only exposes
+    ``monthly``. The column exists so daily/weekly cadences can ship without
+    another migration.
     """
     __tablename__ = "budgets"
     __table_args__ = (
@@ -198,13 +189,32 @@ class Budget(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    scope: Mapped[str] = mapped_column(String(20), nullable=False)  # 'account' | 'workflow'
-    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # workflow_id for scope='workflow', None for scope='account'
-    amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # monthly cap, USD
+    scope: Mapped[str] = mapped_column(String(20), nullable=False)  # 'account' | 'workflow' | 'run'
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # workflow_id for 'workflow'/'run', None for 'account'
+    amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # cap, USD
     alert_threshold_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
-    enforcement_action: Mapped[str] = mapped_column(String(20), nullable=False, default="alert_only")  # 'alert_only' | 'require_approval'
+    enforcement_action: Mapped[str] = mapped_column(String(20), nullable=False, default="alert_only")  # alert_only | pause_new_runs | require_approval | hard_stop
+    reset_cadence: Mapped[str] = mapped_column(String(20), nullable=False, default="monthly")  # monthly (daily/weekly reserved)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class BudgetAlertPeriod(Base):
+    """Idempotency record — one row per (budget, period) that has already alerted.
+
+    Prevents spamming the same threshold alert every time the enforcement
+    check runs inside a period. ``period_key`` is the bucket id the caller
+    computed (e.g. ``"2026-04"`` for monthly).
+    """
+    __tablename__ = "budget_alert_periods"
+    __table_args__ = (
+        Index("ux_budget_alert_period", "budget_id", "period_key", unique=True),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    budget_id: Mapped[str] = mapped_column(String(36), ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False)
+    period_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    fired_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class CostLog(Base):
@@ -288,9 +298,13 @@ class WebhookEndpoint(Base):
 class PlatformApiKey(Base):
     """API keys for programmatic access to Stryda API."""
     __tablename__ = "platform_api_keys"
+    __table_args__ = (
+        Index("ux_platform_api_keys_hash", "key_hash", unique=True),
+        Index("ix_platform_api_keys_user", "user_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), default="Default")
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # SHA-256 hash of the raw key
     key_prefix: Mapped[str] = mapped_column(String(20), nullable=False)  # First 12 chars for identification
@@ -541,6 +555,7 @@ class AgentActionLog(Base):
         Index("ix_agent_action_logs_agent_id", "agent_id"),
         Index("ix_agent_action_logs_user_id", "user_id"),
         Index("ix_agent_action_logs_created_at", "created_at"),
+        Index("ix_agent_action_logs_gov_ledger", "governance_ledger_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -1442,6 +1457,13 @@ class ComplianceRequirement(Base):
     status: Mapped[str] = mapped_column(String(20), default="not_met")  # met, partial, not_met, not_applicable
     evidence_notes: Mapped[str] = mapped_column(Text, default="")
     category: Mapped[str] = mapped_column(String(20), default="general")  # developer, deployer, both, general
+    # Automated checker fields. auto_status is what the rule engine last produced;
+    # manual_override stays True once a human has clicked a status button, so the
+    # next recheck leaves their decision alone.
+    auto_status: Mapped[str] = mapped_column(String(20), default="")  # "", met, partial, not_met, unknown
+    auto_evidence: Mapped[str] = mapped_column(Text, default="")
+    manual_override: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_auto_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -1506,10 +1528,15 @@ class AccountabilityLedger(Base):
         Index("ix_ledger_agent_id", "agent_id"),
         Index("ix_ledger_created_at", "created_at"),
         Index("ix_ledger_result", "authorization_result"),
+        Index("ix_ledger_policy_id", "policy_id"),
+        Index("ix_ledger_run_id", "run_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # ``agent_id`` is polymorphic — can reference either agents.id or
+    # discovered_agents.id depending on source_platform. No FK enforced for
+    # that reason; see governance_engine for the dispatch rules.
     agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
     run_id: Mapped[str] = mapped_column(String(36), default="")  # Links to AgentRun for per-run correlation
     agent_name: Mapped[str] = mapped_column(String(255), default="")
@@ -1564,10 +1591,13 @@ class Escalation(Base):
         Index("ix_escalations_user_id", "user_id"),
         Index("ix_escalations_status", "status"),
         Index("ix_escalations_agent_id", "agent_id"),
+        Index("ix_escalations_ledger_entry", "ledger_entry_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # ledger_entry_id: soft reference; the ledger is append-only so rows never
+    # vanish, but keeping this un-FK'd avoids circular cascade surprises.
     ledger_entry_id: Mapped[str] = mapped_column(String(36), nullable=False)
     agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
     agent_name: Mapped[str] = mapped_column(String(255), default="")
@@ -1619,11 +1649,15 @@ class DiscoveredAgent(Base):
     __table_args__ = (
         Index("ix_discovered_agents_user", "user_id"),
         Index("ix_discovered_agents_connection", "connection_id"),
+        # A given Zap/scenario/workflow can only be "discovered" once per
+        # connection — the ingestion code currently handles dedupe in Python,
+        # but letting the DB enforce it makes that a guarantee, not a hope.
+        Index("ux_discovered_agents_connection_external", "connection_id", "external_id", unique=True),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    connection_id: Mapped[str] = mapped_column(String(36), ForeignKey("platform_connections.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    connection_id: Mapped[str] = mapped_column(String(36), ForeignKey("platform_connections.id", ondelete="CASCADE"), nullable=False)
     platform: Mapped[str] = mapped_column(String(20), nullable=False)
     external_id: Mapped[str] = mapped_column(String(100), nullable=False)  # Zap ID, scenario ID, workflow ID
     name: Mapped[str] = mapped_column(String(255), nullable=False)

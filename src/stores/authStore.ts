@@ -11,7 +11,9 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { seedDemoDataIfNeeded, createUserProfile } from '../api/firestoreApi';
+// NOTE: firestoreApi is lazy-imported below. Firestore SDK is ~55KB gz and is
+// only needed once a user signs in — loading it eagerly would block landing/auth
+// page paint for visitors who never log in. See lazy imports inside init().
 
 // ── Debug logger (dev only) ──
 const isDev = import.meta.env.DEV;
@@ -117,18 +119,21 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ user: appUser, firebaseUser: fbUser, initializing: false, loading: false });
         log('onAuthStateChanged', 'State set:', { user: appUser.uid, initializing: false, loading: false });
 
-        // Guest users get demo data seeded; real users get a clean profile
+        // Guest users get demo data seeded; real users get a clean profile.
+        // Lazy-import firestoreApi so Firestore SDK stays out of the initial bundle
+        // until a user is actually authenticated.
         if (fbUser.isAnonymous) {
           // Seed demo data in background — non-blocking, with short timeout
           // The UI works immediately from demoData.ts local imports
           Promise.race([
-            seedDemoDataIfNeeded(),
+            import('../api/firestoreApi').then(m => m.seedDemoDataIfNeeded()),
             new Promise((_, reject) => setTimeout(() => reject(new Error('Seed timeout')), 5000)),
           ])
             .then(() => log('seed', 'Demo data seeded for guest', fbUser.uid))
             .catch(e => log('seed', 'Seed skipped (non-fatal):', e));
         } else {
-          createUserProfile()
+          import('../api/firestoreApi')
+            .then(m => m.createUserProfile())
             .then(() => log('profile', 'User profile ensured for', fbUser.uid))
             .catch((e: Error) => log('profile', 'Profile error:', e));
         }

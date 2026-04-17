@@ -9,7 +9,7 @@ import {
   RotateCcw, GitCompare, ChevronDown,
 } from 'lucide-react';
 import { useApi } from '../api/useApi';
-import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge } from '../api/client';
+import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge, EnforcementAction } from '../api/client';
 import { LogoIcon } from '../components/common/Logo';
 import { WorkflowDeployPanel } from '../components/common/IntegrationSnippets';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';
@@ -103,6 +103,15 @@ export default function WorkflowEditorPage() {
   const [showDeploy, setShowDeploy] = useState(false);
   const [name, setName] = useState('');
   const [monthlyBudget, setMonthlyBudget] = useState(50);
+  // Hierarchical per-workflow + per-run budget state (scope='workflow' and 'run').
+  // Both inherit from the account default when `*Enabled` is false.
+  const [wfBudgetEnabled, setWfBudgetEnabled] = useState(false);
+  const [wfBudgetAmount, setWfBudgetAmount] = useState(50);
+  const [wfBudgetAction, setWfBudgetAction] = useState<EnforcementAction>('alert_only');
+  const [runBudgetEnabled, setRunBudgetEnabled] = useState(false);
+  const [runBudgetAmount, setRunBudgetAmount] = useState(1);
+  const [runBudgetAction, setRunBudgetAction] = useState<EnforcementAction>('alert_only');
+  const [budgetSaving, setBudgetSaving] = useState(false);
   const [runStatus, setRunStatus] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [runs, setRuns] = useState<RunOut[]>([]);
@@ -141,6 +150,35 @@ export default function WorkflowEditorPage() {
   useEffect(() => {
     return () => { mountedRef.current = false; };
   }, []);
+
+  const saveBudgetScopes = useCallback(async () => {
+    if (!id || budgetSaving) return;
+    if (!guardDemo('update workflow budgets')) return;
+    setBudgetSaving(true);
+    try {
+      const budget = api.budget as unknown as {
+        setWorkflowBudget?: (wid: string, p: { amount: number; alert_threshold_pct?: number; enforcement_action?: EnforcementAction }) => Promise<unknown>;
+        deleteWorkflowBudget?: (wid: string) => Promise<void>;
+        setRunBudget?: (wid: string, p: { amount: number; alert_threshold_pct?: number; enforcement_action?: EnforcementAction }) => Promise<unknown>;
+        deleteRunBudget?: (wid: string) => Promise<void>;
+      };
+      if (wfBudgetEnabled) {
+        await budget.setWorkflowBudget?.(id, { amount: wfBudgetAmount, enforcement_action: wfBudgetAction });
+      } else {
+        await budget.deleteWorkflowBudget?.(id);
+      }
+      if (runBudgetEnabled) {
+        await budget.setRunBudget?.(id, { amount: runBudgetAmount, enforcement_action: runBudgetAction });
+      } else {
+        await budget.deleteRunBudget?.(id);
+      }
+      if (mountedRef.current) setToast({ type: 'success', message: 'Cost limits saved' });
+    } catch (e) {
+      if (mountedRef.current) setToast({ type: 'error', message: (e as Error).message || 'Failed to save cost limits' });
+    } finally {
+      if (mountedRef.current) setBudgetSaving(false);
+    }
+  }, [id, budgetSaving, api.budget, wfBudgetEnabled, wfBudgetAmount, wfBudgetAction, runBudgetEnabled, runBudgetAmount, runBudgetAction]);
 
   /** Show a toast safely, clearing any previous auto-dismiss timer */
   const showToast = useCallback((type: 'success' | 'error', message: string, durationMs = 4000) => {
@@ -191,8 +229,30 @@ export default function WorkflowEditorPage() {
       });
   }, [id, api.workflows]);
 
-  useEffect(() => { fetchWorkflow(); }, [fetchWorkflow]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchWorkflow(); }, [fetchWorkflow]);
   useEffect(() => { if (current) { setName(current.name || ''); setMonthlyBudget(current.monthly_budget ?? 50); } }, [current]);
+
+  // Load workflow-scope + run-scope budgets (if set) so the Cost & Limits
+  // section can show current values and the "inherit" toggle state.
+  useEffect(() => {
+    if (!id) return;
+    const load = async () => {
+      try {
+        const getters = api.budget as unknown as {
+          getWorkflowBudget?: (wid: string) => Promise<{ amount: number; enforcement_action: EnforcementAction } | null>;
+          getRunBudget?: (wid: string) => Promise<{ amount: number; enforcement_action: EnforcementAction } | null>;
+        };
+        const [wf, run] = await Promise.all([
+          getters.getWorkflowBudget?.(id) ?? Promise.resolve(null),
+          getters.getRunBudget?.(id) ?? Promise.resolve(null),
+        ]);
+        if (!mountedRef.current) return;
+        if (wf) { setWfBudgetEnabled(true); setWfBudgetAmount(wf.amount); setWfBudgetAction(wf.enforcement_action); }
+        if (run) { setRunBudgetEnabled(true); setRunBudgetAmount(run.amount); setRunBudgetAction(run.enforcement_action); }
+      } catch { /* budgets optional, silently ignore */ }
+    };
+    load();
+  }, [id, api.budget]);
 
   const fetchRuns = useCallback(async () => {
     if (!id) return;
@@ -217,7 +277,7 @@ export default function WorkflowEditorPage() {
     fetchRuns();
     // Don't add `runs` to deps — it would cause infinite loop.
     // Poll only if pollCount is advancing (active run detected in last fetch).
-  }, [showRuns, fetchRuns]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showRuns, fetchRuns]);  
 
   useEffect(() => {
     if (!showRuns || pollCount === 0) return;
@@ -598,7 +658,7 @@ export default function WorkflowEditorPage() {
 
       {/* Settings panel */}
       {showSettings && (
-        <div className="bg-card/90 border-b border-border px-6 py-4 animate-slide-in-right" role="region" aria-label="Workflow settings">
+        <div className="bg-card/90 border-b border-border px-6 py-4 animate-slide-in-right space-y-5" role="region" aria-label="Workflow settings">
           <div className="flex items-center gap-8">
             <div>
               <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Monthly Budget</label>
@@ -606,13 +666,6 @@ export default function WorkflowEditorPage() {
                 <span className="text-sm text-zinc-400">$</span>
                 <input type="number" value={monthlyBudget} onChange={(e) => setMonthlyBudget(Math.max(0, Number(e.target.value)))} min={0}
                   className="w-24 px-3 py-1.5 bg-muted border border-border rounded-lg text-sm text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] font-medium text-zinc-500 uppercase tracking-wider mb-1.5">Per-Run Limit</label>
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-zinc-400">$</span>
-                <span className="text-sm text-zinc-300 font-mono">{(current.budget_limit_per_run ?? 0).toFixed(2)}</span>
               </div>
             </div>
             <div>
@@ -646,6 +699,90 @@ export default function WorkflowEditorPage() {
               >
                 {saving ? 'Saving...' : 'Save Settings'}
               </button>
+            </div>
+          </div>
+
+          {/* ── Cost & Limits ──
+              Each scope inherits from the next-most-general scope unless the
+              "Custom cap" toggle is on. Workflow-scope bounds monthly spend
+              across every run of this workflow; run-scope bounds a single
+              execution. The strictest enforcement_action wins when multiple
+              scopes trigger — see Cost Control page for the account cap. */}
+          <div className="rounded-xl border border-border bg-muted/30 p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <DollarSign size={14} className="text-zinc-400" /> Cost &amp; Limits
+                </h4>
+                <p className="text-[11px] text-zinc-500 mt-0.5">Per-workflow + per-task caps for this workflow. Unset = inherit account default.</p>
+              </div>
+              <button
+                onClick={saveBudgetScopes}
+                disabled={budgetSaving}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-foreground text-background text-xs font-medium rounded-lg hover:opacity-80 transition-colors disabled:opacity-50"
+              >
+                {budgetSaving ? 'Saving...' : 'Save limits'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Workflow-scope */}
+              <div className="rounded-lg border border-border bg-background p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-foreground">Per-workflow (monthly)</span>
+                  <label className="flex items-center gap-2 text-[11px] text-zinc-500 cursor-pointer">
+                    <input type="checkbox" checked={wfBudgetEnabled} onChange={(e) => setWfBudgetEnabled(e.target.checked)} className="accent-current" />
+                    Custom cap
+                  </label>
+                </div>
+                <div className={clsx('space-y-2 transition-opacity', !wfBudgetEnabled && 'opacity-50 pointer-events-none')}>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-zinc-400">$</span>
+                    <input type="number" value={wfBudgetAmount} onChange={(e) => setWfBudgetAmount(Math.max(0, Number(e.target.value)))} min={0} step="0.01"
+                      className="flex-1 px-2 py-1 bg-muted border border-border rounded text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
+                    <span className="text-[10px] text-zinc-500">/month</span>
+                  </div>
+                  <select
+                    value={wfBudgetAction}
+                    onChange={(e) => setWfBudgetAction(e.target.value as EnforcementAction)}
+                    className="w-full px-2 py-1 bg-muted border border-border rounded text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none"
+                  >
+                    <option value="alert_only">Alert only</option>
+                    <option value="pause_new_runs">Pause new runs</option>
+                    <option value="require_approval">Pause + require approval</option>
+                    <option value="hard_stop">Hard stop</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Run-scope */}
+              <div className="rounded-lg border border-border bg-background p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-foreground">Per-task (single run)</span>
+                  <label className="flex items-center gap-2 text-[11px] text-zinc-500 cursor-pointer">
+                    <input type="checkbox" checked={runBudgetEnabled} onChange={(e) => setRunBudgetEnabled(e.target.checked)} className="accent-current" />
+                    Custom cap
+                  </label>
+                </div>
+                <div className={clsx('space-y-2 transition-opacity', !runBudgetEnabled && 'opacity-50 pointer-events-none')}>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-zinc-400">$</span>
+                    <input type="number" value={runBudgetAmount} onChange={(e) => setRunBudgetAmount(Math.max(0, Number(e.target.value)))} min={0} step="0.01"
+                      className="flex-1 px-2 py-1 bg-muted border border-border rounded text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none" />
+                    <span className="text-[10px] text-zinc-500">/run</span>
+                  </div>
+                  <select
+                    value={runBudgetAction}
+                    onChange={(e) => setRunBudgetAction(e.target.value as EnforcementAction)}
+                    className="w-full px-2 py-1 bg-muted border border-border rounded text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none"
+                  >
+                    <option value="alert_only">Alert only</option>
+                    <option value="pause_new_runs">Pause new runs</option>
+                    <option value="require_approval">Pause + require approval</option>
+                    <option value="hard_stop">Hard stop</option>
+                  </select>
+                </div>
+              </div>
             </div>
           </div>
         </div>

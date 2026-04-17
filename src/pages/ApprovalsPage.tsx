@@ -133,18 +133,31 @@ export default function ApprovalsPage() {
     setLoadError(null);
     try {
       // Fetch both workflow approvals AND governance escalations
-      const [pRaw, allRaw, escRaw]: [any, any, any] = await Promise.all([
-        api.approvals.listPending(),
-        api.approvals.listAll(),
-        authedFetch<{ escalations: any[] }>('/api/governance/escalations').catch(() => ({ escalations: [] })),
+      type ListResp = ApprovalOut[] | { items?: ApprovalOut[] };
+      type Escalation = {
+        id: string;
+        agent_name?: string;
+        ledger_entry_id?: string;
+        action_type?: string;
+        reason?: string;
+        status?: string;
+        decided_by?: string | null;
+        decided_at?: string | null;
+        created_at: string;
+        action_detail?: Record<string, unknown>;
+      };
+      const [pRaw, allRaw, escRaw] = await Promise.all([
+        api.approvals.listPending() as Promise<ListResp>,
+        api.approvals.listAll() as Promise<ListResp>,
+        authedFetch<{ escalations: Escalation[] }>('/api/governance/escalations').catch(() => ({ escalations: [] as Escalation[] })),
       ]);
       if (!mountedRef.current) return;
       const p: ApprovalOut[] = Array.isArray(pRaw) ? pRaw : pRaw.items ?? [];
       const all: ApprovalOut[] = Array.isArray(allRaw) ? allRaw : allRaw.items ?? [];
 
       // Convert governance escalations to ApprovalOut format
-      const escalations = (escRaw?.escalations ?? []) as any[];
-      const govApprovals: ApprovalOut[] = escalations.map((esc: any) => ({
+      const escalations: Escalation[] = escRaw?.escalations ?? [];
+      const govApprovals: ApprovalOut[] = escalations.map((esc) => ({
         id: esc.id,
         workflow_id: '',
         workflow_name: esc.agent_name || 'AI Agent',

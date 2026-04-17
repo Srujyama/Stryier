@@ -6,7 +6,8 @@ from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from database import get_db
-from models import User, Workflow, WorkflowRun, Approval, BudgetConfig, CostLog
+from models import User, Workflow, WorkflowRun, Approval, Budget, CostLog
+from budget_service import get_or_create_account_budget
 from auth import get_current_user
 from schemas import DashboardStats, RunOut, ApprovalOut
 
@@ -39,10 +40,10 @@ async def get_dashboard(
         row[0] or 0, row[1] or 0, row[2] or 0, row[3] or 0, row[4] or 0, float(row[5] or 0),
     )
 
-    # ── QUERY 2: Budget config ──
-    budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == uid))
-    budget = budget_result.scalar_one_or_none()
-    budget_limit = budget.global_monthly_budget if budget else 100.0
+    # ── QUERY 2: Account-scope budget ──
+    account = await get_or_create_account_budget(db, uid)
+    await db.commit()
+    budget_limit = account.amount
     budget_remaining = budget_limit - total_spend
     utilization = (total_spend / budget_limit * 100) if budget_limit > 0 else 0
 

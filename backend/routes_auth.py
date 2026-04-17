@@ -1,22 +1,21 @@
-"""Auth routes — Firebase-based. Sync endpoint + guest demo data seeding."""
+"""Auth routes — Firebase-based. Sync, profile, and provider-key management."""
 
 import json
 import logging
 import uuid
-import random
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Request, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, BudgetConfig, Workflow, WorkflowRun, Approval, CostLog, UserProviderKey, Memory
+from models import User, Budget, Workflow, WorkflowRun, UserProviderKey, Memory
 from auth import get_current_user, verify_firebase_token_sync, get_token_from_request
 from schemas import UserOut, ProfileUpdate, ProviderKeySet, ProviderKeyOut
 from encryption import encrypt_value, decrypt_value
-from seed import TEMPLATES
 from pydantic import BaseModel
 from audit_helpers import audit_log
+from rate_limit import rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +39,13 @@ class SyncRequest(BaseModel):
     is_guest: bool = False
 
 
-@router.post("/sync")
+# 60 requests / 60s / IP is generous for a real user (one request per page load
+# during auth dance) but cuts off brute-force attempts trying to mint Firebase
+# token pairs. Shared "auth" bucket means other auth endpoints added later
+# automatically inherit the same budget.
+@router.post("/sync", dependencies=[Depends(rate_limit("auth", 60, 60))])
 async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depends(get_db)):
-    """Called after Firebase auth — creates/updates local user record and seeds guest data."""
+    """Called after Firebase auth — creates or updates the local user record."""
     # Verify the token matches the uid
     token = get_token_from_request(request)
     try:
@@ -85,18 +88,17 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
     db.add(user)
     await db.flush()
 
-    # Budget config
-    budget = BudgetConfig(
+    # Account-scope Budget (hierarchical) — the per-user safety cap.
+    db.add(Budget(
+        id=f"account-{uid}",
         user_id=uid,
-        global_monthly_budget=100.0,
+        scope="account",
+        scope_id=None,
+        amount=100.0,
         alert_threshold_pct=80,
-        current_month_spend=0.0,
-    )
-    db.add(budget)
-
-    # If guest, seed demo data
-    if req.is_guest:
-        await _seed_guest_data(uid, db)
+        enforcement_action="alert_only",
+        reset_cadence="monthly",
+    ))
 
     await db.commit()
     await audit_log(db, uid, "user_sync", "user", uid, {"action": "account_created", "is_guest": req.is_guest}, request)
@@ -212,9 +214,9 @@ async def export_data(
     mem_result = await db.execute(select(Memory).where(Memory.user_id == user.id))
     memories = mem_result.scalars().all()
 
-    # Budget
-    budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
-    budget = budget_result.scalar_one_or_none()
+    # Budgets (all hierarchical scopes for this user)
+    budget_result = await db.execute(select(Budget).where(Budget.user_id == user.id))
+    budgets = budget_result.scalars().all()
 
     await audit_log(db, user.id, "data_export", "user", user.id, {"format": "json"}, request)
     await db.commit()
@@ -249,11 +251,18 @@ async def export_data(
             }
             for m in memories
         ],
-        "budget": {
-            "global_monthly_budget": budget.global_monthly_budget,
-            "alert_threshold_pct": budget.alert_threshold_pct,
-            "current_month_spend": budget.current_month_spend,
-        } if budget else None,
+        "budgets": [
+            {
+                "id": b.id,
+                "scope": b.scope,
+                "scope_id": b.scope_id,
+                "amount": b.amount,
+                "alert_threshold_pct": b.alert_threshold_pct,
+                "enforcement_action": b.enforcement_action,
+                "reset_cadence": b.reset_cadence,
+            }
+            for b in budgets
+        ],
     }
     return export
 
@@ -355,7 +364,7 @@ async def test_provider_key(
     is_valid = False
     error_msg = ""
 
-    logger.info(f"Testing {provider} key: {api_key[:6]}...{api_key[-4:]}")
+    logger.info("Testing %s provider key for user %s", provider, user.id)
 
     try:
         import httpx
@@ -445,105 +454,3 @@ async def delete_provider_key(
     await db.commit()
 
     return {"ok": True, "provider": provider}
-
-
-async def _seed_guest_data(user_id: str, db: AsyncSession):
-    """Seed demo workflows, runs, approvals, and cost data for a guest user."""
-    now = datetime.now(timezone.utc)
-
-    for i, tmpl in enumerate(TEMPLATES):
-        wf = Workflow(
-            user_id=user_id,
-            name=tmpl["name"],
-            description=tmpl["description"],
-            canvas_data=tmpl["canvas_data"],
-            budget_limit_per_run=tmpl["budget_limit_per_run"],
-            monthly_budget=tmpl["monthly_budget"],
-            is_active=i < 2,
-            created_at=now - timedelta(days=random.randint(5, 20)),
-            updated_at=now - timedelta(hours=random.randint(1, 48)),
-        )
-        db.add(wf)
-        await db.flush()
-
-        statuses = ["completed", "completed", "completed", "paused_hitl", "completed"]
-        for j, status in enumerate(statuses):
-            cost = round(random.uniform(0.008, 0.12), 4)
-            started = now - timedelta(hours=random.randint(1, 72 * (j + 1)))
-            run = WorkflowRun(
-                workflow_id=wf.id,
-                status=status,
-                current_node_id=tmpl["canvas_data"]["nodes"][-1]["id"] if status == "completed" else tmpl["canvas_data"]["nodes"][min(2, len(tmpl["canvas_data"]["nodes"]) - 1)]["id"],
-                input_data={"source": "demo", "ticket_id": f"TK-{random.randint(1000, 9999)}"},
-                output_data={"result": "processed"} if status == "completed" else {},
-                node_results={},
-                total_cost=cost,
-                total_input_tokens=random.randint(200, 1500),
-                total_output_tokens=random.randint(100, 800),
-                started_at=started,
-                completed_at=started + timedelta(seconds=random.randint(2, 30)) if status == "completed" else None,
-            )
-            db.add(run)
-            await db.flush()
-
-            for k, node in enumerate(tmpl["canvas_data"]["nodes"]):
-                if node["data"].get("type") in ("ai_action", "ai_decision", "ai_transform"):
-                    cl = CostLog(
-                        run_id=run.id, node_id=node["id"],
-                        provider="anthropic",
-                        model=["claude-sonnet-4-20250514", "claude-3-haiku-20240307"][k % 2],
-                        input_tokens=random.randint(100, 800),
-                        output_tokens=random.randint(50, 400),
-                        cost=round(cost / 3, 4),
-                        created_at=started + timedelta(seconds=k * 3),
-                    )
-                    db.add(cl)
-
-            if status == "paused_hitl":
-                approval = Approval(
-                    run_id=run.id,
-                    node_id=tmpl["canvas_data"]["nodes"][min(2, len(tmpl["canvas_data"]["nodes"]) - 1)]["id"],
-                    reason="hitl_gate",
-                    context_data={
-                        "node_label": tmpl["canvas_data"]["nodes"][min(2, len(tmpl["canvas_data"]["nodes"]) - 1)]["data"]["label"],
-                        "workflow_name": tmpl["name"],
-                        "accumulated_context": {
-                            "ticket_id": f"TK-{random.randint(1000, 9999)}",
-                            "customer": "Acme Corp",
-                            "amount": f"${random.randint(25, 500)}.00",
-                            "reason": "Product defect reported within warranty period",
-                        },
-                    },
-                    status="pending",
-                    created_at=started,
-                )
-                db.add(approval)
-
-    # Budget-exceeded approval
-    first_wf_result = await db.execute(select(Workflow).where(Workflow.user_id == user_id).limit(1))
-    first_wf = first_wf_result.scalar_one_or_none()
-    if first_wf:
-        budget_run = WorkflowRun(
-            workflow_id=first_wf.id, status="paused_budget",
-            current_node_id="ai-1",
-            input_data={"source": "api", "ticket_id": "TK-7721"},
-            total_cost=0.48, total_input_tokens=2100, total_output_tokens=900,
-            started_at=now - timedelta(minutes=15),
-        )
-        db.add(budget_run)
-        await db.flush()
-        db.add(Approval(
-            run_id=budget_run.id, node_id="ai-2", reason="budget_exceeded",
-            context_data={
-                "current_cost": 0.48, "estimated_additional": 0.15,
-                "projected_total": 0.63, "budget_limit": 0.50,
-                "node_label": "Validate Refund", "workflow_name": first_wf.name,
-            },
-            status="pending", created_at=now - timedelta(minutes=15),
-        ))
-
-    # Update budget spend
-    budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user_id))
-    bc = budget_result.scalar_one_or_none()
-    if bc:
-        bc.current_month_spend = 47.23

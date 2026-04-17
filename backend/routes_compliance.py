@@ -156,6 +156,12 @@ def _req_to_dict(r: ComplianceRequirement) -> dict:
         "status": r.status,
         "evidence_notes": r.evidence_notes,
         "category": r.category,
+        "auto_status": r.auto_status or None,
+        "auto_evidence": r.auto_evidence or None,
+        "manual_override": bool(r.manual_override),
+        "last_auto_checked_at": (
+            r.last_auto_checked_at.isoformat() if r.last_auto_checked_at else None
+        ),
         "updated_at": r.updated_at.isoformat() if r.updated_at else None,
     }
 
@@ -357,6 +363,9 @@ async def update_requirement(
         if changes["status"] not in VALID_STATUSES:
             raise HTTPException(400, f"Invalid status. Must be one of: {', '.join(VALID_STATUSES)}")
         requirement.status = changes["status"]
+        # A human click sticks — future auto-rechecks skip this requirement
+        # so their decision doesn't get silently overwritten.
+        requirement.manual_override = True
     if "evidence_notes" in changes:
         requirement.evidence_notes = changes["evidence_notes"]
 
@@ -376,6 +385,134 @@ async def update_requirement(
         "changes": changes,
     }, request)
 
+    return {
+        "requirement": _req_to_dict(requirement),
+        "framework": _framework_to_dict(framework),
+    }
+
+
+@router.post("/{framework_key}/recheck")
+async def recheck_framework_endpoint(
+    framework_key: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run the automated checker over every requirement in this framework.
+
+    Auto-derived statuses are written to ``auto_status`` / ``auto_evidence``.
+    A requirement's live ``status`` is updated from ``auto_status`` only when
+    ``manual_override`` is False, so past human decisions are preserved.
+    """
+    from compliance_checker import recheck_framework as _recheck
+
+    fw_result = await db.execute(
+        select(ComplianceFramework).where(
+            ComplianceFramework.user_id == user.id,
+            ComplianceFramework.framework_key == framework_key,
+        )
+    )
+    framework = fw_result.scalar_one_or_none()
+    if not framework:
+        raise HTTPException(404, "Framework not found")
+
+    summary = await _recheck(db, user, framework)
+    await _recompute_framework_progress(db, framework)
+    await db.commit()
+    await db.refresh(framework)
+
+    reqs_result = await db.execute(
+        select(ComplianceRequirement)
+        .where(ComplianceRequirement.framework_id == framework.id)
+        .order_by(ComplianceRequirement.section)
+    )
+    requirements = reqs_result.scalars().all()
+
+    await audit_log(
+        db, user.id, "compliance_rechecked", "compliance_framework", framework.id,
+        {"framework": framework_key, **summary}, request,
+    )
+
+    return {
+        "framework": _framework_to_dict(framework),
+        "requirements": [_req_to_dict(r) for r in requirements],
+        "summary": summary,
+    }
+
+
+@router.post("/recheck")
+async def recheck_all_frameworks(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run the automated checker across every initialized framework for this user."""
+    from compliance_checker import recheck_framework as _recheck
+
+    result = await db.execute(
+        select(ComplianceFramework).where(ComplianceFramework.user_id == user.id)
+    )
+    frameworks = result.scalars().all()
+    if not frameworks:
+        return {"checked": 0, "summaries": {}}
+
+    summaries: dict[str, dict] = {}
+    for framework in frameworks:
+        summaries[framework.framework_key] = await _recheck(db, user, framework)
+        await _recompute_framework_progress(db, framework)
+
+    await db.commit()
+    await audit_log(
+        db, user.id, "compliance_rechecked_all", "compliance", "",
+        {"frameworks": list(summaries.keys())}, request,
+    )
+    return {"checked": len(frameworks), "summaries": summaries}
+
+
+@router.post("/{framework_key}/requirements/{req_id}/clear-override")
+async def clear_manual_override(
+    framework_key: str,
+    req_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Clear a human-set manual override so auto-checks can update this requirement again."""
+    fw_result = await db.execute(
+        select(ComplianceFramework).where(
+            ComplianceFramework.user_id == user.id,
+            ComplianceFramework.framework_key == framework_key,
+        )
+    )
+    framework = fw_result.scalar_one_or_none()
+    if not framework:
+        raise HTTPException(404, "Framework not found")
+
+    req_result = await db.execute(
+        select(ComplianceRequirement).where(
+            ComplianceRequirement.id == req_id,
+            ComplianceRequirement.framework_id == framework.id,
+            ComplianceRequirement.user_id == user.id,
+        )
+    )
+    requirement = req_result.scalar_one_or_none()
+    if not requirement:
+        raise HTTPException(404, "Requirement not found")
+
+    requirement.manual_override = False
+    # If we have an auto_status from a prior recheck, apply it now so the user
+    # doesn't have to click Recheck a second time.
+    if requirement.auto_status and requirement.auto_status in VALID_STATUSES:
+        requirement.status = requirement.auto_status
+    requirement.updated_at = datetime.now(timezone.utc)
+    await _recompute_framework_progress(db, framework)
+    await db.commit()
+    await db.refresh(requirement)
+    await db.refresh(framework)
+    await audit_log(
+        db, user.id, "compliance_override_cleared", "compliance_requirement", req_id,
+        {"framework": framework_key, "section": requirement.section}, request,
+    )
     return {
         "requirement": _req_to_dict(requirement),
         "framework": _framework_to_dict(framework),

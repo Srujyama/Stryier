@@ -162,7 +162,7 @@ export default function FormBuilderPage() {
         setLoadError((e as Error).message || 'Failed to load form');
       })
       .finally(() => setLoading(false));
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id]);  
 
   useEffect(() => { fetchForm(); }, [fetchForm]);
 

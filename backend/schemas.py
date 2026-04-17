@@ -118,34 +118,21 @@ class ApprovalDecision(BaseModel):
     reason: str | None = None  # Required when rejecting
 
 
-# ── Budget ──
-class BudgetConfigUpdate(BaseModel):
-    global_monthly_budget: float | None = None
-    global_daily_budget: float | None = None
-    alert_threshold_pct: int | None = None
-
-
-class BudgetConfigOut(BaseModel):
-    id: str
-    global_monthly_budget: float
-    global_daily_budget: float
-    alert_threshold_pct: int
-    current_month_spend: float
-
-
-# ── Hierarchical budgets (new) ──
+# ── Hierarchical budgets ──
 class BudgetIn(BaseModel):
-    scope: str  # 'account' | 'workflow'
-    scope_id: str | None = None  # workflow_id when scope='workflow'
+    scope: str  # 'account' | 'workflow' | 'run'
+    scope_id: str | None = None  # workflow_id when scope is 'workflow' or 'run'
     amount: float
     alert_threshold_pct: int = 80
-    enforcement_action: str = "alert_only"  # 'alert_only' | 'require_approval'
+    enforcement_action: str = "alert_only"  # alert_only | pause_new_runs | require_approval | hard_stop
+    reset_cadence: str = "monthly"
 
 
 class BudgetPatch(BaseModel):
     amount: float | None = None
     alert_threshold_pct: int | None = None
     enforcement_action: str | None = None
+    reset_cadence: str | None = None
 
 
 class BudgetOut(BaseModel):
@@ -155,6 +142,7 @@ class BudgetOut(BaseModel):
     amount: float
     alert_threshold_pct: int
     enforcement_action: str
+    reset_cadence: str
 
 
 class PerWorkflowSpend(BaseModel):
@@ -169,6 +157,20 @@ class PerWorkflowSpend(BaseModel):
     alert_threshold_pct: int
     alert_triggered: bool
     enforcement_action: str
+
+
+class RunBudgetSummary(BaseModel):
+    """Per-workflow default cap for a single run (per-task scope)."""
+    workflow_id: str
+    workflow_name: str
+    amount: float
+    alert_threshold_pct: int
+    enforcement_action: str
+    # Average + max run cost so far this month — the UI shows utilization
+    # of the per-run cap against real recent runs.
+    avg_run_cost: float
+    max_run_cost: float
+    run_count: int
 
 
 class CostLogOut(BaseModel):

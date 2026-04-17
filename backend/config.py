@@ -28,13 +28,27 @@ JWT_SECRET = _jwt_secret or "dev-only-insecure-key-" + os.urandom(16).hex()
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./stryda.db")
+# Database URL. In containerized production the SQLite file MUST live on the
+# mounted /data volume — otherwise writes land on the pod's ephemeral filesystem
+# and vanish on restart. If DATABASE_URL isn't set but /data exists (see Dockerfile
+# stage 2 which mkdirs /data), pick it up automatically. Dev falls through to ./stryda.db.
+_default_db_url = "sqlite+aiosqlite:///./stryda.db"
+if os.path.isdir("/data"):
+    _default_db_url = "sqlite+aiosqlite:////data/stryda.db"
+DATABASE_URL = os.getenv("DATABASE_URL", _default_db_url)
 
 # Frontend URL — used for OAuth redirect URIs
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 # CORS — restrict in production
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8000").split(",")
+
+# Embed widget CORS — comma-separated allowlist of customer domains, or "*" to allow any origin
+# Public embed endpoints serve chatbot widgets on customer websites, so we need permissive
+# CORS — but we never accept credentials on /api/embed/*, so wildcard is safe from CSRF.
+EMBED_ALLOWED_ORIGINS = [
+    o.strip() for o in os.getenv("EMBED_ALLOWED_ORIGINS", "*").split(",") if o.strip()
+]
 
 # Encryption key for storing user API keys at rest (Fernet)
 ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
@@ -75,3 +89,49 @@ PINECONE_ENVIRONMENT = os.getenv("PINECONE_ENVIRONMENT", "")
 # PostHog (analytics)
 POSTHOG_API_KEY = os.getenv("POSTHOG_API_KEY", "")
 POSTHOG_HOST = os.getenv("POSTHOG_HOST", "https://us.i.posthog.com")
+
+
+# ── Startup validation ──
+# Vars that absolutely must be present in production. Missing any of these means
+# the app would crash on its first real request — fail fast at boot instead.
+_REQUIRED_IN_PROD = {
+    "ANTHROPIC_API_KEY": ANTHROPIC_API_KEY,
+    "JWT_SECRET": _jwt_secret,
+    "ENCRYPTION_KEY": ENCRYPTION_KEY,
+}
+
+# Vars whose absence is survivable but worth warning about at boot.
+_RECOMMENDED_IN_PROD = {
+    "SENTRY_DSN": SENTRY_DSN,
+    "SMTP_HOST": SMTP_HOST,
+    "RESEND_API_KEY": RESEND_API_KEY,
+    "ALLOWED_ORIGINS": ",".join(ALLOWED_ORIGINS),
+}
+
+
+def validate_config() -> None:
+    """Validate required configuration at startup.
+
+    In production: raise on any missing required key so the container crash-loops
+    rather than silently booting and 500-ing later.
+    In dev: log warnings but keep going — it is normal to run without every key set.
+    """
+    missing_required = [k for k, v in _REQUIRED_IN_PROD.items() if not v]
+    missing_recommended = [k for k, v in _RECOMMENDED_IN_PROD.items() if not v]
+
+    if IS_PRODUCTION and missing_required:
+        raise RuntimeError(
+            "Missing required environment variables in production: "
+            + ", ".join(missing_required)
+        )
+
+    if missing_required:
+        logger.warning(
+            "Missing env vars (dev mode — would fail in production): %s",
+            ", ".join(missing_required),
+        )
+    if missing_recommended:
+        logger.info(
+            "Optional env vars not set: %s (features relying on these will be disabled)",
+            ", ".join(missing_recommended),
+        )

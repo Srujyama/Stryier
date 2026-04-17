@@ -11,6 +11,7 @@ from models import User, Workflow, WorkflowRun, Approval
 from auth import get_current_user
 from schemas import ApprovalOut, ApprovalDecision
 from engine import execute_workflow
+from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger(__name__)
 
@@ -210,23 +211,40 @@ async def approval_stats(
     }
 
 
+class BulkDecideRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=50)
+    action: str
+    reason: str | None = None
+
+    @field_validator("action")
+    @classmethod
+    def _check_action(cls, v: str) -> str:
+        if v not in VALID_ACTIONS:
+            raise ValueError(f"action must be one of: {sorted(VALID_ACTIONS)}")
+        return v
+
+    @field_validator("reason")
+    @classmethod
+    def _cap_reason(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if len(v) > MAX_REASON_LENGTH:
+            raise ValueError(f"reason must be <= {MAX_REASON_LENGTH} characters")
+        return v
+
+
 @router.post("/bulk-decide")
 async def bulk_decide_approvals(
-    payload: dict,
+    payload: BulkDecideRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Approve or reject multiple pending approvals at once."""
-    ids = payload.get("ids", [])
-    action = payload.get("action", "")
-    reason = (payload.get("reason") or "").strip()
+    ids = payload.ids
+    action = payload.action
+    reason = payload.reason or ""
 
-    if not isinstance(ids, list) or len(ids) == 0:
-        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
-    if len(ids) > 50:
-        raise HTTPException(status_code=400, detail="Maximum 50 approvals per request")
-    if action not in VALID_ACTIONS:
-        raise HTTPException(status_code=400, detail=f"action must be one of: {sorted(VALID_ACTIONS)}")
     if action == "reject" and not reason:
         raise HTTPException(status_code=400, detail="reason is required when rejecting")
 
@@ -300,6 +318,25 @@ async def decide_approval(
         raise HTTPException(
             status_code=400,
             detail=f"Approval already {approval.status} by {approval.decided_by or 'unknown'}"
+        )
+
+    # hard_stop budget pauses cannot be unblocked by approval. The context_data
+    # carries an explicit `approvable` flag so the approver can't bypass the
+    # cap by clicking Approve. Rejecting is still allowed (cancels the run).
+    ctx = approval.context_data or {}
+    if (
+        approval.reason == "budget_exceeded"
+        and decision.action == "approve"
+        and ctx.get("approvable") is False
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "This run was paused by a hard_stop budget. "
+                "Raise the budget cap (or switch the scope's enforcement "
+                "action to require_approval) and retry — approval alone "
+                "will not resume it."
+            ),
         )
 
     if decision.action not in VALID_ACTIONS:

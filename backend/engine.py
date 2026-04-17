@@ -14,7 +14,7 @@ import logging
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from models import Workflow, WorkflowRun, Approval, CostLog, BudgetConfig
+from models import Workflow, WorkflowRun, Approval, CostLog, Budget, BudgetAlertPeriod
 from ai_service import call_ai, estimate_node_cost
 from execution_policy import enforce_rate_limit, apply_retry_policy, apply_timeout
 
@@ -137,18 +137,14 @@ async def execute_workflow(run_id: str, db: AsyncSession):
     execution_order = _topological_sort(nodes, edges)
     adjacency = _build_adjacency(edges)
 
-    # ── Load budget config ──
-    result = await db.execute(
-        select(BudgetConfig)
-        .join(Workflow, Workflow.user_id == BudgetConfig.user_id)
-        .where(Workflow.id == workflow.id)
-    )
-    budget_config = result.scalar_one_or_none()
+    # ── Resolve hierarchical budgets (run → workflow → account) ──
+    from budget_service import resolve_applicable
+    applicable_budgets = await resolve_applicable(db, workflow.user_id, workflow.id)
 
     # ── Enforce rate limit ──
     if getattr(workflow, "rate_limit_per_minute", 0) and workflow.rate_limit_per_minute > 0:
         try:
-            enforce_rate_limit(workflow)
+            await enforce_rate_limit(workflow)
         except Exception as e:
             await _fail_run(run, db, str(e))
             return
@@ -166,7 +162,7 @@ async def execute_workflow(run_id: str, db: AsyncSession):
         nonlocal node_results, accumulated_context
         await _walk_nodes(
             execution_order, adjacency, node_results, accumulated_context,
-            run, workflow, budget_config, db,
+            run, workflow, applicable_budgets, db,
         )
 
     if timeout_seconds > 0:
@@ -198,33 +194,14 @@ async def execute_workflow(run_id: str, db: AsyncSession):
     run.completed_at = datetime.now(timezone.utc)
     await db.commit()
 
-    # Update monthly spend on budget config + check alert threshold
-    if budget_config:
-        budget_config.current_month_spend += run.total_cost
-        await db.commit()
-
-        # Send cost alert email if approaching/exceeding threshold
-        threshold_pct = budget_config.alert_threshold_pct or 80
-        monthly_budget = budget_config.global_monthly_budget
-        if monthly_budget > 0:
-            usage_pct = (budget_config.current_month_spend / monthly_budget) * 100
-            if usage_pct >= threshold_pct:
-                try:
-                    from notifications import create_notification
-                    level = "exceeded" if usage_pct >= 100 else "approaching"
-                    await create_notification(
-                        db=db,
-                        user_id=workflow.user_id,
-                        type="budget_alert",
-                        title=f"Budget alert: {usage_pct:.0f}% of monthly limit",
-                        body=f"You've used ${budget_config.current_month_spend:.2f} of your ${monthly_budget:.2f} monthly budget ({usage_pct:.0f}%). "
-                             f"{'Your workflows may be paused until the budget resets.' if level == 'exceeded' else 'Consider upgrading your plan or adjusting your budget.'}",
-                        link="/costs",
-                        metadata={"usage_pct": usage_pct, "spend": budget_config.current_month_spend, "budget": monthly_budget, "level": level},
-                    )
-                    await db.commit()
-                except Exception as e:
-                    logger.warning(f"Failed to send budget alert: {e}")
+    # ── Post-run alert pass ──
+    # Re-use the hierarchical resolver so we alert against the same scopes
+    # enforcement uses. Alerts are deduped per (budget, period) so the same
+    # threshold doesn't spam notifications every run.
+    try:
+        await _fire_post_run_alerts(run, workflow, db)
+    except Exception as e:
+        logger.warning(f"Failed to fire post-run budget alerts: {e}")
 
     # Log to audit trail
     try:
@@ -310,7 +287,7 @@ async def execute_workflow(run_id: str, db: AsyncSession):
 
 async def _walk_nodes(
     execution_order, adjacency, node_results, accumulated_context,
-    run, workflow, budget_config, db,
+    run, workflow, applicable_budgets, db,
 ):
     """Walk nodes in topological order, executing each one.
 
@@ -357,10 +334,10 @@ async def _walk_nodes(
                 await db.commit()
                 return
 
-        # ── Budget checks (per-run, daily, monthly) before AI nodes ──
+        # ── Budget checks (run → workflow → account) before AI nodes ──
         if node_type in ("ai_action", "ai_decision", "ai_transform"):
             budget_result = await _check_budgets(
-                run, workflow, budget_config, node_id, node_data, accumulated_context, db
+                run, workflow, applicable_budgets, node_id, node_data, accumulated_context, db
             )
             if budget_result == "wait":
                 return  # Paused for budget approval
@@ -558,112 +535,154 @@ async def _check_approval_gate(
 # Budget Checks
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _period_key(scope: str, when: datetime, cadence: str = "monthly") -> str:
+    """Bucket id for alert idempotency (``YYYY-MM`` for monthly)."""
+    if cadence == "daily":
+        return when.strftime("%Y-%m-%d")
+    if cadence == "weekly":
+        iso = when.isocalendar()
+        return f"{iso.year}-W{iso.week:02d}"
+    return when.strftime("%Y-%m")
+
+
+async def _spend_for_scope(
+    db: AsyncSession, user_id: str, workflow_id: str, scope: str,
+    *, run_id: str | None = None, since: datetime | None = None,
+) -> float:
+    """Month-to-date (or custom window) spend for a given scope.
+
+    - ``run`` scope: spend on this single run from CostLog.
+    - ``workflow`` scope: spend across this workflow's runs this month.
+    - ``account`` scope: spend across all the user's workflows this month.
+    """
+    if scope == "run":
+        if not run_id:
+            return 0.0
+        q = await db.execute(
+            select(func.coalesce(func.sum(CostLog.cost), 0.0))
+            .where(CostLog.run_id == run_id)
+        )
+        return float(q.scalar() or 0.0)
+
+    window_start = since or datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    stmt = (
+        select(func.coalesce(func.sum(CostLog.cost), 0.0))
+        .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Workflow.user_id == user_id, CostLog.created_at >= window_start)
+    )
+    if scope == "workflow":
+        stmt = stmt.where(Workflow.id == workflow_id)
+    q = await db.execute(stmt)
+    return float(q.scalar() or 0.0)
+
+
 async def _check_budgets(
     run: WorkflowRun,
     workflow: Workflow,
-    budget_config: BudgetConfig | None,
+    applicable_budgets: list,  # list[ResolvedBudget], typed loosely to avoid the cycle
     node_id: str,
     node_data: dict,
     context: dict,
     db: AsyncSession,
 ) -> str:
-    """Check per-run, daily, and monthly budget limits. Returns 'continue', 'wait', or 'rejected'."""
+    """Walk every applicable budget scope, pick the strictest triggered action.
+
+    Returns 'continue', 'wait', or 'rejected'. When multiple scopes trigger,
+    actions are ordered ``hard_stop > require_approval > pause_new_runs >
+    alert_only`` and the strictest one wins.
+    """
+    from budget_service import strictest_action, ACTION_SEVERITY
+
     prompt_text = node_data.get("prompt", "")
     model = node_data.get("model", "claude-sonnet-4-20250514")
     est_cost = estimate_node_cost(model, len(prompt_text) + len(json.dumps(context, default=str)))
-    projected_run_total = run.total_cost + est_cost
 
-    exceeded = False
-    reason_data: dict = {}
-
-    # 1. Per-run budget check
-    if projected_run_total > workflow.budget_limit_per_run:
-        exceeded = True
-        reason_data = {
-            "budget_type": "per_run",
-            "current_cost": run.total_cost,
-            "estimated_additional": est_cost,
-            "projected_total": projected_run_total,
-            "budget_limit": workflow.budget_limit_per_run,
-        }
-
-    # 2. Daily budget check
-    if not exceeded and budget_config and budget_config.global_daily_budget > 0:
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        daily_result = await db.execute(
-            select(func.coalesce(func.sum(CostLog.cost), 0.0))
-            .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
-            .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
-            .where(Workflow.user_id == workflow.user_id, CostLog.created_at >= today_start)
+    triggered: list[dict] = []
+    for resolved in applicable_budgets:
+        if resolved.amount <= 0:
+            continue
+        spend = await _spend_for_scope(
+            db, workflow.user_id, workflow.id, resolved.scope, run_id=run.id,
         )
-        daily_spend = float(daily_result.scalar() or 0.0)
-        if daily_spend + est_cost > budget_config.global_daily_budget:
-            exceeded = True
-            reason_data = {
-                "budget_type": "daily",
-                "current_daily_spend": daily_spend,
+        # Projected includes run cost (only add it again for non-run scopes,
+        # since for run scope the CostLog query already captures this run).
+        if resolved.scope == "run":
+            projected = spend + est_cost
+        else:
+            projected = spend + run.total_cost + est_cost
+
+        if projected > resolved.amount:
+            triggered.append({
+                "scope": resolved.scope,
+                "amount": resolved.amount,
+                "current_spend": spend,
+                "projected": projected,
+                "run_cost_so_far": run.total_cost,
                 "estimated_additional": est_cost,
-                "daily_budget_limit": budget_config.global_daily_budget,
-            }
+                "enforcement_action": resolved.enforcement_action,
+                "inherited": resolved.inherited,
+                "budget_id": resolved.budget_id,
+            })
 
-    # 3. Monthly budget check — resolved per workflow (workflow override
-    #    beats account fallback). Falls back to the legacy
-    #    global_monthly_budget field if Budget resolution returns
-    #    nothing, which preserves behavior for DBs that haven't been
-    #    backfilled yet.
-    if not exceeded:
-        try:
-            from budget_service import resolve_budget  # local import to avoid a cycle at module load
-            resolved = await resolve_budget(db, workflow.user_id, workflow.id)
-        except Exception:
-            resolved = None
+    # Legacy fallback: honor Workflow.budget_limit_per_run for workflows
+    # that never got a scope='run' Budget row (e.g. workflows created
+    # before the migration, or workflows still at the 1.0 default that
+    # the backfill intentionally skipped). When a scope='run' Budget
+    # exists it always wins; this is purely a safety net.
+    has_run_scope_budget = any(
+        getattr(r, "scope", None) == "run" and r.amount > 0
+        for r in applicable_budgets
+    )
+    legacy_per_run = float(getattr(workflow, "budget_limit_per_run", 0) or 0)
+    if (
+        not triggered
+        and not has_run_scope_budget
+        and legacy_per_run > 0
+        and (run.total_cost + est_cost) > legacy_per_run
+    ):
+        triggered.append({
+            "scope": "run",
+            "amount": legacy_per_run,
+            "current_spend": run.total_cost,
+            "projected": run.total_cost + est_cost,
+            "run_cost_so_far": run.total_cost,
+            "estimated_additional": est_cost,
+            "enforcement_action": "require_approval",  # the pre-refactor behavior
+            "inherited": True,
+            "budget_id": None,  # synthetic, no idempotency period row
+        })
 
-        if resolved is not None and resolved.amount > 0:
-            # Sum this user's month-to-date spend from CostLog so we
-            # attribute to the right scope regardless of whether the
-            # legacy current_month_spend counter is in sync.
-            month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            monthly_q = await db.execute(
-                select(func.coalesce(func.sum(CostLog.cost), 0.0))
-                .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
-                .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
-                .where(
-                    Workflow.user_id == workflow.user_id,
-                    # workflow-scope budget? attribute to the one workflow.
-                    # account-scope? attribute across all workflows.
-                    Workflow.id == workflow.id if resolved.scope == "workflow" else Workflow.user_id == workflow.user_id,
-                    CostLog.created_at >= month_start,
-                )
-            )
-            monthly_spend = float(monthly_q.scalar() or 0.0)
-            projected_monthly = monthly_spend + run.total_cost + est_cost
-            if projected_monthly > resolved.amount:
-                exceeded = True
-                reason_data = {
-                    "budget_type": f"monthly_{resolved.scope}",
-                    "current_monthly_spend": monthly_spend,
-                    "run_cost_so_far": run.total_cost,
-                    "estimated_additional": est_cost,
-                    "monthly_budget_limit": resolved.amount,
-                    "enforcement_action": resolved.enforcement_action,
-                    "inherited_from_account": resolved.inherited,
-                }
-        elif budget_config and budget_config.global_monthly_budget > 0:
-            projected_monthly = budget_config.current_month_spend + run.total_cost + est_cost
-            if projected_monthly > budget_config.global_monthly_budget:
-                exceeded = True
-                reason_data = {
-                    "budget_type": "monthly",
-                    "current_monthly_spend": budget_config.current_month_spend,
-                    "run_cost_so_far": run.total_cost,
-                    "estimated_additional": est_cost,
-                    "monthly_budget_limit": budget_config.global_monthly_budget,
-                }
-
-    if not exceeded:
+    if not triggered:
         return "continue"
 
-    # Budget exceeded - check for existing approval
+    # Strictest action across every triggered scope.
+    chosen_action = strictest_action([t["enforcement_action"] for t in triggered])
+    strictest_trigger = max(
+        triggered,
+        key=lambda t: ACTION_SEVERITY.get(t["enforcement_action"], -1),
+    )
+    reason_data = {
+        "budget_type": f"monthly_{strictest_trigger['scope']}",
+        "current_monthly_spend": strictest_trigger["current_spend"],
+        "run_cost_so_far": strictest_trigger["run_cost_so_far"],
+        "estimated_additional": strictest_trigger["estimated_additional"],
+        "monthly_budget_limit": strictest_trigger["amount"],
+        "enforcement_action": chosen_action,
+        "inherited_from_account": strictest_trigger["inherited"],
+        "triggered_scopes": [t["scope"] for t in triggered],
+    }
+
+    # ``alert_only`` and ``pause_new_runs`` let an already-started run keep
+    # going — they only gate NEW runs at dispatch time (see
+    # budget_service.can_start_run used by the scheduler). For in-flight
+    # work they behave the same as 'continue' but emit an alert.
+    if chosen_action in ("alert_only", "pause_new_runs"):
+        await _fire_threshold_alerts(workflow.user_id, triggered, db)
+        return "continue"
+
+    # hard_stop and require_approval both pause the run; the UI distinguishes
+    # them by the approval's reason + action fields.
     existing = await db.execute(
         select(Approval).where(
             Approval.run_id == run.id,
@@ -672,18 +691,19 @@ async def _check_budgets(
         )
     )
     existing_approval = existing.scalar_one_or_none()
-
     if existing_approval:
-        if existing_approval.status == "approved":
+        if existing_approval.status == "approved" and chosen_action == "require_approval":
             return "continue"
-        elif existing_approval.status == "rejected":
+        if existing_approval.status == "rejected":
             return "rejected"
-        else:
-            run.status = "paused_budget"
-            await db.commit()
-            return "wait"
+        run.status = "paused_budget"
+        await db.commit()
+        return "wait"
 
-    # Create budget approval
+    # hard_stop pauses the run but cannot be unblocked by approval — the
+    # approvals UI renders this as "locked until the cap resets or a human
+    # raises the cap." Only require_approval is approvable.
+    approvable = chosen_action == "require_approval"
     approval = Approval(
         run_id=run.id,
         node_id=node_id,
@@ -692,6 +712,7 @@ async def _check_budgets(
             **reason_data,
             "node_label": node_data.get("label", "Unknown"),
             "workflow_name": workflow.name,
+            "approvable": approvable,
         },
     )
     db.add(approval)
@@ -700,6 +721,90 @@ async def _check_budgets(
 
     await _notify_approval_needed(run, approval, db)
     return "wait"
+
+
+async def _fire_threshold_alerts(user_id: str, triggered: list[dict], db: AsyncSession) -> None:
+    """Fire at most one notification per (budget, period) while triggered."""
+    try:
+        from notifications import create_notification
+    except Exception:
+        return
+
+    now = datetime.now(timezone.utc)
+    for t in triggered:
+        budget_id = t.get("budget_id")
+        if not budget_id:
+            continue
+        period = _period_key(t["scope"], now)
+        existing = await db.execute(
+            select(BudgetAlertPeriod).where(
+                BudgetAlertPeriod.budget_id == budget_id,
+                BudgetAlertPeriod.period_key == period,
+            )
+        )
+        if existing.scalar_one_or_none() is not None:
+            continue
+
+        amount = t["amount"]
+        spend = t["projected"]
+        util_pct = int((spend / amount) * 100) if amount > 0 else 0
+        level = "exceeded" if spend >= amount else "approaching"
+        try:
+            await create_notification(
+                db=db,
+                user_id=user_id,
+                type="budget_alert",
+                title=f"Budget alert ({t['scope']}): {util_pct}% of cap",
+                body=(
+                    f"{t['scope'].capitalize()} budget is at {util_pct}% "
+                    f"(${spend:.2f} / ${amount:.2f}). "
+                    f"Action: {t['enforcement_action']}."
+                ),
+                link="/costs",
+                metadata={
+                    "scope": t["scope"],
+                    "usage_pct": util_pct,
+                    "spend": spend,
+                    "budget": amount,
+                    "level": level,
+                    "enforcement_action": t["enforcement_action"],
+                },
+            )
+            db.add(BudgetAlertPeriod(budget_id=budget_id, period_key=period))
+            await db.commit()
+        except Exception as e:
+            logger.warning(f"Budget alert fire failed for {budget_id}: {e}")
+
+
+async def _fire_post_run_alerts(run: WorkflowRun, workflow: Workflow, db: AsyncSession) -> None:
+    """After a run completes, check each scope's threshold once and alert."""
+    from budget_service import resolve_applicable
+
+    applicable = await resolve_applicable(db, workflow.user_id, workflow.id)
+    to_fire: list[dict] = []
+    for resolved in applicable:
+        if resolved.amount <= 0:
+            continue
+        spend = await _spend_for_scope(
+            db, workflow.user_id, workflow.id, resolved.scope, run_id=run.id,
+        )
+        if spend <= 0:
+            continue
+        util_pct = (spend / resolved.amount) * 100.0
+        if util_pct >= resolved.alert_threshold_pct:
+            to_fire.append({
+                "scope": resolved.scope,
+                "amount": resolved.amount,
+                "projected": spend,
+                "enforcement_action": resolved.enforcement_action,
+                "inherited": resolved.inherited,
+                "budget_id": resolved.budget_id,
+                "current_spend": spend,
+                "run_cost_so_far": run.total_cost,
+                "estimated_additional": 0.0,
+            })
+    if to_fire:
+        await _fire_threshold_alerts(workflow.user_id, to_fire, db)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2201,13 +2306,16 @@ async def _fail_run(run: WorkflowRun, db: AsyncSession, error: str):
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def check_expired_approvals(db: AsyncSession):
-    """Background job: check for expired approvals and apply timeout action.
+    """Background job: apply timeout actions to expired approvals.
 
-    Should be called periodically (e.g., every minute via a background task).
+    Idempotent: each approval is claimed via a conditional UPDATE before any
+    side effects (resume/cancel) fire. If two loop ticks race, only one wins
+    the UPDATE and dispatches; the other sees ``rowcount == 0`` and skips.
     """
+    from sqlalchemy import update
+
     now = datetime.now(timezone.utc)
 
-    # Find pending approvals with a timeout set
     result = await db.execute(
         select(Approval).where(
             Approval.status == "pending",
@@ -2217,43 +2325,51 @@ async def check_expired_approvals(db: AsyncSession):
     pending = result.scalars().all()
 
     for approval in pending:
-        # Ensure timezone-aware comparison (SQLite may return naive datetimes)
-        created = approval.created_at.replace(tzinfo=timezone.utc) if approval.created_at.tzinfo is None else approval.created_at
+        created = (
+            approval.created_at.replace(tzinfo=timezone.utc)
+            if approval.created_at.tzinfo is None
+            else approval.created_at
+        )
         expiry = created + timedelta(minutes=approval.timeout_minutes)
         if now < expiry:
             continue
 
         action = approval.timeout_action or "reject"
-        logger.info(f"Approval {approval.id} expired. Action: {action}")
+        target_status = {
+            "approve": "approved",
+            "skip": "approved",
+            "reject": "rejected",
+        }.get(action, "rejected")
+        decided_by = "system:timeout_skip" if action == "skip" else "system:timeout"
 
-        if action == "approve":
-            approval.status = "approved"
-            approval.decided_by = "system:timeout"
-            approval.decided_at = now
-            await db.commit()
-            # Resume the run
-            from database import async_session
-            asyncio.create_task(_resume_after_timeout(approval.run_id))
+        # Atomic claim — only the first writer wins.
+        claim = await db.execute(
+            update(Approval)
+            .where(Approval.id == approval.id, Approval.status == "pending")
+            .values(status=target_status, decided_by=decided_by, decided_at=now)
+        )
+        if (claim.rowcount or 0) == 0:
+            continue  # another tick (or a user) already handled this one
+        await db.commit()
 
-        elif action == "reject":
-            approval.status = "rejected"
-            approval.decided_by = "system:timeout"
-            approval.decided_at = now
-            await db.commit()
-            # Cancel the run
-            run_result = await db.execute(select(WorkflowRun).where(WorkflowRun.id == approval.run_id))
+        logger.info(
+            "Approval %s expired — action=%s new_status=%s",
+            approval.id, action, target_status,
+        )
+
+        if action == "reject":
+            run_result = await db.execute(
+                select(WorkflowRun).where(WorkflowRun.id == approval.run_id)
+            )
             run = run_result.scalar_one_or_none()
             if run and run.status in ("paused_hitl", "paused_budget"):
                 run.status = "cancelled"
-                run.output_data = {"message": f"Approval timed out at node {approval.node_id}"}
+                run.output_data = {
+                    "message": f"Approval timed out at node {approval.node_id}"
+                }
                 run.completed_at = now
                 await db.commit()
-
-        elif action == "skip":
-            approval.status = "approved"
-            approval.decided_by = "system:timeout_skip"
-            approval.decided_at = now
-            await db.commit()
+        else:
             asyncio.create_task(_resume_after_timeout(approval.run_id))
 
 
