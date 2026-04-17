@@ -177,6 +177,36 @@ class BudgetConfig(Base):
     user: Mapped["User"] = relationship(back_populates="budget_config")
 
 
+class Budget(Base):
+    """Per-scope monthly budget.
+
+    Replaces the single-row ``BudgetConfig`` model for the hierarchical
+    cost-control feature. Each user has exactly one row with
+    ``scope='account'`` (the fallback used when a workflow has no
+    override of its own) and zero or more rows with ``scope='workflow'``
+    (one per workflow that needs its own cap).
+
+    ``BudgetConfig`` is kept in the schema for rollback safety — writes
+    to the account-scope row are mirrored back to it so older code paths
+    keep working until they're cut over.
+    """
+    __tablename__ = "budgets"
+    __table_args__ = (
+        Index("ix_budgets_user", "user_id"),
+        Index("ux_budgets_user_scope_scope_id", "user_id", "scope", "scope_id", unique=True),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    scope: Mapped[str] = mapped_column(String(20), nullable=False)  # 'account' | 'workflow'
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # workflow_id for scope='workflow', None for scope='account'
+    amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)  # monthly cap, USD
+    alert_threshold_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
+    enforcement_action: Mapped[str] = mapped_column(String(20), nullable=False, default="alert_only")  # 'alert_only' | 'require_approval'
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 class CostLog(Base):
     """Granular cost tracking per API call"""
     __tablename__ = "cost_logs"
