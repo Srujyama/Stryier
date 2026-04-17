@@ -58,21 +58,28 @@ try:
             cred = fb_credentials.Certificate(sa_path)
             _firebase_app = firebase_admin.initialize_app(cred)
             _has_service_account = True
-        elif _is_production:
-            raise RuntimeError(
-                "Firebase service account is required in production. Set "
-                "FIREBASE_SERVICE_ACCOUNT_JSON (inline JSON) or "
-                "GOOGLE_APPLICATION_CREDENTIALS (path to JSON file)."
-            )
         else:
-            # Dev-only path: initialize with just project ID so local tools work.
+            # No service account: initialize with just the project ID.
+            # firebase-admin still performs full cryptographic signature
+            # verification via Google's public x509 certs (fetched over HTTPS).
+            # Only check_revoked is unavailable without a service account
+            # (it requires the Auth REST API, which needs SA credentials).
             _firebase_app = firebase_admin.initialize_app(options={
                 "projectId": FIREBASE_PROJECT_ID
             })
-            logger.warning(
-                "firebase-admin initialized without service account (dev only) — "
-                "cryptographic token verification is DISABLED. Do not run this in production."
-            )
+            if _is_production:
+                logger.warning(
+                    "firebase-admin initialized without service account — "
+                    "signature verification is active via public cert fetch, "
+                    "but check_revoked is disabled. Provide "
+                    "FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS "
+                    "to enable revocation checks."
+                )
+            else:
+                logger.warning(
+                    "firebase-admin initialized without service account (dev) — "
+                    "check_revoked disabled."
+                )
     else:
         _firebase_app = firebase_admin.get_app()
 
@@ -91,14 +98,16 @@ except ImportError:
 def verify_firebase_token_sync(token: str) -> dict:
     """Verify a Firebase ID token and extract claims.
 
-    In production the full firebase-admin cryptographic signature check is
-    required — we fail closed if it cannot run. In development (no service
-    account) we fall back to a lightweight JWT decode that validates the
-    audience and expiry so local tools keep working.
+    When firebase-admin is installed, uses its cryptographic signature check
+    via Google's public certs. check_revoked is only enabled when a service
+    account is configured. In dev without firebase-admin we fall back to a
+    structural JWT decode that validates audience and expiry.
     """
-    if _HAS_FIREBASE_ADMIN and _has_service_account:
+    if _HAS_FIREBASE_ADMIN:
         try:
-            verified = firebase_auth.verify_id_token(token, check_revoked=True)
+            verified = firebase_auth.verify_id_token(
+                token, check_revoked=_has_service_account
+            )
         except Exception as e:
             raise ValueError(f"Token verification failed: {e}")
         return {
@@ -110,8 +119,7 @@ def verify_firebase_token_sync(token: str) -> dict:
         }
 
     if _is_production:
-        # Defensive — module init should have already aborted, but never trust
-        # the surrounding context to have done the right thing.
+        # firebase-admin not installed — signature verification unavailable.
         raise ValueError(
             "Cryptographic token verification is unavailable in production."
         )
