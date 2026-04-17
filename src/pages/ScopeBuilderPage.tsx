@@ -155,12 +155,11 @@ function PermissionToggle({
             }}
             disabled={permission.locked || !isAllowed}
             className={cn(
-              'px-2.5 py-1 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1',
+              'px-2.5 py-1 rounded-md text-[11px] font-medium transition-all duration-150 flex items-center gap-1 border',
               isActive
-                ? cn(meta.bg, meta.color, 'ring-1 ring-current/20')
-                : 'text-muted-foreground/40 hover:text-muted-foreground/70 hover:bg-muted/50',
-              (permission.locked || !isAllowed) && 'cursor-not-allowed opacity-60',
-              isLocked && level === 'blocked' && 'ring-1 ring-red-500/30',
+                ? cn(meta.bg, meta.color, 'border-current/40 shadow-sm')
+                : 'text-muted-foreground/50 border-transparent hover:text-muted-foreground hover:bg-muted/50',
+              (permission.locked || !isAllowed) && 'cursor-not-allowed opacity-70',
             )}
           >
             {isLocked && <Lock size={10} className="shrink-0" />}
@@ -282,7 +281,7 @@ function CollapsibleSection({
   onNotifyChange: (permId: string, emails: string[]) => void;
 }) {
   const Icon = section.icon;
-  const activeCount = section.permissions.filter(p => p.value !== 'off').length;
+  const activeCount = section.permissions.filter(p => !p.locked && p.value !== 'off').length;
 
   return (
     <div className={cn(
@@ -306,10 +305,12 @@ function CollapsibleSection({
               section.tint === 'amber' ? 'text-amber-400' : 'text-muted-foreground',
             )} />
           </div>
-          <div>
+          <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-foreground">{section.label}</span>
             {section.tint === 'amber' && (
-              <span className="ml-2 text-[10px] text-amber-400/70 uppercase tracking-wider font-medium">Sensitive</span>
+              <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 border-amber-500/30 text-amber-400/80 uppercase tracking-wider">
+                Sensitive
+              </Badge>
             )}
           </div>
         </div>
@@ -503,7 +504,7 @@ export default function ScopeBuilderPage() {
   const [description, setDescription] = useState('');
   const [sections, setSections] = useState<PermissionSection[]>(defaultSections);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set(['communications', 'data_actions', 'financial', 'external', 'agent_self']),
+    new Set(['communications']),
   );
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -513,31 +514,40 @@ export default function ScopeBuilderPage() {
     if (!id) return;
     setLoading(true);
     apiFetch<{
-      name: string;
-      description: string;
-      permissions: Record<string, { level: PermissionLevel; notify_emails?: string[] }>;
+      scope?: {
+        name?: string;
+        description?: string;
+        rules?: { action_type: string; permission: string; cost_limit?: number }[];
+      };
     }>(`/api/governance/scopes/${id}`)
       .then((data) => {
-        if (!data) return;
-        setScopeName(data.name ?? '');
-        setDescription(data.description ?? '');
-        if (data.permissions) {
-          setSections((prev) =>
-            prev.map((section) => ({
-              ...section,
-              permissions: section.permissions.map((perm) => {
-                const remote = data.permissions[perm.id];
-                if (!remote) return perm;
-                // Only apply if the level is allowed for this perm
-                const level = perm.locked ? perm.value : (perm.allowed.includes(remote.level) ? remote.level : perm.value);
-                return { ...perm, value: level, notifyEmails: remote.notify_emails ?? perm.notifyEmails };
-              }),
-            })),
-          );
-        }
+        const scope = data?.scope;
+        if (!scope) return;
+        setScopeName(scope.name ?? '');
+        setDescription(scope.description ?? '');
+        const rules = Array.isArray(scope.rules) ? scope.rules : [];
+        const byAction = new Map<string, string>();
+        for (const r of rules) byAction.set(r.action_type, r.permission);
+
+        setSections((prev) =>
+          prev.map((section) => ({
+            ...section,
+            permissions: section.permissions.map((perm) => {
+              if (perm.locked) return perm;
+              const remote = byAction.get(perm.id);
+              if (!remote) return { ...perm, value: 'off' };
+              const level: PermissionLevel =
+                remote === 'auto_approve' ? 'auto' :
+                remote === 'require_approval' ? 'approval' :
+                remote === 'deny' ? 'blocked' :
+                'off';
+              return { ...perm, value: perm.allowed.includes(level) ? level : perm.value };
+            }),
+          })),
+        );
       })
-      .catch(() => {
-        // Scope not found — keep defaults
+      .catch((e) => {
+        toast({ title: 'Failed to load scope', description: (e as Error).message, variant: 'destructive' });
       })
       .finally(() => setLoading(false));
   }, [id]);

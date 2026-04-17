@@ -261,9 +261,7 @@ async def export_audit_logs(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Export audit logs for compliance reporting. Requires audit_compliance add-on."""
-    await _require_audit_addon(user, db)
-
+    """Export audit logs for compliance reporting."""
     resource_type = _validate_optional_filter(resource_type, "resource_type", VALID_RESOURCE_TYPES)
     action = _validate_optional_filter(action, "action", VALID_ACTIONS)
 
@@ -332,9 +330,7 @@ async def detect_anomalies(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Detect anomalous activity patterns. Requires audit_compliance add-on."""
-    await _require_audit_addon(user, db)
-
+    """Detect anomalous activity patterns."""
     now = datetime.now(timezone.utc)
     anomalies = []
 
@@ -458,8 +454,6 @@ async def compliance_report(
     db: AsyncSession = Depends(get_db),
 ):
     """Generate compliance summary report."""
-    await _require_audit_addon(user, db)
-
     now = datetime.now(timezone.utc)
     period_days = {"week": 7, "month": 30, "quarter": 90, "year": 365}
     cutoff = now - timedelta(days=period_days.get(period, 30))

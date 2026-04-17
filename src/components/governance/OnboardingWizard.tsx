@@ -5,7 +5,6 @@ import {
   Building2, Sparkles, Bot, Users, Rocket,
   Zap, Workflow, Brain, Code2, HelpCircle, X,
 } from 'lucide-react';
-import { authedFetch as apiFetch } from '../../lib/authedFetch';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Card } from '../ui/card';
@@ -421,28 +420,9 @@ export default function OnboardingWizard({ onDismiss }: { onDismiss?: () => void
       return;
     }
 
-    // Final step — seed workspace
-    setSubmitting(true);
-    try {
-      await apiFetch('/api/governance/seed', {
-        method: 'POST',
-        body: JSON.stringify({
-          company_name: companyName,
-          industry,
-          tools: Array.from(selectedTools),
-          first_agent_name: agentName,
-          source_type: sourceType,
-          team_size: teamSize,
-          invite_email: inviteEmail || undefined,
-        }),
-      });
-    } catch {
-      // Continue to dashboard even if seed fails — workspace is usable
-    } finally {
-      setSubmitting(false);
-      navigate('/dashboard');
-    }
-  }, [step, companyName, industry, selectedTools, agentName, sourceType, teamSize, inviteEmail, navigate]);
+    setSubmitting(false);
+    navigate('/dashboard');
+  }, [step, navigate]);
 
   const handleBack = useCallback(() => {
     if (step > 0) setStep(step - 1);

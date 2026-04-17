@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -17,18 +18,28 @@ VALID_TRIGGERS = {"manual", "schedule", "webhook", "event"}
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
 
+class GenerateAgentRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("description")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("description is required")
+        return v
+
+
 @router.post("/generate")
 async def generate_agent(
-    req: dict,
+    req: GenerateAgentRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """AI generates an agent configuration from a description."""
     from engine import _get_user_provider_key
     from ai_service import call_ai
-    description = req.get("description", "").strip()
-    if not description:
-        raise HTTPException(status_code=400, detail="Description is required")
+    description = req.description
 
     user_api_key = await _get_user_provider_key(user.id, "claude-sonnet-4-20250514", db)
 
@@ -38,11 +49,18 @@ Return ONLY valid JSON."""
 
     result = await call_ai(system_prompt=system_prompt, user_message=f"Create an agent for: {description}", model="claude-sonnet-4-20250514", max_tokens=1000, user_api_key=user_api_key)
 
-    # Parse JSON from response
+    # Parse JSON from response — be defensive against malformed fences.
     text = result["text"].strip()
-    if "```json" in text: text = text.split("```json")[1].split("```")[0].strip()
-    elif "```" in text: text = text.split("```")[1].split("```")[0].strip()
-    return json.loads(text)
+    if "```json" in text:
+        parts = text.split("```json", 1)
+        text = parts[1].split("```", 1)[0].strip() if len(parts) > 1 else text
+    elif "```" in text:
+        parts = text.split("```", 2)
+        text = parts[1].strip() if len(parts) > 2 else text
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        raise HTTPException(502, "AI returned malformed JSON; try again.")
 
 
 # ── List user's agents ──
@@ -107,48 +125,62 @@ async def list_agents(
     return {"agents": out, "total": total}
 
 
+class CreateAgentRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    goal: str | None = Field(default="", max_length=5000)
+    instructions: str | None = Field(default="", max_length=50000)
+    model: str = "claude-sonnet-4-20250514"
+    allowed_integrations: list[str] = Field(default_factory=list, max_length=100)
+    allowed_actions: list[str] = Field(default_factory=list, max_length=100)
+    require_approval: bool = False
+    max_actions_per_run: int = Field(default=10, ge=1, le=1000)
+    max_cost_per_run: float = Field(default=1.0, ge=0.0, le=1000.0)
+    trigger_type: str = "manual"
+    cron_expression: str = Field(default="", max_length=200)
+
+    @field_validator("name", "goal", "instructions", "cron_expression")
+    @classmethod
+    def _strip(cls, v: str | None) -> str:
+        return (v or "").strip()
+
+    @field_validator("model")
+    @classmethod
+    def _check_model(cls, v: str) -> str:
+        if v not in VALID_MODELS:
+            raise ValueError(f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
+        return v
+
+    @field_validator("trigger_type")
+    @classmethod
+    def _check_trigger(cls, v: str) -> str:
+        if v not in VALID_TRIGGERS:
+            raise ValueError(f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
+        return v
+
+
 # ── Create agent ──
 @router.post("")
 async def create_agent(
-    req: dict,
+    req: CreateAgentRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    name = (req.get("name") or "").strip()
-    if not name:
+    if not req.name:
         raise HTTPException(status_code=400, detail="Agent name is required")
-    if len(name) > 200:
-        raise HTTPException(status_code=400, detail="Agent name must be under 200 characters")
-
-    model = req.get("model", "claude-sonnet-4-20250514")
-    if model not in VALID_MODELS:
-        raise HTTPException(status_code=400, detail=f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
-
-    trigger_type = req.get("trigger_type", "manual")
-    if trigger_type not in VALID_TRIGGERS:
-        raise HTTPException(status_code=400, detail=f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
-
-    max_actions = req.get("max_actions_per_run", 10)
-    if not isinstance(max_actions, int) or max_actions < 1 or max_actions > 1000:
-        raise HTTPException(status_code=400, detail="max_actions_per_run must be between 1 and 1000")
-
-    max_cost = req.get("max_cost_per_run", 1.0)
-    if not isinstance(max_cost, (int, float)) or max_cost < 0 or max_cost > 1000:
-        raise HTTPException(status_code=400, detail="max_cost_per_run must be between 0 and 1000")
 
     agent = Agent(
         user_id=user.id,
-        name=name,
-        goal=(req.get("goal") or "").strip(),
-        instructions=(req.get("instructions") or "").strip(),
-        model=model,
-        allowed_integrations=req.get("allowed_integrations", []),
-        allowed_actions=req.get("allowed_actions", []),
-        require_approval=req.get("require_approval", False),
-        max_actions_per_run=max_actions,
-        max_cost_per_run=max_cost,
-        trigger_type=trigger_type,
-        cron_expression=req.get("cron_expression", ""),
+        name=req.name,
+        goal=req.goal or "",
+        instructions=req.instructions or "",
+        model=req.model,
+        allowed_integrations=req.allowed_integrations,
+        allowed_actions=req.allowed_actions,
+        require_approval=req.require_approval,
+        max_actions_per_run=req.max_actions_per_run,
+        max_cost_per_run=req.max_cost_per_run,
+        trigger_type=req.trigger_type,
+        cron_expression=req.cron_expression,
     )
     db.add(agent)
     await db.commit()
@@ -233,17 +265,26 @@ async def list_approvals(
     }
 
 
+class DecideApprovalRequest(BaseModel):
+    action: str
+
+    @field_validator("action")
+    @classmethod
+    def _check_action(cls, v: str) -> str:
+        if v not in ("approve", "reject"):
+            raise ValueError("action must be 'approve' or 'reject'")
+        return v
+
+
 @router.post("/approvals/{approval_id}")
 async def decide_approval(
     approval_id: str,
-    req: dict,
+    req: DecideApprovalRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Approve or reject a pending agent action approval."""
-    action = req.get("action")
-    if action not in ("approve", "reject"):
-        raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'")
+    action = req.action
 
     result = await db.execute(
         select(AgentApproval).where(AgentApproval.id == approval_id, AgentApproval.user_id == user.id)
@@ -281,23 +322,19 @@ async def decide_approval(
     return {"id": approval.id, "status": approval.status, "decided_by": approval.decided_by}
 
 
+class BulkDeleteAgentsRequest(BaseModel):
+    agent_ids: list[str] = Field(min_length=1, max_length=100)
+
+
 # ── Bulk delete agents (must be before /{agent_id} routes) ──
 @router.post("/bulk-delete")
 async def bulk_delete_agents(
-    req: dict,
+    req: BulkDeleteAgentsRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete multiple agents by list of IDs."""
-    agent_ids = req.get("agent_ids", [])
-    if not isinstance(agent_ids, list):
-        raise HTTPException(status_code=400, detail="agent_ids must be a list")
-    if len(agent_ids) == 0:
-        raise HTTPException(status_code=400, detail="agent_ids list is empty")
-    if len(agent_ids) > 100:
-        raise HTTPException(status_code=400, detail="Maximum 100 agents per bulk delete")
-    if not all(isinstance(aid, str) for aid in agent_ids):
-        raise HTTPException(status_code=400, detail="All agent_ids must be strings")
+    agent_ids = req.agent_ids
 
     result = await db.execute(
         select(Agent).where(Agent.id.in_(agent_ids), Agent.user_id == user.id)
@@ -387,11 +424,62 @@ async def export_agent_endpoint(
     return export_agent(agent)
 
 
+class UpdateAgentRequest(BaseModel):
+    """Partial-update payload for an agent. All fields optional; missing fields
+    aren't touched. ``exclude_unset`` on model_dump distinguishes "not provided"
+    from "explicit null" so we don't clobber values the user didn't send."""
+    name: str | None = Field(default=None, max_length=200)
+    goal: str | None = Field(default=None, max_length=5000)
+    instructions: str | None = Field(default=None, max_length=50000)
+    model: str | None = None
+    allowed_integrations: list[str] | None = Field(default=None, max_length=100)
+    allowed_actions: list[str] | None = Field(default=None, max_length=100)
+    require_approval: bool | None = None
+    max_actions_per_run: int | None = Field(default=None, ge=1, le=1000)
+    max_cost_per_run: float | None = Field(default=None, ge=0.0, le=1000.0)
+    trigger_type: str | None = None
+    cron_expression: str | None = Field(default=None, max_length=200)
+    is_active: bool | None = None
+    guardrails_config: dict | None = None
+    sandbox_mode: bool | None = None
+    permission_scopes: list[str] | None = Field(default=None, max_length=200)
+    kill_switch: bool | None = None
+    dangerous_action_approval: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name_non_empty(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            raise ValueError("Agent name is required")
+        return v
+
+    @field_validator("model")
+    @classmethod
+    def _check_model(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if v not in VALID_MODELS:
+            raise ValueError(f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
+        return v
+
+    @field_validator("trigger_type")
+    @classmethod
+    def _check_trigger(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if v not in VALID_TRIGGERS:
+            raise ValueError(f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
+        return v
+
+
 # ── Update agent ──
 @router.put("/{agent_id}")
 async def update_agent(
     agent_id: str,
-    req: dict,
+    req: UpdateAgentRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -402,38 +490,8 @@ async def update_agent(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    # Validate specific fields if present
-    if "name" in req:
-        name = (req["name"] or "").strip()
-        if not name:
-            raise HTTPException(status_code=400, detail="Agent name is required")
-        if len(name) > 200:
-            raise HTTPException(status_code=400, detail="Agent name must be under 200 characters")
-        req["name"] = name
-    if "model" in req and req["model"] not in VALID_MODELS:
-        raise HTTPException(status_code=400, detail=f"Invalid model. Must be one of: {', '.join(sorted(VALID_MODELS))}")
-    if "trigger_type" in req and req["trigger_type"] not in VALID_TRIGGERS:
-        raise HTTPException(status_code=400, detail=f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
-    if "max_actions_per_run" in req:
-        v = req["max_actions_per_run"]
-        if not isinstance(v, int) or v < 1 or v > 1000:
-            raise HTTPException(status_code=400, detail="max_actions_per_run must be between 1 and 1000")
-    if "max_cost_per_run" in req:
-        v = req["max_cost_per_run"]
-        if not isinstance(v, (int, float)) or v < 0 or v > 1000:
-            raise HTTPException(status_code=400, detail="max_cost_per_run must be between 0 and 1000")
-
-    updatable_fields = [
-        "name", "goal", "instructions", "model",
-        "allowed_integrations", "allowed_actions",
-        "require_approval", "max_actions_per_run", "max_cost_per_run",
-        "trigger_type", "cron_expression", "is_active",
-        "guardrails_config", "sandbox_mode", "permission_scopes",
-        "kill_switch", "dangerous_action_approval",
-    ]
-    for field in updatable_fields:
-        if field in req:
-            setattr(agent, field, req[field])
+    for field, value in req.model_dump(exclude_unset=True).items():
+        setattr(agent, field, value)
 
     await db.commit()
     await db.refresh(agent)
@@ -572,11 +630,15 @@ async def delete_agent(
     return {"message": "Deleted"}
 
 
+class RunAgentRequest(BaseModel):
+    input_data: dict = Field(default_factory=dict)
+
+
 # ── Trigger agent run ──
 @router.post("/{agent_id}/run")
 async def run_agent(
     agent_id: str,
-    req: dict | None = None,
+    req: RunAgentRequest | None = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -591,7 +653,7 @@ async def run_agent(
         agent_id=agent.id,
         status="running",
         trigger="manual",
-        input_data=req.get("input_data", {}) if req else {},
+        input_data=req.input_data if req else {},
     )
     db.add(run)
     await db.commit()
@@ -922,10 +984,14 @@ async def get_agent_action_stats(
 # ─── Agent Governance Endpoints ───────────────────────────────────────────────
 
 
+class UpdateGuardrailsRequest(BaseModel):
+    guardrails_config: dict | None = None
+
+
 @router.put("/{agent_id}/guardrails")
 async def update_guardrails(
     agent_id: str,
-    req: dict,
+    req: UpdateGuardrailsRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -937,7 +1003,8 @@ async def update_guardrails(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    agent.guardrails_config = req.get("guardrails_config", agent.guardrails_config)
+    if req.guardrails_config is not None:
+        agent.guardrails_config = req.guardrails_config
     await db.commit()
     await db.refresh(agent)
 
@@ -951,10 +1018,15 @@ async def update_guardrails(
     return {"id": agent.id, "guardrails_config": agent.guardrails_config}
 
 
+class UpdatePermissionsRequest(BaseModel):
+    permission_scopes: list[str] | None = Field(default=None, max_length=200)
+    dangerous_action_approval: bool | None = None
+
+
 @router.put("/{agent_id}/permissions")
 async def update_permissions(
     agent_id: str,
-    req: dict,
+    req: UpdatePermissionsRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -966,8 +1038,10 @@ async def update_permissions(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    agent.permission_scopes = req.get("permission_scopes", agent.permission_scopes)
-    agent.dangerous_action_approval = req.get("dangerous_action_approval", agent.dangerous_action_approval)
+    if req.permission_scopes is not None:
+        agent.permission_scopes = req.permission_scopes
+    if req.dangerous_action_approval is not None:
+        agent.dangerous_action_approval = req.dangerous_action_approval
     await db.commit()
     await db.refresh(agent)
 
@@ -1047,10 +1121,14 @@ async def resume_agent(
     return {"id": agent.id, "kill_switch": False}
 
 
+class ToggleSandboxRequest(BaseModel):
+    sandbox_mode: bool | None = None
+
+
 @router.put("/{agent_id}/sandbox")
 async def toggle_sandbox(
     agent_id: str,
-    req: dict,
+    req: ToggleSandboxRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1062,7 +1140,7 @@ async def toggle_sandbox(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    agent.sandbox_mode = req.get("sandbox_mode", not agent.sandbox_mode)
+    agent.sandbox_mode = req.sandbox_mode if req.sandbox_mode is not None else not agent.sandbox_mode
     await db.commit()
     await db.refresh(agent)
 

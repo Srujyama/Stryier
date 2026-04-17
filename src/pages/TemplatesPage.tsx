@@ -145,8 +145,9 @@ export default function TemplatesPage() {
     setLoading(true);
     setError(null);
     Promise.all([api.templates.list(), api.templates.categories()])
-      .then(([tRaw, c]: [any, any]) => {
-        const t = Array.isArray(tRaw) ? tRaw : tRaw.templates ?? [];
+      .then(([tRaw, c]: [unknown, unknown]) => {
+        const tr = tRaw as { templates?: unknown[] } | unknown[];
+        const t = (Array.isArray(tr) ? tr : tr?.templates ?? []) as typeof workflowTemplates;
         setWorkflowTemplates(t);
         setWorkflowCategories(Array.isArray(c) ? c : []);
       })
@@ -168,16 +169,26 @@ export default function TemplatesPage() {
   const currentCategories = getCategoriesForProduct();
 
   // Filter templates
-  const getFilteredTemplates = (): { id: string; product: string; category: string; name: string; description: string; canvas_data?: any }[] => {
+  type FilteredTemplate = {
+    id: string;
+    product: string;
+    category: string;
+    name: string;
+    description: string;
+    canvas_data?: unknown;
+    is_template?: boolean;
+    template_category?: string;
+  };
+  const getFilteredTemplates = (): FilteredTemplate[] => {
     const q = searchQuery.toLowerCase();
-    let results: any[] = [];
+    const results: FilteredTemplate[] = [];
 
     // Workflow templates (from backend)
     if (productType === 'all' || productType === 'workflow') {
       const wfFiltered = workflowTemplates
         .filter(t => !selectedCat || t.template_category === selectedCat)
         .filter(t => !q || t.name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q))
-        .map(t => ({ ...t, product: 'workflow', category: t.template_category }));
+        .map(t => ({ ...t, product: 'workflow', category: t.template_category ?? '' }));
       results.push(...wfFiltered);
     }
 
@@ -192,7 +203,7 @@ export default function TemplatesPage() {
 
     results.sort((a, b) => {
       switch (sortBy) {
-        case 'product': return (a.product || '').localeCompare(b.product || '') || a.name.localeCompare(b.name);
+        case 'product': return a.product.localeCompare(b.product) || a.name.localeCompare(b.name);
         default: return a.name.localeCompare(b.name);
       }
     });
@@ -241,8 +252,8 @@ export default function TemplatesPage() {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = filtered.map(t => [
       esc(t.name),
-      esc((t as any).product || 'workflow'),
-      esc((t as any).category || (t as any).template_category || ''),
+      esc((t as Record<string, unknown>).product || 'workflow'),
+      esc((t as Record<string, unknown>).category || (t as Record<string, unknown>).template_category || ''),
       esc(t.description),
     ].join(','));
     const csv = [headers.join(','), ...rows].join('\n');
@@ -435,14 +446,15 @@ export default function TemplatesPage() {
         <>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {paginatedTemplates.map((t, i) => {
-            const isWorkflow = (t as any).product === 'workflow' || (t as any).is_template;
-            const product = (t as any).product || 'workflow';
+            const tr = t as Record<string, unknown> & { canvas_data?: { nodes?: Array<{ data?: { type?: string; requiresApproval?: boolean } }> } };
+            const isWorkflow = tr.product === 'workflow' || Boolean(tr.is_template);
+            const product = (tr.product as string) || 'workflow';
             const ProductIcon = getProductIcon(product);
-            const nodes = isWorkflow ? ((t as any).canvas_data?.nodes || []) : [];
+            const nodes = isWorkflow ? (tr.canvas_data?.nodes ?? []) : [];
             const nodeCount = nodes.length;
-            const aiCount = nodes.filter((n: any) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length;
-            const hitlCount = nodes.filter((n: any) => n.data?.requiresApproval).length;
-            const category = (t as any).category || (t as any).template_category || '';
+            const aiCount = nodes.filter((n) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type ?? '')).length;
+            const hitlCount = nodes.filter((n) => n.data?.requiresApproval).length;
+            const category = (tr.category as string) || (tr.template_category as string) || '';
 
             return (
               <Card key={t.id} className="group hover:border-foreground/10 transition-colors animate-fade-in" style={{ animationDelay: `${Math.min(i, 20) * 30}ms` }}>
@@ -470,7 +482,7 @@ export default function TemplatesPage() {
                   <Button
                     size="sm"
                     className="w-full"
-                    onClick={() => isWorkflow ? handleCloneWorkflow(t.id) : handleUseStatic(t as any)}
+                    onClick={() => isWorkflow ? handleCloneWorkflow(t.id) : handleUseStatic(t as Parameters<typeof handleUseStatic>[0])}
                     disabled={cloning === t.id}
                     aria-label={isWorkflow ? `Use template ${t.name}` : `Get started with ${t.name}`}
                   >

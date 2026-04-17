@@ -127,7 +127,7 @@ export default function SchedulingPage() {
       .finally(() => setLoading(false));
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   useEffect(() => { fetchData(); }, []);
 
   const activePageCount = pages.filter(p => p.is_active).length;

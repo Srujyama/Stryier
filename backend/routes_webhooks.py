@@ -20,6 +20,7 @@ from models import User, Workflow, WorkflowRun, WebhookEndpoint, PlatformApiKey
 from auth import get_current_user
 from pydantic import BaseModel
 from audit_helpers import audit_log
+from rate_limit import rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +37,12 @@ MAX_WEBHOOKS_PER_USER = 50
 # Inbound Webhook Ingress (public — no auth required)
 # ═══════════════════════════════════════════════════════════════
 
-@router.post("/hooks/{slug}")
-@router.get("/hooks/{slug}")
+# Public ingress is the most-exposed endpoint in the app. 120/min/IP lets
+# legitimate high-volume integrations (Slack, Stripe, GitHub) through while
+# making a flood-attack impractical. Endpoints can raise their own ceiling
+# later by bumping the limit for specific slugs.
+@router.post("/hooks/{slug}", dependencies=[Depends(rate_limit("webhook", 120, 60))])
+@router.get("/hooks/{slug}", dependencies=[Depends(rate_limit("webhook", 120, 60))])
 async def webhook_ingress(slug: str, request: Request):
     """Receive an external webhook and trigger the linked workflow.
     
@@ -115,6 +120,17 @@ async def webhook_ingress(slug: str, request: Request):
             endpoint.last_triggered_at = datetime.now(timezone.utc)
             await db.commit()
             return {"status": "received", "message": "No active workflow linked to this webhook"}
+
+        # Budget dispatch gate — webhook deliveries are rejected when a
+        # blocking scope is over cap. Count the event so metrics stay
+        # accurate, but skip run creation.
+        from budget_service import can_start_run
+        allowed, reason = await can_start_run(db, endpoint.user_id, workflow.id)
+        if not allowed:
+            endpoint.events_count += 1
+            endpoint.last_triggered_at = datetime.now(timezone.utc)
+            await db.commit()
+            return {"status": "rejected", "message": f"Budget exceeded: {reason}"}
 
         # Create a workflow run
         from models import new_id
@@ -449,6 +465,13 @@ async def api_trigger_workflow(
             input_data = await request.json()
         except Exception:
             logger.warning("Failed to parse JSON body for API-triggered workflow, using empty input")
+
+        # Budget dispatch gate — API-triggered runs are rejected when a
+        # blocking scope is over cap.
+        from budget_service import can_start_run
+        allowed, reason = await can_start_run(db, api_key.user_id, workflow.id)
+        if not allowed:
+            raise HTTPException(status_code=402, detail=f"Budget exceeded: {reason}")
 
         from models import new_id
         run = WorkflowRun(

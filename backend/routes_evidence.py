@@ -441,7 +441,10 @@ async def auto_fill_framework_evidence(
         try:
             evidence_items.append(await coro)
         except Exception:
-            pass
+            # Evidence collection is best-effort — one sub-collector failing
+            # shouldn't nuke the whole report. Log so we can fix the underlying
+            # bug, but keep building the report from the sections that worked.
+            logger.warning("Evidence sub-collector failed", exc_info=True)
 
     # Build mapping: framework_ref -> evidence descriptions
     ref_to_evidence: dict[str, list[str]] = {}

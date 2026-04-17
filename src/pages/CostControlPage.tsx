@@ -34,7 +34,7 @@ import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
-import type { SpendSummary, BudgetConfigOut, AnalyticsData, EnforcementAction } from '../api/client';
+import type { SpendSummary, BudgetConfigOut, AnalyticsData, EnforcementAction, PerRunDefaults } from '../api/client';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent } from '../components/ui/card';
@@ -402,7 +402,9 @@ type WorkflowBudgetRow = SpendSummary['per_workflow'][number];
 
 const ACTION_LABEL: Record<EnforcementAction, string> = {
   alert_only: 'Alert only',
+  pause_new_runs: 'Pause new runs',
   require_approval: 'Pause + approval',
+  hard_stop: 'Hard stop',
 };
 
 function WorkflowBudgetsTable({
@@ -610,7 +612,9 @@ function WorkflowBudgetsTable({
                               aria-label="Enforcement action for this workflow"
                             >
                               <option value="alert_only">Alert only</option>
+                              <option value="pause_new_runs">Pause new runs</option>
                               <option value="require_approval">Pause + require approval</option>
+                              <option value="hard_stop">Hard stop</option>
                             </select>
                           </div>
                         </div>
@@ -655,6 +659,218 @@ function WorkflowBudgetsTable({
         ) : (
           <p className="text-sm text-muted-foreground text-center py-10 px-5">
             No workflow cost data yet. Run a workflow to see per-workflow spending and set individual caps here.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Per-Task (Per-Run) Budgets ──
+//
+// A third table below Per-Workflow Budgets. Each row is a workflow's
+// default per-run cap — "the most a single execution is allowed to
+// spend". Rows with `inherited: true` have no row of their own and fall
+// through to whatever the workflow's monthly cap permits; the user can
+// promote them to a custom per-run cap here.
+
+function PerRunBudgetsTable({
+  rows,
+  saving,
+  savingError,
+  onSave,
+  onRevert,
+}: {
+  rows: PerRunDefaults[];
+  saving: string | null;
+  savingError: string | null;
+  onSave: (workflowId: string, patch: { amount: number; alert_threshold_pct: number; enforcement_action: EnforcementAction }) => Promise<void>;
+  onRevert: (workflowId: string) => Promise<void>;
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftAmount, setDraftAmount] = useState<number>(0);
+  const [draftThreshold, setDraftThreshold] = useState<number>(80);
+  const [draftAction, setDraftAction] = useState<EnforcementAction>('alert_only');
+
+  const ranked = useMemo(
+    () => [...rows].sort((a, b) => b.max_run_cost - a.max_run_cost),
+    [rows],
+  );
+  const customCount = ranked.filter(r => !r.inherited).length;
+
+  const startEdit = (r: PerRunDefaults) => {
+    setEditingId(r.workflow_id);
+    setDraftAmount(r.amount || Math.max(r.max_run_cost * 2, 1));
+    setDraftThreshold(r.alert_threshold_pct);
+    setDraftAction(r.enforcement_action);
+  };
+
+  const commitEdit = async (workflowId: string) => {
+    if (isNaN(draftAmount) || draftAmount < 0) return;
+    if (isNaN(draftThreshold) || draftThreshold < 1 || draftThreshold > 100) return;
+    await onSave(workflowId, { amount: draftAmount, alert_threshold_pct: draftThreshold, enforcement_action: draftAction });
+    setEditingId(null);
+  };
+
+  const GRID = 'grid grid-cols-[minmax(0,1.4fr)_110px_110px_110px_128px_36px] items-center gap-4';
+
+  return (
+    <Card>
+      <CardContent className="p-0">
+        <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <Zap size={14} className="text-muted-foreground shrink-0" aria-hidden="true" />
+            <h3 className="text-sm font-semibold">Per-Task Budgets</h3>
+            <span className="text-[11px] text-muted-foreground ml-1">single-run caps</span>
+          </div>
+          {customCount > 0 && (
+            <Badge variant="secondary" className="h-5 text-[10px] font-medium">
+              {customCount} custom
+            </Badge>
+          )}
+        </div>
+
+        {savingError && (
+          <div role="alert" className="mx-5 mb-3 text-xs text-destructive bg-destructive/5 border border-destructive/20 rounded-md px-3 py-2">
+            {savingError}
+          </div>
+        )}
+
+        {ranked.length > 0 ? (
+          <div>
+            <div className={cn(GRID, 'px-5 pb-2 border-b border-border text-[10px] font-medium uppercase tracking-wide text-muted-foreground')}>
+              <div>Workflow</div>
+              <div className="text-right">Avg / run</div>
+              <div className="text-right">Max / run</div>
+              <div className="text-right">Cap / run</div>
+              <div>On exceed</div>
+              <div />
+            </div>
+
+            <div className="divide-y divide-border">
+              {ranked.map(r => {
+                const isEditing = editingId === r.workflow_id;
+                const over = r.amount > 0 && r.max_run_cost > r.amount;
+                return (
+                  <div key={r.workflow_id} className={cn('group', over && 'bg-red-500/5')}>
+                    <div className={cn(GRID, 'px-5 py-3')}>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium truncate">{r.workflow_name}</p>
+                          {!r.inherited && (
+                            <Badge variant="secondary" className="h-4 text-[10px] shrink-0">custom</Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {r.run_count} run{r.run_count === 1 ? '' : 's'} this month
+                        </p>
+                      </div>
+                      <div className="text-right font-mono text-sm tabular-nums">{f(r.avg_run_cost)}</div>
+                      <div className={cn('text-right font-mono text-sm tabular-nums', over && 'text-red-500')}>{f(r.max_run_cost)}</div>
+                      <div className="text-right">
+                        <div className="font-mono text-sm tabular-nums">{r.amount > 0 ? f(r.amount) : '—'}</div>
+                        {r.inherited && (
+                          <div className="text-[10px] text-muted-foreground">inherited</div>
+                        )}
+                      </div>
+                      <div className="text-xs text-muted-foreground">{ACTION_LABEL[r.enforcement_action]}</div>
+                      <div className="flex justify-end">
+                        {!isEditing && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 opacity-60 group-hover:opacity-100 transition-opacity"
+                            onClick={() => { if (!guardDemo('edit per-task budget')) return; startEdit(r); }}
+                            aria-label={`Edit per-run budget for ${r.workflow_name}`}
+                          >
+                            <Settings size={13} aria-hidden="true" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isEditing && (
+                      <div className="px-5 py-4 bg-muted/30 border-t border-border">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">Per-run cap</label>
+                            <div className="relative">
+                              <DollarSign size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
+                              <Input
+                                type="number"
+                                value={draftAmount}
+                                onChange={e => setDraftAmount(Number(e.target.value))}
+                                min={0}
+                                step="0.01"
+                                className="h-8 text-sm pl-7 font-mono tabular-nums"
+                                aria-label="Per-run budget for this workflow"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">Alert at</label>
+                            <div className="relative">
+                              <Input
+                                type="number"
+                                value={draftThreshold}
+                                onChange={e => setDraftThreshold(Number(e.target.value))}
+                                min={1}
+                                max={100}
+                                className="h-8 text-sm pr-7 font-mono tabular-nums"
+                                aria-label="Alert threshold for this workflow's per-run cap"
+                              />
+                              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">%</span>
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-medium text-muted-foreground mb-1 block">On exceed</label>
+                            <select
+                              value={draftAction}
+                              onChange={e => setDraftAction(e.target.value as EnforcementAction)}
+                              className="h-8 text-sm w-full rounded-md border border-input bg-background px-2 focus:outline-none focus:ring-2 focus:ring-ring"
+                              aria-label="Enforcement action for this workflow's per-run cap"
+                            >
+                              <option value="alert_only">Alert only</option>
+                              <option value="pause_new_runs">Pause new runs</option>
+                              <option value="require_approval">Pause + require approval</option>
+                              <option value="hard_stop">Hard stop</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" className="h-8" disabled={saving === r.workflow_id} onClick={() => commitEdit(r.workflow_id)}>
+                            {saving === r.workflow_id
+                              ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving</>
+                              : <><Save size={12} aria-hidden="true" /> Save</>}
+                          </Button>
+                          <Button variant="ghost" size="sm" className="h-8" onClick={() => setEditingId(null)}>Cancel</Button>
+                          <div className="flex-1" />
+                          {!r.inherited && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+                              disabled={saving === r.workflow_id}
+                              onClick={async () => { if (!guardDemo('revert per-task budget')) return; await onRevert(r.workflow_id); setEditingId(null); }}
+                            >
+                              Remove per-run cap
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-5 py-3 border-t border-border text-[11px] text-muted-foreground">
+              Workflows without a per-run cap only hit the monthly caps above.
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground text-center py-10 px-5">
+            No workflows yet. Per-task caps appear here once a workflow exists.
           </p>
         )}
       </CardContent>
@@ -991,6 +1207,7 @@ export default function CostControlPage() {
   const [exporting, setExporting] = useState(false);
   const [newBudget, setNewBudget] = useState(100);
   const [newThreshold, setNewThreshold] = useState(80);
+  const [newAccountAction, setNewAccountAction] = useState<EnforcementAction>('alert_only');
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pauseConfirm, setPauseConfirm] = useState(false);
@@ -1026,6 +1243,9 @@ export default function CostControlPage() {
         setConfig(c);
         setNewBudget(c.global_monthly_budget);
         setNewThreshold(c.alert_threshold_pct);
+        if (s.account_budget?.enforcement_action) {
+          setNewAccountAction(s.account_budget.enforcement_action);
+        }
         if (a) { setAnalytics(a); setHasAddon(true); }
       })
       .catch((e) => { if (mountedRef.current) setError((e as Error).message || 'Failed to load cost data'); })
@@ -1042,7 +1262,11 @@ export default function CostControlPage() {
     setSaving(true);
     setSaveError(null);
     try {
-      const updated = await api.budget.update({ global_monthly_budget: newBudget, alert_threshold_pct: newThreshold });
+      const updated = await api.budget.update({
+        global_monthly_budget: newBudget,
+        alert_threshold_pct: newThreshold,
+        enforcement_action: newAccountAction,
+      } as unknown as Parameters<typeof api.budget.update>[0]);
       if (!mountedRef.current) return;
       setConfig(updated);
       setEditBudget(false);
@@ -1113,6 +1337,61 @@ export default function CostControlPage() {
       toast({ title: 'Failed to revert workflow budget', variant: 'destructive' });
     } finally {
       if (mountedRef.current) setSavingWorkflowId(null);
+    }
+  }, [api]);
+
+  // ── Per-task (per-run) budget editing ──
+  const [savingRunBudgetId, setSavingRunBudgetId] = useState<string | null>(null);
+  const [runBudgetError, setRunBudgetError] = useState<string | null>(null);
+
+  const saveRunBudget = useCallback(async (
+    workflowId: string,
+    patch: { amount: number; alert_threshold_pct: number; enforcement_action: EnforcementAction },
+  ) => {
+    if (!guardDemo('update per-task budget')) return;
+    setSavingRunBudgetId(workflowId);
+    setRunBudgetError(null);
+    try {
+      const setter = (api.budget as unknown as {
+        setRunBudget?: (id: string, p: { amount: number; alert_threshold_pct?: number; enforcement_action?: EnforcementAction }) => Promise<unknown>;
+      }).setRunBudget;
+      if (!setter) throw new Error('Per-task budgets are not available in this environment');
+      await setter(workflowId, patch);
+      if (!mountedRef.current) return;
+      const s = await api.budget.spend();
+      if (!mountedRef.current) return;
+      setSpend(s);
+      toast({ title: 'Per-task budget updated', variant: 'success' });
+    } catch (e) {
+      if (!mountedRef.current) return;
+      setRunBudgetError((e as Error).message || 'Failed to update per-task budget');
+      toast({ title: 'Failed to update per-task budget', variant: 'destructive' });
+    } finally {
+      if (mountedRef.current) setSavingRunBudgetId(null);
+    }
+  }, [api]);
+
+  const revertRunBudget = useCallback(async (workflowId: string) => {
+    if (!guardDemo('remove per-task budget')) return;
+    setSavingRunBudgetId(workflowId);
+    setRunBudgetError(null);
+    try {
+      const remover = (api.budget as unknown as {
+        deleteRunBudget?: (id: string) => Promise<void>;
+      }).deleteRunBudget;
+      if (!remover) throw new Error('Per-task budgets are not available in this environment');
+      await remover(workflowId);
+      if (!mountedRef.current) return;
+      const s = await api.budget.spend();
+      if (!mountedRef.current) return;
+      setSpend(s);
+      toast({ title: 'Per-task cap removed', variant: 'success' });
+    } catch (e) {
+      if (!mountedRef.current) return;
+      setRunBudgetError((e as Error).message || 'Failed to remove per-task budget');
+      toast({ title: 'Failed to remove per-task budget', variant: 'destructive' });
+    } finally {
+      if (mountedRef.current) setSavingRunBudgetId(null);
     }
   }, [api]);
 
@@ -1228,11 +1507,11 @@ export default function CostControlPage() {
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground mb-2">Cost Control</h1>
           <p className="text-sm text-muted-foreground max-w-md mx-auto mb-8">
-            No spend data yet. Set a default monthly cap below — once workflows start running, you can override it per workflow from the Per-Workflow Budgets table.
+            Set defaults here — every workflow uses this cap unless you override it. Per-workflow and per-task (per-run) caps live in the tables below once you have spend data.
           </p>
           <div className="flex gap-3 justify-center mb-8">
             <Button variant="outline" onClick={() => setEditBudget(true)}>
-              <Settings size={14} aria-hidden="true" /> Set default budget
+              <Settings size={14} aria-hidden="true" /> Set defaults
             </Button>
           </div>
 
@@ -1327,14 +1606,14 @@ export default function CostControlPage() {
               <Settings size={16} className="text-muted-foreground" aria-hidden="true" />
               <h3 className="text-sm font-semibold">Budget Settings</h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-5">
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Monthly budget</label>
                 <div className="relative">
                   <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                   <Input type="number" value={newBudget} onChange={e => setNewBudget(Number(e.target.value))} aria-label="Monthly budget amount in dollars" className="pl-8" />
                 </div>
-                <p className="text-[10px] text-muted-foreground mt-1">Workflows pause when this limit is reached</p>
+                <p className="text-[10px] text-muted-foreground mt-1">Account-wide safety cap</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Alert threshold</label>
@@ -1343,6 +1622,21 @@ export default function CostControlPage() {
                   <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} aria-label="Alert threshold percentage" className="pl-8" />
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-1">Get notified at this % of your budget</p>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1.5 block">On exceed</label>
+                <select
+                  value={newAccountAction}
+                  onChange={e => setNewAccountAction(e.target.value as EnforcementAction)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  aria-label="Account-level enforcement action"
+                >
+                  <option value="alert_only">Alert only</option>
+                  <option value="pause_new_runs">Pause new runs</option>
+                  <option value="require_approval">Pause + require approval</option>
+                  <option value="hard_stop">Hard stop</option>
+                </select>
+                <p className="text-[10px] text-muted-foreground mt-1">Strictest across scopes wins</p>
               </div>
             </div>
             {saveError && <p className="text-xs text-destructive mb-3">{saveError}</p>}
@@ -1565,9 +1859,10 @@ export default function CostControlPage() {
                 <span className="font-medium">{config.alert_threshold_pct}%</span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">On exceed</span>
+                <span className="text-muted-foreground">On exceed (account)</span>
                 <span className="font-medium flex items-center gap-1 text-xs">
-                  <Pause size={10} aria-hidden="true" /> Runs pause for approval
+                  <Pause size={10} aria-hidden="true" />
+                  {ACTION_LABEL[spend.account_budget?.enforcement_action ?? 'alert_only']}
                 </span>
               </div>
               {analytics && (
@@ -1600,7 +1895,7 @@ export default function CostControlPage() {
 
       <Separator className="mb-8" />
 
-      {/* ── Per-Workflow Budgets (full width — primary per-workflow surface) ── */}
+      {/* ── Per-Workflow Budgets (monthly, per workflow) ── */}
       <div className="mb-8">
         <WorkflowBudgetsTable
           workflows={perWorkflow}
@@ -1609,6 +1904,17 @@ export default function CostControlPage() {
           savingError={workflowBudgetError}
           onSave={saveWorkflowBudget}
           onRevert={revertWorkflowBudget}
+        />
+      </div>
+
+      {/* ── Per-Task (per-run) Budgets ── */}
+      <div className="mb-8">
+        <PerRunBudgetsTable
+          rows={Array.isArray(spend.per_run) ? spend.per_run : []}
+          saving={savingRunBudgetId}
+          savingError={runBudgetError}
+          onSave={saveRunBudget}
+          onRevert={revertRunBudget}
         />
       </div>
 

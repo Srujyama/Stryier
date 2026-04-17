@@ -46,29 +46,32 @@ try:
         sa_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
 
         if sa_json:
-            # Inline JSON string (stored as a Fly secret)
-            import tempfile
-            _sa_tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False)
-            _sa_tmp.write(sa_json)
-            _sa_tmp.close()
-            cred = fb_credentials.Certificate(_sa_tmp.name)
+            # Parse JSON directly instead of writing to a tempfile —
+            # tempfile leaked the service account to disk and was never cleaned up.
+            try:
+                cred = fb_credentials.Certificate(json.loads(sa_json))
+            except json.JSONDecodeError as e:
+                raise RuntimeError(f"FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON: {e}")
             _firebase_app = firebase_admin.initialize_app(cred)
             _has_service_account = True
         elif sa_path:
             cred = fb_credentials.Certificate(sa_path)
             _firebase_app = firebase_admin.initialize_app(cred)
             _has_service_account = True
+        elif _is_production:
+            raise RuntimeError(
+                "Firebase service account is required in production. Set "
+                "FIREBASE_SERVICE_ACCOUNT_JSON (inline JSON) or "
+                "GOOGLE_APPLICATION_CREDENTIALS (path to JSON file)."
+            )
         else:
-            # No service account — initialize with just project ID.
-            # Token verification works (signature check via public certs).
-            # check_revoked=True will NOT work (needs ADC).
+            # Dev-only path: initialize with just project ID so local tools work.
             _firebase_app = firebase_admin.initialize_app(options={
                 "projectId": FIREBASE_PROJECT_ID
             })
             logger.warning(
-                "firebase-admin initialized without service account — "
-                "check_revoked is disabled. Set FIREBASE_SERVICE_ACCOUNT_JSON "
-                "secret for full functionality."
+                "firebase-admin initialized without service account (dev only) — "
+                "cryptographic token verification is DISABLED. Do not run this in production."
             )
     else:
         _firebase_app = firebase_admin.get_app()
@@ -87,60 +90,56 @@ except ImportError:
 
 def verify_firebase_token_sync(token: str) -> dict:
     """Verify a Firebase ID token and extract claims.
-    
-    Strategy: fast JWT decode first (instant, no network), then optionally
-    verify cryptographic signature with firebase-admin (slow, fetches certs).
-    
-    The JWT decode validates: structure, audience, and expiry.
-    The firebase-admin verify additionally checks the cryptographic signature.
-    On Fly.io without a service account, we skip firebase-admin entirely
-    because it blocks the event loop for 2-3 seconds fetching Google certs.
+
+    In production the full firebase-admin cryptographic signature check is
+    required — we fail closed if it cannot run. In development (no service
+    account) we fall back to a lightweight JWT decode that validates the
+    audience and expiry so local tools keep working.
     """
-    # ── Step 1: Fast JWT decode (instant, no network) ──
+    if _HAS_FIREBASE_ADMIN and _has_service_account:
+        try:
+            verified = firebase_auth.verify_id_token(token, check_revoked=True)
+        except Exception as e:
+            raise ValueError(f"Token verification failed: {e}")
+        return {
+            "uid": verified.get("uid", ""),
+            "email": verified.get("email"),
+            "name": verified.get("name", ""),
+            "is_anonymous": verified.get("firebase", {}).get("sign_in_provider") == "anonymous"
+            or not verified.get("email"),
+        }
+
+    if _is_production:
+        # Defensive — module init should have already aborted, but never trust
+        # the surrounding context to have done the right thing.
+        raise ValueError(
+            "Cryptographic token verification is unavailable in production."
+        )
+
+    # ── Dev fallback: structural JWT decode only ──
     try:
         parts = token.split(".")
         if len(parts) != 3:
             raise ValueError("Invalid token format")
         payload = parts[1] + "=" * (4 - len(parts[1]) % 4)
         decoded = json.loads(base64.urlsafe_b64decode(payload))
-
-        if decoded.get("aud") != FIREBASE_PROJECT_ID:
-            raise ValueError("Invalid audience")
-
-        exp = decoded.get("exp", 0)
-        if exp and exp < time.time():
-            raise ValueError("Token expired")
-
-        claims = {
-            "uid": decoded.get("user_id") or decoded.get("sub", ""),
-            "email": decoded.get("email"),
-            "name": decoded.get("name", ""),
-            "is_anonymous": decoded.get("provider_id") == "anonymous" or not decoded.get("email"),
-        }
     except ValueError:
         raise
     except Exception as e:
         raise ValueError(f"Token decode failed: {e}")
 
-    # ── Step 2: Optionally verify signature (only if service account is configured) ──
-    # Without a service account, firebase-admin.verify_id_token() makes a blocking
-    # HTTP call to fetch Google's public certs, which takes 2-3s on Fly.io.
-    # We skip it unless the user has configured proper credentials.
-    if _HAS_FIREBASE_ADMIN and _has_service_account:
-        try:
-            verified = firebase_auth.verify_id_token(token, check_revoked=True)
-            # Use the cryptographically verified claims instead
-            claims = {
-                "uid": verified.get("uid", ""),
-                "email": verified.get("email"),
-                "name": verified.get("name", ""),
-                "is_anonymous": verified.get("firebase", {}).get("sign_in_provider") == "anonymous" or not verified.get("email"),
-            }
-        except Exception as e:
-            logger.warning(f"firebase-admin signature verification failed: {e}")
-            # Fall through — use the JWT-decoded claims (already validated audience + expiry)
+    if decoded.get("aud") != FIREBASE_PROJECT_ID:
+        raise ValueError("Invalid audience")
+    exp = decoded.get("exp", 0)
+    if exp and exp < time.time():
+        raise ValueError("Token expired")
 
-    return claims
+    return {
+        "uid": decoded.get("user_id") or decoded.get("sub", ""),
+        "email": decoded.get("email"),
+        "name": decoded.get("name", ""),
+        "is_anonymous": decoded.get("provider_id") == "anonymous" or not decoded.get("email"),
+    }
 
 
 def get_token_from_request(request: Request) -> str:
@@ -203,13 +202,14 @@ async def get_current_user(
                 if not user:
                     raise HTTPException(status_code=500, detail="Failed to create user")
 
-        # Track signup in PostHog
+        # Track signup in PostHog — analytics is best-effort; don't block signup
+        # on a telemetry hiccup, but do surface it so outages are visible in logs.
         try:
             from analytics import track, identify
             identify(user.id, {"email": user.email, "name": user.name, "is_guest": is_anon})
             track(user.id, "user_signed_up", {"is_guest": is_anon, "email": user.email})
         except Exception:
-            pass
+            logger.warning("PostHog signup tracking failed", exc_info=True)
 
     return user
 
@@ -256,19 +256,26 @@ async def get_user_from_api_key(
         return None
 
     raw_key = auth_header[7:]
+    # Hash once and look up by indexed hash column — O(1) instead of scanning
+    # every row. verify_api_key's compare_digest still prevents timing attacks
+    # on the lookup itself because SHA-256 hash of the raw key is deterministic.
+    key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+
     from models import PlatformApiKey
-    # Find matching key
-    result = await db.execute(select(PlatformApiKey))
-    for api_key in result.scalars().all():
-        if verify_api_key(raw_key, api_key.key_hash):
-            # Update last used
-            from datetime import datetime, timezone
-            api_key.last_used_at = datetime.now(timezone.utc)
-            await db.commit()
-            # Get user
-            user_result = await db.execute(select(User).where(User.id == api_key.user_id))
-            return user_result.scalar_one_or_none()
-    return None
+    from datetime import datetime, timezone
+
+    result = await db.execute(
+        select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
+    )
+    api_key = result.scalar_one_or_none()
+    if api_key is None:
+        return None
+
+    api_key.last_used_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    user_result = await db.execute(select(User).where(User.id == api_key.user_id))
+    return user_result.scalar_one_or_none()
 
 
 async def get_current_user_or_api_key(

@@ -106,7 +106,7 @@ export default function ChatbotsPage() {
       .finally(() => setLoading(false));
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   useEffect(() => { fetchAll(); }, []);
 
   // Reset page on filter/sort change

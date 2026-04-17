@@ -183,7 +183,7 @@ export default function CrmPage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadData(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadData(); }, []);  
 
   const filteredContacts = useMemo(() =>
     contacts

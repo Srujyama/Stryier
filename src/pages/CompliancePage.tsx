@@ -3,13 +3,15 @@ import {
   FileText, Download, ShieldCheck, Clock, AlertTriangle,
   CheckCircle2, ChevronRight, Calendar, BarChart3, ChevronLeft,
   Loader2, Circle, CheckCircle, XCircle, MinusCircle, ArrowLeft,
+  Sparkles, Lock, RefreshCw,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
 import { cn } from '../lib/utils';
-import { authedFetch } from '../lib/authedFetch';
+import { authedFetch, waitForAuth } from '../lib/authedFetch';
+import { auth } from '../lib/firebase';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -35,6 +37,10 @@ interface Requirement {
   status: 'met' | 'partial' | 'not_met' | 'not_applicable';
   evidence_notes: string;
   category?: string;
+  auto_status?: 'met' | 'partial' | 'not_met' | 'unknown' | null;
+  auto_evidence?: string | null;
+  manual_override?: boolean;
+  last_auto_checked_at?: string | null;
   updated_at: string;
 }
 
@@ -91,6 +97,7 @@ function FrameworkDetail({
   const [requirements, setRequirements] = useState<Requirement[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [rechecking, setRechecking] = useState(false);
 
   const fetchRequirements = useCallback(async () => {
     try {
@@ -119,12 +126,54 @@ function FrameworkDetail({
         }
       );
       setRequirements(prev =>
-        prev.map(r => r.id === reqId ? { ...r, status: newStatus as Requirement['status'] } : r)
+        prev.map(r => r.id === reqId
+          ? { ...r, status: newStatus as Requirement['status'], manual_override: true }
+          : r)
       );
       toast({ title: `Requirement marked as ${newStatus.replace('_', ' ')}`, variant: newStatus === 'met' ? 'success' : 'default' });
     } catch (e) {
       console.error('Failed to update requirement:', e);
       toast({ title: 'Failed to update requirement', variant: 'destructive' });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const runRecheck = async () => {
+    setRechecking(true);
+    try {
+      const data = await authedFetch<{ requirements: Requirement[]; summary: { updated: number; met: number; partial: number; not_met: number; unknown: number; respected_manual_overrides: number } }>(
+        `/api/governance/compliance/${framework.framework_key}/recheck`,
+        { method: 'POST' }
+      );
+      setRequirements(data.requirements ?? []);
+      const s = data.summary;
+      toast({
+        title: 'Compliance recheck complete',
+        description: `${s.updated} updated · ${s.met} met · ${s.partial} partial · ${s.not_met} not met · ${s.unknown} need manual review` +
+          (s.respected_manual_overrides ? ` (${s.respected_manual_overrides} manual overrides kept)` : ''),
+        variant: 'success',
+      });
+    } catch (e) {
+      console.error('Recheck failed:', e);
+      toast({ title: 'Recheck failed', description: (e as Error)?.message, variant: 'destructive' });
+    } finally {
+      setRechecking(false);
+    }
+  };
+
+  const clearOverride = async (reqId: string) => {
+    setUpdatingId(reqId);
+    try {
+      const data = await authedFetch<{ requirement: Requirement }>(
+        `/api/governance/compliance/${framework.framework_key}/requirements/${reqId}/clear-override`,
+        { method: 'POST' }
+      );
+      setRequirements(prev => prev.map(r => r.id === reqId ? data.requirement : r));
+      toast({ title: 'Manual override cleared', variant: 'success' });
+    } catch (e) {
+      console.error('Failed to clear override:', e);
+      toast({ title: 'Failed to clear override', variant: 'destructive' });
     } finally {
       setUpdatingId(null);
     }
@@ -172,6 +221,19 @@ function FrameworkDetail({
             </p>
           )}
         </div>
+        <Button
+          variant="default"
+          size="sm"
+          onClick={runRecheck}
+          disabled={rechecking || loading}
+          className="gap-1.5"
+          title="Re-evaluate every requirement against your current governance state. Manual statuses are preserved."
+        >
+          {rechecking
+            ? <Loader2 size={14} className="animate-spin" />
+            : <RefreshCw size={14} />}
+          Recheck
+        </Button>
       </div>
 
       {/* Progress summary */}
@@ -233,13 +295,37 @@ function FrameworkDetail({
 
                 {/* Requirement text */}
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-muted-foreground mb-0.5">{req.section}</p>
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <p className="text-xs font-medium text-muted-foreground">{req.section}</p>
+                    {req.manual_override ? (
+                      <button
+                        onClick={() => clearOverride(req.id)}
+                        disabled={updatingId === req.id}
+                        className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted px-1.5 py-0.5 rounded"
+                        title="Manual override active. Click to clear and let auto-checker update this requirement."
+                      >
+                        <Lock size={10} /> Manual
+                      </button>
+                    ) : req.auto_status && req.auto_status !== 'unknown' ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded"
+                        title={req.auto_evidence || 'Auto-scored from governance signals'}
+                      >
+                        <Sparkles size={10} /> Auto
+                      </span>
+                    ) : null}
+                  </div>
                   <p className={cn(
                     'text-sm',
                     req.status === 'met' ? 'text-muted-foreground line-through' : 'text-foreground',
                   )}>
                     {req.requirement_text || req.requirement || req.section}
                   </p>
+                  {req.auto_evidence && !req.manual_override && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {req.auto_evidence}
+                    </p>
+                  )}
                   {req.evidence_notes && (
                     <p className="text-xs text-muted-foreground mt-1 italic">
                       Evidence: {req.evidence_notes}
@@ -300,9 +386,15 @@ export default function CompliancePage() {
   const handleGenerateReport = async () => {
     setGenerating(true);
     try {
-      const res = await fetch('/api/governance/reports/generate', {
+      await waitForAuth();
+      const token = await auth.currentUser?.getIdToken();
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+      const res = await fetch(`${backendUrl}/api/governance/reports/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ report_type: 'executive' }),
       });
       if (res.ok) {
@@ -315,7 +407,8 @@ export default function CompliancePage() {
         URL.revokeObjectURL(url);
         toast({ title: 'Compliance report downloaded', variant: 'success' });
       } else {
-        toast({ title: 'Failed to generate report', description: `Server returned ${res.status}`, variant: 'destructive' });
+        const errText = await res.text().catch(() => res.statusText);
+        toast({ title: 'Failed to generate report', description: errText || `Server returned ${res.status}`, variant: 'destructive' });
       }
     } catch (e) {
       toast({ title: 'Failed to generate report', description: (e as Error).message, variant: 'destructive' });
@@ -445,14 +538,8 @@ export default function CompliancePage() {
                 try {
                   await authedFetch('/api/governance/compliance/initialize', { method: 'POST' });
                   await fetchFrameworks();
-                } catch {
-                  // If initialize fails, try seed
-                  try {
-                    await authedFetch('/api/governance/seed', { method: 'POST' });
-                    await fetchFrameworks();
-                  } catch (e2) {
-                    console.error('Failed to initialize:', e2);
-                  }
+                } catch (e) {
+                  console.error('Failed to initialize:', e);
                 }
                 setLoading(false);
               }} className="gap-2">

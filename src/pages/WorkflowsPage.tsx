@@ -51,7 +51,10 @@ export default function WorkflowsPage() {
     setLoading(true);
     setError(null);
     api.workflows.list()
-      .then((data: any) => setItems(Array.isArray(data) ? data : data.items ?? []))
+      .then((data: unknown) => {
+        const d = data as { items?: unknown[] } | unknown[];
+        setItems((Array.isArray(d) ? d : d?.items ?? []) as typeof items);
+      })
       .catch((e: Error) => {
         setError(e.message || 'Failed to load workflows');
         if (import.meta.env.DEV) console.error('[Workflows] Load error:', e);
@@ -440,8 +443,8 @@ export default function WorkflowsPage() {
           {filteredItems.map((wf, i) => {
             const nodes = wf.canvas_data?.nodes || [];
             const nodeCount = nodes.length;
-            const aiCount = nodes.filter((n: any) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type)).length;
-            const hitlCount = nodes.filter((n: any) => n.data?.requiresApproval).length;
+            const aiCount = nodes.filter((n: { data?: { type?: string } }) => n.data && ['ai_action', 'ai_decision', 'ai_transform'].includes(n.data.type ?? '')).length;
+            const hitlCount = nodes.filter((n: { data?: { requiresApproval?: boolean } }) => n.data?.requiresApproval).length;
             return (
               <Card
                 key={wf.id}

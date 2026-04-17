@@ -8,12 +8,13 @@ and returns AUTHORIZED / ESCALATED / DENIED.
 Target: sub-100ms for the authorization check path.
 """
 
+import asyncio
+import fnmatch
 import hashlib
 import json
 import logging
 import os
 import time
-import fnmatch
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -815,6 +816,12 @@ async def _get_required_approvals(db: AsyncSession, user_id: str) -> int:
     return 1
 
 
+# Strong references to detached background email tasks. Without this, the
+# event loop can garbage-collect a "fire-and-forget" task mid-flight and
+# silently drop escalation notifications.
+_pending_escalation_tasks: set[asyncio.Task] = set()
+
+
 async def _send_escalation_with_retry(
     to_email: str,
     agent_name: str,
@@ -825,7 +832,6 @@ async def _send_escalation_with_retry(
     max_retries: int = 3,
 ):
     """Send escalation email with exponential backoff retry."""
-    import asyncio
     from governance_emails import send_escalation_email
 
     for attempt in range(max_retries):
@@ -842,11 +848,30 @@ async def _send_escalation_with_retry(
             logger.info(f"Escalation email sent to {to_email} for escalation {escalation_id[:8]}")
             return
         except Exception as e:
-            wait = 2 ** attempt  # 1s, 2s, 4s
+            wait = min(2 ** attempt, 30)  # 1s, 2s, 4s ... capped at 30s
             logger.warning(f"Escalation email attempt {attempt+1}/{max_retries} failed: {e}. Retrying in {wait}s.")
             if attempt < max_retries - 1:
                 await asyncio.sleep(wait)
     logger.error(f"Escalation email FAILED after {max_retries} attempts for escalation {escalation_id[:8]}")
+
+
+def _spawn_escalation_task(coro) -> asyncio.Task:
+    """Create a tracked background task for escalation email delivery."""
+    task = asyncio.create_task(coro)
+    _pending_escalation_tasks.add(task)
+
+    def _on_done(t: asyncio.Task) -> None:
+        _pending_escalation_tasks.discard(t)
+        if t.cancelled():
+            return
+        exc = t.exception()
+        if exc is not None:
+            logger.exception(
+                "Escalation email task raised %s", type(exc).__name__, exc_info=exc
+            )
+
+    task.add_done_callback(_on_done)
+    return task
 
 
 async def _create_escalation(
@@ -885,11 +910,9 @@ async def _create_escalation(
         user_result = await db.execute(select(User).where(User.id == user_id))
         user_obj = user_result.scalar_one_or_none()
         if user_obj and user_obj.email:
-            import asyncio
-            from governance_emails import send_escalation_email
             action_summary = json.dumps(action_detail, default=str)[:200] if action_detail else reason
             base_url = os.environ.get("FRONTEND_URL", "https://stryda.ai")
-            asyncio.create_task(
+            _spawn_escalation_task(
                 _send_escalation_with_retry(
                     to_email=user_obj.email,
                     agent_name=agent_name or agent_id,

@@ -6,21 +6,23 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import select, func, case, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import User, Budget, BudgetConfig, CostLog, WorkflowRun, Workflow
+from models import User, Budget, CostLog, WorkflowRun, Workflow
 from auth import get_current_user
 from feature_gates import get_user_addons
 from schemas import (
-    BudgetConfigUpdate, BudgetConfigOut, CostLogOut,
+    CostLogOut,
     BudgetIn, BudgetPatch, BudgetOut,
 )
 from audit_helpers import audit_log
 from budget_service import (
     resolve_budget, check_enforcement, list_budgets, get_workflow_budget,
-    get_or_create_account_budget,
+    get_run_budget, get_or_create_account_budget,
+    VALID_ACTIONS, VALID_SCOPES,
 )
 
 router = APIRouter(prefix="/api/budget", tags=["budget"])
@@ -34,68 +36,74 @@ MAX_PER_RUN_BUDGET = 50_000.0
 MAX_LOG_LIMIT = 500
 
 
-@router.get("", response_model=BudgetConfigOut)
+# ── Legacy-shaped endpoints (compat) ────────────────────────────────────
+# The frontend + older integrations still call GET /api/budget and PUT
+# /api/budget expecting a single account-level config object. We serve
+# those from the account-scope Budget row so every existing integration
+# (dashboard, firestoreApi, governance dashboard, admin) keeps working
+# after the BudgetConfig table was dropped.
+
+
+def _account_as_legacy(account: Budget) -> dict:
+    """Shape an account-scope Budget row like the old BudgetConfigOut."""
+    return {
+        "id": account.id,
+        "global_monthly_budget": account.amount,
+        "global_daily_budget": 0.0,  # daily cadence reserved; UI no longer exposes
+        "alert_threshold_pct": account.alert_threshold_pct,
+        "current_month_spend": 0.0,  # computed from CostLog on demand, see /spend
+    }
+
+
+class LegacyBudgetUpdate(BaseModel):
+    global_monthly_budget: float | None = None
+    global_daily_budget: float | None = None  # accepted but ignored (cadence reserved)
+    alert_threshold_pct: int | None = None
+
+
+@router.get("")
 async def get_budget_config(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
-    config = result.scalar_one_or_none()
-    if not config:
-        config = BudgetConfig(user_id=user.id)
-        db.add(config)
-        await db.commit()
-        await db.refresh(config)
-    return BudgetConfigOut.model_validate(config, from_attributes=True)
+    account = await get_or_create_account_budget(db, user.id)
+    await db.commit()
+    return _account_as_legacy(account)
 
 
-@router.put("", response_model=BudgetConfigOut)
+@router.put("")
 async def update_budget_config(
-    req: BudgetConfigUpdate,
+    req: LegacyBudgetUpdate,
     request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
-    config = result.scalar_one_or_none()
-    if not config:
-        config = BudgetConfig(user_id=user.id)
-        db.add(config)
-
-    old_values = {"global_monthly_budget": config.global_monthly_budget, "alert_threshold_pct": config.alert_threshold_pct}
+    account = await get_or_create_account_budget(db, user.id)
+    old_values = {
+        "global_monthly_budget": account.amount,
+        "alert_threshold_pct": account.alert_threshold_pct,
+    }
     changes = req.model_dump(exclude_unset=True)
 
-    # Validate budget values
-    if "global_monthly_budget" in changes:
-        v = changes["global_monthly_budget"]
-        if v is not None and (v < MIN_MONTHLY_BUDGET or v > MAX_MONTHLY_BUDGET):
-            raise HTTPException(status_code=400, detail=f"Monthly budget must be between {MIN_MONTHLY_BUDGET} and {MAX_MONTHLY_BUDGET}")
-    if "alert_threshold_pct" in changes:
-        v = changes["alert_threshold_pct"]
-        if v is not None and (v < MIN_ALERT_THRESHOLD_PCT or v > MAX_ALERT_THRESHOLD_PCT):
-            raise HTTPException(status_code=400, detail=f"Alert threshold must be between {MIN_ALERT_THRESHOLD_PCT}% and {MAX_ALERT_THRESHOLD_PCT}%")
-    if "per_run_budget" in changes:
-        v = changes.get("per_run_budget")
-        if v is not None and (v < 0 or v > MAX_PER_RUN_BUDGET):
-            raise HTTPException(status_code=400, detail=f"Per-run budget must be between 0 and {MAX_PER_RUN_BUDGET}")
-
-    for field, value in changes.items():
-        setattr(config, field, value)
-
-    # Dual-write to the new hierarchical store so engine._check_budgets
-    # and /api/budget/spend — both of which read from Budget — see the
-    # same value a legacy PUT would set here.
-    account = await get_or_create_account_budget(db, user.id)
     if "global_monthly_budget" in changes and changes["global_monthly_budget"] is not None:
-        account.amount = float(changes["global_monthly_budget"])
+        v = changes["global_monthly_budget"]
+        if v < MIN_MONTHLY_BUDGET or v > MAX_MONTHLY_BUDGET:
+            raise HTTPException(status_code=400, detail=f"Monthly budget must be between {MIN_MONTHLY_BUDGET} and {MAX_MONTHLY_BUDGET}")
+        account.amount = float(v)
     if "alert_threshold_pct" in changes and changes["alert_threshold_pct"] is not None:
-        account.alert_threshold_pct = int(changes["alert_threshold_pct"])
+        v = changes["alert_threshold_pct"]
+        if v < MIN_ALERT_THRESHOLD_PCT or v > MAX_ALERT_THRESHOLD_PCT:
+            raise HTTPException(status_code=400, detail=f"Alert threshold must be between {MIN_ALERT_THRESHOLD_PCT}% and {MAX_ALERT_THRESHOLD_PCT}%")
+        account.alert_threshold_pct = int(v)
+    # global_daily_budget is accepted silently — daily cadence is reserved
+    # but the UI no longer exposes it, so we don't round-trip a field that
+    # won't be honored.
 
     await db.commit()
-    await db.refresh(config)
-    await audit_log(db, user.id, "budget_update", "budget_config", user.id, {"old": old_values, "changes": changes}, request)
+    await db.refresh(account)
+    await audit_log(db, user.id, "budget_update", "budget", account.id, {"old": old_values, "changes": changes}, request)
     await db.commit()
-    return BudgetConfigOut.model_validate(config, from_attributes=True)
+    return _account_as_legacy(account)
 
 
 # ── Hierarchical budget CRUD ────────────────────────────────────────────
@@ -117,23 +125,28 @@ async def upsert_budget(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if req.scope not in ("account", "workflow"):
-        raise HTTPException(status_code=400, detail="scope must be 'account' or 'workflow'")
-    if req.scope == "workflow" and not req.scope_id:
-        raise HTTPException(status_code=400, detail="scope_id is required when scope='workflow'")
+    if req.scope not in VALID_SCOPES:
+        raise HTTPException(status_code=400, detail=f"scope must be one of {VALID_SCOPES}")
+    if req.scope in ("workflow", "run") and not req.scope_id:
+        raise HTTPException(status_code=400, detail="scope_id is required for 'workflow' and 'run' scopes")
     if req.amount < 0 or req.amount > MAX_MONTHLY_BUDGET:
         raise HTTPException(status_code=400, detail=f"amount must be between 0 and {MAX_MONTHLY_BUDGET}")
     if req.alert_threshold_pct < MIN_ALERT_THRESHOLD_PCT or req.alert_threshold_pct > MAX_ALERT_THRESHOLD_PCT:
         raise HTTPException(status_code=400, detail="alert_threshold_pct must be between 1 and 100")
-    if req.enforcement_action not in ("alert_only", "require_approval"):
-        raise HTTPException(status_code=400, detail="enforcement_action must be 'alert_only' or 'require_approval'")
+    if req.enforcement_action not in VALID_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"enforcement_action must be one of {VALID_ACTIONS}")
+    if req.reset_cadence not in ("monthly",):
+        # daily/weekly are reserved in the schema but not enforced yet
+        raise HTTPException(status_code=400, detail="reset_cadence must be 'monthly'")
 
-    if req.scope == "workflow":
-        # Verify the workflow belongs to this user.
+    if req.scope in ("workflow", "run"):
         wf_q = await db.execute(select(Workflow).where(Workflow.id == req.scope_id, Workflow.user_id == user.id))
         if wf_q.scalar_one_or_none() is None:
             raise HTTPException(status_code=404, detail="workflow not found")
-        existing = await get_workflow_budget(db, user.id, req.scope_id)
+        if req.scope == "workflow":
+            existing = await get_workflow_budget(db, user.id, req.scope_id)
+        else:
+            existing = await get_run_budget(db, user.id, req.scope_id)
     else:
         existing = await get_or_create_account_budget(db, user.id)
 
@@ -141,16 +154,18 @@ async def upsert_budget(
         row = Budget(
             user_id=user.id,
             scope=req.scope,
-            scope_id=req.scope_id if req.scope == "workflow" else None,
+            scope_id=req.scope_id if req.scope != "account" else None,
             amount=req.amount,
             alert_threshold_pct=req.alert_threshold_pct,
             enforcement_action=req.enforcement_action,
+            reset_cadence=req.reset_cadence,
         )
         db.add(row)
     else:
         existing.amount = req.amount
         existing.alert_threshold_pct = req.alert_threshold_pct
         existing.enforcement_action = req.enforcement_action
+        existing.reset_cadence = req.reset_cadence
         row = existing
 
     await db.commit()
@@ -159,7 +174,8 @@ async def upsert_budget(
         db, user.id, "budget_upsert", "budget", row.id,
         {"scope": row.scope, "scope_id": row.scope_id, "amount": row.amount,
          "alert_threshold_pct": row.alert_threshold_pct,
-         "enforcement_action": row.enforcement_action},
+         "enforcement_action": row.enforcement_action,
+         "reset_cadence": row.reset_cadence},
         request,
     )
     await db.commit()
@@ -188,9 +204,13 @@ async def patch_budget(
             raise HTTPException(status_code=400, detail="alert_threshold_pct out of range")
         row.alert_threshold_pct = int(changes["alert_threshold_pct"])
     if "enforcement_action" in changes and changes["enforcement_action"] is not None:
-        if changes["enforcement_action"] not in ("alert_only", "require_approval"):
-            raise HTTPException(status_code=400, detail="invalid enforcement_action")
+        if changes["enforcement_action"] not in VALID_ACTIONS:
+            raise HTTPException(status_code=400, detail=f"enforcement_action must be one of {VALID_ACTIONS}")
         row.enforcement_action = changes["enforcement_action"]
+    if "reset_cadence" in changes and changes["reset_cadence"] is not None:
+        if changes["reset_cadence"] not in ("monthly",):
+            raise HTTPException(status_code=400, detail="reset_cadence must be 'monthly'")
+        row.reset_cadence = changes["reset_cadence"]
     await db.commit()
     await db.refresh(row)
     await audit_log(db, user.id, "budget_patch", "budget", row.id, changes, request)
@@ -314,14 +334,52 @@ async def get_spend_summary(
     )
     daily_spend = [{"date": str(r[0]), "spend": round(r[1], 4)} for r in result.all()]
 
-    # Budget config
-    budget_result = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
-    budget = budget_result.scalar_one_or_none()
-    budget_limit = budget.global_monthly_budget if budget else 100.0
-    alert_pct = budget.alert_threshold_pct if budget else 80
+    # Account-scope budget (auto-created on first read).
+    account = await get_or_create_account_budget(db, user.id)
+    budget_limit = account.amount
+    alert_pct = account.alert_threshold_pct
 
     utilization = (total_month_spend / budget_limit * 100) if budget_limit > 0 else 0
     alert_triggered = utilization >= alert_pct
+
+    # ── Per-run (per-task) breakdown ──
+    # For each workflow with a run-scope Budget, surface the cap + the
+    # run-cost history (avg/max/count) so the UI can show how real runs
+    # compare to the cap. We also include workflows that inherit: the UI
+    # renders them with ``inherited: true`` so users can promote them to
+    # custom caps.
+    run_budgets_q = await db.execute(
+        select(Budget).where(Budget.user_id == user.id, Budget.scope == "run")
+    )
+    run_budget_by_wf = {b.scope_id: b for b in run_budgets_q.scalars().all()}
+
+    run_stats_q = await db.execute(
+        select(
+            Workflow.id,
+            Workflow.name,
+            func.coalesce(func.avg(WorkflowRun.total_cost), 0.0).label("avg_cost"),
+            func.coalesce(func.max(WorkflowRun.total_cost), 0.0).label("max_cost"),
+            func.count(WorkflowRun.id).label("run_count"),
+        )
+        .join(WorkflowRun, WorkflowRun.workflow_id == Workflow.id, isouter=True)
+        .where(Workflow.user_id == user.id)
+        .group_by(Workflow.id, Workflow.name)
+    )
+    per_run = []
+    for r in run_stats_q.all():
+        wf_id = r[0]
+        override = run_budget_by_wf.get(wf_id)
+        per_run.append({
+            "workflow_id": wf_id,
+            "workflow_name": r[1],
+            "amount": override.amount if override else 0.0,
+            "alert_threshold_pct": override.alert_threshold_pct if override else 80,
+            "enforcement_action": override.enforcement_action if override else "alert_only",
+            "inherited": override is None,
+            "avg_run_cost": round(float(r[2] or 0.0), 4),
+            "max_run_cost": round(float(r[3] or 0.0), 4),
+            "run_count": int(r[4] or 0),
+        })
 
     return {
         "total_month_spend": round(total_month_spend, 4),
@@ -329,7 +387,15 @@ async def get_spend_summary(
         "budget_remaining": round(budget_limit - total_month_spend, 4),
         "utilization_pct": round(utilization, 1),
         "alert_triggered": alert_triggered,
+        "account_budget": {
+            "id": account.id,
+            "amount": account.amount,
+            "alert_threshold_pct": account.alert_threshold_pct,
+            "enforcement_action": account.enforcement_action,
+            "reset_cadence": account.reset_cadence,
+        },
         "per_workflow": per_workflow,
+        "per_run": per_run,
         "per_model": per_model,
         "daily_spend": daily_spend,
     }
@@ -417,10 +483,10 @@ async def get_analytics(
     )
     total_month_spend = float(total_q.scalar() or 0.0)
 
-    # Budget config
-    budget_q = await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user.id))
-    budget = budget_q.scalar_one_or_none()
-    budget_limit = budget.global_monthly_budget if budget else 100.0
+    # Account-scope budget (auto-created on first read)
+    account = await get_or_create_account_budget(db, user.id)
+    await db.commit()
+    budget_limit = account.amount
 
     # ── Forecast ──
     daily_avg = total_month_spend / max(days_elapsed, 1)

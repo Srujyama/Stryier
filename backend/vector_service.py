@@ -7,6 +7,7 @@ will pull up memories about that specific customer's past orders, previous
 complaints, and refund history — even if they were created weeks ago.
 """
 
+import asyncio
 import logging
 import os
 from config import PINECONE_API_KEY, PINECONE_INDEX, ANTHROPIC_API_KEY, OPENAI_API_KEY
@@ -14,7 +15,13 @@ from config import PINECONE_API_KEY, PINECONE_INDEX, ANTHROPIC_API_KEY, OPENAI_A
 logger = logging.getLogger(__name__)
 
 _index = None
+_async_openai_client = None
 EMBEDDING_DIM = 1536  # OpenAI text-embedding-3-small dimension
+
+# Mixing embedding spaces ruins semantic search — a Pinecone index populated
+# with OpenAI vectors can't be queried with the fallback hash embedding. Track
+# which space the index is in so we refuse cross-space operations.
+_FALLBACK_MODE = False
 
 
 def get_index():
@@ -47,29 +54,42 @@ def get_index():
         return None
 
 
-async def _get_embedding(text: str) -> list[float] | None:
-    """Generate a real embedding using OpenAI or fall back to Anthropic.
-
-    OpenAI's text-embedding-3-small is the most cost-effective option.
-    If no OpenAI key, we use a simple but functional TF-IDF-like approach.
-    """
-    # Try OpenAI embeddings first (cheapest, best quality)
+def _get_async_openai():
+    """Lazy singleton for the async OpenAI client."""
+    global _async_openai_client
+    if _async_openai_client is not None:
+        return _async_openai_client
     openai_key = os.getenv("OPENAI_API_KEY", "") or OPENAI_API_KEY
-    if openai_key:
+    if not openai_key:
+        return None
+    try:
+        import openai
+        _async_openai_client = openai.AsyncOpenAI(api_key=openai_key)
+        return _async_openai_client
+    except Exception:
+        logger.warning("AsyncOpenAI client init failed", exc_info=True)
+        return None
+
+
+async def _get_embedding(text: str) -> tuple[list[float] | None, bool]:
+    """Generate an embedding. Returns ``(vector, is_fallback)``.
+
+    Callers must branch on ``is_fallback`` to avoid mixing embedding spaces
+    — querying a Pinecone index populated with OpenAI vectors using the
+    fallback hash embedding returns meaningless results.
+    """
+    client = _get_async_openai()
+    if client is not None:
         try:
-            import openai
-            client = openai.OpenAI(api_key=openai_key)
-            response = client.embeddings.create(
+            response = await client.embeddings.create(
                 model="text-embedding-3-small",
-                input=text[:8000],  # Max input for this model
+                input=text[:8000],
             )
-            return response.data[0].embedding
+            return response.data[0].embedding, False
         except Exception as e:
             logger.debug(f"OpenAI embedding failed: {e}")
 
-    # Fallback: generate a deterministic embedding from text features
-    # This isn't as good as real embeddings but still enables basic similarity search
-    return _fallback_embedding(text)
+    return _fallback_embedding(text), True
 
 
 def _fallback_embedding(text: str) -> list[float]:
@@ -123,8 +143,12 @@ async def upsert_memory(memory_id: str, user_id: str, content: str, metadata: di
         return
 
     try:
-        embedding = await _get_embedding(content)
-        if not embedding:
+        embedding, is_fallback = await _get_embedding(content)
+        if not embedding or is_fallback:
+            # Don't poison the Pinecone index with fallback embeddings — they
+            # live in a different vector space and will skew every future query.
+            if is_fallback:
+                logger.debug("Skipping Pinecone upsert for %s — OpenAI unavailable", memory_id)
             return
 
         meta = {
@@ -132,7 +156,10 @@ async def upsert_memory(memory_id: str, user_id: str, content: str, metadata: di
             "content": content[:1000],  # Pinecone metadata limit
             **(metadata or {}),
         }
-        idx.upsert(vectors=[{"id": memory_id, "values": embedding, "metadata": meta}])
+        await asyncio.to_thread(
+            idx.upsert,
+            vectors=[{"id": memory_id, "values": embedding, "metadata": meta}],
+        )
         logger.debug(f"Memory indexed in Pinecone: {memory_id}")
     except Exception as e:
         logger.debug(f"Pinecone upsert failed: {e}")
@@ -141,21 +168,21 @@ async def upsert_memory(memory_id: str, user_id: str, content: str, metadata: di
 async def search_memories(user_id: str, query: str, top_k: int = 5) -> list[dict]:
     """Search for semantically similar memories.
 
-    This is the core of the context-aware AI system:
-    - "customer wants refund" → finds memories about that customer's order history
-    - "server is down" → finds memories about past incidents with similar symptoms
-    - "lead from Acme Corp" → finds memories about past interactions with Acme
+    Returns an empty list when the embedding backend is not available —
+    serving results from a fallback space against a real-embedding index
+    would return garbage, and callers expect "no results" to be safe.
     """
     idx = get_index()
     if not idx:
         return []
 
     try:
-        embedding = await _get_embedding(query)
-        if not embedding:
+        embedding, is_fallback = await _get_embedding(query)
+        if not embedding or is_fallback:
             return []
 
-        results = idx.query(
+        results = await asyncio.to_thread(
+            idx.query,
             vector=embedding,
             top_k=top_k,
             include_metadata=True,
@@ -182,7 +209,7 @@ async def delete_memory(memory_id: str):
     if not idx:
         return
     try:
-        idx.delete(ids=[memory_id])
+        await asyncio.to_thread(idx.delete, ids=[memory_id])
     except Exception:
         logger.warning("Pinecone delete failed for memory %s", memory_id, exc_info=True)
 
@@ -196,8 +223,8 @@ async def bulk_upsert_memories(memories: list[dict]):
     vectors = []
     for mem in memories:
         try:
-            embedding = await _get_embedding(mem["content"])
-            if embedding:
+            embedding, is_fallback = await _get_embedding(mem["content"])
+            if embedding and not is_fallback:
                 vectors.append({
                     "id": mem["id"],
                     "values": embedding,
@@ -215,7 +242,7 @@ async def bulk_upsert_memories(memories: list[dict]):
         try:
             # Pinecone batch limit is 100
             for i in range(0, len(vectors), 100):
-                idx.upsert(vectors=vectors[i:i+100])
+                await asyncio.to_thread(idx.upsert, vectors=vectors[i:i+100])
             logger.info(f"Bulk indexed {len(vectors)} memories in Pinecone")
         except Exception as e:
             logger.warning(f"Bulk upsert failed: {e}")

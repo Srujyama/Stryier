@@ -9,50 +9,71 @@ import time
 from collections import defaultdict
 from fastapi import HTTPException
 
+from redis_service import get_redis
+
 logger = logging.getLogger(__name__)
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Rate Limiting (in-memory, per-process)
+# Rate Limiting
 # ─────────────────────────────────────────────────────────────────────────────
+#
+# Prefer Redis for a real cluster-wide counter. The in-memory bucket is kept
+# as a last-resort fallback for local development (no Redis configured) and
+# for when Upstash is temporarily unreachable — in multi-worker production
+# deployments without Redis the limit will be effectively ``limit × workers``,
+# which is called out loudly in the admin dashboard.
 
 # {workflow_id: [timestamp, timestamp, ...]}
 _rate_limit_buckets: dict[str, list[float]] = defaultdict(list)
 
 
-def enforce_rate_limit(workflow) -> None:
+def _local_check(wf_id: str, limit: int) -> bool:
+    """Fallback in-process sliding window. Returns True if allowed."""
+    now = time.monotonic()
+    window_start = now - 60.0
+    bucket = _rate_limit_buckets[wf_id]
+    bucket[:] = [ts for ts in bucket if ts > window_start]
+    if len(bucket) >= limit:
+        return False
+    bucket.append(now)
+    return True
+
+
+async def enforce_rate_limit(workflow) -> None:
     """Check if the workflow has exceeded its per-minute rate limit.
 
-    Uses a sliding window of invocation timestamps. Raises HTTP 429 if the
-    limit is exceeded.
-
-    Args:
-        workflow: Workflow model instance with rate_limit_per_minute attribute.
+    Raises HTTP 429 if the limit is exceeded. This is an async function
+    because the Redis path is async; existing callers that ``await`` it are
+    unchanged, the old synchronous path was safe to promote.
     """
     limit = getattr(workflow, "rate_limit_per_minute", 0)
     if not limit or limit <= 0:
         return
 
-    now = time.monotonic()
-    window_start = now - 60.0
     wf_id = workflow.id
 
-    # Prune old entries outside the 1-minute window
-    _rate_limit_buckets[wf_id] = [
-        ts for ts in _rate_limit_buckets[wf_id] if ts > window_start
-    ]
+    allowed = True
+    if get_redis() is not None:
+        try:
+            # Use the shared sliding-window counter — survives restarts and
+            # distributes across workers/instances.
+            from redis_service import rate_limit as redis_rate_limit
+            allowed = await redis_rate_limit(f"wf:{wf_id}", limit=limit, window=60)
+        except Exception:
+            logger.warning(
+                "Redis rate-limit check failed for workflow %s — falling back to in-process",
+                wf_id, exc_info=True,
+            )
+            allowed = _local_check(wf_id, limit)
+    else:
+        allowed = _local_check(wf_id, limit)
 
-    if len(_rate_limit_buckets[wf_id]) >= limit:
-        logger.warning(
-            f"Rate limit exceeded for workflow {wf_id}: "
-            f"{len(_rate_limit_buckets[wf_id])}/{limit} per minute"
-        )
+    if not allowed:
+        logger.warning("Rate limit exceeded for workflow %s (limit=%d/min)", wf_id, limit)
         raise HTTPException(
             status_code=429,
             detail=f"Rate limit exceeded: {limit} executions per minute. Try again shortly.",
         )
-
-    # Record this invocation
-    _rate_limit_buckets[wf_id].append(now)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

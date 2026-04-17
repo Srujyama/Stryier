@@ -539,6 +539,7 @@ async function getOrCreateAccountBudget(): Promise<Budget> {
     amount: typeof legacyData.global_monthly_budget === 'number' ? legacyData.global_monthly_budget : 100,
     alert_threshold_pct: typeof legacyData.alert_threshold_pct === 'number' ? legacyData.alert_threshold_pct : 80,
     enforcement_action: 'alert_only',
+    reset_cadence: 'monthly',
     updated_at: new Date().toISOString(),
   };
   await setDoc(fixedRef, seeded);
@@ -552,8 +553,11 @@ function validateBudgetFields(patch: Partial<Pick<Budget, 'amount' | 'alert_thre
   if (patch.alert_threshold_pct != null && (typeof patch.alert_threshold_pct !== 'number' || patch.alert_threshold_pct < 1 || patch.alert_threshold_pct > 100)) {
     throw new Error('Alert threshold must be between 1 and 100');
   }
-  if (patch.enforcement_action != null && patch.enforcement_action !== 'alert_only' && patch.enforcement_action !== 'require_approval') {
-    throw new Error('enforcement_action must be alert_only or require_approval');
+  if (patch.enforcement_action != null) {
+    const valid: EnforcementAction[] = ['alert_only', 'pause_new_runs', 'require_approval', 'hard_stop'];
+    if (!valid.includes(patch.enforcement_action as EnforcementAction)) {
+      throw new Error(`enforcement_action must be one of: ${valid.join(', ')}`);
+    }
   }
 }
 
@@ -574,20 +578,24 @@ export const firestoreBudget = {
     return out;
   },
 
-  update: async (data: Partial<BudgetConfigOut>): Promise<BudgetConfigOut> => {
+  update: async (
+    data: Partial<BudgetConfigOut> & { enforcement_action?: EnforcementAction },
+  ): Promise<BudgetConfigOut> => {
     if (data.global_monthly_budget != null && (typeof data.global_monthly_budget !== 'number' || data.global_monthly_budget < 0)) {
       throw new Error('Monthly budget must be a non-negative number');
     }
     if (data.alert_threshold_pct != null && (typeof data.alert_threshold_pct !== 'number' || data.alert_threshold_pct < 0 || data.alert_threshold_pct > 100)) {
       throw new Error('Alert threshold must be between 0 and 100');
     }
+    validateBudgetFields({ enforcement_action: data.enforcement_action });
     const account = await getOrCreateAccountBudget();
     const next: Omit<Budget, 'id'> = {
       scope: 'account',
       scope_id: null,
       amount: data.global_monthly_budget ?? account.amount,
       alert_threshold_pct: data.alert_threshold_pct ?? account.alert_threshold_pct,
-      enforcement_action: account.enforcement_action,
+      enforcement_action: data.enforcement_action ?? account.enforcement_action,
+      reset_cadence: account.reset_cadence ?? 'monthly',
       updated_at: new Date().toISOString(),
     };
     await setDoc(doc(BUDGETS_COL(), account.id), next);
@@ -642,6 +650,7 @@ export const firestoreBudget = {
       amount: patch.amount,
       alert_threshold_pct: patch.alert_threshold_pct ?? existing?.alert_threshold_pct ?? 80,
       enforcement_action: patch.enforcement_action ?? existing?.enforcement_action ?? 'alert_only',
+      reset_cadence: 'monthly',
       updated_at: new Date().toISOString(),
     };
     const id = existing?.id ?? `wf-${workflowId}`;
@@ -655,15 +664,53 @@ export const firestoreBudget = {
     await deleteDoc(doc(BUDGETS_COL(), existing.id));
   },
 
+  getRunBudget: async (workflowId: string): Promise<Budget | null> => {
+    const snap = await getDocs(
+      query(BUDGETS_COL(), where('scope', '==', 'run'), where('scope_id', '==', workflowId))
+    );
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    return { id: d.id, ...(d.data() as Omit<Budget, 'id'>) };
+  },
+
+  /** Upsert a per-task (per-run) override for a workflow. */
+  setRunBudget: async (
+    workflowId: string,
+    patch: { amount: number; alert_threshold_pct?: number; enforcement_action?: EnforcementAction },
+  ): Promise<Budget> => {
+    validateBudgetFields(patch);
+    const existing = await firestoreBudget.getRunBudget(workflowId);
+    const next: Omit<Budget, 'id'> = {
+      scope: 'run',
+      scope_id: workflowId,
+      amount: patch.amount,
+      alert_threshold_pct: patch.alert_threshold_pct ?? existing?.alert_threshold_pct ?? 80,
+      enforcement_action: patch.enforcement_action ?? existing?.enforcement_action ?? 'alert_only',
+      reset_cadence: 'monthly',
+      updated_at: new Date().toISOString(),
+    };
+    const id = existing?.id ?? `run-${workflowId}`;
+    await setDoc(doc(BUDGETS_COL(), id), next);
+    return { id, ...next };
+  },
+
+  deleteRunBudget: async (workflowId: string): Promise<void> => {
+    const existing = await firestoreBudget.getRunBudget(workflowId);
+    if (!existing) return;
+    await deleteDoc(doc(BUDGETS_COL(), existing.id));
+  },
+
   spend: async (): Promise<SpendSummary> => {
     const runs = await getAllDocs<RunOut>('runs');
     const budgetConfig = await firestoreBudget.get();
     const allBudgets = await firestoreBudget.listBudgets();
     const account = allBudgets.find(b => b.scope === 'account')
-      ?? { id: 'account', scope: 'account' as const, scope_id: null, amount: budgetConfig.global_monthly_budget || 100, alert_threshold_pct: budgetConfig.alert_threshold_pct || 80, enforcement_action: 'alert_only' as const };
+      ?? { id: 'account', scope: 'account' as const, scope_id: null, amount: budgetConfig.global_monthly_budget || 100, alert_threshold_pct: budgetConfig.alert_threshold_pct || 80, enforcement_action: 'alert_only' as const, reset_cadence: 'monthly' as const };
     const wfBudgetById = new Map<string, Budget>();
+    const runBudgetById = new Map<string, Budget>();
     for (const b of allBudgets) {
       if (b.scope === 'workflow' && b.scope_id) wfBudgetById.set(b.scope_id, b);
+      if (b.scope === 'run' && b.scope_id) runBudgetById.set(b.scope_id, b);
     }
 
     const totalSpend = runs.reduce((sum, r) => sum + (r.total_cost || 0), 0);
@@ -747,6 +794,33 @@ export const firestoreBudget = {
         return models;
       })(),
       daily_spend: Object.entries(dailyMap).map(([date, spend]) => ({ date, spend: +spend.toFixed(4) })),
+      account_budget: {
+        id: account.id,
+        amount: account.amount,
+        alert_threshold_pct: account.alert_threshold_pct,
+        enforcement_action: account.enforcement_action,
+        reset_cadence: (account as Budget).reset_cadence ?? 'monthly',
+      },
+      per_run: Object.entries(wfMap).map(([wid, v]) => {
+        // Per-task stats: avg/max cost of the workflow's runs + the run-scope
+        // override (if any). Inherited when no run-scope row exists.
+        const runs_wf = runs.filter(r => r.workflow_id === wid);
+        const costs = runs_wf.map(r => r.total_cost || 0);
+        const avg = costs.length > 0 ? costs.reduce((s, c) => s + c, 0) / costs.length : 0;
+        const max = costs.length > 0 ? Math.max(...costs) : 0;
+        const override = runBudgetById.get(wid);
+        return {
+          workflow_id: wid,
+          workflow_name: v.name,
+          amount: override?.amount ?? 0,
+          alert_threshold_pct: override?.alert_threshold_pct ?? 80,
+          enforcement_action: override?.enforcement_action ?? ('alert_only' as const),
+          inherited: !override,
+          avg_run_cost: +avg.toFixed(4),
+          max_run_cost: +max.toFixed(4),
+          run_count: v.count,
+        };
+      }),
     };
   },
 

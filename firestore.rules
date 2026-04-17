@@ -2,21 +2,47 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // An authenticated user whose session is not anonymous AND carries a verified
+    // email claim. `email_verified` is set by Firebase Auth on the ID token when
+    // the account has a verified email (password, Google, etc.), making it a
+    // stricter gate than sign_in_provider alone.
+    function isVerifiedHuman() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.token.email_verified == true;
+    }
+
+    // Admin access is granted via a custom claim set server-side only.
+    // Anyone with `admin: true` on their token can write to global collections.
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
     // ── User profile document itself ──
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
     }
 
     // ── User-scoped subcollections ──
     match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
     }
 
     // ── Global templates ──
+    // Any signed-in user may read. Writes require either admin custom claim
+    // (preferred, server-set) or a verified-email non-anonymous account.
     match /templates/{templateId} {
-      allow read: if request.auth != null;
-      // Only non-anonymous authenticated users can write templates
-      allow write: if request.auth != null && !request.auth.token.firebase.sign_in_provider.matches('anonymous');
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isVerifiedHuman();
     }
   }
 }

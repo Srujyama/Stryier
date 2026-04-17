@@ -213,7 +213,7 @@ export default function AgentEditorPage() {
       .catch(e => {
         setLoadError((e as Error).message || 'Failed to load agent');
       });
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id]);  
 
   useEffect(() => { fetchAgent(); }, [fetchAgent]);
 

@@ -3,9 +3,10 @@ Admin routes — bootstrap admin account, promote users, manage platform.
 Protected by ADMIN_SECRET environment variable.
 """
 
+import hmac
+import logging
 import os
 import re
-import logging
 import uuid
 from datetime import datetime, timezone, timedelta
 
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import (
-    User, UserAddon, BudgetConfig, UserProviderKey, new_id,
+    User, UserAddon, Budget, UserProviderKey, new_id,
     Agent, AgentRun, AgentActionLog, AgentApproval,
     Workflow, WorkflowRun, CostLog,
     AccountabilityLedger, Escalation, AuditLog,
@@ -105,7 +106,7 @@ def _verify_admin_secret(secret: str):
     admin_secret = os.environ.get("ADMIN_SECRET")
     if not admin_secret:
         raise HTTPException(status_code=503, detail="ADMIN_SECRET not configured on server")
-    if secret != admin_secret:
+    if not hmac.compare_digest(secret, admin_secret):
         raise HTTPException(status_code=403, detail="Invalid admin secret")
 
 
@@ -205,16 +206,20 @@ async def bootstrap_admin(
         await db.flush()
         logger.info(f"Created admin user {email} (uid={uid})")
 
-    # Step 3: Create budget config if missing
+    # Step 3: Create account-scope Budget if missing
     budget_result = await db.execute(
-        select(BudgetConfig).where(BudgetConfig.user_id == user.id)
+        select(Budget).where(Budget.user_id == user.id, Budget.scope == "account")
     )
     if not budget_result.scalar_one_or_none():
-        db.add(BudgetConfig(
+        db.add(Budget(
+            id=f"account-{user.id}",
             user_id=user.id,
-            global_monthly_budget=10000.0,  # $10k budget for admin
+            scope="account",
+            scope_id=None,
+            amount=10000.0,  # $10k cap for admin
             alert_threshold_pct=90,
-            current_month_spend=0.0,
+            enforcement_action="alert_only",
+            reset_cadence="monthly",
         ))
 
     # Step 4: Activate ALL add-ons
@@ -465,8 +470,10 @@ async def admin_user_summary(
         )
     )).scalar() or 0
 
-    # Budget config
-    budget = (await db.execute(select(BudgetConfig).where(BudgetConfig.user_id == user_id))).scalar_one_or_none()
+    # Account-scope Budget
+    budget = (await db.execute(
+        select(Budget).where(Budget.user_id == user_id, Budget.scope == "account")
+    )).scalar_one_or_none()
 
     return {
         "user": {
@@ -489,9 +496,9 @@ async def admin_user_summary(
         },
         "financials": {
             "total_spend_usd": round(total_spend, 4),
-            "monthly_budget": budget.global_monthly_budget if budget else None,
-            "daily_budget": budget.global_daily_budget if budget else None,
-            "current_month_spend": budget.current_month_spend if budget else 0.0,
+            "monthly_budget": budget.amount if budget else None,
+            "daily_budget": None,  # daily cadence reserved, not currently exposed
+            "current_month_spend": round(total_spend, 4),  # derived from CostLog (see total_spend above)
         },
     }
 
