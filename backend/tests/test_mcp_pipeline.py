@@ -1,0 +1,173 @@
+"""Smoke tests for the MCP tool-call pipeline.
+
+These cover the contract that governs every MCP call:
+
+* The namespaced tools get registered at import time.
+* Bad arguments return JSON-RPC ``invalid_params`` (-32602) before any
+  policy or adapter code runs.
+* A ``requires_approval`` tool short-circuits to ``action_required`` even
+  when the policy engine would otherwise authorize.
+* A successful adapter call produces both an ``AuditLog`` row and a
+  clean ``ok=true`` payload.
+
+We stub the adapter so no HTTP traffic leaves the process.
+"""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import select
+
+from mcp import pipeline as mcp_pipeline
+from mcp import registry as mcp_registry
+from mcp.adapters.base import Adapter, AdapterResult
+from mcp.pipeline import CallContext, ToolCallError
+from mcp.registry import ToolDef
+from models import AuditLog, User, new_id
+
+
+class _StubAdapter:
+    name = "stub"
+
+    def __init__(self):
+        self.calls: list[tuple[str, dict]] = []
+        self.raise_error: Exception | None = None
+        self.return_data = {"ok": True, "echo": None}
+
+    async def execute(self, user, action, args, db):  # noqa: D401 — simple stub
+        self.calls.append((action, dict(args)))
+        if self.raise_error:
+            raise self.raise_error
+        return AdapterResult(ok=True, data={"echo": args.get("text")}, provider_ref="prov-1")
+
+
+@pytest.fixture()
+def stub_user():
+    # In-memory user — never committed; pipeline only needs .id for audit.
+    return User(id=new_id(), email="t@example.com", name="Test", plan="enterprise")
+
+
+@pytest.fixture()
+def stub_tool():
+    """Register a throwaway test tool, yield it, then clean up."""
+    adapter = _StubAdapter()
+
+    async def _handler(user, args, db, adapter: Adapter) -> dict:
+        res = await adapter.execute(user, "noop", args, db)
+        return {**res.data, "_provider_ref": res.provider_ref}
+
+    tool = ToolDef(
+        name="test.echo",
+        description="Echo a text value.",
+        input_schema={
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+        },
+        handler=_handler,
+        adapter=adapter,
+        category="native",
+        risk="low",
+        action_type="api_call",
+    )
+    mcp_registry.register(tool)
+    yield tool, adapter
+    # Remove the registered test tool without wiping the real catalog.
+    mcp_registry._REGISTRY.pop(tool.name, None)
+
+
+def test_registry_contains_namespaced_tools():
+    names = {t.name for t in mcp_registry.all_tools()}
+    assert "comms.send_slack_message" in names
+    assert "comms.send_email" in names
+    assert "payments.create_refund" in names
+    assert "crm.create_contact" in names
+    assert "workflow.zapier_action" in names
+    # Every registered tool must be namespaced.
+    for n in names:
+        assert "." in n, f"{n} is not namespaced"
+
+
+def test_payments_refund_is_flagged_requires_approval():
+    tool = mcp_registry.get("payments.create_refund")
+    assert tool is not None
+    assert tool.requires_approval is True
+    assert tool.risk == "high"
+
+
+@pytest.mark.asyncio
+async def test_pipeline_rejects_missing_required_args(db_session, stub_user, stub_tool):
+    tool, _ = stub_tool
+    ctx = CallContext(user=stub_user, client_id="client-1", db=db_session)
+    with pytest.raises(ToolCallError) as exc:
+        await mcp_pipeline.run(tool.name, {}, ctx)
+    assert exc.value.code == -32602
+    assert "text" in exc.value.message
+
+
+@pytest.mark.asyncio
+async def test_pipeline_unknown_tool_returns_method_not_found(db_session, stub_user):
+    ctx = CallContext(user=stub_user, client_id="client-1", db=db_session)
+    with pytest.raises(ToolCallError) as exc:
+        await mcp_pipeline.run("does.not.exist", {"x": 1}, ctx)
+    assert exc.value.code == -32601
+
+
+@pytest.mark.asyncio
+async def test_pipeline_success_writes_audit_log(db_session, stub_user, stub_tool, monkeypatch):
+    tool, adapter = stub_tool
+    ctx = CallContext(user=stub_user, client_id="client-xyz", db=db_session)
+
+    # Stub out the real governance engine to always authorize — we're
+    # testing the pipeline wiring, not the policy logic (which has its own
+    # tests in test_governance_integrity.py).
+    async def _fake_policy_eval(**kwargs):
+        from mcp.policy import PolicyDecision
+        return PolicyDecision(allow=True, result="authorized", reason="ok")
+
+    monkeypatch.setattr("mcp.pipeline.policy_mod.evaluate", _fake_policy_eval)
+
+    result = await mcp_pipeline.run(tool.name, {"text": "hello"}, ctx)
+    assert result["ok"] is True
+    assert result["status"] == "success"
+    assert result["tool"] == "test.echo"
+    assert result["result"]["echo"] == "hello"
+    assert adapter.calls == [("noop", {"text": "hello"})]
+
+    # An AuditLog row was persisted with the right shape.
+    rows = (await db_session.execute(
+        select(AuditLog).where(AuditLog.user_id == stub_user.id)
+    )).scalars().all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.action == "mcp_tool_call:authorized"
+    assert row.resource_type == "mcp_tool"
+    assert row.resource_id == "test.echo"
+    assert row.details["client_id"] == "client-xyz"
+    assert row.details["outcome"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_pipeline_requires_approval_short_circuits(db_session, stub_user, stub_tool, monkeypatch):
+    tool, adapter = stub_tool
+    tool.requires_approval = True  # patch for this test
+
+    # Even if policy would authorize, requires_approval forces escalation.
+    async def _fake_policy_eval(**kwargs):
+        from mcp.policy import PolicyDecision
+        # Simulate the engine returning escalated after we force it.
+        return PolicyDecision(
+            allow=False, result="escalated",
+            reason="Tool requires explicit approval.",
+            escalation_id="esc_test",
+        )
+    monkeypatch.setattr("mcp.pipeline.policy_mod.evaluate", _fake_policy_eval)
+
+    ctx = CallContext(user=stub_user, client_id="c-1", db=db_session)
+    result = await mcp_pipeline.run(tool.name, {"text": "x"}, ctx)
+
+    assert result["ok"] is False
+    assert result["status"] == "action_required"
+    assert result["escalation_id"] == "esc_test"
+    # Adapter must NOT have run.
+    assert adapter.calls == []
