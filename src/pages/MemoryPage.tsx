@@ -33,7 +33,7 @@ import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
-import type { MemoryOut, MemoryInsights } from '../api/client';
+import type { MemoryOut, MemoryInsights } from '../api/types';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';

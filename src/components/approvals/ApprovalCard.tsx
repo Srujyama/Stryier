@@ -1,5 +1,5 @@
 import { Shield, DollarSign, CheckCircle, XCircle, Clock, Lock } from 'lucide-react';
-import type { ApprovalOut } from '../../api/client';
+import type { ApprovalOut } from '../../api/types';
 import clsx from 'clsx';
 
 interface ApprovalCardProps {

@@ -1,5 +1,5 @@
 import { BarChart3 } from 'lucide-react';
-import type { SpendSummary } from '../../api/client';
+import type { SpendSummary } from '../../api/types';
 
 interface DailySpendChartProps {
   dailySpend: SpendSummary['daily_spend'];

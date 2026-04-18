@@ -1,5 +1,5 @@
 import { TrendingUp } from 'lucide-react';
-import type { SpendSummary } from '../../api/client';
+import type { SpendSummary } from '../../api/types';
 
 interface SpendByWorkflowProps {
   perWorkflow: SpendSummary['per_workflow'];
