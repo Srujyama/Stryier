@@ -20,4 +20,6 @@ sentry-sdk[fastapi]==2.19.2
 upstash-redis==1.1.0
 pinecone-client==5.0.1
 posthog==3.7.4
+prometheus-client==0.21.1
+python-json-logger==2.0.7
 pytest==8.3.4
