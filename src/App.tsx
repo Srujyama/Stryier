@@ -1,6 +1,7 @@
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
+import { authedFetch } from './lib/authedFetch';
 import ErrorBoundary from './components/common/ErrorBoundary';
 
 // Eagerly loaded — needed on first paint for every user
@@ -82,12 +83,41 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Where to send an authenticated user who just hit a public route. New
+// users (no MCP clients registered yet) go to /onboarding; everyone else
+// to /dashboard. Cached in sessionStorage so we only decide once per tab.
+function PostLoginRedirect() {
+  const [dest, setDest] = useState<string | null>(() => sessionStorage.getItem('stryda_post_login_dest'));
+
+  useEffect(() => {
+    if (dest) return;
+    let cancelled = false;
+    authedFetch<{ clients: unknown[] }>('/api/mcp/clients')
+      .then((r) => {
+        if (cancelled) return;
+        const target = (r.clients || []).length === 0 ? '/onboarding' : '/dashboard';
+        sessionStorage.setItem('stryda_post_login_dest', target);
+        setDest(target);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // On error, fall back to dashboard — the old default — rather than
+        // trapping the user on a spinner.
+        setDest('/dashboard');
+      });
+    return () => { cancelled = true; };
+  }, [dest]);
+
+  if (!dest) return <Spinner />;
+  return <Navigate to={dest} replace />;
+}
+
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const initializing = useAuthStore((s) => s.initializing);
   if (initializing) return <Spinner />;
   // Allow guest/demo users to access login page so they can create a real account
-  if (user && !user.isGuest) return <Navigate to="/dashboard" replace />;
+  if (user && !user.isGuest) return <PostLoginRedirect />;
   return <>{children}</>;
 }
 

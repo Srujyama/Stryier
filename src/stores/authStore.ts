@@ -235,6 +235,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: async () => {
     log('logout', 'Signing out...');
     await signOut(auth);
+    // Drop the cached post-login destination so the next signed-in user
+    // re-checks whether they've completed onboarding.
+    try { sessionStorage.removeItem('stryda_post_login_dest'); } catch { /* ignore */ }
     set({ user: null, firebaseUser: null, error: null, resetSent: false });
     log('logout', 'Done');
   },
