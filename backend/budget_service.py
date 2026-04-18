@@ -67,8 +67,10 @@ async def get_or_create_account_budget(db: AsyncSession, user_id: str) -> Budget
     """Return the account-scope Budget for ``user_id``; create one if missing.
 
     Two concurrent requests for the same user can both miss the initial SELECT and
-    race to INSERT the same ``account-<user_id>`` row. We catch the resulting
-    UNIQUE violation and re-SELECT so the loser returns the winner's row.
+    race to INSERT the same ``account-<user_id>`` row. A SAVEPOINT lets the INSERT
+    fail in isolation so the outer session/transaction stays alive — ``await
+    db.rollback()`` on the outer session would invalidate every ORM instance
+    attached to it and break the caller's downstream attribute access.
     """
     from sqlalchemy.exc import IntegrityError
 
@@ -91,10 +93,12 @@ async def get_or_create_account_budget(db: AsyncSession, user_id: str) -> Budget
     )
     db.add(row)
     try:
-        await db.flush()
+        async with db.begin_nested():  # SAVEPOINT — isolates the INSERT
+            await db.flush()
         return row
     except IntegrityError:
-        await db.rollback()
+        # Another concurrent request won the race; our row was detached by the
+        # SAVEPOINT rollback. Return the winner's row.
         result = await db.execute(
             select(Budget).where(Budget.user_id == user_id, Budget.scope == "account")
         )

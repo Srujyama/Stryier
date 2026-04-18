@@ -290,10 +290,22 @@ async def list_invoices(
     db: AsyncSession = Depends(get_db),
 ):
     """List invoices for the current user with optional status filter and pagination."""
+    # Resolve the Stripe customer id. Governance subscribers have it on
+    # governance_subscriptions, not on users — check both so refund/charge
+    # invoices render in Billing History regardless of which product they
+    # bought.
+    customer_id = user.stripe_customer_id or ""
+    if not customer_id:
+        gov_result = await db.execute(
+            select(GovernanceSubscription.stripe_customer_id)
+            .where(GovernanceSubscription.user_id == user.id)
+        )
+        customer_id = gov_result.scalar() or ""
+
     # Try Stripe first if customer exists and no filters applied
-    if user.stripe_customer_id and not status and offset == 0:
+    if customer_id and not status and offset == 0:
         try:
-            invoices = stripe_service.get_invoices(user.stripe_customer_id, limit=limit)
+            invoices = stripe_service.get_invoices(customer_id, limit=limit)
             return {"items": invoices, "total": len(invoices)}
         except Exception as e:
             logger.warning(f"Failed to fetch invoices from Stripe: {e}")
@@ -1135,8 +1147,10 @@ async def stripe_governance_webhook(request: Request):
                 await _handle_gov_checkout(db, data)
             elif event_type == "customer.subscription.updated":
                 await _handle_gov_sub_updated(db, data)
-            elif event_type == "customer.subscription.deleted":
+            elif event_type in ("customer.subscription.deleted", "customer.subscription.paused"):
                 await _handle_gov_sub_deleted(db, data)
+            elif event_type == "charge.refunded":
+                await _handle_gov_charge_refunded(db, data)
         except Exception as e:
             logger.error(f"Error handling governance webhook {event_type}: {e}", exc_info=True)
 
@@ -1228,6 +1242,60 @@ async def _handle_gov_sub_deleted(db: AsyncSession, subscription: dict):
     sub.updated_at = datetime.now(timezone.utc)
     await db.commit()
     logger.info(f"Governance subscription canceled: user={sub.user_id}")
+
+
+async def _handle_gov_charge_refunded(db: AsyncSession, charge: dict):
+    """charge.refunded — full refund revokes governance plan access immediately.
+
+    Policy: any refund downgrades the user to free and cancels the Stripe
+    subscription on our side. Partial refunds (amount_refunded < amount) are
+    treated the same — if Stripe refunded money, the user loses access. If
+    you want partial-refund leniency later, gate on ``charge.get("refunded")``
+    which is only ``True`` for full refunds.
+    """
+    customer_id = charge.get("customer", "")
+    if not customer_id:
+        logger.warning(f"charge.refunded with no customer: {charge.get('id')}")
+        return
+
+    result = await db.execute(
+        select(GovernanceSubscription).where(
+            GovernanceSubscription.stripe_customer_id == customer_id
+        )
+    )
+    sub = result.scalar_one_or_none()
+    if not sub:
+        logger.info(
+            f"charge.refunded for customer {customer_id} — no governance sub (non-governance refund)"
+        )
+        return
+
+    refund_amount_cents = charge.get("amount_refunded", 0)
+    logger.info(
+        f"Governance refund for user {sub.user_id}: "
+        f"${refund_amount_cents / 100:.2f} — downgrading to free"
+    )
+
+    # Also try to cancel the active Stripe subscription immediately so renewals
+    # don't fire after a refund. Safe if already canceled.
+    if sub.stripe_subscription_id and STRIPE_SECRET_KEY:
+        try:
+            import stripe
+            stripe.api_key = STRIPE_SECRET_KEY
+            stripe.Subscription.cancel(sub.stripe_subscription_id)
+        except Exception as e:
+            # Already canceled, already deleted, etc. — log and continue.
+            logger.info(f"Stripe cancel skipped for {sub.stripe_subscription_id}: {e}")
+
+    sub.plan = "free"
+    sub.status = "canceled"
+    sub.stripe_subscription_id = ""
+    sub.ai_system_limit = 3
+    sub.scope_limit = 1
+    sub.audit_retention_days = 30
+    sub.features = {}
+    sub.updated_at = datetime.now(timezone.utc)
+    await db.commit()
 
 
 # ── Governance subscription status ──

@@ -4,8 +4,13 @@ phases:
     commands:
       - echo Installing backend deps for smoke tests...
       - pip install --quiet -r backend/requirements.txt
+      - pip install --quiet pytest-asyncio
       - echo Running backend smoke tests...
-      - python -m pytest -q
+      - |
+        JWT_SECRET=codebuild-test-secret-not-used-at-runtime \
+        ENCRYPTION_KEY=$(python -c "import os; print(os.urandom(32).hex())") \
+        ANTHROPIC_API_KEY=sk-ant-ci-dummy \
+        python -m pytest -q
       - echo Logging in to Amazon ECR...
       - aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 744574782424.dkr.ecr.us-east-1.amazonaws.com
   build:

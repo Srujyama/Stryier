@@ -329,7 +329,7 @@ export default function WorkflowCanvas({ initialNodes, initialEdges, budgetLimit
         email_send: { emailTo: '', emailSubject: '', emailBody: '' },
         slack: { slackChannel: '', slackMessage: '' },
         database: { dbOperation: 'select', dbTable: '', dbQuery: '' },
-        google_sheets: { sheetId: '', sheetAction: 'read_rows', sheetRange: '' },
+        google_sheets: { sheetId: '', sheetAction: 'read_rows', sheetRange: '', sheetValues: '' },
         api_response: { statusCode: 200, responseBody: '' },
         output: { message: 'Workflow completed' },
         set_variable: { variableName: '', variableValue: '' },

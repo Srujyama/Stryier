@@ -20,6 +20,7 @@ from encryption import encrypt_value, decrypt_value
 from integrations_catalog import get_all_apps, get_app, get_categories, search_apps
 from pydantic import BaseModel
 from audit_helpers import audit_log
+from credential_validators import validate_credentials
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/integrations", tags=["integrations"])
@@ -182,6 +183,26 @@ async def connect_with_api_key(
     if not app_def:
         raise HTTPException(status_code=404, detail=f"App '{req.app_id}' not found")
 
+    # Webhook-style apps (e.g. Discord) store the webhook URL in metadata.webhook_url
+    # instead of an API key. Validate it here so bad values fail at connect time, not run time.
+    stored_metadata: dict = dict(req.metadata or {})
+    if app_def.auth_type == "webhook":
+        webhook_url = stored_metadata.get("webhook_url", "").strip()
+        if not webhook_url:
+            raise HTTPException(status_code=400, detail="metadata.webhook_url is required for webhook integrations")
+        if not (webhook_url.startswith("http://") or webhook_url.startswith("https://")):
+            raise HTTPException(status_code=400, detail="webhook_url must start with http:// or https://")
+    elif app_def.auth_type == "api_key":
+        if not req.api_key.strip():
+            raise HTTPException(status_code=400, detail="api_key is required")
+        # Probe the provider so bad keys fail here instead of at first workflow run.
+        # Unknown providers short-circuit to ok (see credential_validators.validate_credentials).
+        validation = await validate_credentials(req.app_id, req.api_key, stored_metadata)
+        if not validation.ok:
+            raise HTTPException(status_code=400, detail=validation.error or f"{app_def.name} rejected the API key.")
+        if validation.metadata:
+            stored_metadata.update(validation.metadata)
+
     result = await db.execute(
         select(Integration).where(Integration.user_id == user.id, Integration.provider == req.app_id)
     )
@@ -191,13 +212,13 @@ async def connect_with_api_key(
     if existing:
         existing.access_token_encrypted = encrypted_key
         existing.status = "connected"
-        existing.provider_metadata = req.metadata
+        existing.provider_metadata = stored_metadata
         existing.connected_at = datetime.now(timezone.utc)
     else:
         db.add(Integration(
             user_id=user.id, provider=req.app_id, status="connected",
             access_token_encrypted=encrypted_key, scopes="",
-            provider_metadata=req.metadata,
+            provider_metadata=stored_metadata,
         ))
 
     await db.commit()
@@ -442,3 +463,95 @@ async def disconnect_app(
     await audit_log(db, user.id, "integration_disconnect", "integration", app_id, {"app_id": app_id}, request)
     await db.commit()
     return {"status": "disconnected", "app_id": app_id}
+
+
+# ── Token-expiry warnings ──
+
+# How close to expiry we notify at. 7 days is the standard "heads-up" horizon:
+# long enough for a user to reauthorize on their own schedule, short enough that
+# the notification feels relevant.
+TOKEN_EXPIRY_WARN_DAYS = 7
+
+# Minimum gap between warning emails for the same integration. Without this, a
+# re-run of the background loop would hammer the same user every 6 hours for
+# the entire warning window.
+TOKEN_EXPIRY_NOTIFY_INTERVAL_DAYS = 3
+
+
+async def check_and_notify_expiring_tokens(db: AsyncSession) -> dict:
+    """Scan for connected OAuth tokens expiring within 7 days and email the
+    owner once every ``TOKEN_EXPIRY_NOTIFY_INTERVAL_DAYS`` days per integration.
+
+    Idempotence: the last notification timestamp is stored in
+    ``Integration.provider_metadata['expiry_notified_at']`` (ISO-8601 UTC).
+    Returns a small summary dict so the caller can log + tests can assert.
+    """
+    from email_service import render_and_send
+
+    now = datetime.now(timezone.utc)
+    warn_cutoff = now + timedelta(days=TOKEN_EXPIRY_WARN_DAYS)
+    min_interval = timedelta(days=TOKEN_EXPIRY_NOTIFY_INTERVAL_DAYS)
+
+    result = await db.execute(
+        select(Integration).where(
+            Integration.status == "connected",
+            Integration.token_expires_at.is_not(None),
+            Integration.token_expires_at <= warn_cutoff,
+            Integration.token_expires_at > now,
+        )
+    )
+    expiring = result.scalars().all()
+
+    sent = 0
+    skipped = 0
+    for integration in expiring:
+        meta = dict(integration.provider_metadata or {})
+        prev_iso = meta.get("expiry_notified_at")
+        if prev_iso:
+            try:
+                prev = datetime.fromisoformat(prev_iso)
+                if prev.tzinfo is None:
+                    prev = prev.replace(tzinfo=timezone.utc)
+                if now - prev < min_interval:
+                    skipped += 1
+                    continue
+            except ValueError:
+                # Corrupt timestamp — treat as if never notified.
+                pass
+
+        user_result = await db.execute(select(User).where(User.id == integration.user_id))
+        user = user_result.scalar_one_or_none()
+        if not user or not user.email:
+            skipped += 1
+            continue
+
+        app_def = get_app(integration.provider)
+        app_name = app_def.name if app_def else integration.provider
+        # SQLite returns naive datetimes even though we wrote UTC-aware values.
+        # Normalize before arithmetic so the subtraction doesn't crash.
+        expires_at = integration.token_expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        days_left = max(0, (expires_at - now).days)
+
+        subject = f"Your {app_name} connection expires in {days_left} day{'s' if days_left != 1 else ''}"
+        body = (
+            f"Your {app_name} connection on Stryda is set to expire on "
+            f"{expires_at.strftime('%B %d, %Y at %H:%M UTC')}.\n\n"
+            f"Workflows that use {app_name} will stop running after that. "
+            f"Reconnect from the Connections page to keep them going."
+        )
+
+        try:
+            await render_and_send(user.email, subject, body)
+            meta["expiry_notified_at"] = now.isoformat()
+            integration.provider_metadata = meta
+            sent += 1
+        except Exception as e:
+            logger.error(f"Failed to send expiry warning for {integration.provider} to {user.email}: {e}")
+            skipped += 1
+
+    if sent:
+        await db.commit()
+
+    return {"checked": len(expiring), "sent": sent, "skipped": skipped}

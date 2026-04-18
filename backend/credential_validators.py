@@ -321,6 +321,183 @@ async def validate_gumloop(access_token: str, config: dict) -> ValidationResult:
     )
 
 
+# ── OpenAI ──────────────────────────────────────────────────────────────────
+
+
+async def validate_openai(access_token: str, config: dict) -> ValidationResult:
+    """GET /v1/models — cheapest auth-verify call, and confirms the key has at
+    least model-list scope (which every real key does)."""
+    if not access_token:
+        return ValidationResult(ok=False, error="OpenAI API key is required.")
+    try:
+        async with httpx.AsyncClient(timeout=VALIDATE_TIMEOUT) as client:
+            resp = await client.get(
+                "https://api.openai.com/v1/models",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        logger.warning("OpenAI validation unreachable: %s", e)
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code in (401, 403):
+        return ValidationResult(ok=False, error="OpenAI rejected the API key. Verify it at platform.openai.com/api-keys.")
+    if resp.status_code >= 500:
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code >= 400:
+        return ValidationResult(ok=False, error=f"OpenAI returned {resp.status_code}.")
+    return ValidationResult(ok=True)
+
+
+# ── Anthropic ───────────────────────────────────────────────────────────────
+
+
+async def validate_anthropic(access_token: str, config: dict) -> ValidationResult:
+    """GET /v1/models requires the x-api-key header and anthropic-version."""
+    if not access_token:
+        return ValidationResult(ok=False, error="Anthropic API key is required.")
+    try:
+        async with httpx.AsyncClient(timeout=VALIDATE_TIMEOUT) as client:
+            resp = await client.get(
+                "https://api.anthropic.com/v1/models",
+                headers={"x-api-key": access_token, "anthropic-version": "2023-06-01"},
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        logger.warning("Anthropic validation unreachable: %s", e)
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code in (401, 403):
+        return ValidationResult(ok=False, error="Anthropic rejected the API key. Verify it at console.anthropic.com/settings/keys.")
+    if resp.status_code >= 500:
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code >= 400:
+        return ValidationResult(ok=False, error=f"Anthropic returned {resp.status_code}.")
+    return ValidationResult(ok=True)
+
+
+# ── Stripe ──────────────────────────────────────────────────────────────────
+
+
+async def validate_stripe(access_token: str, config: dict) -> ValidationResult:
+    """Stripe uses HTTP Basic with the secret key as the username. /v1/account
+    is a free, idempotent read that also tells us if it's test or live mode."""
+    if not access_token:
+        return ValidationResult(ok=False, error="Stripe secret key is required.")
+    if not (access_token.startswith("sk_test_") or access_token.startswith("sk_live_") or access_token.startswith("rk_")):
+        return ValidationResult(ok=False, error="This doesn't look like a Stripe secret key (should start with sk_test_ or sk_live_).")
+    try:
+        async with httpx.AsyncClient(timeout=VALIDATE_TIMEOUT) as client:
+            resp = await client.get(
+                "https://api.stripe.com/v1/account",
+                auth=(access_token, ""),
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        logger.warning("Stripe validation unreachable: %s", e)
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code in (401, 403):
+        return ValidationResult(ok=False, error="Stripe rejected the key. Use a secret key from dashboard.stripe.com/apikeys.")
+    if resp.status_code >= 500:
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code >= 400:
+        return ValidationResult(ok=False, error=f"Stripe returned {resp.status_code}.")
+    meta: dict = {"mode": "live" if access_token.startswith("sk_live_") else "test"}
+    try:
+        data = resp.json()
+        if isinstance(data, dict):
+            meta["account_id"] = data.get("id")
+            meta["country"] = data.get("country")
+    except ValueError:
+        pass
+    return ValidationResult(ok=True, metadata=meta)
+
+
+# ── SendGrid ────────────────────────────────────────────────────────────────
+
+
+async def validate_sendgrid(access_token: str, config: dict) -> ValidationResult:
+    """GET /v3/scopes proves the key is valid and shows what permissions it has."""
+    if not access_token:
+        return ValidationResult(ok=False, error="SendGrid API key is required.")
+    try:
+        async with httpx.AsyncClient(timeout=VALIDATE_TIMEOUT) as client:
+            resp = await client.get(
+                "https://api.sendgrid.com/v3/scopes",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        logger.warning("SendGrid validation unreachable: %s", e)
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code in (401, 403):
+        return ValidationResult(ok=False, error="SendGrid rejected the API key. Verify it at app.sendgrid.com/settings/api_keys.")
+    if resp.status_code >= 500:
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code >= 400:
+        return ValidationResult(ok=False, error=f"SendGrid returned {resp.status_code}.")
+    return ValidationResult(ok=True)
+
+
+# ── Twilio ──────────────────────────────────────────────────────────────────
+
+
+async def validate_twilio(access_token: str, config: dict) -> ValidationResult:
+    """Twilio uses Basic auth with AccountSID:AuthToken. We expect the user to
+    paste ``AC.../AUTH`` (SID and auth token separated by a slash)."""
+    if not access_token:
+        return ValidationResult(ok=False, error="Twilio credentials are required (paste as AccountSID/AuthToken).")
+    if "/" not in access_token:
+        return ValidationResult(ok=False, error="Twilio requires both Account SID and Auth Token. Paste as 'ACxxx/your_auth_token'.")
+    sid, _, token = access_token.partition("/")
+    if not sid.startswith("AC") or not token:
+        return ValidationResult(ok=False, error="Expected 'ACxxx/auth_token' — Account SID starts with AC.")
+    try:
+        async with httpx.AsyncClient(timeout=VALIDATE_TIMEOUT) as client:
+            resp = await client.get(
+                f"https://api.twilio.com/2010-04-01/Accounts/{sid}.json",
+                auth=(sid, token),
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        logger.warning("Twilio validation unreachable: %s", e)
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code in (401, 403):
+        return ValidationResult(ok=False, error="Twilio rejected the credentials. Check your Account SID and Auth Token at console.twilio.com.")
+    if resp.status_code == 404:
+        return ValidationResult(ok=False, error=f"Twilio could not find account {sid}. Check the Account SID.")
+    if resp.status_code >= 500:
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code >= 400:
+        return ValidationResult(ok=False, error=f"Twilio returned {resp.status_code}.")
+    return ValidationResult(ok=True, metadata={"account_sid": sid})
+
+
+# ── Monday.com ──────────────────────────────────────────────────────────────
+
+
+async def validate_monday(access_token: str, config: dict) -> ValidationResult:
+    """GraphQL `query { me { id } }` is monday.com's cheapest auth probe."""
+    if not access_token:
+        return ValidationResult(ok=False, error="Monday.com API token is required.")
+    try:
+        async with httpx.AsyncClient(timeout=VALIDATE_TIMEOUT) as client:
+            resp = await client.post(
+                "https://api.monday.com/v2",
+                headers={"Authorization": access_token, "Content-Type": "application/json"},
+                json={"query": "{ me { id name } }"},
+            )
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+        logger.warning("Monday validation unreachable: %s", e)
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code in (401, 403):
+        return ValidationResult(ok=False, error="Monday.com rejected the token. Get one from monday.com → your avatar → Administration → API.")
+    if resp.status_code >= 500:
+        return ValidationResult(ok=True, provider_unreachable=True)
+    if resp.status_code >= 400:
+        return ValidationResult(ok=False, error=f"Monday.com returned {resp.status_code}.")
+    try:
+        data = resp.json()
+        if isinstance(data, dict) and data.get("errors"):
+            return ValidationResult(ok=False, error=f"Monday.com rejected the token: {data['errors'][0].get('message', 'unknown error')}.")
+    except ValueError:
+        pass
+    return ValidationResult(ok=True)
+
+
 # ── Dispatcher ──────────────────────────────────────────────────────────────
 
 
@@ -330,6 +507,13 @@ _VALIDATORS = {
     "n8n": validate_n8n,
     "elevenlabs": validate_elevenlabs,
     "gumloop": validate_gumloop,
+    # API-key integrations from the public catalog:
+    "openai_app": validate_openai,
+    "anthropic_app": validate_anthropic,
+    "stripe": validate_stripe,
+    "sendgrid": validate_sendgrid,
+    "twilio": validate_twilio,
+    "monday_com": validate_monday,
 }
 
 

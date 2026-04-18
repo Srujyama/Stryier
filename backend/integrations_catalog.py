@@ -96,26 +96,15 @@ APP_CATALOG: list[AppDefinition] = [
         ],
     ),
     AppDefinition(
-        id="discord", name="Discord", description="Send messages, manage servers, create channels",
+        id="discord", name="Discord", description="Post messages to a channel via an incoming webhook",
         category="Communication", icon_url="https://cdn.simpleicons.org/discord", color="#5865F2",
-        auth_type="oauth2", is_popular=True, is_available=True,
-        api_key_url="https://discord.com/developers/applications",
-        oauth_authorize_url="https://discord.com/api/oauth2/authorize",
-        oauth_token_url="https://discord.com/api/oauth2/token",
-        oauth_scopes=["bot", "guilds"],
+        auth_type="webhook", is_popular=True, is_available=True,
+        api_key_url="https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks",
         base_url="https://discord.com/api/v10",
         actions=[
-            AppAction(key="send_message", label="Send Message", description="Send a message to a channel",
-                endpoint="/channels/{channel_id}/messages", method="POST", fields=[
-                    ActionField(key="channel_id", label="Channel ID", description="The Discord channel ID"),
+            AppAction(key="send_message", label="Send Message", description="Post a message to the connected webhook's channel",
+                endpoint="", method="POST", fields=[
                     ActionField(key="content", label="Message Content", type="text", description="The message text"),
-                ]),
-            AppAction(key="create_channel", label="Create Channel", description="Create a new channel in a server",
-                endpoint="/guilds/{guild_id}/channels", method="POST", fields=[
-                    ActionField(key="guild_id", label="Server ID", description="The Discord server (guild) ID"),
-                    ActionField(key="name", label="Channel Name", description="Name for the new channel"),
-                    ActionField(key="type", label="Channel Type", type="select", required=False, default="0",
-                        options=["0:Text", "2:Voice"], description="Type of channel"),
                 ]),
         ],
     ),
