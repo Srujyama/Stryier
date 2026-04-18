@@ -10,6 +10,20 @@ logger = logging.getLogger(__name__)
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "Stryda <noreply@stryda.ai>")
 
+# Default HTML shell used by render_and_send() when callers pass plain title/body.
+_DEFAULT_HTML_SHELL = """
+<div style="font-family: -apple-system, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+    <h2 style="color: #3b82f6; margin-bottom: 16px;">{subject}</h2>
+    <p style="color: #52525b; line-height: 1.7; font-size: 15px;">{body}</p>
+    <p style="margin-top: 24px;">
+        <a href="https://stryda.ai/dashboard" style="background: #3b82f6; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 500;">
+            Open Stryda
+        </a>
+    </p>
+    <p style="margin-top: 32px; font-size: 12px; color: #9ca3af;">Stryda - AI Governance Platform</p>
+</div>
+"""
+
 
 def render_template(template_body: str, variables: dict[str, str]) -> str:
     """Replace {{variable}} placeholders in a template string with provided values.
@@ -80,3 +94,36 @@ async def send_email_resend(
     except Exception as e:
         logger.error(f"Failed to send email via Resend: {e}", exc_info=True)
         return {"error": str(e)}
+
+
+async def render_and_send(
+    to: str | list[str],
+    subject: str,
+    body: str,
+    *,
+    html: str | None = None,
+    variables: dict[str, str] | None = None,
+    subject_prefix: str = "[Stryda] ",
+) -> dict:
+    """Render a template and send via Resend in one call.
+
+    If ``html`` is provided, it is rendered with ``variables`` via ``render_template``.
+    Otherwise a default notification HTML shell is wrapped around ``subject`` + ``body``.
+    ``body`` is always passed as the plain-text alternative.
+    """
+    recipients = [to] if isinstance(to, str) else list(to)
+    if variables:
+        subject = render_template(subject, variables)
+        body = render_template(body, variables)
+        if html:
+            html = render_template(html, variables)
+
+    if not html:
+        html = _DEFAULT_HTML_SHELL.format(subject=subject, body=body)
+
+    return await send_email_resend(
+        to=recipients,
+        subject=f"{subject_prefix}{subject}",
+        html=html,
+        text=body,
+    )
