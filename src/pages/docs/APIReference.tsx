@@ -1022,12 +1022,13 @@ export default function APIReference() {
           </div>
           <div className="divide-y divide-border">
             {[
-              { name: 'stryda_run_workflow', desc: 'Trigger a workflow run with input data' },
-              { name: 'stryda_search_memory', desc: 'Search memories by keyword or semantic query' },
-              { name: 'stryda_create_memory', desc: 'Create a new memory entry' },
-              { name: 'stryda_ai_chat', desc: 'Direct AI model access with memory injection' },
-              { name: 'stryda_run_agent', desc: 'Trigger an autonomous agent run' },
-              { name: 'stryda_list_integrations', desc: 'List available integrations and status' },
+              { name: 'comms.send_slack_message', desc: 'Post a message to a Slack channel or DM' },
+              { name: 'comms.send_email',         desc: 'Send an email via the connected Gmail account' },
+              { name: 'crm.create_contact',       desc: 'Create a HubSpot contact' },
+              { name: 'payments.create_refund',   desc: 'Issue a Stripe refund (always requires human approval)' },
+              { name: 'workflow.zapier_action',   desc: 'Trigger a Zap on a connected Zapier account' },
+              { name: 'workflow.n8n_trigger',     desc: 'Trigger an n8n workflow' },
+              { name: 'workflow.make_scenario',   desc: 'Run a Make scenario' },
             ].map((tool) => (
               <div key={tool.name} className="px-5 py-3 flex items-center gap-3">
                 <code className="text-xs font-mono text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded">{tool.name}</code>

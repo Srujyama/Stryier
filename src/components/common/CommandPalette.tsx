@@ -31,7 +31,7 @@ const COMMANDS: CommandItem[] = [
   { id: 'data', label: 'Data Explorer', description: 'Multi-source browser', icon: Database, path: '/data-explorer', section: 'Data', keywords: ['explore', 'query'] },
   { id: 'costs', label: 'Costs', description: 'Budget & spend analytics', icon: DollarSign, path: '/costs', section: 'Data', keywords: ['budget', 'spend', 'money'] },
   { id: 'memory', label: 'Memory', description: 'Knowledge base', icon: FileSearch, path: '/memory', section: 'Data', keywords: ['knowledge', 'search'] },
-  { id: 'platforms', label: 'Platforms', description: 'Connect integrations', icon: Plug, path: '/connections/setup', section: 'Connect', keywords: ['zapier', 'n8n', 'make', 'connect'] },
+  { id: 'platforms', label: 'Platforms', description: 'Connect integrations', icon: Plug, path: '/onboarding', section: 'Connect', keywords: ['zapier', 'n8n', 'make', 'connect'] },
   { id: 'register', label: 'Register Agent', description: 'Add new agent', icon: Globe, path: '/agents/new', section: 'Connect', keywords: ['add', 'new', 'agent'] },
   { id: 'settings', label: 'Settings', description: 'User & workspace', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },
   { id: 'billing', label: 'Billing', description: 'Plans & billing', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
