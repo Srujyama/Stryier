@@ -13,15 +13,24 @@ from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
+
+# ── Structured JSON logging (must be installed before anything logs) ──
+from logging_config import configure_logging
+configure_logging()
 
 # ── Sentry error tracking ──
 from config import SENTRY_DSN
 if SENTRY_DSN:
     import sentry_sdk
+
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         traces_sample_rate=0.1,
         profiles_sample_rate=0.1,
+        # Sentry's Python integration auto-captures unhandled exceptions from
+        # the FastAPI app and any logging record at ERROR+ as breadcrumbs.
+        send_default_pii=False,
         environment="production" if os.getenv("PRODUCTION") or os.getenv("FLY_APP_NAME") else "development",
     )
     logging.getLogger(__name__).info("Sentry initialized")
@@ -39,8 +48,17 @@ from routes_webhooks import router as webhooks_router
 from routes_teams import router as teams_router
 from routes_secrets import router as secrets_router
 from routes_agents import router as agents_router  # Used by governance agent registration
-from routes_billing import router as billing_router
-from routes_audit import router as audit_router
+from routes_billing import (
+    router as billing_router,
+    gov_router as gov_billing_router,
+    agency_router,
+)
+from routes_audit import (
+    router as audit_router,
+    reports_router as audit_report_router,
+    dashboard_router as governance_dashboard_router,
+    anomalies_router as anomaly_router,
+)
 from routes_public_api import router as public_api_router
 from routes_admin import router as admin_router
 from routes_files import router as files_router
@@ -48,20 +66,16 @@ from routes_policies import router as policies_router
 from routes_compliance import router as compliance_router
 from routes_risk import router as risk_router
 from routes_registry import router as registry_router
-from routes_governance_dashboard import router as governance_dashboard_router
 from routes_webhook_governance import router as webhook_governance_router
 from routes_scopes import router as scopes_router
 from routes_escalations import router as escalations_router
 from routes_ledger import router as ledger_router
 from routes_platform_connectors import router as platform_connectors_router
-from routes_audit_report import router as audit_report_router
 from routes_slack import router as slack_router
-from routes_stripe_governance import router as gov_billing_router, agency_router, setup_router as gov_setup_router
 from routes_byok import router as byok_router
 from routes_evidence import router as evidence_router
 from routes_discovery import router as discovery_router
 from routes_semantic_search import router as semantic_search_router
-from routes_anomaly import router as anomaly_router
 from routes_policy_packs import router as policy_packs_router
 from routes_data_lake import router as data_lake_router
 from routes_integrations import router as integrations_router
@@ -309,6 +323,47 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ── Observability + safety middlewares ──────────────────────────────────────
+# Order matters: Starlette wraps the last-added middleware *innermost*, so the
+# correlation-ID middleware is added **last** to ensure it runs **first** per
+# request. Rate-limit sits above metrics so a 429 is still metered.
+from metrics import MetricsMiddleware
+from rate_limit import GlobalRateLimitMiddleware
+from logging_middleware import CorrelationIdMiddleware
+
+app.add_middleware(MetricsMiddleware)
+app.add_middleware(GlobalRateLimitMiddleware)
+app.add_middleware(CorrelationIdMiddleware)
+
+# ── Custom exception handler: convert StrydaError → consistent JSON shape ──
+from exceptions import StrydaError
+
+
+@app.exception_handler(StrydaError)
+async def _stryda_error_handler(request: Request, exc: StrydaError) -> JSONResponse:
+    # Log with traceback for server-side debugging; structured logger attaches
+    # correlation ID + user ID automatically.
+    logger.warning(
+        "stryda_error code=%s action=%s details=%s",
+        exc.code, exc.action or "-", exc.details,
+    )
+    from metrics import record_error
+    record_error(exc.code)
+    return JSONResponse({"error": exc.to_dict()}, status_code=exc.status_code)
+
+
+# ── /health + /metrics (loadbalancer + Prometheus targets) ──
+from health import router as health_router
+from metrics import metrics_endpoint
+
+app.include_router(health_router)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def _metrics_scrape():
+    return await metrics_endpoint()
+
+
 # ── Active API routes ──
 app.include_router(auth_router)
 app.include_router(approvals_router)
@@ -340,7 +395,9 @@ app.include_router(audit_report_router)
 app.include_router(slack_router)
 app.include_router(gov_billing_router)
 app.include_router(agency_router)
-app.include_router(gov_setup_router)
+# Note: /api/governance/connections/setup/{platform} is owned by
+# platform_connectors_router (registered above). The legacy gov_setup_router
+# was a duplicate and has been removed.
 app.include_router(byok_router)
 app.include_router(evidence_router)
 app.include_router(discovery_router)
