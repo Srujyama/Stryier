@@ -1,0 +1,128 @@
+name: CI
+
+# Gate every PR + push to main on the same four checks: backend tests, JS
+# lint + typecheck, Python static-security scan, and a production npm audit.
+# Each check is its own job so a red step is obvious in the PR summary.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  # Cancel in-flight runs when new commits land on the same ref — saves minutes
+  # and avoids stale green checks overwriting a failing newer run.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: backend · pytest + coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-cov pytest-asyncio
+
+      - name: Run pytest with coverage
+        env:
+          # Tests run without external creds — services should mock/skip.
+          JWT_SECRET: ci-test-secret
+          ENCRYPTION_KEY: ci-test-encryption-key
+          ANTHROPIC_API_KEY: ci-test-key
+        run: |
+          pytest tests/ \
+            --cov=. \
+            --cov-report=xml \
+            --cov-report=term \
+            --maxfail=5
+
+      - name: Upload coverage to Codecov
+        # Skips cleanly when the repo secret isn't configured — fork PRs and
+        # new clones get green CI without requiring a Codecov account.
+        if: ${{ env.CODECOV_TOKEN != '' }}
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: backend/coverage.xml
+          flags: backend
+          fail_ci_if_error: false
+
+  frontend-lint-typecheck:
+    name: frontend · eslint + tsc
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc -b
+
+  backend-security:
+    name: backend · bandit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install bandit
+        run: python -m pip install bandit
+
+      - name: Run bandit (HIGH severity only)
+        # -ll restricts to HIGH severity; lower findings are informational.
+        run: bandit -r backend/ -ll
+
+  frontend-audit:
+    name: frontend · npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Audit (high severity, production deps only)
+        run: npm audit --production --audit-level=high
