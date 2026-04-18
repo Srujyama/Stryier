@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
-import type { SpendSummary } from '../../api/client';
+import type { SpendSummary } from '../../api/types';
 
 interface BudgetAlertProps {
   spend: SpendSummary;

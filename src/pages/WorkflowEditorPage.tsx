@@ -9,7 +9,7 @@ import {
   RotateCcw, GitCompare, ChevronDown,
 } from 'lucide-react';
 import { useApi } from '../api/useApi';
-import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge, EnforcementAction } from '../api/client';
+import type { WorkflowOut, RunOut, CanvasNode, CanvasEdge, EnforcementAction } from '../api/types';
 import { LogoIcon } from '../components/common/Logo';
 import { WorkflowDeployPanel } from '../components/common/IntegrationSnippets';
 import WorkflowCanvas from '../components/workflow/WorkflowCanvas';

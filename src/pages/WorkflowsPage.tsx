@@ -5,7 +5,7 @@ import AICopilot from '../components/workflow/AICopilot';
 import { guardDemo } from '../lib/demoGuard';
 import AiKeyGate from '../components/common/AiKeyGate';
 import { useApi } from '../api/useApi';
-import type { WorkflowOut } from '../api/client';
+import type { WorkflowOut } from '../api/types';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';

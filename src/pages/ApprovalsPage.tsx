@@ -30,7 +30,7 @@ import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
-import type { ApprovalOut } from '../api/client';
+import type { ApprovalOut } from '../api/types';
 import { authedFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';

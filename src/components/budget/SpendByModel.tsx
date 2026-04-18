@@ -1,5 +1,5 @@
 import { DollarSign } from 'lucide-react';
-import type { SpendSummary } from '../../api/client';
+import type { SpendSummary } from '../../api/types';
 
 interface SpendByModelProps {
   perModel: SpendSummary['per_model'];

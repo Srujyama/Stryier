@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookTemplate, GitBranch, Shield, Bot, Copy, Loader2, MessageSquare, Cpu, Table2, FileText, Search, Zap, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowUpDown, Download, AlertCircle, RefreshCw } from 'lucide-react';
 import { useApi } from '../api/useApi';
-import type { TemplateOut } from '../api/client';
+import type { TemplateOut } from '../api/types';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
