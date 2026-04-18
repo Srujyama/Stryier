@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Bot, Check, ChevronRight, Copy, Loader2, Mail, MessageSquare,
   CreditCard, Users, Shield, Terminal, Plus, Trash2, RefreshCw, ArrowLeft,
-  AlertTriangle, Sparkles, Zap,
+  Sparkles, Zap,
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
@@ -19,9 +19,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 //   2. Connect your tools  (OAuth native integrations: Slack, Gmail, Stripe, HubSpot; or a workflow platform fallback)
 //   3. Set your rules      (preview of the namespaced tool catalog + risk / approval labels)
 //
-// Deliberately does NOT ask for a Zapier API key on the main path. The
-// legacy "paste platform API key" UX still exists under /connections/setup
-// but is now surfaced only as an advanced/legacy option.
+// Deliberately does NOT ask for a Zapier API key. The old
+// "paste platform API key" UX has been removed — users who want to retrofit
+// an existing Zap connect Zapier as an OAuth tool in step 2 (and call it
+// via ``workflow.zapier_action`` from their MCP client).
 
 type AgentKind = 'claude_desktop' | 'cursor' | 'custom' | 'other';
 
@@ -285,10 +286,7 @@ export default function OnboardingPage() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between mt-5">
-                  <Button variant="outline" onClick={() => navigate('/connections/setup')}>
-                    <ArrowLeft size={14} className="mr-2" />Use legacy platform setup
-                  </Button>
+                <div className="flex items-center justify-end mt-5">
                   <Button onClick={handleRegister} disabled={creating || !agentName.trim()}>
                     {creating ? <Loader2 size={14} className="animate-spin mr-2" /> : <Plus size={14} className="mr-2" />}
                     Generate bearer token
@@ -442,23 +440,6 @@ export default function OnboardingPage() {
                     </div>
                   );
                 })}
-              </div>
-
-              <div className="mt-6 p-4 rounded-md bg-muted/30 border border-dashed border-border">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle size={16} className="text-amber-600 mt-0.5" />
-                  <div>
-                    <div className="text-sm font-medium">Have a Zapier / n8n / Make workflow?</div>
-                    <p className="text-xs text-muted-foreground mb-2">
-                      MCP is the recommended setup for AI agents. If you're retrofitting an existing
-                      workflow and can't switch to native yet, you can still wire it in from the legacy
-                      platform setup — but no API key paste is required on the main path anymore.
-                    </p>
-                    <Button size="sm" variant="outline" onClick={() => navigate('/connections/setup')}>
-                      Open legacy workflow setup
-                    </Button>
-                  </div>
-                </div>
               </div>
 
               <div className="flex items-center justify-between mt-6">

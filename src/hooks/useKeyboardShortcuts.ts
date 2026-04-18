@@ -45,7 +45,7 @@ export function useKeyboardShortcuts() {
           k: '/risk',
           e: '/data-explorer',
           n: '/agents/new',
-          f: '/connections/setup',
+          f: '/onboarding',
         };
 
         if (routes[key]) {
