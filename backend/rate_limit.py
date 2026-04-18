@@ -131,7 +131,7 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
     WINDOW_S = 60
 
     _EXEMPT_PREFIXES = ("/assets/", "/favicon")
-    _EXEMPT_EXACT = {"/health", "/metrics"}
+    _EXEMPT_EXACT = {"/health", "/metrics", "/api/health"}
 
     async def dispatch(self, request: Request, call_next) -> Response:
         path = request.url.path
