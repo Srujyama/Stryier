@@ -64,7 +64,14 @@ class ResolvedBudget:
 
 
 async def get_or_create_account_budget(db: AsyncSession, user_id: str) -> Budget:
-    """Return the account-scope Budget for ``user_id``; create one if missing."""
+    """Return the account-scope Budget for ``user_id``; create one if missing.
+
+    Two concurrent requests for the same user can both miss the initial SELECT and
+    race to INSERT the same ``account-<user_id>`` row. We catch the resulting
+    UNIQUE violation and re-SELECT so the loser returns the winner's row.
+    """
+    from sqlalchemy.exc import IntegrityError
+
     result = await db.execute(
         select(Budget).where(Budget.user_id == user_id, Budget.scope == "account")
     )
@@ -83,8 +90,15 @@ async def get_or_create_account_budget(db: AsyncSession, user_id: str) -> Budget
         reset_cadence="monthly",
     )
     db.add(row)
-    await db.flush()
-    return row
+    try:
+        await db.flush()
+        return row
+    except IntegrityError:
+        await db.rollback()
+        result = await db.execute(
+            select(Budget).where(Budget.user_id == user_id, Budget.scope == "account")
+        )
+        return result.scalar_one()
 
 
 async def get_workflow_budget(db: AsyncSession, user_id: str, workflow_id: str) -> Budget | None:

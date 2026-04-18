@@ -425,6 +425,12 @@ async def cancel_addon(
 @router.post("/webhook")
 async def stripe_webhook(request: Request):
     """Handle Stripe webhook events. No auth — verified by Stripe signature."""
+    # Stripe endpoint for this path is not registered in prod — governance webhook at
+    # /api/governance/billing/webhook owns all subscription events. Return 410 instead of 500
+    # if a stale Stripe endpoint or misconfigured client hits this URL.
+    if not STRIPE_WEBHOOK_SECRET:
+        raise HTTPException(status_code=410, detail="Webhook endpoint retired; use /api/governance/billing/webhook")
+
     try:
         content_length = int(request.headers.get("content-length", 0))
     except (ValueError, TypeError):
@@ -434,10 +440,6 @@ async def stripe_webhook(request: Request):
 
     payload = await request.body()
     sig_header = request.headers.get("stripe-signature", "")
-
-    if not STRIPE_WEBHOOK_SECRET:
-        logger.error("STRIPE_WEBHOOK_SECRET is not set — cannot verify webhooks")
-        raise HTTPException(status_code=500, detail="Webhook secret not configured.")
 
     logger.info(f"Webhook received: sig={sig_header[:20]}..., payload_len={len(payload)}")
 
