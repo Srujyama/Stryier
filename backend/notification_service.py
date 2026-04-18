@@ -1,15 +1,103 @@
-"""Notification service — multi-channel dispatch (email, Slack, webhook, SMS)."""
+"""Notification service — unified dispatcher for in-app, email, Slack, webhook, SMS, push."""
 
 import logging
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from models import (
-    Notification, NotificationChannel, NotificationRule, new_id, utcnow,
+    Notification, NotificationChannel, NotificationRule, User, new_id, utcnow,
 )
-from email_service import send_email_resend, render_template
+from email_service import send_email_resend, render_and_send, render_template
+import config
 
 logger = logging.getLogger(__name__)
+
+
+# ── Direct in-app notification (with best-effort Slack + email fan-out) ─────
+# Previously lived in notifications.py. Consolidated here so there is exactly
+# one dispatcher for the whole app.
+
+_EMAILED_TYPES = {"approval_required", "budget_alert", "run_completed"}
+
+
+async def create_notification(
+    db: AsyncSession,
+    user_id: str,
+    type: str,
+    title: str,
+    body: str = "",
+    link: str = "",
+    metadata: dict | None = None,
+) -> Notification:
+    """Create an in-app notification and best-effort fan out to Slack + email.
+
+    Used by engine/team-invite flows that emit one-off alerts. Failures on the
+    outbound channels are logged and recorded as secondary ``notification_failure``
+    rows so the user sees delivery problems in-app.
+    """
+    notif = Notification(
+        user_id=user_id,
+        type=type,
+        title=title,
+        body=body,
+        link=link,
+        extra_metadata=metadata or {},
+    )
+    db.add(notif)
+    await db.flush()
+
+    # Slack fan-out
+    if config.SLACK_WEBHOOK_URL:
+        try:
+            await _send_slack_webhook(config.SLACK_WEBHOOK_URL, title, body, link)
+        except Exception as e:
+            logger.error(f"Slack notification failed for user {user_id}: {e}", exc_info=True)
+            await _record_failure(db, user_id, type, "slack", title, str(e))
+
+    # Email fan-out (only for high-signal types, via Resend)
+    if config.RESEND_API_KEY and type in _EMAILED_TYPES:
+        try:
+            result = await db.execute(select(User).where(User.id == user_id))
+            user = result.scalar_one_or_none()
+            if user and user.email and not user.email.endswith("@stryda.app"):
+                await render_and_send(user.email, title, body)
+        except Exception as e:
+            logger.error(f"Email notification failed for user {user_id}: {e}", exc_info=True)
+            await _record_failure(db, user_id, type, "email", title, str(e))
+
+    return notif
+
+
+async def _send_slack_webhook(webhook_url: str, title: str, body: str, link: str = "") -> None:
+    """POST a formatted message to a Slack incoming webhook URL."""
+    text = f"*{title}*\n{body}"
+    if link:
+        text += f"\n<{link}|View in Stryda>"
+    async with httpx.AsyncClient(timeout=10) as client:
+        await client.post(webhook_url, json={"text": text})
+
+
+async def _record_failure(
+    db: AsyncSession,
+    user_id: str,
+    original_type: str,
+    channel: str,
+    original_title: str,
+    error: str,
+) -> None:
+    """Insert an in-app notification describing a delivery failure."""
+    try:
+        fail_notif = Notification(
+            user_id=user_id,
+            type="notification_failure",
+            title=f"{channel.title()} notification delivery failed",
+            body=f"Could not deliver: {original_title}. Check {channel} configuration.",
+            extra_metadata={"original_type": original_type, "channel": channel, "error": error},
+        )
+        db.add(fail_notif)
+        await db.flush()
+    except Exception:
+        logger.error("Failed to create failure notification record", exc_info=True)
 
 
 async def send_notification(
