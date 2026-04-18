@@ -26,6 +26,12 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      // @sentry/react is an optional runtime dep. ErrorBoundary imports it
+      // dynamically inside a .catch() so the boundary works whether or not
+      // Sentry is installed in a given build. Marking it external stops the
+      // bundler from trying to resolve it at build time — at runtime the
+      // dynamic import rejects and the .catch() no-ops.
+      external: ['@sentry/react'],
       output: {
         manualChunks(id) {
           // Bundle all lucide-react icons into a single chunk

@@ -129,22 +129,51 @@ async def _clean_db():
 
 @pytest.fixture(autouse=True)
 def _reset_rate_limit():
-    """Session 4 wired ``GlobalRateLimitMiddleware`` into main.py, which
-    holds per-IP counters in a module-level dict. Without resetting it
-    between tests, earlier tests exhaust the budget and later ones see
-    429s from what should be a fresh app. Safe no-op if the module is
-    renamed in a future consolidation pass."""
+    """Reset every in-process rate limiter between tests.
+
+    Two separate module-level dicts drive rate limiting:
+      * ``rate_limit._buckets`` — ``GlobalRateLimitMiddleware`` (per-IP / per-user)
+        plus every ``Depends(rate_limit(...))`` on routes.
+      * ``main._client_error_buckets`` — the ``/api/client-errors`` ingress.
+
+    We also raise the global IP cap for the duration of a test. Some tests
+    (``test_every_protected_route_rejects_no_auth``) iterate hundreds of
+    routes from the same ``TestClient`` — all sharing ``testclient`` as the
+    client IP — and would otherwise trip the 100/min cap on themselves.
+    The rate-limit-specific tests still set their own lower bounds to
+    exercise the cap behaviour explicitly.
+
+    Safe no-op if either module is renamed in a future consolidation pass."""
     try:
         import rate_limit
     except Exception:
-        yield
-        return
+        rate_limit = None  # type: ignore[assignment]
 
-    for attr in ("_buckets", "_counters", "_store"):
-        obj = getattr(rate_limit, attr, None)
-        if isinstance(obj, dict):
-            obj.clear()
-    yield
+    original_ip_limit: int | None = None
+    if rate_limit is not None:
+        for attr in ("_buckets", "_counters", "_store"):
+            obj = getattr(rate_limit, attr, None)
+            if isinstance(obj, dict):
+                obj.clear()
+
+        mw = getattr(rate_limit, "GlobalRateLimitMiddleware", None)
+        if mw is not None:
+            original_ip_limit = mw.IP_LIMIT
+            mw.IP_LIMIT = 100_000
+
+    try:
+        import main as _main
+        cb = getattr(_main, "_client_error_buckets", None)
+        if isinstance(cb, dict):
+            cb.clear()
+    except Exception:
+        pass
+
+    try:
+        yield
+    finally:
+        if rate_limit is not None and original_ip_limit is not None:
+            rate_limit.GlobalRateLimitMiddleware.IP_LIMIT = original_ip_limit
 
 
 # ── DB session ────────────────────────────────────────────────────────
