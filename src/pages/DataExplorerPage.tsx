@@ -214,6 +214,15 @@ export default function DataExplorerPage() {
     setSearchParams(prev => { prev.set('source', s); return prev; });
   };
 
+  // Keep source state in sync with ?source= query param so StatCard <Link>
+  // clicks (which update the URL but not local state) actually switch tabs.
+  useEffect(() => {
+    const urlSource = searchParams.get('source') as DataSource | null;
+    if (urlSource && DATA_SOURCES.some(s => s.id === urlSource) && urlSource !== source) {
+      setSource(urlSource);
+    }
+  }, [searchParams, source]);
+
   // Load summary stats (all sources at once)
   const loadStats = useCallback(async () => {
     setStatsLoading(true);
