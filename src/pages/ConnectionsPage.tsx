@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { guardDemo } from '../lib/demoGuard';
 import { useApi } from '../api/useApi';
-import type { CatalogApp, AppConnection, CategoryCount } from '../api/client';
+import type { CatalogApp, AppConnection, CategoryCount } from '../api/types';
 
 import { cn } from '../lib/utils';
 import { Button } from '../components/ui/button';

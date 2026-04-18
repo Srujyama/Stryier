@@ -1,4 +1,4 @@
-import type { SpendSummary } from '../../api/client';
+import type { SpendSummary } from '../../api/types';
 import clsx from 'clsx';
 
 interface BudgetSummaryCardsProps {

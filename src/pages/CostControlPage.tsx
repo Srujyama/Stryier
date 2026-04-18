@@ -34,7 +34,7 @@ import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
-import type { SpendSummary, BudgetConfigOut, AnalyticsData, EnforcementAction, PerRunDefaults } from '../api/client';
+import type { SpendSummary, BudgetConfigOut, AnalyticsData, EnforcementAction, PerRunDefaults } from '../api/types';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent } from '../components/ui/card';

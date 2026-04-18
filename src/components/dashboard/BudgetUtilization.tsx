@@ -1,5 +1,5 @@
 import { TrendingUp, AlertTriangle } from 'lucide-react';
-import type { DashboardStats } from '../../api/client';
+import type { DashboardStats } from '../../api/types';
 import clsx from 'clsx';
 
 interface BudgetUtilizationProps {

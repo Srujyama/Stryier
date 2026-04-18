@@ -1,7 +1,7 @@
 import {
   Activity, CheckCircle, XCircle, Shield, DollarSign, Clock, Play,
 } from 'lucide-react';
-import type { RunOut } from '../../api/client';
+import type { RunOut } from '../../api/types';
 import clsx from 'clsx';
 
 interface RecentRunsPanelProps {

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { Shield, CheckCircle, ArrowRight } from 'lucide-react';
-import type { ApprovalOut } from '../../api/client';
+import type { ApprovalOut } from '../../api/types';
 import clsx from 'clsx';
 
 interface PendingApprovalsPanelProps {

@@ -22,7 +22,7 @@ import WorkflowNode from './WorkflowNode';
 import NodeConfigPanel from './NodeConfigPanel';
 import NodePalette from './NodePalette';
 import CostMeter from './CostMeter';
-import type { NodeData, CanvasNode, CanvasEdge } from '../../api/client';
+import type { NodeData, CanvasNode, CanvasEdge } from '../../api/types';
 import clsx from 'clsx';
 
 interface Props {
