@@ -42,22 +42,21 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db, async_session
+from rate_limit import rate_limit
 from models import (
     Memory,
     PlatformConnection,
     User,
     Workflow,
     WorkflowRun,
-    new_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -124,6 +123,63 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     return user
 
 
+# ── Background runners ──────────────────────────────────────────────────────
+#
+# These mirror the REST paths (routes_public_api.run_workflow,
+# routes_agents.run_agent) so MCP-triggered runs behave identically: they
+# execute in their own DB session and, if execute_* raises, the run row is
+# flipped from "running" to "failed" with the error captured in ``output``.
+# Without this fallback a crashing handler would leave runs stuck in
+# "running" forever.
+
+
+async def _bg_run_workflow(run_id: str) -> None:
+    from engine import execute_workflow
+    try:
+        async with async_session() as bg_db:
+            await execute_workflow(run_id, bg_db)
+    except Exception as e:  # noqa: BLE001 — background task
+        logger.exception("MCP background run %s failed", run_id)
+        try:
+            async with async_session() as bg_db:
+                result = await bg_db.execute(
+                    select(WorkflowRun).where(WorkflowRun.id == run_id)
+                )
+                run = result.scalar_one_or_none()
+                if run and run.status == "running":
+                    from datetime import datetime, timezone as _tz
+                    run.status = "failed"
+                    run.output_data = {"error": str(e)}
+                    run.completed_at = datetime.now(_tz.utc)
+                    await bg_db.commit()
+        except Exception:  # noqa: BLE001
+            logger.exception("MCP background run %s: failure-mark failed", run_id)
+
+
+async def _bg_run_agent(run_id: str) -> None:
+    from agent_engine import execute_agent
+    from models import AgentRun
+    try:
+        async with async_session() as bg_db:
+            await execute_agent(run_id, bg_db)
+    except Exception as e:  # noqa: BLE001 — background task
+        logger.exception("MCP background agent run %s failed", run_id)
+        try:
+            async with async_session() as bg_db:
+                result = await bg_db.execute(
+                    select(AgentRun).where(AgentRun.id == run_id)
+                )
+                run = result.scalar_one_or_none()
+                if run and run.status == "running":
+                    from datetime import datetime, timezone as _tz
+                    run.status = "failed"
+                    run.output = {"error": str(e)}
+                    run.completed_at = datetime.now(_tz.utc)
+                    await bg_db.commit()
+        except Exception:  # noqa: BLE001
+            logger.exception("MCP background agent run %s: failure-mark failed", run_id)
+
+
 # ── Tool catalog ────────────────────────────────────────────────────────────
 
 
@@ -167,15 +223,18 @@ async def _tool_run_workflow(user: User, args: dict, db: AsyncSession) -> dict:
     await db.commit()
     await db.refresh(run)
 
-    async def _bg(run_id: str):
-        from engine import execute_workflow
-        async with async_session() as bg_db:
-            try:
-                await execute_workflow(run_id, bg_db)
-            except Exception:  # noqa: BLE001 — background task
-                logger.exception("MCP background run %s failed", run_id)
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="run",
+            resource_type="workflow", resource_id=wf.id, resource_name=wf.name,
+            details={"run_id": run.id, "source": "mcp"},
+        )
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 — audit is best-effort
+        logger.warning("MCP run_workflow: audit log failed: %s", e)
 
-    asyncio.create_task(_bg(run.id))
+    asyncio.create_task(_bg_run_workflow(run.id))
 
     return {
         "run_id": run.id,
@@ -201,9 +260,15 @@ async def _tool_search_memory(user: User, args: dict, db: AsyncSession) -> dict:
     except Exception as e:  # noqa: BLE001 — fall through to DB scan
         logger.warning("MCP search_memory: pinecone failed, falling back: %s", e)
 
+    # Escape LIKE wildcards so "50% off" doesn't turn into a wildcard match.
+    # Using backslash as the escape char (must escape itself first).
+    safe = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     rows = (await db.execute(
         select(Memory).where(
-            and_(Memory.user_id == user.id, Memory.content.ilike(f"%{query}%"))
+            and_(
+                Memory.user_id == user.id,
+                Memory.content.ilike(f"%{safe}%", escape="\\"),
+            )
         ).limit(top_k)
     )).scalars().all()
     return {
@@ -275,9 +340,15 @@ async def _tool_ai_chat(user: User, args: dict, db: AsyncSession) -> dict:
         except Exception as e:  # noqa: BLE001
             logger.warning("MCP ai_chat: memory injection failed: %s", e)
 
-    from engine import _get_user_provider_key
-    user_key = await _get_user_provider_key(user.id, model, db)
-    from ai_service import call_ai
+    # check_ai_access enforces the free-plan BYOK gate and returns the right
+    # provider key (user's key if set, else platform key for paid tiers).
+    # ValueError = explicit policy denial (free plan without key); any other
+    # exception is infra-level and should surface as -32000.
+    from ai_service import check_ai_access, call_ai
+    try:
+        user_key = await check_ai_access(user.id, model, db)
+    except ValueError as e:
+        raise McpError(-32000, str(e))
     result = await call_ai(
         system_prompt=system_prompt,
         user_message=message,
@@ -296,24 +367,30 @@ async def _tool_ai_chat(user: User, args: dict, db: AsyncSession) -> dict:
 
 
 async def _tool_list_integrations(user: User, args: dict, db: AsyncSession) -> dict:
-    from models import Integration
+    # The Integration ORM model holds per-user OAuth instances, not the app
+    # catalog. The catalog is the static registry in integrations_catalog.py.
+    from integrations_catalog import APP_CATALOG
     limit = args.get("limit", 50)
     if not isinstance(limit, int) or not (1 <= limit <= 500):
         limit = 50
-    rows = (await db.execute(
-        select(Integration).order_by(Integration.name).limit(limit)
-    )).scalars().all()
+    apps = sorted(APP_CATALOG, key=lambda a: a.name.lower())[:limit]
     return {
         "integrations": [
-            {"id": a.id, "name": a.name, "category": a.category, "auth_type": a.auth_type}
-            for a in rows
+            {
+                "id": a.id,
+                "name": a.name,
+                "category": a.category,
+                "auth_type": a.auth_type,
+                "is_available": a.is_available,
+            }
+            for a in apps
         ],
-        "total_shown": len(rows),
+        "total_shown": len(apps),
     }
 
 
 async def _tool_run_agent(user: User, args: dict, db: AsyncSession) -> dict:
-    from models import Agent
+    from models import Agent, AgentRun
     agent_id = (args.get("agent_id") or "").strip()
     if not agent_id:
         raise McpError(-32602, "agent_id is required")
@@ -323,13 +400,35 @@ async def _tool_run_agent(user: User, args: dict, db: AsyncSession) -> dict:
     if not agent:
         raise McpError(-32602, f"Agent {agent_id} not found")
 
-    try:
-        from agent_engine import run_agent
-    except ImportError as e:
-        raise McpError(-32000, f"Agent runtime unavailable: {e}")
+    run = AgentRun(
+        agent_id=agent.id,
+        status="running",
+        trigger="mcp",
+        input_data=args.get("input_data", {}) or {},
+    )
+    db.add(run)
+    await db.commit()
+    await db.refresh(run)
 
-    result = await run_agent(agent, args.get("input_data", {}) or {}, user, db)
-    return {"agent_id": agent.id, "result": result}
+    try:
+        from routes_audit import log_audit
+        await log_audit(
+            db=db, user_id=user.id, action="run",
+            resource_type="agent", resource_id=agent.id, resource_name=agent.name,
+            details={"run_id": run.id, "source": "mcp"},
+        )
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 — audit is best-effort
+        logger.warning("MCP run_agent: audit log failed: %s", e)
+
+    asyncio.create_task(_bg_run_agent(run.id))
+
+    return {
+        "run_id": run.id,
+        "agent_id": agent.id,
+        "status": "running",
+        "poll_url": f"/api/agents/{agent.id}/runs/{run.id}",
+    }
 
 
 TOOLS: dict[str, Tool] = {
@@ -500,7 +599,7 @@ async def mcp_info():
     }
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(rate_limit("mcp", 60, 60))])
 async def mcp_streamable_http(request: Request, db: AsyncSession = Depends(get_db)):
     """Streamable-HTTP transport: one POST carries a JSON-RPC request, the
     response body is either ``application/json`` (single response) or an
@@ -519,12 +618,12 @@ async def mcp_streamable_http(request: Request, db: AsyncSession = Depends(get_d
             if resp is not None:
                 responses.append(resp)
         if not responses:
-            return JSONResponse(status_code=204, content=None)
+            return Response(status_code=204)
         return JSONResponse(responses)
 
     response = await _dispatch(payload, user, db)
     if response is None:
-        return JSONResponse(status_code=204, content=None)
+        return Response(status_code=204)
 
     wants_sse = "text/event-stream" in request.headers.get("accept", "")
     if wants_sse:
@@ -577,7 +676,7 @@ async def mcp_sse(request: Request, db: AsyncSession = Depends(get_db)):
     return StreamingResponse(_stream(), media_type="text/event-stream")
 
 
-@router.post("/messages")
+@router.post("/messages", dependencies=[Depends(rate_limit("mcp", 60, 60))])
 async def mcp_sse_messages(request: Request, session_id: str, db: AsyncSession = Depends(get_db)):
     """Receive a JSON-RPC request for a live SSE session and enqueue the
     response on that session's stream."""

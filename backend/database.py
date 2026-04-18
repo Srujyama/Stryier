@@ -168,6 +168,8 @@ async def init_db():
                 ("escalations", "expires_at", "TEXT"),
                 ("escalations", "ledger_entry_id", "TEXT DEFAULT ''"),
                 ("escalations", "required_approvals", "INTEGER DEFAULT 1"),
+                ("escalations", "current_approvals", "INTEGER DEFAULT 0"),
+                ("escalations", "approval_chain", "TEXT DEFAULT '[]'"),
                 # PlatformConnection extra columns
                 ("platform_connections", "webhook_secret", "TEXT"),
                 ("platform_connections", "scope_id", "TEXT"),
