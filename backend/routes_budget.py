@@ -257,6 +257,9 @@ async def get_spend_summary(
     total_month_spend = float(result.scalar() or 0.0)
 
     # Spend by workflow this month
+    # LEFT OUTER JOIN so workflows with zero runs/costs this month still
+    # appear with spend=0. The CostLog date filter moves into the ON clause
+    # to avoid excluding rows where no costs exist for this month.
     result = await db.execute(
         select(
             Workflow.id,
@@ -264,11 +267,15 @@ async def get_spend_summary(
             func.coalesce(func.sum(CostLog.cost), 0.0).label("spend"),
             func.count(WorkflowRun.id.distinct()).label("run_count"),
         )
-        .join(WorkflowRun, WorkflowRun.workflow_id == Workflow.id)
-        .join(CostLog, CostLog.run_id == WorkflowRun.id)
-        .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
+        .join(WorkflowRun, WorkflowRun.workflow_id == Workflow.id, isouter=True)
+        .join(
+            CostLog,
+            (CostLog.run_id == WorkflowRun.id) & (CostLog.created_at >= month_start),
+            isouter=True,
+        )
+        .where(Workflow.user_id == user.id)
         .group_by(Workflow.id, Workflow.name)
-        .order_by(func.sum(CostLog.cost).desc())
+        .order_by(func.sum(CostLog.cost).desc().nullslast(), Workflow.name)
     )
     # Resolve each workflow's effective budget (workflow override → account
     # fallback) and enrich the row with its own utilization. The UI used

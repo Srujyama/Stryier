@@ -39,6 +39,17 @@ _has_service_account = bool(os.getenv("GOOGLE_APPLICATION_CREDENTIALS"))
 try:
     import firebase_admin
     from firebase_admin import credentials as fb_credentials, auth as firebase_auth
+    import google.auth.credentials as _google_auth_credentials
+
+    # When no service account is configured, firebase-admin's default
+    # ApplicationDefault credential lazily calls google.auth.default() the
+    # first time the Auth client is built — which raises
+    # DefaultCredentialsError on any host without ADC (e.g. our EC2 box).
+    # Supply an anonymous credential so init/verify never touches ADC;
+    # verify_id_token only needs Google's public x509 certs over HTTPS.
+    class _AnonymousFirebaseCredential(fb_credentials.Base):
+        def get_credential(self):
+            return _google_auth_credentials.AnonymousCredentials()
 
     if not firebase_admin._apps:
         # If a service account JSON path or JSON string is available, use it
@@ -59,14 +70,15 @@ try:
             _firebase_app = firebase_admin.initialize_app(cred)
             _has_service_account = True
         else:
-            # No service account: initialize with just the project ID.
+            # No service account: initialize with an anonymous credential + project ID.
             # firebase-admin still performs full cryptographic signature
             # verification via Google's public x509 certs (fetched over HTTPS).
             # Only check_revoked is unavailable without a service account
             # (it requires the Auth REST API, which needs SA credentials).
-            _firebase_app = firebase_admin.initialize_app(options={
-                "projectId": FIREBASE_PROJECT_ID
-            })
+            _firebase_app = firebase_admin.initialize_app(
+                credential=_AnonymousFirebaseCredential(),
+                options={"projectId": FIREBASE_PROJECT_ID},
+            )
             if _is_production:
                 logger.warning(
                     "firebase-admin initialized without service account — "

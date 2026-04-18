@@ -407,6 +407,22 @@ const ACTION_LABEL: Record<EnforcementAction, string> = {
   hard_stop: 'Hard stop',
 };
 
+// Section marker for the three budget levels (account → workflow → task).
+// Keeps the hierarchy legible at a glance from the empty state onward.
+function LevelHeader({ level, title, subtitle }: { level: 1 | 2 | 3; title: string; subtitle: string }) {
+  return (
+    <div className="flex items-baseline gap-3 mb-4">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted px-2 py-0.5 rounded">
+        Level {level}
+      </span>
+      <div className="min-w-0">
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        <p className="text-xs text-muted-foreground">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
 function WorkflowBudgetsTable({
   workflows,
   accountBudget,
@@ -658,7 +674,7 @@ function WorkflowBudgetsTable({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground text-center py-10 px-5">
-            No workflow cost data yet. Run a workflow to see per-workflow spending and set individual caps here.
+            No workflows yet. Create a workflow to set a per-workflow cap — until then everything rolls up to the account cap above.
           </p>
         )}
       </CardContent>
@@ -1479,7 +1495,9 @@ export default function CostControlPage() {
   // Safely access array fields — API may return null
   const perWorkflow = Array.isArray(spend.per_workflow) ? spend.per_workflow : [];
   const perModel = Array.isArray(spend.per_model) ? spend.per_model : [];
-  const isNewUser = spend.total_month_spend === 0 && perWorkflow.length === 0;
+  // Whether the user has any activity yet — used for contextual copy, not
+  // to hide the three-level budget UI (they need to set caps before runs).
+  const hasAnyActivity = spend.total_month_spend > 0 || perWorkflow.length > 0;
 
   // Compute cost trend from daily spend
   const dailySpend = Array.isArray(spend.daily_spend) ? spend.daily_spend : [];
@@ -1496,65 +1514,6 @@ export default function CostControlPage() {
   const dailyRate = currentDay > 0 ? spend.total_month_spend / currentDay : 0;
   const projectedMonthly = dailyRate * daysInMonth;
   const daysRemaining = daysInMonth - currentDay;
-
-  // ── Welcome state for users with no spend data ──
-  if (isNewUser) {
-    return (
-      <div className="p-4 sm:p-8 lg:p-12 max-w-3xl mx-auto animate-fade-in">
-        <div className="text-center py-16">
-          <div className="w-14 h-14 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center mx-auto mb-5">
-            <DollarSign size={24} className="text-primary" aria-hidden="true" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground mb-2">Cost Control</h1>
-          <p className="text-sm text-muted-foreground max-w-md mx-auto mb-8">
-            Set defaults here — every workflow uses this cap unless you override it. Per-workflow and per-task (per-run) caps live in the tables below once you have spend data.
-          </p>
-          <div className="flex gap-3 justify-center mb-8">
-            <Button variant="outline" onClick={() => setEditBudget(true)}>
-              <Settings size={14} aria-hidden="true" /> Set defaults
-            </Button>
-          </div>
-
-          {editBudget && (
-            <Card className="max-w-sm mx-auto text-left">
-              <CardContent className="p-5">
-                <h3 className="text-sm font-semibold mb-4">Budget settings</h3>
-                <div className="space-y-4 mb-4">
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Monthly budget ($)</label>
-                    <Input type="number" value={newBudget} onChange={e => setNewBudget(Number(e.target.value))} />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Alert at (%)</label>
-                    <Input type="number" value={newThreshold} onChange={e => setNewThreshold(Number(e.target.value))} min={0} max={100} />
-                  </div>
-                </div>
-                {saveError && <p className="text-xs text-destructive mb-2">{saveError}</p>}
-                <Button onClick={saveBudget} disabled={saving} size="sm" className="w-full">
-                  {saving ? <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={12} aria-hidden="true" /> Save budget</>}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          <div className="grid grid-cols-3 gap-6 mt-10 text-left max-w-lg mx-auto">
-            <div className="text-center">
-              <p className="text-2xl font-semibold text-foreground">{f(config.global_monthly_budget)}</p>
-              <p className="text-xs text-muted-foreground mt-1">Monthly budget</p>
-            </div>
-            <div className="text-center">
-              <p className="text-2xl font-semibold text-foreground">{config.alert_threshold_pct}%</p>
-              <p className="text-xs text-muted-foreground mt-1">Alert threshold</p>
-            </div>
-            <div className="text-center">
-              <p className="text-2xl font-semibold text-foreground">$0.00</p>
-              <p className="text-xs text-muted-foreground mt-1">Spent this month</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="p-4 sm:p-8 lg:p-12 max-w-6xl mx-auto animate-fade-in">
@@ -1589,14 +1548,27 @@ export default function CostControlPage() {
         </div>
       </div>
 
-      {/* Budget alert */}
-      {spend.alert_triggered && (
-        <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive flex items-center gap-3">
-          <AlertTriangle size={16} aria-hidden="true" />
-          <span>Budget alert: you have used {(spend.utilization_pct ?? 0).toFixed(0)}% of your monthly budget.</span>
-          <span className="ml-auto text-xs opacity-70">Runs will pause for approval when budget is exceeded.</span>
-        </div>
-      )}
+      {/* Scope-aware alert strip: surfaces which levels are over threshold, plus
+          the real action that will be applied (not a hardcoded "pause for approval"). */}
+      {(() => {
+        const accountAlert = spend.alert_triggered;
+        const workflowAlerts = perWorkflow.filter(w => w.alert_triggered).length;
+        const perRunRows = Array.isArray(spend.per_run) ? spend.per_run : [];
+        const taskAlerts = perRunRows.filter(r => r.amount > 0 && r.max_run_cost >= r.amount).length;
+        if (!accountAlert && !workflowAlerts && !taskAlerts) return null;
+        const parts: string[] = [];
+        if (accountAlert) parts.push(`account ${(spend.utilization_pct ?? 0).toFixed(0)}% used`);
+        if (workflowAlerts) parts.push(`${workflowAlerts} workflow${workflowAlerts === 1 ? '' : 's'} over threshold`);
+        if (taskAlerts) parts.push(`${taskAlerts} task cap${taskAlerts === 1 ? '' : 's'} hit`);
+        const action = spend.account_budget?.enforcement_action ?? 'alert_only';
+        return (
+          <div role="alert" className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 mb-8 text-sm text-destructive flex items-center gap-3">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>Budget alert: {parts.join(' · ')}.</span>
+            <span className="ml-auto text-xs opacity-70">On exceed: {ACTION_LABEL[action]} (strictest across scopes wins)</span>
+          </div>
+        );
+      })()}
 
       {/* Budget settings panel */}
       {editBudget && (
@@ -1721,6 +1693,37 @@ export default function CostControlPage() {
           </button>
         </div>
       )}
+
+      {/* First-run context: explain the three-level model before users have any runs yet. */}
+      {!hasAnyActivity && (
+        <Card className="mb-8 border-primary/20 bg-primary/5">
+          <CardContent className="p-5">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                <DollarSign size={16} className="text-primary" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold mb-1">Three levels of cost control</h3>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Every cost event is checked against all three. The strictest limit wins.
+                </p>
+                <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
+                  <li><span className="text-foreground font-medium">Account (aggregate)</span> — safety-net cap across everything. Always enforced.</li>
+                  <li><span className="text-foreground font-medium">Per workflow</span> — optional monthly cap for a single workflow. Falls back to account default.</li>
+                  <li><span className="text-foreground font-medium">Per task</span> — optional cap on what any one run of a workflow can cost.</li>
+                </ul>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ── Level 1: Account (aggregate) ── */}
+      <LevelHeader
+        level={1}
+        title="Account — aggregate"
+        subtitle="Safety-net cap across all workflows. Always enforced."
+      />
 
       {/* ── Top stats row ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -1895,6 +1898,13 @@ export default function CostControlPage() {
 
       <Separator className="mb-8" />
 
+      {/* ── Level 2: Per workflow ── */}
+      <LevelHeader
+        level={2}
+        title="Per workflow"
+        subtitle="Monthly cap per workflow. Overrides the account default; account cap still applies."
+      />
+
       {/* ── Per-Workflow Budgets (monthly, per workflow) ── */}
       <div className="mb-8">
         <WorkflowBudgetsTable
@@ -1906,6 +1916,13 @@ export default function CostControlPage() {
           onRevert={revertWorkflowBudget}
         />
       </div>
+
+      {/* ── Level 3: Per task (per-run) ── */}
+      <LevelHeader
+        level={3}
+        title="Per task"
+        subtitle="Cap on what any single run of a workflow can cost. Applies in-flight."
+      />
 
       {/* ── Per-Task (per-run) Budgets ── */}
       <div className="mb-8">
