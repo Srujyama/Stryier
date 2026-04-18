@@ -199,6 +199,11 @@ def _plan_limits(plan: str) -> dict:
 def _plan_from_price_id(price_id: str) -> str:
     for plan_key, pid in GOV_PRICE_IDS.items():
         if pid and pid == price_id:
+            # plan_key is like "starter_monthly" / "governance_annual" — strip the interval suffix
+            if plan_key.endswith("_monthly"):
+                return plan_key[:-len("_monthly")]
+            if plan_key.endswith("_annual"):
+                return plan_key[:-len("_annual")]
             return plan_key
     return "starter"
 

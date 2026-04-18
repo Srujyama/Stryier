@@ -336,14 +336,21 @@ export default function BillingPage() {
 
   // ------- Derived -------
 
-  const currentPlan = subscription?.plan || 'free';
+  const rawPlan = subscription?.plan || 'free';
+  // Tolerate legacy/mis-synced rows where plan is stored as "starter_annual" instead of "starter"
+  const currentPlan = rawPlan.replace(/_(monthly|annual)$/i, '');
+  const planInterval: 'monthly' | 'annual' = /_annual$/i.test(rawPlan) ? 'annual' : 'monthly';
   const limits = PLAN_LIMITS[currentPlan] || PLAN_LIMITS.free;
   const statusConfig = paymentStatusConfig(subscription?.status || 'free');
   const StatusIcon = statusConfig.icon;
 
-  // Cost projection
-  const planPriceMap: Record<string, number> = { starter: 4900, governance: 19900, compliance: 49900 };
-  const planBaseCost = planPriceMap[currentPlan] || 0; // in cents
+  // Cost projection — monthly equivalent for the active plan+interval. Matches UPGRADE_PLANS above.
+  const planPriceMap: Record<string, { monthly: number; annual: number }> = {
+    starter: { monthly: 4900, annual: 3900 },
+    governance: { monthly: 19900, annual: 15900 },
+    compliance: { monthly: 49900, annual: 39900 },
+  };
+  const planBaseCost = planPriceMap[currentPlan]?.[planInterval] ?? 0; // cents per month
   const projectedTotal = planBaseCost;
 
   const visibleInvoices = showAllInvoices ? invoices : invoices.slice(0, 5);
@@ -527,8 +534,8 @@ export default function BillingPage() {
               ].map((s, i) => {
                 const Icon = STAT_ICONS[i];
                 const pct = s.limit > 0 ? Math.min((s.value / s.limit) * 100, 100) : 0;
-                const isNearLimit = pct > 80;
-                const isAtLimit = pct >= 100;
+                const isNearLimit = pct >= 80 && s.value < s.limit;
+                const isOverLimit = s.limit > 0 && s.value > s.limit;
                 return (
                   <div key={s.label} className="bg-muted/30 rounded-xl p-4 border border-border/50 hover:shadow-sm transition-shadow">
                     <div className="flex items-center gap-1.5 mb-2">
@@ -544,11 +551,11 @@ export default function BillingPage() {
                         <Progress
                           value={pct}
                           aria-label={`${s.label}: ${s.displayValue} of ${s.limitLabel}`}
-                          className={cn('h-1.5', isAtLimit && '[&>div]:bg-red-500', isNearLimit && !isAtLimit && '[&>div]:bg-amber-500')}
+                          className={cn('h-1.5', isOverLimit && '[&>div]:bg-red-500', isNearLimit && '[&>div]:bg-amber-500')}
                         />
-                        {isNearLimit && (
-                          <p className={cn('text-[10px] font-medium', isAtLimit ? 'text-red-500' : 'text-amber-500')}>
-                            {isAtLimit ? 'Limit reached' : `${Math.round(pct)}% used`}
+                        {(isNearLimit || isOverLimit) && (
+                          <p className={cn('text-[10px] font-medium', isOverLimit ? 'text-red-500' : 'text-amber-500')}>
+                            {isOverLimit ? 'Over plan limit' : `${Math.round(pct)}% used`}
                           </p>
                         )}
                       </div>
