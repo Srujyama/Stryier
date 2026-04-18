@@ -14,7 +14,8 @@ export default function AuthPage() {
 
   const switchMode = (newMode: typeof mode) => {
     clearError();
-    setEmail('');
+    // Preserve email across login ↔ forgot ↔ register so users don't retype.
+    // Only clear password/name, which shouldn't carry between modes.
     setPassword('');
     setName('');
     setMode(newMode);
@@ -23,8 +24,9 @@ export default function AuthPage() {
   const handleGoogle = async () => { await loginWithGoogle(); };
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === 'login') await loginWithEmail(email, password);
-    else await registerWithEmail(email, password, name);
+    const trimmedEmail = email.trim();
+    if (mode === 'login') await loginWithEmail(trimmedEmail, password);
+    else await registerWithEmail(trimmedEmail, password, name.trim());
   };
 
   const features = [
@@ -343,8 +345,11 @@ export default function AuthPage() {
                       <Mail size={20} style={{ color: '#22c55e' }} />
                     </div>
                     <h2 className="text-lg font-semibold mb-2" style={{ color: 'var(--lp-heading)' }}>Check your email</h2>
-                    <p className="text-sm mb-6" style={{ color: 'var(--lp-subtle)' }}>
-                      We sent a password reset link to <strong style={{ color: 'var(--lp-text)' }}>{email}</strong>
+                    <p className="text-sm mb-2" style={{ color: 'var(--lp-subtle)' }}>
+                      If an account exists for <strong style={{ color: 'var(--lp-text)' }}>{email}</strong>, a password reset link is on its way.
+                    </p>
+                    <p className="text-xs mb-6" style={{ color: 'var(--lp-subtle)' }}>
+                      Don't see it? Check your spam folder, or make sure you signed up with this email.
                     </p>
                     <button
                       onClick={() => switchMode('login')}
@@ -354,15 +359,15 @@ export default function AuthPage() {
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={async (e) => { e.preventDefault(); await resetPassword(email); }} className="space-y-4">
+                  <form onSubmit={async (e) => { e.preventDefault(); await resetPassword(email.trim()); }} className="space-y-4">
                     <div>
                       <label htmlFor="auth-reset-email" className="auth-label">Email address</label>
                       <input
                         id="auth-reset-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                        className="auth-input" placeholder="you@company.com" required autoComplete="email"
+                        className="auth-input" placeholder="you@company.com" required autoComplete="email" autoFocus
                       />
                     </div>
-                    <button type="submit" disabled={loading} className="auth-btn-primary">
+                    <button type="submit" disabled={loading || !email.trim()} className="auth-btn-primary">
                       {loading ? 'Sending...' : 'Send Reset Link'}
                     </button>
                   </form>
@@ -474,15 +479,11 @@ export default function AuthPage() {
                     )}
                   </div>
                   {mode === 'login' && (
-                    <div className="flex items-center justify-between -mt-1">
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" defaultChecked className="w-3.5 h-3.5 rounded border accent-violet-500" />
-                        <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>Remember me</span>
-                      </label>
+                    <div className="flex items-center justify-end -mt-1">
                       <button
                         type="button"
                         onClick={() => switchMode('forgot')}
-                        className="text-xs transition-colors"
+                        className="text-xs transition-colors hover:underline"
                         style={{ color: '#8b5cf6' }}
                       >
                         Forgot password?

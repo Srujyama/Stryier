@@ -105,6 +105,39 @@ async def _approval_expiry_loop():
             await asyncio.sleep(10)
 
 
+async def _token_expiry_warning_loop():
+    """Once every 6 hours, email users whose OAuth tokens are within the warning
+    window. The idempotence key (last-sent timestamp) lives on the Integration
+    row itself, so parallel workers and restarts don't re-send.
+    """
+    from database import async_session
+    from routes_integrations import check_and_notify_expiring_tokens
+
+    # Stagger initial run 60s after startup so we don't spam during deploys.
+    try:
+        await asyncio.sleep(60)
+    except asyncio.CancelledError:
+        return
+
+    # 6 hours between checks. The per-integration email interval (3 days) is
+    # what actually rate-limits the user-visible mail — this interval just
+    # bounds how long after token rotation we could miss the window.
+    interval_seconds = 6 * 60 * 60
+
+    while True:
+        try:
+            async with async_session() as db:
+                summary = await check_and_notify_expiring_tokens(db)
+            if summary["sent"]:
+                logger.info(f"Token expiry warnings: {summary}")
+            await asyncio.sleep(interval_seconds)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.error(f"Token expiry warning loop failed: {e}", exc_info=True)
+            await asyncio.sleep(600)
+
+
 async def _cron_scheduler_loop():
     """Background loop that fires cron-triggered workflows.
 
@@ -230,12 +263,13 @@ async def lifespan(app: FastAPI):
     # Start background tasks
     expiry_task = asyncio.create_task(_approval_expiry_loop())
     cron_task = asyncio.create_task(_cron_scheduler_loop())
-    logger.info("Started background tasks (approval expiry + cron scheduler)")
+    token_warning_task = asyncio.create_task(_token_expiry_warning_loop())
+    logger.info("Started background tasks (approval expiry + cron scheduler + token expiry warnings)")
 
     yield
 
     # Shutdown: cancel background tasks
-    for task in [expiry_task, cron_task]:
+    for task in [expiry_task, cron_task, token_warning_task]:
         task.cancel()
         try:
             await task

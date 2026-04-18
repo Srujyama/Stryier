@@ -180,9 +180,8 @@ const CATALOG: CatalogApp[] = [
       { key: 'Body', label: 'Message Body', type: 'text', required: true, default: '', description: 'The SMS message text', options: [] },
     ]},
   ]},
-  { id: 'discord', name: 'Discord', description: 'Send messages, manage servers', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/discord', color: '#5865F2', auth_type: 'oauth2', is_available: true, is_popular: true, api_key_url: 'https://discord.com/developers/applications', action_count: 2, trigger_count: 0, actions: [
-    { key: 'send_message', label: 'Send Message', description: 'Send a message to a channel', type: 'action', endpoint: '/channels/{channel_id}/messages', method: 'POST', fields: [
-      { key: 'channel_id', label: 'Channel ID', type: 'string', required: true, default: '', description: 'The Discord channel ID', options: [] },
+  { id: 'discord', name: 'Discord', description: 'Post messages to a channel via an incoming webhook', category: 'Communication', icon_url: 'https://cdn.simpleicons.org/discord', color: '#5865F2', auth_type: 'webhook', is_available: true, is_popular: true, api_key_url: 'https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks', action_count: 1, trigger_count: 0, actions: [
+    { key: 'send_message', label: 'Send Message', description: "Post a message to the connected webhook's channel", type: 'action', endpoint: '', method: 'POST', fields: [
       { key: 'content', label: 'Message Content', type: 'text', required: true, default: '', description: 'The message text', options: [] },
     ]},
   ]},

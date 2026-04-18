@@ -133,8 +133,8 @@ export default function ConnectionsPage() {
   const handleConnect = async (app: CatalogApp) => {
     if (!guardDemo('connect integrations')) return;
 
-    // API key apps → show modal for key entry
-    if (app.auth_type === 'api_key') {
+    // API key or webhook apps → show modal for credential entry
+    if (app.auth_type === 'api_key' || app.auth_type === 'webhook') {
       setApiKeyModal(app);
       return;
     }
@@ -153,7 +153,7 @@ export default function ConnectionsPage() {
       return;
     }
 
-    // "none" / webhook auth → just connect
+    // "none" auth → just connect
     setConnectingId(app.id);
     try {
       await integrationsApi.connectApiKey(app.id, '', {});
@@ -171,13 +171,17 @@ export default function ConnectionsPage() {
     if (!apiKeyModal || !apiKeyValue.trim()) return;
     setConnectingId(apiKeyModal.id);
     try {
-      await integrationsApi.connectApiKey(apiKeyModal.id, apiKeyValue);
+      if (apiKeyModal.auth_type === 'webhook') {
+        await integrationsApi.connectApiKey(apiKeyModal.id, '', { webhook_url: apiKeyValue.trim() });
+      } else {
+        await integrationsApi.connectApiKey(apiKeyModal.id, apiKeyValue);
+      }
       showToast('success', `${apiKeyModal.name} connected`);
       setApiKeyModal(null);
       setApiKeyValue('');
       fetchData();
     } catch (e) {
-      showToast('error', (e as Error).message || 'Failed to connect with API key. Please check your key and try again.');
+      showToast('error', (e as Error).message || `Failed to connect ${apiKeyModal.name}. Please check your ${apiKeyModal.auth_type === 'webhook' ? 'webhook URL' : 'key'} and try again.`);
     } finally {
       setConnectingId(null);
     }
@@ -293,15 +297,25 @@ export default function ConnectionsPage() {
                 <AppIcon app={apiKeyModal} size="lg" />
                 <div className="flex-1">
                   <h3 id="apikey-modal-title" className="font-semibold">Connect {apiKeyModal.name}</h3>
-                  <p className="text-xs text-muted-foreground">Enter your API key to connect</p>
+                  <p className="text-xs text-muted-foreground">
+                    {apiKeyModal.auth_type === 'webhook' ? 'Paste your incoming webhook URL' : 'Enter your API key to connect'}
+                  </p>
                 </div>
                 <button onClick={() => { setApiKeyModal(null); setApiKeyValue(''); }} aria-label="Close dialog" className="text-muted-foreground hover:text-foreground"><X size={16} aria-hidden="true" /></button>
               </div>
-              <Input type="password" value={apiKeyValue} onChange={e => setApiKeyValue(e.target.value)}
-                placeholder="Paste your API key" autoFocus className="mb-3 font-mono" aria-label={`API key for ${apiKeyModal.name}`} />
+              <Input
+                type={apiKeyModal.auth_type === 'webhook' ? 'url' : 'password'}
+                value={apiKeyValue}
+                onChange={e => setApiKeyValue(e.target.value)}
+                placeholder={apiKeyModal.auth_type === 'webhook' ? 'https://discord.com/api/webhooks/...' : 'Paste your API key'}
+                autoFocus className="mb-3 font-mono"
+                aria-label={apiKeyModal.auth_type === 'webhook' ? `Webhook URL for ${apiKeyModal.name}` : `API key for ${apiKeyModal.name}`}
+              />
               {apiKeyModal.api_key_url && (
                 <a href={apiKeyModal.api_key_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-4">
-                  Get your {apiKeyModal.name} API key <ExternalLink size={10} aria-hidden="true" />
+                  {apiKeyModal.auth_type === 'webhook'
+                    ? <>How to create a {apiKeyModal.name} webhook</>
+                    : <>Get your {apiKeyModal.name} API key</>} <ExternalLink size={10} aria-hidden="true" />
                 </a>
               )}
               <div className="flex gap-2">

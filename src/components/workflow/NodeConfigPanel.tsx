@@ -190,6 +190,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
   const [sheetId, setSheetId] = useState(String(data.sheetId || ''));
   const [sheetAction, setSheetAction] = useState(String(data.sheetAction || 'read_rows'));
   const [sheetRange, setSheetRange] = useState(String(data.sheetRange || ''));
+  const [sheetValues, setSheetValues] = useState(String(data.sheetValues || ''));
   const [variableName, setVariableName] = useState(String(data.variableName || ''));
   const [variableValue, setVariableValue] = useState(String(data.variableValue || ''));
   const [codeBody, setCodeBody] = useState(String(data.codeBody || '// Your code here\nreturn input;'));
@@ -236,7 +237,7 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
     if (nodeType === 'email_send') Object.assign(updates, { emailTo, emailSubject, emailBody });
     if (nodeType === 'slack') Object.assign(updates, { slackChannel, slackMessage });
     if (nodeType === 'database') Object.assign(updates, { dbOperation, dbTable, dbQuery });
-    if (nodeType === 'google_sheets') Object.assign(updates, { sheetId, sheetAction, sheetRange });
+    if (nodeType === 'google_sheets') Object.assign(updates, { sheetId, sheetAction, sheetRange, sheetValues });
     if (nodeType === 'api_response') Object.assign(updates, { statusCode, responseBody });
     if (nodeType === 'delay') Object.assign(updates, { seconds });
     if (nodeType === 'output') Object.assign(updates, { message });
@@ -805,6 +806,16 @@ function NodeConfigForm({ nodeId, data, onUpdate, onDelete, onClose }: Props) {
               <input value={sheetRange} onChange={(e) => setSheetRange(e.target.value)}
                 className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono" placeholder="Sheet1!A1:D10" />
             </div>
+            {(sheetAction === 'append_row' || sheetAction === 'update_row') && (
+              <div>
+                <label className="block text-[10px] font-medium text-zinc-400/70 mb-1">Values</label>
+                <textarea value={sheetValues} onChange={(e) => setSheetValues(e.target.value)}
+                  rows={3}
+                  className="w-full px-2 py-1.5 bg-muted/50 border border-zinc-500/20 rounded-lg text-xs text-foreground focus:ring-2 focus:ring-zinc-500 outline-none font-mono"
+                  placeholder={'foo, bar, baz  — or  [["a","b"],["c","d"]]  — or  {{input.data}}'} />
+                <p className="text-[10px] text-zinc-500 mt-1">Comma-separated for one row, JSON for multiple rows, or leave blank to use piped input.</p>
+              </div>
+            )}
           </div>
         )}
 

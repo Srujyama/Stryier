@@ -1458,7 +1458,9 @@ async def _execute_delay(data: dict) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def _execute_email(data: dict, context: dict, workflow: Workflow, db: AsyncSession) -> dict:
-    """Send an email via SMTP or connected email integration."""
+    """Send an email via the user's connected Gmail integration, else platform SMTP."""
+    import base64
+    import httpx
     import smtplib
     from email.mime.text import MIMEText
     from email.mime.multipart import MIMEMultipart
@@ -1471,13 +1473,52 @@ async def _execute_email(data: dict, context: dict, workflow: Workflow, db: Asyn
     if not to_addr:
         return {"status": "error", "error": "No recipient email address configured"}
 
-    # Try connected Gmail/Outlook integration first
-    creds = await _get_integration_credentials(workflow.user_id, "gmail", db)
-    if not creds:
-        creds = await _get_integration_credentials(workflow.user_id, "outlook", db)
+    gmail_creds = await _get_integration_credentials(workflow.user_id, "gmail", db)
 
-    # Fall back to platform SMTP
-    if not SMTP_HOST and not creds:
+    # ── Prefer user's Gmail integration ──
+    if gmail_creds and gmail_creds.get("access_token"):
+        msg = MIMEMultipart()
+        msg["To"] = to_addr
+        msg["Subject"] = subject
+        # Gmail sets From from the authenticated account; a custom From requires
+        # delegated send-as. Leave it out so the user's own address is used.
+        msg.attach(MIMEText(body, "html" if "<" in body else "plain"))
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.post(
+                    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                    headers={
+                        "Authorization": f"Bearer {gmail_creds['access_token']}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"raw": raw},
+                )
+                # Auto-refresh + retry once on 401
+                if resp.status_code == 401:
+                    integration = await _get_integration_record(workflow.user_id, "gmail", db)
+                    from integrations_catalog import get_app
+                    from routes_integrations import refresh_oauth_token
+                    if integration and await refresh_oauth_token(integration, get_app("gmail"), db):
+                        refreshed = await _get_integration_credentials(workflow.user_id, "gmail", db)
+                        if refreshed and refreshed.get("access_token"):
+                            resp = await client.post(
+                                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                                headers={
+                                    "Authorization": f"Bearer {refreshed['access_token']}",
+                                    "Content-Type": "application/json",
+                                },
+                                json={"raw": raw},
+                            )
+                if resp.is_success:
+                    return {"status": "sent", "to": to_addr, "subject": subject, "via": "gmail", "id": resp.json().get("id")}
+                return {"status": "error", "error": f"Gmail API error {resp.status_code}: {resp.text[:300]}"}
+        except Exception as e:
+            return {"status": "error", "error": f"Gmail API call failed: {str(e)}"}
+
+    # ── Fall back to platform SMTP ──
+    if not SMTP_HOST:
         return {"status": "error", "error": "No email service configured. Connect Gmail in Connections or configure SMTP."}
 
     try:
@@ -1496,7 +1537,7 @@ async def _execute_email(data: dict, context: dict, workflow: Workflow, db: Asyn
 
         await asyncio.get_event_loop().run_in_executor(None, _send)
 
-        return {"status": "sent", "to": to_addr, "subject": subject}
+        return {"status": "sent", "to": to_addr, "subject": subject, "via": "smtp"}
     except Exception as e:
         return {"status": "error", "error": f"Email send failed: {str(e)}"}
 
@@ -1565,63 +1606,139 @@ async def _execute_discord(data: dict, context: dict, workflow: Workflow, db: As
         return {"status": "error", "error": str(e)}
 
 
+def _coerce_sheet_values(raw) -> list[list]:
+    """Normalize user-supplied row data into Google Sheets' 2D ``values`` shape.
+
+    Accepts:
+      - str  → split comma-separated into a single row, or parse JSON if it starts with [
+      - dict → one row in the order of dict.values()
+      - list[scalar] → one row
+      - list[list] → used as-is
+    """
+    import json
+    if raw is None or raw == "":
+        return []
+    if isinstance(raw, str):
+        s = raw.strip()
+        if s.startswith("["):
+            try:
+                parsed = json.loads(s)
+                return _coerce_sheet_values(parsed)
+            except json.JSONDecodeError:
+                pass
+        return [[cell.strip() for cell in s.split(",")]]
+    if isinstance(raw, dict):
+        return [list(raw.values())]
+    if isinstance(raw, list):
+        if not raw:
+            return []
+        if all(isinstance(row, list) for row in raw):
+            return raw
+        return [list(raw)]
+    return [[str(raw)]]
+
+
 async def _execute_google_sheets(data: dict, context: dict, workflow: Workflow, db: AsyncSession) -> dict:
-    """Execute a Google Sheets operation using connected integration."""
+    """Execute a Google Sheets operation using the connected Google Sheets
+    integration. Supports read_rows / append_row / update_row / clear with
+    auto token-refresh on 401."""
     import httpx
 
     sheet_id = _substitute_variables(data.get("sheetId", ""), context)
     action = data.get("sheetAction", "append_row")
     range_str = _substitute_variables(data.get("sheetRange", "Sheet1!A:Z"), context)
+    # Values can come from the node config (sheetValues) or be piped in via
+    # context["data"]. Node config wins if provided.
+    raw_values = data.get("sheetValues", "")
+    if isinstance(raw_values, str):
+        raw_values = _substitute_variables(raw_values, context)
+    if not raw_values:
+        raw_values = context.get("data", context)
+    values = _coerce_sheet_values(raw_values)
 
-    creds = await _get_integration_credentials(workflow.user_id, "sheets", db)
+    # OAuth provider is registered as "google_sheets" in the catalog. Older
+    # workflows may reference "sheets" — check both so both work.
+    creds = await _get_integration_credentials(workflow.user_id, "google_sheets", db)
+    provider_used = "google_sheets"
+    if not creds or not creds.get("access_token"):
+        creds = await _get_integration_credentials(workflow.user_id, "sheets", db)
+        provider_used = "sheets"
     if not creds or not creds.get("access_token"):
         return {"status": "error", "error": "Google Sheets not connected. Connect it in the Connections page."}
 
     if not sheet_id:
-        return {"status": "error", "error": "No Sheet ID configured"}
+        return {"status": "error", "error": "Spreadsheet ID is required. Paste the ID from the sheet's URL."}
+    if not range_str:
+        return {"status": "error", "error": "Range is required (e.g. Sheet1!A1:D10)."}
+
+    needs_values = action in ("append_row", "append", "update_row", "update")
+    # Treat [] or [[]] (e.g. from an empty context) as "no values supplied" so
+    # we don't silently POST empty rows to the user's sheet.
+    no_values = not values or all(not row for row in values)
+    if needs_values and no_values:
+        return {"status": "error", "error": f"Action '{action}' needs values. Fill the Values field or pipe data into the node."}
 
     base_url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}"
-    headers = {"Authorization": f"Bearer {creds['access_token']}", "Content-Type": "application/json"}
+
+    def _auth_headers(token: str) -> dict:
+        return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    async def _do_request(client: "httpx.AsyncClient", token: str):
+        headers = _auth_headers(token)
+        if action in ("read", "read_rows"):
+            return await client.get(f"{base_url}/values/{range_str}", headers=headers)
+        if action in ("append_row", "append"):
+            return await client.post(
+                f"{base_url}/values/{range_str}:append",
+                headers=headers,
+                params={"valueInputOption": "USER_ENTERED"},
+                json={"values": values},
+            )
+        if action in ("update_row", "update"):
+            return await client.put(
+                f"{base_url}/values/{range_str}",
+                headers=headers,
+                params={"valueInputOption": "USER_ENTERED"},
+                json={"values": values},
+            )
+        if action == "clear":
+            return await client.post(
+                f"{base_url}/values/{range_str}:clear",
+                headers=headers,
+                json={},
+            )
+        return None
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            if action == "read":
-                resp = await client.get(f"{base_url}/values/{range_str}", headers=headers)
-                if resp.is_success:
-                    return {"status": "success", "action": "read", "data": resp.json().get("values", [])}
-                return {"status": "error", "error": resp.text}
-
-            elif action in ("append_row", "append"):
-                row_data = context.get("data", context)
-                if isinstance(row_data, dict):
-                    row_data = [list(row_data.values())]
-                elif isinstance(row_data, list) and row_data and not isinstance(row_data[0], list):
-                    row_data = [row_data]
-
-                resp = await client.post(
-                    f"{base_url}/values/{range_str}:append?valueInputOption=USER_ENTERED",
-                    headers=headers,
-                    json={"values": row_data},
-                )
-                if resp.is_success:
-                    return {"status": "success", "action": "append", "updates": resp.json().get("updates", {})}
-                return {"status": "error", "error": resp.text}
-
-            elif action == "update":
-                row_data = context.get("data", [])
-                if isinstance(row_data, dict):
-                    row_data = [list(row_data.values())]
-                resp = await client.put(
-                    f"{base_url}/values/{range_str}?valueInputOption=USER_ENTERED",
-                    headers=headers,
-                    json={"values": row_data},
-                )
-                if resp.is_success:
-                    return {"status": "success", "action": "update"}
-                return {"status": "error", "error": resp.text}
-
-            else:
+            resp = await _do_request(client, creds["access_token"])
+            if resp is None:
                 return {"status": "error", "error": f"Unknown sheets action: {action}"}
+
+            if resp.status_code == 401:
+                integration = await _get_integration_record(workflow.user_id, provider_used, db)
+                from integrations_catalog import get_app
+                from routes_integrations import refresh_oauth_token
+                app_def = get_app(provider_used) or get_app("google_sheets")
+                if integration and app_def and await refresh_oauth_token(integration, app_def, db):
+                    refreshed = await _get_integration_credentials(workflow.user_id, provider_used, db)
+                    if refreshed and refreshed.get("access_token"):
+                        resp = await _do_request(client, refreshed["access_token"])
+
+            if resp is None or not resp.is_success:
+                body = resp.text if resp is not None else "no response"
+                return {"status": "error", "error": f"Sheets API error {resp.status_code if resp else '??'}: {body[:300]}"}
+
+            body = resp.json() if resp.text else {}
+            if action in ("read", "read_rows"):
+                return {"status": "success", "action": action, "data": body.get("values", [])}
+            if action in ("append_row", "append"):
+                return {"status": "success", "action": action, "updates": body.get("updates", {})}
+            if action in ("update_row", "update"):
+                return {"status": "success", "action": action, "updated_cells": body.get("updatedCells", 0)}
+            if action == "clear":
+                return {"status": "success", "action": "clear", "cleared_range": body.get("clearedRange", range_str)}
+            return {"status": "success", "action": action}
     except Exception as e:
         return {"status": "error", "error": str(e)}
 
