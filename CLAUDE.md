@@ -44,3 +44,16 @@ When the user reports an `Internal Server Error`, the first action is to read th
 - Frontend: Vite + React under `src/`. API calls in `src/api/client.ts` and `src/api/firestoreApi.ts`.
 - Static build output: `dist/` (served by FastAPI in production via SPA fallback in `main.py`).
 - Auth: `backend/auth.py`, `get_current_user` dependency.
+- MCP control plane: `backend/mcp/` (registry, pipeline, policy, audit, adapters, tools). Transport
+  lives in `backend/mcp_server.py`. Architecture doc at `docs/mcp-architecture.md`.
+
+## MCP guardrails
+
+- **One server, not one per platform.** All tools hang off `/api/mcp` via the namespaced registry
+  (`comms.*`, `payments.*`, `crm.*`, `workflow.*`). Do not spin up a second MCP server for a
+  specific SaaS.
+- **Never bypass the pipeline.** Tool handlers must go through `mcp.pipeline.run` — that is what
+  enforces validation → policy → approval → adapter → audit. If you need something the pipeline
+  does not expose, extend the pipeline, don't sidestep it.
+- **Onboarding is `/onboarding`, not `/connections/setup`.** The legacy pasted-API-key page stays
+  around for workflow retrofits but is not the primary flow.

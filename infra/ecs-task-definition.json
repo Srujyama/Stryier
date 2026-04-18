@@ -1,0 +1,57 @@
+{
+  "family": "stryda-mcp",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "1024",
+  "memory": "2048",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::744574782424:role/ecsTaskExecutionRole",
+  "taskRoleArn": "arn:aws:iam::744574782424:role/strydaTaskRole",
+  "containerDefinitions": [
+    {
+      "name": "stryda",
+      "image": "744574782424.dkr.ecr.us-east-1.amazonaws.com/stryda:latest",
+      "essential": true,
+      "portMappings": [
+        { "containerPort": 8080, "protocol": "tcp" }
+      ],
+      "environment": [
+        { "name": "PORT", "value": "8080" },
+        { "name": "PRODUCTION", "value": "1" },
+        { "name": "WEB_WORKERS", "value": "2" },
+        { "name": "MCP_PUBLIC_URL", "value": "https://mcp.stryda.ai/api/mcp" }
+      ],
+      "secrets": [
+        { "name": "JWT_SECRET",          "valueFrom": "arn:aws:secretsmanager:us-east-1:744574782424:secret:stryda/JWT_SECRET" },
+        { "name": "ENCRYPTION_KEY",      "valueFrom": "arn:aws:secretsmanager:us-east-1:744574782424:secret:stryda/ENCRYPTION_KEY" },
+        { "name": "DATABASE_URL",        "valueFrom": "arn:aws:secretsmanager:us-east-1:744574782424:secret:stryda/DATABASE_URL" },
+        { "name": "ANTHROPIC_API_KEY",   "valueFrom": "arn:aws:secretsmanager:us-east-1:744574782424:secret:stryda/ANTHROPIC_API_KEY" },
+        { "name": "SENTRY_DSN",          "valueFrom": "arn:aws:secretsmanager:us-east-1:744574782424:secret:stryda/SENTRY_DSN" }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health')\" || exit 1"
+        ],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 30
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/stryda-mcp",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs",
+          "awslogs-create-group": "true"
+        }
+      },
+      "readonlyRootFilesystem": false,
+      "stopTimeout": 30
+    }
+  ]
+}

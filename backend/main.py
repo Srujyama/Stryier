@@ -80,6 +80,10 @@ from routes_policy_packs import router as policy_packs_router
 from routes_data_lake import router as data_lake_router
 from routes_integrations import router as integrations_router
 from mcp_server import router as mcp_router
+from routes_mcp_clients import (
+    router as mcp_clients_router,
+    public_router as mcp_public_router,
+)
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -441,6 +445,8 @@ app.include_router(data_lake_router)
 app.include_router(policy_packs_router)
 app.include_router(integrations_router)
 app.include_router(mcp_router)
+app.include_router(mcp_clients_router)
+app.include_router(mcp_public_router)
 
 
 @app.get("/api/health")
