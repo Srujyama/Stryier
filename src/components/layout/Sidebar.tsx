@@ -5,7 +5,7 @@ import {
   LogOut, ExternalLink, Database, Plug, Settings, ChevronsLeft, ChevronsRight,
   MoreHorizontal, HelpCircle, Sun, Moon, MessageSquare, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
   Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
-  ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText, Search,
+  ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText, Search, Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -65,8 +65,9 @@ const sections: SectionDef[] = [
     key: 'connect',
     label: 'Connect',
     items: [
-      { to: '/connections/setup', icon: Plug, label: 'Platforms' },
+      { to: '/onboarding', icon: Sparkles, label: 'Onboarding' },
       { to: '/agents/new', icon: Globe, label: 'Register Agent' },
+      { to: '/connections/setup', icon: Plug, label: 'Platforms (legacy)' },
     ],
   },
   {
