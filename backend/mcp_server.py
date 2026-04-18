@@ -59,6 +59,14 @@ from models import (
     WorkflowRun,
 )
 
+# Importing ``mcp`` triggers tool registration as a side effect (each module
+# under ``mcp/tools/*`` calls ``registry.register(...)`` at import time).
+# After this import, ``registry.all_tools()`` returns the full namespaced
+# catalog: comms.*, payments.*, crm.*, workflow.*.
+from mcp import pipeline as mcp_pipeline
+from mcp import registry as mcp_registry
+from mcp.pipeline import CallContext, ToolCallError
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/mcp", tags=["mcp"])
@@ -96,7 +104,12 @@ def _rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict:
 
 async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     """Look up the PlatformConnection associated with the bearer token and
-    return its owning user. Accepts ``Authorization: Bearer <secret>``."""
+    return its owning user. Accepts ``Authorization: Bearer <secret>``.
+
+    The resolved connection ID is stashed on the user object as
+    ``_mcp_client_id`` so downstream helpers can correlate audit rows with
+    the specific MCP client that made the call. The attribute is transient
+    (per-request only) so it does not leak into the ORM session."""
     auth = request.headers.get("Authorization", "")
     if not auth.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Missing Bearer token")
@@ -120,7 +133,17 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     user = user_result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=401, detail="MCP token is orphaned — reconnect the platform")
+    try:
+        object.__setattr__(user, "_mcp_client_id", conn.id)
+    except Exception:  # noqa: BLE001 — setattr on ORM instances is fine, belt & braces
+        pass
     return user
+
+
+def _client_id_from_request(user: User) -> str:
+    """Pull the transient client id ``_resolve_bearer`` stashed on the user,
+    falling back to the user id so audit rows always carry a value."""
+    return getattr(user, "_mcp_client_id", None) or user.id
 
 
 # ── Background runners ──────────────────────────────────────────────────────
@@ -514,10 +537,14 @@ TOOLS: dict[str, Tool] = {
 
 
 def _tool_definitions() -> list[dict]:
-    return [
+    """Merge legacy ``TOOLS`` (kept for existing clients) with the new
+    namespaced registry. Namespaced tools are the recommended surface; the
+    ``stryda_*`` entries remain as deprecated aliases."""
+    legacy = [
         {"name": t.name, "description": t.description, "inputSchema": t.input_schema}
         for t in TOOLS.values()
     ]
+    return legacy + mcp_registry.definitions()
 
 
 # ── RPC dispatcher ──────────────────────────────────────────────────────────
@@ -555,6 +582,32 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
     if method == "tools/call":
         name = params.get("name")
         args = params.get("arguments") or {}
+
+        # 1) Namespaced tools ("comms.send_slack_message", "payments.*", …) go
+        #    through the centralized pipeline: validate → policy → approval →
+        #    adapter → audit. This is the path all new work uses.
+        if mcp_registry.get(name) is not None:
+            try:
+                client_id = _client_id_from_request(user)
+                ctx = CallContext(user=user, client_id=client_id, db=db, source="mcp")
+                payload = await mcp_pipeline.run(name, args, ctx)
+            except ToolCallError as e:
+                return _rpc_error(req_id, e.code, e.message, e.data)
+            except Exception as e:  # noqa: BLE001 — surface as tool error
+                logger.exception("MCP pipeline %s raised", name)
+                return _rpc_error(req_id, -32000, f"Tool execution failed: {e}")
+            body = json.dumps(payload, default=str)
+            return _rpc_result(req_id, {
+                "content": [{"type": "text", "text": body}],
+                "isError": not payload.get("ok", False),
+                "structuredContent": payload,
+            })
+
+        # 2) Legacy ``stryda_*`` tools execute inline as before. Kept so
+        #    existing Claude Desktop / Cursor configs that call
+        #    ``stryda_run_workflow`` and friends don't break during the
+        #    migration window. New integrations should use the namespaced
+        #    tools above.
         tool = TOOLS.get(name)
         if not tool:
             return _rpc_error(req_id, -32601, f"Tool '{name}' not found")

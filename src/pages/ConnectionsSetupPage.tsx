@@ -534,6 +534,16 @@ export default function ConnectionsSetupPage() {
   return (
     <div className="min-h-screen bg-background text-foreground p-4 sm:p-6 animate-fade-in">
       <div className="max-w-3xl mx-auto">
+        <div className="mb-4 p-3 rounded-md border border-amber-200 bg-amber-50 text-amber-900 text-xs flex items-start gap-2">
+          <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
+          <div>
+            <strong className="font-medium">Legacy / advanced setup.</strong>{' '}
+            The recommended way to connect is the new onboarding flow —
+            <a href="/onboarding" className="underline ml-1">Connect your agent → Connect your tools → Set your rules</a>.
+            This page remains for retrofitting existing Zapier / n8n / Make workflows that still need a
+            pasted platform API key.
+          </div>
+        </div>
         <div className="mb-8">
           <h1 className="text-xl font-semibold text-foreground mb-1">Connect Your Platform</h1>
           <p className="text-sm text-muted-foreground">
