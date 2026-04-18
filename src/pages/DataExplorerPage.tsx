@@ -494,7 +494,7 @@ export default function DataExplorerPage() {
               <Link to="/agents/new" className="text-xs text-primary hover:underline flex items-center gap-1">
                 <ArrowRight size={10} /> Register an agent
               </Link>
-              <Link to="/connections/setup" className="text-xs text-primary hover:underline flex items-center gap-1">
+              <Link to="/onboarding" className="text-xs text-primary hover:underline flex items-center gap-1">
                 <ArrowRight size={10} /> Connect a platform
               </Link>
             </div>

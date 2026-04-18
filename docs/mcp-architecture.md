@@ -13,9 +13,10 @@ policy + audit before any adapter runs.
 3. **Pluggable adapters.** Native SaaS (Slack, Gmail, Stripe, HubSpot) and
    workflow platforms (Zapier, n8n, Make) share one interface so tools are
    easy to add.
-4. **Retire pasted Zapier keys as the primary UX.** The onboarding flow is
-   now Agent → Tools → Rules. The legacy page remains as a fallback for
-   users retrofitting existing workflows.
+4. **No pasted platform API keys.** The onboarding flow is Agent → Tools
+   → Rules. Users retrofitting an existing Zap / n8n workflow / Make
+   scenario connect that platform as an OAuth tool in step 2 and drive it
+   from their MCP client via `workflow.zapier_action` (etc.).
 
 ## Request lifecycle
 
@@ -197,12 +198,14 @@ curl -sS -X POST https://mcp.stryda.ai/api/mcp \
 
 * `/onboarding` is the default post-signup destination. Landing pages and
   sidebar nav point here.
-* `/connections/setup` remains available; the top banner labels it as
-  legacy and links to `/onboarding`.
-* Legacy `stryda_*` tools (`stryda_run_workflow`, `stryda_ai_chat`, …)
-  continue to work for existing clients. They are not in the new
-  namespaced catalog and are slated for removal after two release cycles
-  once analytics show no usage.
-* `PlatformConnection.webhook_secret` keeps its dual role as both MCP
-  bearer and webhook HMAC secret — that is why no schema migration is
-  required to adopt the new flow.
+* `/connections/setup` has been removed. The route now renders a permanent
+  redirect to `/onboarding` so existing bookmarks still land somewhere
+  useful; the old page component has been deleted.
+* Legacy `stryda_*` tools have been removed from the registry. Only the
+  namespaced catalog (`comms.*`, `payments.*`, `crm.*`, `workflow.*`) is
+  served from `tools/list`. Any client that hardcoded the old names will
+  receive a `-32601 Tool not found` error until it migrates.
+* `PlatformConnection.webhook_secret` still holds the bearer token (same
+  column the webhook path uses). Keeping the column avoids a schema
+  migration; the column name is a cosmetic artifact and is scheduled for
+  renaming in v2.

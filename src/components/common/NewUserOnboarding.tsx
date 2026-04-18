@@ -191,7 +191,7 @@ export default function NewUserOnboarding() {
 
             <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: Cpu, label: 'Connect Platform', desc: 'Register your Zapier, Make, or n8n agents and start governing them.', route: '/connections/setup', color: 'text-blue-400' },
+                { icon: Cpu, label: 'Connect Platform', desc: 'Register your Zapier, Make, or n8n agents and start governing them.', route: '/onboarding', color: 'text-blue-400' },
                 { icon: FileText, label: 'Create Policy', desc: 'Define cost limits, approval gates, PII filters, and content rules.', route: '/policies', color: 'text-emerald-400' },
                 { icon: GitBranch, label: 'Register Agent', desc: 'Manually add an AI system to your registry for governance tracking.', route: '/agents/new', color: 'text-violet-400' },
                 { icon: Sparkles, label: 'View Dashboard', desc: 'Explore the governance dashboard with live data and score tracking.', route: '/dashboard', color: 'text-amber-400' },

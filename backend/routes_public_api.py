@@ -441,81 +441,26 @@ async def list_integrations(limit: int = 50, offset: int = 0, category: str | No
 
 @router.get("/mcp/tools")
 async def mcp_tools():
-    """Return MCP-compatible tool definitions for AI agents.
+    """Public preview of the MCP tool catalog.
 
-    Any AI agent (Claude Code, Cursor, Codex) can use these tool definitions
-    to interact with Stryda programmatically.
+    This is a REST alias for ``/api/mcp/tools`` — same list, same shape,
+    served so docs pages and landing content can render the catalog without
+    needing a bearer token. The namespaced registry is the single source of
+    truth; there is no separate hardcoded list here anymore.
     """
+    from mcp import registry as mcp_registry
+
     return {
         "tools": [
             {
-                "name": "stryda_run_workflow",
-                "description": "Run an AI workflow on Stryda. Triggers a workflow by ID and returns the run ID for polling results.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "workflow_id": {"type": "string", "description": "The workflow ID to run"},
-                        "input_data": {"type": "object", "description": "Optional input data for the workflow"},
-                    },
-                    "required": ["workflow_id"],
-                },
-            },
-            {
-                "name": "stryda_search_memory",
-                "description": "Search Stryda's memory system for relevant context. Uses semantic search to find the most relevant memories based on a natural language query.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "query": {"type": "string", "description": "Natural language search query"},
-                        "top_k": {"type": "integer", "description": "Number of results to return", "default": 5},
-                    },
-                    "required": ["query"],
-                },
-            },
-            {
-                "name": "stryda_create_memory",
-                "description": "Store a new memory in Stryda. The AI system will use this context in future interactions.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "content": {"type": "string", "description": "The memory content to store"},
-                        "type": {"type": "string", "enum": ["user", "agent", "system"], "default": "agent"},
-                        "tags": {"type": "array", "items": {"type": "string"}, "description": "Tags for categorization"},
-                    },
-                    "required": ["content"],
-                },
-            },
-            {
-                "name": "stryda_ai_chat",
-                "description": "Chat with an AI model through Stryda. Automatically injects relevant memories as context for personalized responses.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "message": {"type": "string", "description": "The message to send"},
-                        "model": {"type": "string", "description": "AI model to use", "default": "claude-sonnet-4-20250514"},
-                        "system_prompt": {"type": "string", "description": "System prompt for the AI"},
-                        "inject_memory": {"type": "boolean", "description": "Whether to inject relevant memories", "default": True},
-                    },
-                    "required": ["message"],
-                },
-            },
-            {
-                "name": "stryda_run_agent",
-                "description": "Run an autonomous AI agent on Stryda. The agent will think, decide, and act across connected apps.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "agent_id": {"type": "string", "description": "The agent ID to run"},
-                        "input_data": {"type": "object", "description": "Optional input context for the agent"},
-                    },
-                    "required": ["agent_id"],
-                },
-            },
-            {
-                "name": "stryda_list_integrations",
-                "description": "List all 223+ available integrations on Stryda (Slack, Gmail, Sheets, HubSpot, etc.).",
-                "input_schema": {"type": "object", "properties": {}},
-            },
+                "name": t.name,
+                "description": t.description,
+                "input_schema": t.input_schema,
+                "category": t.category,
+                "risk": t.risk,
+                "requires_approval": t.requires_approval,
+            }
+            for t in mcp_registry.all_tools()
         ],
         "server": {
             "name": "stryda",

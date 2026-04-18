@@ -104,7 +104,7 @@ export default function PlatformGuides() {
             No API key needed — just your webhook URL.
           </p>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select Zapier, and copy your webhook URL.</li>
+            <li>Go to <Link to="/onboarding" className="text-primary hover:underline">Platforms</Link>, select Zapier, and copy your webhook URL.</li>
             <li>In your Zap, add a <strong>Webhooks by Zapier &gt; POST</strong> action before the step you want to govern.</li>
             <li>Set the URL to your Stryda webhook URL.</li>
             <li>Set Payload Type to JSON. Map these fields:</li>
@@ -155,7 +155,7 @@ export default function PlatformGuides() {
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select n8n, and copy your webhook URL. No API key needed.</li>
+            <li>Go to <Link to="/onboarding" className="text-primary hover:underline">Platforms</Link>, select n8n, and copy your webhook URL. No API key needed.</li>
             <li>In your n8n workflow, add an <strong>HTTP Request</strong> node before any AI action node.</li>
             <li>Set Method: POST, URL: your Stryda webhook URL.</li>
             <li>Body Content Type: JSON. Body:</li>
@@ -219,7 +219,7 @@ return [{ json: response }];`} />
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select Make, choose your region, and copy your webhook URL. No API key needed.</li>
+            <li>Go to <Link to="/onboarding" className="text-primary hover:underline">Platforms</Link>, select Make, choose your region, and copy your webhook URL. No API key needed.</li>
             <li>In your scenario, add an <strong>HTTP &gt; Make a request</strong> module before your AI action module.</li>
             <li>URL: your Stryda webhook URL. Method: POST. Body type: Raw, Content type: JSON.</li>
           </ol>
@@ -261,7 +261,7 @@ return [{ json: response }];`} />
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select ElevenLabs, and copy your webhook URL. No API key needed.</li>
+            <li>Go to <Link to="/onboarding" className="text-primary hover:underline">Platforms</Link>, select ElevenLabs, and copy your webhook URL. No API key needed.</li>
             <li>In your application code, call Stryda's webhook before each ElevenLabs API call:</li>
           </ol>
           <CodeBlock title="ElevenLabs pre-check (Python)" code={`import requests
@@ -310,7 +310,7 @@ audio = elevenlabs.generate(text=text, voice="Rachel")`} />
         <div className="space-y-3">
           <h3 className="text-base font-semibold">Setup</h3>
           <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-            <li>Go to <Link to="/connections/setup" className="text-primary hover:underline">Platforms</Link>, select Gumloop, and copy your webhook URL. No API key needed.</li>
+            <li>Go to <Link to="/onboarding" className="text-primary hover:underline">Platforms</Link>, select Gumloop, and copy your webhook URL. No API key needed.</li>
             <li>In your Gumloop flow, add an <strong>HTTP Request</strong> node before any AI action node.</li>
             <li>Method: POST. URL: your Stryda webhook URL. Body (JSON):</li>
           </ol>
