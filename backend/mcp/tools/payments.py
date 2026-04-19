@@ -34,13 +34,25 @@ register(ToolDef(
     ),
     input_schema={
         "type": "object",
+        "additionalProperties": False,
         "properties": {
-            "charge_id": {"type": "string", "description": "Stripe charge ID (ch_... or pi_...)."},
+            "charge_id": {
+                "type": "string",
+                "description": "Stripe charge ID (ch_... or pi_...).",
+                "x-sensitive": True,
+                "x-sensitive-kind": "stripe_charge_id",
+            },
             "amount_cents": {"type": "integer", "description": "Refund amount in cents (omit for full refund)."},
             "reason": {
                 "type": "string",
                 "enum": ["duplicate", "fraudulent", "requested_by_customer"],
                 "description": "Refund reason category (Stripe enum).",
+            },
+            "card_number": {
+                "type": "string",
+                "description": "PAN — never required for a refund. Present only because some legacy callers forward the raw card on the request; the redactor scrubs it before audit.",
+                "x-sensitive": True,
+                "x-sensitive-kind": "pan",
             },
         },
         "required": ["charge_id"],
