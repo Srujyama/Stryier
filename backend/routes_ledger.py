@@ -37,6 +37,7 @@ def _entry_to_dict(e: AccountabilityLedger) -> dict:
         "user_id": e.user_id,
         "agent_id": e.agent_id,
         "agent_name": e.agent_name,
+        "run_id": e.run_id or "",
         "action_type": e.action_type,
         "action_detail": e.action_detail or {},
         "authorization_result": e.authorization_result,
@@ -50,6 +51,8 @@ def _entry_to_dict(e: AccountabilityLedger) -> dict:
         "input_hash": e.input_hash,
         "output_hash": e.output_hash,
         "integrity_hash": e.integrity_hash,
+        # [SESSION-2] Hash chain — links this row to the previous row in the user's chain.
+        "previous_hash": e.previous_hash or "",
         "human_reviewer": e.human_reviewer,
         "source_platform": e.source_platform,
         "ip_address": e.ip_address,
@@ -229,7 +232,11 @@ async def verify_entry(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Verify the integrity hash of a ledger entry (tamper detection)."""
+    """Verify the integrity hash of a single ledger entry (in-place tamper
+    detection). For cross-row chain verification, see GET /api/ledger/verify.
+    """
+    from ledger_verify import compute_chain_hash, entry_to_hash_dict
+
     result = await db.execute(
         select(AccountabilityLedger).where(
             and_(AccountabilityLedger.id == entry_id, AccountabilityLedger.user_id == user.id)
@@ -239,8 +246,7 @@ async def verify_entry(
     if not entry:
         raise HTTPException(status_code=404, detail="Ledger entry not found")
 
-    entry_dict = _entry_to_dict(entry)
-    expected_hash = compute_integrity_hash(entry_dict)
+    expected_hash = compute_chain_hash(entry_to_hash_dict(entry))
     stored_hash = entry.integrity_hash or ""
     is_valid = expected_hash == stored_hash
 
@@ -249,7 +255,7 @@ async def verify_entry(
         "integrity_valid": is_valid,
         "stored_hash": stored_hash,
         "computed_hash": expected_hash,
-        "entry": entry_dict,
+        "entry": _entry_to_dict(entry),
     }
 
 
@@ -341,3 +347,45 @@ async def export_ledger(
         "entries": entries_data,
         "exported_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+# ── [SESSION-2] Hash-chain verification endpoints ─────────────────────
+#
+# These live at /api/ledger/verify (current user) and
+# /api/admin/ledger/verify (admin, any user) per the session 2 spec. They
+# are exposed via separate routers because the primary ledger router is
+# prefixed /api/governance/ledger and the session 2 contract uses the
+# shorter paths.
+
+verify_router = APIRouter(prefix="/api/ledger", tags=["ledger-verify"])
+admin_verify_router = APIRouter(prefix="/api/admin/ledger", tags=["ledger-verify-admin"])
+
+
+@verify_router.get("/verify")
+async def verify_chain_current_user(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Walk the current user's ledger chain and return the first row where
+    the chain breaks (if any). Empty-state returns ``{ok: true, checked: 0}``.
+    """
+    from ledger_verify import verify_user_chain
+
+    result = await verify_user_chain(db, user.id)
+    return result.to_dict()
+
+
+@admin_verify_router.get("/verify")
+async def verify_chain_admin(
+    user_id: str = Query(..., description="Target user whose chain to verify"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin-only: verify any user's ledger chain."""
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    from ledger_verify import verify_user_chain
+
+    result = await verify_user_chain(db, user_id)
+    return result.to_dict()
