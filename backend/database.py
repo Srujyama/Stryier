@@ -183,6 +183,8 @@ async def init_db():
                 ("agent_action_logs", "governance_ledger_id", "TEXT"),
                 # AccountabilityLedger: run_id for per-run correlation
                 ("accountability_ledger", "run_id", "TEXT DEFAULT ''"),
+                # [SESSION-2] AccountabilityLedger: previous_hash for per-user hash chain
+                ("accountability_ledger", "previous_hash", "TEXT DEFAULT ''"),
             ]
             import re
             _SAFE_IDENT = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
@@ -319,3 +321,27 @@ async def init_db():
                 logger.info("Migration: dropped legacy budget_configs table")
             except Exception as e:
                 logger.warning(f"Drop budget_configs skipped: {e}")
+
+    # ── [SESSION-2] AccountabilityLedger hash-chain back-fill ──
+    # Walk each user's rows in (created_at, id) order and recompute the
+    # canonical chain hash (see backend/ledger_verify.py). Idempotent — rows
+    # that already carry the expected previous_hash + integrity_hash are
+    # left untouched. Runs after create_all + ALTER TABLE ADD COLUMN so the
+    # previous_hash column is guaranteed to exist.
+    try:
+        from ledger_verify import backfill_all_chains
+        async with async_session() as session:
+            summary = await backfill_all_chains(session)
+            if summary["rows_updated"]:
+                await session.commit()
+                logger.info(
+                    "Ledger chain back-fill: %d user(s), %d row(s) updated of %d scanned",
+                    summary["users"], summary["rows_updated"], summary["rows_scanned"],
+                )
+            else:
+                logger.info(
+                    "Ledger chain back-fill: %d user(s), %d row(s) scanned, nothing to update",
+                    summary["users"], summary["rows_scanned"],
+                )
+    except Exception as e:
+        logger.warning(f"Ledger chain back-fill skipped: {e}")
