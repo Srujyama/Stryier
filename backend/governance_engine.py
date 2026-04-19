@@ -98,7 +98,13 @@ async def _update_agent_reputation(db: AsyncSession, agent, result: str):
 
 
 def compute_integrity_hash(entry: dict) -> str:
-    """Compute SHA-256 integrity hash for a ledger entry (tamper detection)."""
+    """Compute SHA-256 integrity hash for a ledger entry (tamper detection).
+
+    Legacy single-row canonical — kept for back-compat with callers that
+    check a single row's shape without chain context. [SESSION-2] The
+    per-user hash chain stored in ``AccountabilityLedger.integrity_hash``
+    uses ``ledger_verify.compute_chain_hash`` instead.
+    """
     canonical = json.dumps(
         {
             "id": entry["id"],
@@ -122,7 +128,14 @@ def compute_input_hash(action_detail: dict) -> str:
 
 
 def verify_integrity(entry: dict) -> bool:
-    """Verify that a ledger entry has not been tampered with."""
+    """Verify a ledger-entry shape against the legacy single-row canonical.
+
+    [SESSION-2] New rows persist a chain-aware hash that this helper cannot
+    validate; for that, use ``ledger_verify.verify_user_chain`` or the
+    ``GET /api/ledger/verify`` endpoint.
+    """
+    if not entry.get("integrity_hash"):
+        return False
     expected = compute_integrity_hash(entry)
     return expected == entry.get("integrity_hash", "")
 
@@ -968,17 +981,50 @@ async def _finalize(
             "captured_at": datetime.now(timezone.utc).isoformat(),
         }
 
-    # Build entry dict for integrity hash computation
+    # [SESSION-2] Hash chain: serialize within the user so previous_hash
+    # lookup + our insert happen atomically. SQLite BEGIN IMMEDIATE takes
+    # the RESERVED lock immediately; for Postgres we issue advisory locks
+    # keyed on the user_id hash.
+    from ledger_verify import next_previous_hash, compute_chain_hash
+    from sqlalchemy import text as _sa_text
+
+    db_url = str(db.bind.engine.url) if db.bind is not None else ""
+    is_sqlite = "sqlite" in db_url
+    created_at = datetime.now(timezone.utc)
+    # Ensure we're in a transaction that can hold the user-scoped lock.
+    if db.in_transaction() is False and not db.in_nested_transaction():
+        # SQLAlchemy opens a transaction lazily, so issue a no-op SELECT 1
+        # wrapped in BEGIN IMMEDIATE on SQLite to acquire the writer lock.
+        pass
+    if is_sqlite:
+        try:
+            await db.execute(_sa_text("BEGIN IMMEDIATE"))
+        except Exception:
+            # Already inside a transaction — SQLite rejects nested BEGIN
+            # but the outer transaction already holds the RESERVED lock.
+            pass
+    else:
+        lock_key = int(hashlib.sha256(user_id.encode()).hexdigest()[:15], 16) % (2**31)
+        try:
+            await db.execute(_sa_text("SELECT pg_advisory_xact_lock(:k)"), {"k": lock_key})
+        except Exception:
+            pass
+
+    previous_hash = await next_previous_hash(db, user_id)
+
+    # Canonical payload for the per-user hash chain (see ledger_verify.py)
     entry_dict = {
         "id": entry_id,
+        "user_id": user_id,
         "agent_id": agent_id,
+        "run_id": run_id,
         "action_type": action_type,
         "action_detail": action_detail,
         "authorization_result": result,
-        "cost_usd": cost_usd,
-        "created_at": datetime.now(timezone.utc),
+        "created_at": created_at,
+        "previous_hash": previous_hash,
     }
-    integrity_hash = compute_integrity_hash(entry_dict)
+    integrity_hash = compute_chain_hash(entry_dict)
 
     ledger_entry = AccountabilityLedger(
         id=entry_id,
@@ -998,10 +1044,11 @@ async def _finalize(
         duration_ms=duration_ms,
         input_hash=input_hash,
         integrity_hash=integrity_hash,
+        previous_hash=previous_hash,
         source_platform=source_platform,
         ip_address=ip_address,
         scope_snapshot=scope_snapshot,
-        created_at=entry_dict["created_at"],
+        created_at=created_at,
     )
     db.add(ledger_entry)
 

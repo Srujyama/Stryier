@@ -31,8 +31,14 @@ def event_loop():
 
 
 @pytest_asyncio.fixture
-async def db_session():
-    """Brand-new SQLite session + schema per test."""
+async def db_session(monkeypatch):
+    """Brand-new SQLite session + schema per test.
+
+    [SESSION-2] Also rebinds ``database.async_session`` to the same engine so
+    code paths that open their *own* session (e.g. ``mcp.audit.record``
+    using a dedicated session for durability) see the same rows as the
+    ``db_session`` argument handed to tests.
+    """
     from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
     from sqlalchemy.pool import StaticPool
 
@@ -50,6 +56,12 @@ async def db_session():
         await conn.run_sync(Base.metadata.create_all)
 
     session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    # Redirect the module-level async_session factory so dedicated-session
+    # writers (mcp/audit.py) land rows in the same per-test DB.
+    import database
+    monkeypatch.setattr(database, "async_session", session_maker, raising=True)
+
     async with session_maker() as session:
         yield session
 
