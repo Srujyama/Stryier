@@ -200,7 +200,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S5 — Budgets & Rate Limit — status: `AVAILABLE`
+### S5 — Budgets & Rate Limit — status: `MERGED (session-5/budgets-ratelimit, 6a5cbe6..4d48982)`
 
 **Branch:** `session-5/budgets-ratelimit`
 **Owns:**
@@ -340,7 +340,7 @@ A track is only `MERGED` when all of the following hold. Self-check before flipp
 
 Sessions: if you can answer these from code, edit this section and remove the question. If you can't, leave it for the coordinator.
 
-1. **Is Redis actually reachable in prod?** `backend/redis_service.py` exists but connection status in prod is unclear. S5 needs to know.
+1. ~~**Is Redis actually reachable in prod?**~~ Answered 2026-04-19 by S5: `backend/redis_service.py` uses Upstash REST (`upstash_redis.Redis`) keyed on env `UPSTASH_REDIS_URL` + `UPSTASH_REDIS_TOKEN`. The client is created lazily on first call, caches the instance, and silently returns `None` if either env var is unset or the import/connect fails. Prod *may* have it configured (caller-dependent); dev/CI never do. **Design consequence for S5:** rate limiter + budget reservations must degrade gracefully to an in-process fallback with a documented single-process limitation, and must never hard-fail when Redis is unavailable.
 2. **Is there an Alembic or similar migration framework?** Current read: no — `database.py` does hand-rolled init. Confirm before S2's back-fill.
 3. **Does `Escalation.execution_state` currently get replayed through `pipeline.run`, or does the approve handler call adapters directly?** S3's design assumes the latter needs to change.
 4. **Which tools are classified "non-idempotent / write"?** S3 needs a canonical list to enforce required idempotency keys. Current best guess: `payments.*`, `comms.send`, `crm.write`, `workflow.run_action`. Confirm.
@@ -352,6 +352,8 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 
 Append one line per session status change. Keep newest at top.
 
+- 2026-04-19 · coordinator · merged S5 (Budgets + Rate Limit) → `main`. Conflicts resolved in `backend/database.py` (S5 block inside sqlite-conditional, after S1, before the outside-sqlite S2 back-fill), `backend/models.py` (appended S5 marker block after S4's), and `.claude/STRYDA_HARDENING.md` (merged Q1 answer + change log across branches).
+- 2026-04-19 · coordinator · S3 (Idempotency & Escalation Replay) → BLOCKED (no commits as of merge window; S5 merged without the replay hook).
 - 2026-04-19 · coordinator · merged S4 (Callbacks + Schema Validation + Redaction) → `main`. Conflict resolved in `backend/models.py` (appended S4 marker block after S1's).
 - 2026-04-19 · coordinator · merged S2 (Ledger & Audit Durability) → `main`. Conflict resolved in `backend/database.py` (kept S1's in-sqlite migration block *and* S2's post-sqlite hash-chain back-fill).
 - 2026-04-19 · coordinator · merged S1 (Token & Auth) → `main`. Conflicts resolved in `backend/models.py` (appended S1 marker block after S6's) and `.claude/STRYDA_HARDENING.md` (reconciled status lines + Q5 answer + change log).
@@ -364,6 +366,8 @@ Append one line per session status change. Keep newest at top.
   (p50=4.9ms, p95=5.6ms, p99=6.5ms); fresh-DB init creates
   `agent_traces` and `reasoning_spans` alongside the 75 other tables.
 - 2026-04-19 · session 6 (claude-s6) · claimed S6, status → `IN PROGRESS`.
+- 2026-04-19 · session 5 · S5 → READY FOR REVIEW. BudgetReservation table + reserve/settle/release primitives landed in budget_service.py (with per-user asyncio.Lock serializing the SELECT→INSERT window and SQLite BEGIN IMMEDIATE at the conn layer). Rate limiter split into per-tenant buckets + concurrency caps (Redis-preferred, in-process fallback). UI surfaces held vs settled. 18 new tests pass (9 reservation, 9 rate-limit) plus 3 new budget_service tests; full backend suite green at 83 passed.
+- 2026-04-19 · session 5 · claimed S5 (Budgets + Rate Limit); answered §8 Q1 (Redis is best-effort, must degrade to in-process).
 - 2026-04-19 · session 4 · claimed S4 (callbacks + validation + redaction); will hold `backend/mcp/pipeline.py` for `_basic_validate` swap + audit-boundary redaction hook (S3, please coordinate).
 - 2026-04-19 · session 1 · S1 (Token & Auth) → READY FOR REVIEW. Commits 467d051..15fdce5 on `session-1/token-auth`. Full backend suite green (81 passed, 19 new in S1). `npm run typecheck` green. Empty-state curls captured in `.claude/SESSION1_CURL_OUTPUT.md`. Answered §8 Q5 (argon2 params).
 - 2026-04-19 · session 1 · S1 (Token & Auth) claimed → IN PROGRESS on branch `session-1/token-auth`.
