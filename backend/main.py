@@ -69,7 +69,11 @@ from routes_registry import router as registry_router
 from routes_webhook_governance import router as webhook_governance_router
 from routes_scopes import router as scopes_router
 from routes_escalations import router as escalations_router
-from routes_ledger import router as ledger_router
+from routes_ledger import (
+    router as ledger_router,
+    verify_router as ledger_verify_router,  # [SESSION-2]
+    admin_verify_router as ledger_admin_verify_router,  # [SESSION-2]
+)
 from routes_platform_connectors import router as platform_connectors_router
 from routes_slack import router as slack_router
 from routes_byok import router as byok_router
@@ -447,6 +451,11 @@ app.include_router(integrations_router)
 app.include_router(mcp_router)
 app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
+
+# ── [SESSION-2: ledger-audit] ─────────────────────────────────────────
+app.include_router(ledger_verify_router)
+app.include_router(ledger_admin_verify_router)
+# ── [/SESSION-2] ──────────────────────────────────────────────────────
 
 
 @app.get("/api/health")
