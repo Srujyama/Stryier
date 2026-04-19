@@ -49,7 +49,13 @@ def stub_user():
 
 @pytest.fixture()
 def stub_tool():
-    """Register a throwaway test tool, yield it, then clean up."""
+    """Register a throwaway test tool, yield it, then clean up.
+
+    The stub is ``side_effects="readonly"`` so existing pipeline tests do not
+    need to thread an ``idempotency_key`` through every CallContext. The
+    cross-cutting idempotency contract is exercised in
+    ``test_idempotent_execution.py``.
+    """
     adapter = _StubAdapter()
 
     async def _handler(user, args, db, adapter: Adapter) -> dict:
@@ -69,6 +75,7 @@ def stub_tool():
         category="native",
         risk="low",
         action_type="api_call",
+        side_effects="readonly",
     )
     mcp_registry.register(tool)
     yield tool, adapter
