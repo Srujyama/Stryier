@@ -1,0 +1,130 @@
+"""MCP bearer token helpers — argon2id hashing + prefix-indexed lookup.
+
+Plaintext tokens are never persisted. The hot path is:
+
+1. Client sends ``Authorization: Bearer <plaintext>``.
+2. ``token_prefix`` = first 12 chars of the plaintext. Narrow to candidate
+   rows with ``WHERE token_prefix = ? AND revoked_at IS NULL`` (indexed).
+3. For each candidate (at most a handful per user under normal rotation),
+   run ``argon2.PasswordHasher.verify`` once. First match wins.
+
+Argon2id parameters (documented in STRYDA_HARDENING.md §8 Q5):
+
+* time_cost    = 2
+* memory_cost  = 19456 KiB  (~19 MB)
+* parallelism  = 1
+
+These match the OWASP 2024 recommendation for interactive auth with
+aggressive memory use — a token lookup runs once per MCP request and
+should stay well under 100 ms on commodity hardware.
+"""
+
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Optional
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHash, VerifyMismatchError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+
+TOKEN_PREFIX_LEN = 12
+# Token body shape: f"whsec_{32-byte-urlsafe}". Legacy PlatformConnection
+# tokens used the same shape, so existing clients only need their old token
+# replaced — not a format change on the wire.
+TOKEN_BODY_LEN = 32
+
+
+_hasher = PasswordHasher(
+    time_cost=2,
+    memory_cost=19456,
+    parallelism=1,
+)
+
+
+@dataclass
+class NewToken:
+    """Return value of :func:`generate_token`.
+
+    ``plaintext`` is only available at creation/rotation time; the caller is
+    expected to return it to the user once and never store it."""
+
+    plaintext: str
+    prefix: str
+    hash: str
+
+
+def generate_token() -> NewToken:
+    """Mint a fresh bearer. The plaintext goes to the user once; we persist
+    only ``hash`` and ``prefix``."""
+    body = secrets.token_urlsafe(TOKEN_BODY_LEN)
+    plaintext = f"whsec_{body}"
+    prefix = plaintext[:TOKEN_PREFIX_LEN]
+    return NewToken(plaintext=plaintext, prefix=prefix, hash=_hasher.hash(plaintext))
+
+
+def token_prefix(plaintext: str) -> str:
+    """Return the 12-char prefix used for indexed lookup."""
+    return plaintext[:TOKEN_PREFIX_LEN]
+
+
+def verify_token(plaintext: str, stored_hash: str) -> bool:
+    """Constant-time argon2 verify. Returns False on mismatch OR on a hash
+    that argon2 cannot parse (we refuse to silently upgrade legacy plaintext
+    rows here — those were deliberately removed in the S1 rewrite)."""
+    try:
+        return _hasher.verify(stored_hash, plaintext)
+    except (VerifyMismatchError, InvalidHash):
+        return False
+    except Exception:  # noqa: BLE001 — defensive: never 500 on a bad hash column
+        return False
+
+
+async def resolve_token(
+    db: AsyncSession,
+    plaintext: str,
+) -> Optional["MCPClientToken"]:  # type: ignore[name-defined]
+    """Find the MCPClientToken that matches ``plaintext``, or None.
+
+    Performs prefix-indexed SELECT, then argon2 verify on each candidate.
+    Rejects revoked or expired tokens. Updates ``last_used_at`` on success
+    as a side effect (committed by the caller — we stay inside the caller's
+    transaction so auth and the request share one commit point).
+    """
+    # Local import avoids an import cycle: models imports database, and
+    # database imports nothing from here — but this module is imported from
+    # routes that also transitively hit models.
+    from models import MCPClientToken
+
+    if not plaintext:
+        return None
+
+    prefix = token_prefix(plaintext)
+    rows = (await db.execute(
+        select(MCPClientToken).where(
+            MCPClientToken.token_prefix == prefix,
+            MCPClientToken.revoked_at.is_(None),
+        )
+    )).scalars().all()
+
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        # Expiry check before verify: avoids wasting argon2 cycles on rows
+        # that would be rejected anyway. SQLite stores DateTime columns as
+        # naive UTC strings, so normalize before comparing to an aware
+        # ``now`` — otherwise we'd hit TypeError on production's SQLite.
+        exp = row.expires_at
+        if exp is not None:
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp <= now:
+                continue
+        if verify_token(plaintext, row.token_hash):
+            row.last_used_at = now
+            return row
+
+    return None
