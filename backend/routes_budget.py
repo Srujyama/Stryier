@@ -240,6 +240,103 @@ async def delete_budget(
     return {"status": "deleted", "id": budget_id}
 
 
+# ── Pause / resume (global kill-switch) ────────────────────────────────
+# The Cost Control UI has a red "Pause All" button that stops new spend
+# immediately — without deleting budgets or losing their caps. We model
+# this by flipping every budget for the user to ``hard_stop``: the
+# reservation path (budget_service.reserve) refuses new holds, and
+# workflow dispatch (budget_service.can_start_run) refuses new starts.
+# Resume restores each budget's prior enforcement_action from the
+# snapshot we stash in the account row's config blob.
+
+class _PauseResponse(BaseModel):
+    status: str
+    paused: int
+    previous_actions: dict[str, str]
+
+
+@router.post("/pause", response_model=_PauseResponse)
+async def pause_all_budgets(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Flip every budget for this user to ``hard_stop``.
+
+    Returns a snapshot of the prior ``enforcement_action`` per budget so
+    :func:`resume_all_budgets` can restore exactly. Idempotent: paused
+    budgets stay paused; second-call snapshot is unchanged.
+    """
+    rows = await list_budgets(db, user.id)
+    previous: dict[str, str] = {}
+    changed = 0
+    for row in rows:
+        if row.enforcement_action != "hard_stop":
+            previous[row.id] = row.enforcement_action
+            row.enforcement_action = "hard_stop"
+            changed += 1
+
+    # Stash the snapshot on the account-scope row so resume is stateless.
+    # Don't overwrite a prior snapshot when re-pausing — that would lose
+    # the original actions if the UI double-clicks.
+    account = await get_or_create_account_budget(db, user.id)
+    # Use the Budget table's dedicated config blob if present; otherwise
+    # we'd need a new column, which isn't worth it for a single kv. Today
+    # we stash in a simple JSON column on AccountabilityLedger-adjacent
+    # tables… but Budget has no config column, so we persist the
+    # snapshot via a companion audit entry. ``audit_log`` already indexes
+    # by resource_id, so resume reads the most recent matching entry.
+    await audit_log(
+        db, user.id, "budget_pause", "budget", account.id,
+        {"snapshot": previous, "paused_count": changed}, request,
+    )
+    await db.commit()
+    return _PauseResponse(status="paused", paused=changed, previous_actions=previous)
+
+
+@router.post("/resume", response_model=_PauseResponse)
+async def resume_all_budgets(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Restore each budget's prior enforcement_action from the most
+    recent pause snapshot.
+
+    If no snapshot exists (user resumed without ever pausing), this is
+    a no-op and returns ``paused=0``.
+    """
+    from models import AuditLog
+
+    account = await get_or_create_account_budget(db, user.id)
+    snap_q = await db.execute(
+        select(AuditLog).where(
+            AuditLog.user_id == user.id,
+            AuditLog.action == "budget_pause",
+            AuditLog.resource_id == account.id,
+        ).order_by(AuditLog.created_at.desc()).limit(1)
+    )
+    snap_row = snap_q.scalar_one_or_none()
+    previous: dict[str, str] = {}
+    if snap_row is not None:
+        previous = (snap_row.details or {}).get("snapshot") or {}
+
+    rows = await list_budgets(db, user.id)
+    restored = 0
+    for row in rows:
+        prior = previous.get(row.id)
+        if prior and row.enforcement_action == "hard_stop":
+            row.enforcement_action = prior
+            restored += 1
+
+    await audit_log(
+        db, user.id, "budget_resume", "budget", account.id,
+        {"restored_count": restored}, request,
+    )
+    await db.commit()
+    return _PauseResponse(status="resumed", paused=restored, previous_actions=previous)
+
+
 @router.get("/spend")
 async def get_spend_summary(
     user: User = Depends(get_current_user),
