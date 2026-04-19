@@ -1,26 +1,32 @@
-"""MCP client management — create, list, revoke bearer tokens for agents.
+"""MCP client management — register clients, issue & rotate hashed bearer
+tokens, surface per-user tool grants.
 
-This is the backend for the new onboarding UX: users register each MCP
-client (Claude Desktop, Cursor, a custom agent) and get back a bearer token
-plus copy-pasteable config blocks. Under the hood a "client" is a
-``PlatformConnection`` row with ``platform="claude"`` so it slots into the
-existing bearer-resolution flow in ``mcp_server.py`` with zero schema
-churn.
+S1 rewrite: the plaintext bearer is stored **only** on the way out of the
+``POST /api/mcp/clients`` and ``POST /api/mcp/clients/{id}/rotate``
+responses. What's on disk is an argon2id-hashed row in
+:class:`MCPClientToken` plus the 12-char prefix for indexed lookup.
+Subsequent ``GET`` calls return the prefix + metadata only.
 
 Endpoints
 ---------
-* ``POST /api/mcp/clients``                    — issue a new bearer token
-* ``GET  /api/mcp/clients``                    — list clients (tokens hidden)
-* ``POST /api/mcp/clients/{id}/rotate``        — rotate bearer, return new
-* ``DELETE /api/mcp/clients/{id}``             — revoke (disconnected)
-* ``GET  /api/mcp/clients/{id}/config``        — client config blocks
-* ``GET  /api/mcp/tools``                      — public registry preview
+* ``POST   /api/mcp/clients``                   — register client + issue initial token
+* ``GET    /api/mcp/clients``                   — list clients (no plaintext)
+* ``POST   /api/mcp/clients/{id}/rotate``       — mint a new token, old keeps working for 5 min
+* ``DELETE /api/mcp/clients/{id}``              — revoke the client + all its tokens
+* ``DELETE /api/mcp/clients/{id}/tokens/{tid}`` — revoke a specific token
+* ``GET    /api/mcp/clients/{id}/tokens``       — list tokens on this client (prefix + metadata)
+* ``GET    /api/mcp/clients/{id}/config``       — config blocks; prefix only (frontend keeps the
+                                                   freshly-minted plaintext from POST response)
+* ``GET    /api/mcp/tools``                     — public tool catalog preview
+* ``GET    /api/mcp/tool-grants``               — list the caller's per-user tool grants
+* ``PUT    /api/mcp/tool-grants/{tool_name}``   — upsert a grant (allow|require_approval|deny)
+* ``DELETE /api/mcp/tool-grants/{tool_name}``   — remove an explicit grant (reverts to default)
 """
 
 from __future__ import annotations
 
 import logging
-import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,16 +37,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from audit_helpers import audit_log
 from auth import get_current_user_or_api_key as get_current_user
 from database import get_db
-from models import PlatformConnection, User, new_id
+from models import MCPClientToken, PlatformConnection, User, new_id
+
+import mcp_auth
+import tool_grants
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/mcp/clients", tags=["mcp-clients"])
 
 # Separate, public-ish router for the tool catalog and server metadata so
-# the setup UI can render them before the user has a token. Not auth-gated —
-# the definitions are the same for every user today (per-user tool gating
-# lives in the registry roadmap, not v1).
+# the setup UI can render them before the user has a token. Not auth-gated
+# — the definitions are the same for every user today (per-user tool gating
+# is exposed to authenticated callers only, via /api/mcp/tool-grants below).
 public_router = APIRouter(prefix="/api/mcp", tags=["mcp-clients"])
 
 
@@ -50,17 +59,28 @@ public_router = APIRouter(prefix="/api/mcp", tags=["mcp-clients"])
 ClientKind = Literal["claude_desktop", "cursor", "custom", "other"]
 ALLOWED_KINDS: set[str] = {"claude_desktop", "cursor", "custom", "other"}
 
+# Length of the overlap window during token rotation. The old token keeps
+# working for this long so in-flight clients using the previous bearer do
+# not drop mid-session. After the window the old row is revoked server-side.
+ROTATION_OVERLAP = timedelta(minutes=5)
+
 
 class RegisterClientBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     kind: ClientKind = "custom"
 
 
-def _new_bearer() -> str:
-    return f"whsec_{secrets.token_urlsafe(32)}"
+class SetGrantBody(BaseModel):
+    mode: Literal["allow", "require_approval", "deny"]
 
 
-def _client_to_dict(conn: PlatformConnection, *, include_secret: bool = False) -> dict:
+def _client_to_dict(
+    conn: PlatformConnection,
+    *,
+    tokens: Optional[list[MCPClientToken]] = None,
+) -> dict:
+    """Serialize a client. Never includes plaintext token material —
+    only prefix + metadata for active tokens."""
     out = {
         "id": conn.id,
         "name": (conn.config or {}).get("mcp_client_name") or "MCP Client",
@@ -69,9 +89,23 @@ def _client_to_dict(conn: PlatformConnection, *, include_secret: bool = False) -
         "created_at": conn.created_at.isoformat() if conn.created_at else None,
         "last_sync_at": conn.last_sync_at.isoformat() if conn.last_sync_at else None,
     }
-    if include_secret:
-        out["bearer_token"] = conn.webhook_secret
+    if tokens is not None:
+        out["tokens"] = [_token_to_dict(t) for t in tokens]
     return out
+
+
+def _token_to_dict(row: MCPClientToken) -> dict:
+    """Non-secret view of an MCPClientToken row."""
+    return {
+        "id": row.id,
+        "token_prefix": row.token_prefix,
+        "label": row.label or "",
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None,
+        "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+        "revoked_at": row.revoked_at.isoformat() if row.revoked_at else None,
+        "rotated_from": row.rotated_from,
+    }
 
 
 @router.post("")
@@ -80,9 +114,10 @@ async def register_client(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new MCP client (Claude Desktop / Cursor / custom) and return
-    the bearer token. The token is shown once — the frontend should copy it
-    immediately."""
+    """Create a new MCP client (Claude Desktop / Cursor / custom) and mint
+    its first bearer token. The plaintext is returned **exactly once** — the
+    frontend must capture it immediately. Subsequent GETs will only return
+    the prefix."""
     if body.kind not in ALLOWED_KINDS:
         raise HTTPException(status_code=400, detail=f"kind must be one of {sorted(ALLOWED_KINDS)}")
 
@@ -91,7 +126,7 @@ async def register_client(
         user_id=user.id,
         platform="claude",  # reuse existing bearer-resolution bucket
         status="connected",
-        webhook_secret=_new_bearer(),
+        webhook_secret=None,  # no plaintext on disk — S1 hardening
         config={
             "mcp_client_name": body.name,
             "mcp_client_kind": body.kind,
@@ -99,16 +134,35 @@ async def register_client(
         },
     )
     db.add(conn)
+
+    new = mcp_auth.generate_token()
+    token_row = MCPClientToken(
+        id=new_id(),
+        user_id=user.id,
+        client_id=conn.id,
+        token_hash=new.hash,
+        token_prefix=new.prefix,
+        label=f"initial — {body.name}",
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(token_row)
+
     await db.commit()
     await db.refresh(conn)
+    await db.refresh(token_row)
 
     await audit_log(
         db, user.id, "mcp_client_created", "platform_connection", conn.id,
-        details={"kind": body.kind, "name": body.name},
+        details={"kind": body.kind, "name": body.name, "token_id": token_row.id},
     )
     await db.commit()
 
-    return _client_to_dict(conn, include_secret=True)
+    return {
+        **_client_to_dict(conn, tokens=[token_row]),
+        # Plaintext — SHOWN ONCE. Never returned again from this API.
+        "bearer_token": new.plaintext,
+        "token_prefix": new.prefix,
+    }
 
 
 @router.get("")
@@ -116,12 +170,8 @@ async def list_clients(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all MCP clients the user has registered. Tokens are never
-    returned — rotate to get a fresh one."""
-    # We only surface claude-platform rows that were created via the
-    # onboarding flow (marked with ``setup_surface`` in config). This keeps
-    # legacy Zapier/Make/n8n platform connections out of the MCP client
-    # list on the new UX.
+    """List all MCP clients the user has registered. Token plaintext is
+    never returned — rotate to get a fresh one."""
     rows = (await db.execute(
         select(PlatformConnection)
         .where(
@@ -132,8 +182,24 @@ async def list_clients(
         )
         .order_by(desc(PlatformConnection.created_at))
     )).scalars().all()
+    visible = [c for c in rows if c.status != "disconnected"]
 
-    return {"clients": [_client_to_dict(c) for c in rows if c.status != "disconnected"]}
+    tokens_by_client: dict[str, list[MCPClientToken]] = {}
+    if visible:
+        tok_rows = (await db.execute(
+            select(MCPClientToken)
+            .where(MCPClientToken.client_id.in_([c.id for c in visible]))
+            .order_by(desc(MCPClientToken.created_at))
+        )).scalars().all()
+        for t in tok_rows:
+            tokens_by_client.setdefault(t.client_id, []).append(t)
+
+    return {
+        "clients": [
+            _client_to_dict(c, tokens=tokens_by_client.get(c.id, []))
+            for c in visible
+        ],
+    }
 
 
 @router.post("/{client_id}/rotate")
@@ -142,17 +208,61 @@ async def rotate_client(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """Mint a new token on this client. Previous active (non-revoked,
+    non-expired) tokens on the client are moved to the ``ROTATION_OVERLAP``
+    window — they keep working for 5 minutes then expire."""
     conn = await _get_client(client_id, user, db)
-    conn.webhook_secret = _new_bearer()
+
+    now = datetime.now(timezone.utc)
+    overlap_cutoff = now + ROTATION_OVERLAP
+
+    # Everything currently valid on this client gets a short lease so
+    # in-flight MCP requests from the old bearer don't drop mid-session.
+    prev_rows = (await db.execute(
+        select(MCPClientToken).where(
+            and_(
+                MCPClientToken.client_id == conn.id,
+                MCPClientToken.revoked_at.is_(None),
+            )
+        )
+    )).scalars().all()
+    previous_id: Optional[str] = None
+    for prev in prev_rows:
+        # Only shorten expiry — if a prior expiry is already sooner than
+        # the overlap window we respect that. No leases ever get extended.
+        if prev.expires_at is None or prev.expires_at > overlap_cutoff:
+            prev.expires_at = overlap_cutoff
+        if previous_id is None:
+            previous_id = prev.id
+
+    new = mcp_auth.generate_token()
+    token_row = MCPClientToken(
+        id=new_id(),
+        user_id=user.id,
+        client_id=conn.id,
+        token_hash=new.hash,
+        token_prefix=new.prefix,
+        label=f"rotated — {conn.config.get('mcp_client_name') if conn.config else ''}",
+        created_at=now,
+        rotated_from=previous_id,
+    )
+    db.add(token_row)
+
     await db.commit()
     await db.refresh(conn)
+    await db.refresh(token_row)
 
     await audit_log(
         db, user.id, "mcp_client_rotated", "platform_connection", conn.id,
-        details={},
+        details={"new_token_id": token_row.id, "previous_token_id": previous_id},
     )
     await db.commit()
-    return _client_to_dict(conn, include_secret=True)
+
+    return {
+        **_client_to_dict(conn, tokens=[token_row]),
+        "bearer_token": new.plaintext,
+        "token_prefix": new.prefix,
+    }
 
 
 @router.delete("/{client_id}")
@@ -161,19 +271,84 @@ async def delete_client(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """Revoke a client and every token on it. Idempotent."""
     conn = await _get_client(client_id, user, db)
+    now = datetime.now(timezone.utc)
+
+    # Revoke every live token on this client so leaked bearers stop working
+    # immediately, not after the next rotation overlap window expires.
+    tok_rows = (await db.execute(
+        select(MCPClientToken).where(
+            and_(
+                MCPClientToken.client_id == conn.id,
+                MCPClientToken.revoked_at.is_(None),
+            )
+        )
+    )).scalars().all()
+    for t in tok_rows:
+        t.revoked_at = now
+
     conn.status = "disconnected"
-    # Null the token so any leaked copy stops working even before the row
-    # is hard-deleted by retention jobs.
+    # Null any legacy plaintext that might still linger from pre-S1 rows.
     conn.webhook_secret = None
     await db.commit()
 
     await audit_log(
         db, user.id, "mcp_client_revoked", "platform_connection", conn.id,
-        details={},
+        details={"revoked_tokens": [t.id for t in tok_rows]},
     )
     await db.commit()
-    return {"ok": True, "id": client_id}
+    return {"ok": True, "id": client_id, "revoked_tokens": [t.id for t in tok_rows]}
+
+
+@router.delete("/{client_id}/tokens/{token_id}")
+async def revoke_token(
+    client_id: str,
+    token_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revoke a specific token on a client. Leaves sibling tokens intact so
+    a compromised leaf can be pulled without dropping the client."""
+    conn = await _get_client(client_id, user, db)
+    row = (await db.execute(
+        select(MCPClientToken).where(
+            and_(
+                MCPClientToken.id == token_id,
+                MCPClientToken.client_id == conn.id,
+                MCPClientToken.user_id == user.id,
+            )
+        )
+    )).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Token not found")
+
+    row.revoked_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    await audit_log(
+        db, user.id, "mcp_token_revoked", "platform_connection", conn.id,
+        details={"token_id": token_id},
+    )
+    await db.commit()
+    return {"ok": True, "id": token_id}
+
+
+@router.get("/{client_id}/tokens")
+async def list_tokens(
+    client_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List tokens on this client. Plaintext is never returned — only
+    prefix and metadata."""
+    conn = await _get_client(client_id, user, db)
+    rows = (await db.execute(
+        select(MCPClientToken)
+        .where(MCPClientToken.client_id == conn.id)
+        .order_by(desc(MCPClientToken.created_at))
+    )).scalars().all()
+    return {"tokens": [_token_to_dict(r) for r in rows]}
 
 
 @router.get("/{client_id}/config")
@@ -182,20 +357,40 @@ async def client_config(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return ready-to-paste config blocks for the registered client kind.
-    The bearer token IS returned here because the user already has access
-    to it (they just minted it) — but we log the read so rotation audits
-    are complete."""
+    """Return ready-to-paste config blocks for the registered client.
+
+    **Security note**: the bearer plaintext is NOT returned. It is only
+    available on the POST create/rotate response. The frontend keeps the
+    freshly-minted plaintext in memory and renders the config snippets
+    client-side. This endpoint returns the prefix so the UI can confirm
+    "this is the token you minted at 14:02".
+    """
     conn = await _get_client(client_id, user, db)
-    bearer = conn.webhook_secret or ""
     url = _mcp_base_url()
     kind = (conn.config or {}).get("mcp_client_kind") or "custom"
 
+    # Most recent non-revoked token powers the displayed prefix.
+    recent = (await db.execute(
+        select(MCPClientToken)
+        .where(
+            and_(
+                MCPClientToken.client_id == conn.id,
+                MCPClientToken.revoked_at.is_(None),
+            )
+        )
+        .order_by(desc(MCPClientToken.created_at))
+        .limit(1)
+    )).scalar_one_or_none()
+    prefix = recent.token_prefix if recent else ""
+
     return {
-        "client": _client_to_dict(conn),
-        "bearer_token": bearer,
+        "client": _client_to_dict(conn, tokens=[recent] if recent else []),
+        "token_prefix": prefix,
         "mcp_url": url,
-        "config_snippets": _build_snippets(kind, url, bearer),
+        # Snippets include a placeholder that tells the user to paste the
+        # token they captured at create time — we do not have the plaintext
+        # on this endpoint.
+        "config_snippets": _build_snippets(kind, url, placeholder="<YOUR_MCP_TOKEN>"),
     }
 
 
@@ -206,8 +401,6 @@ async def client_config(
 async def public_tools():
     """Preview of the namespaced tool catalog, shown on the onboarding
     Rules page so users can see exactly what they're enabling."""
-    # Import inside the handler to avoid bootstrap-time circular imports
-    # via mcp_server → mcp → registry.
     from mcp import registry as mcp_registry
 
     return {
@@ -224,6 +417,69 @@ async def public_tools():
             for t in mcp_registry.all_tools()
         ],
     }
+
+
+# ── Per-user tool grants ──────────────────────────────────────────────────
+
+
+@public_router.get("/tool-grants")
+async def list_tool_grants(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List the caller's explicit :class:`UserToolGrant` rows. Tools with
+    no row here default to ``allow``."""
+    grants = await tool_grants.list_grants(db, user.id)
+    return {"grants": grants}
+
+
+@public_router.put("/tool-grants/{tool_name}")
+async def set_tool_grant(
+    tool_name: str,
+    body: SetGrantBody,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upsert a grant for ``tool_name``. Admins can pre-seed grants via
+    scripts; here users manage their own."""
+    from mcp import registry as mcp_registry
+
+    if mcp_registry.get(tool_name) is None:
+        raise HTTPException(status_code=404, detail=f"Tool '{tool_name}' not found")
+
+    try:
+        row = await tool_grants.set_grant(
+            db, user.id, tool_name, body.mode, granted_by=user.id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    await db.commit()
+
+    await audit_log(
+        db, user.id, "mcp_tool_grant_set", "user_tool_grant", row["id"],
+        details={"tool_name": tool_name, "mode": body.mode},
+    )
+    await db.commit()
+    return row
+
+
+@public_router.delete("/tool-grants/{tool_name}")
+async def delete_tool_grant(
+    tool_name: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove the explicit grant. Tool reverts to the ``allow`` default."""
+    removed = await tool_grants.delete_grant(db, user.id, tool_name)
+    await db.commit()
+
+    if removed:
+        await audit_log(
+            db, user.id, "mcp_tool_grant_cleared", "user_tool_grant", tool_name,
+            details={"tool_name": tool_name},
+        )
+        await db.commit()
+    return {"ok": True, "removed": removed}
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -257,25 +513,26 @@ def _mcp_base_url() -> str:
     return "http://localhost:8080/api/mcp"
 
 
-def _build_snippets(kind: str, url: str, bearer: str) -> dict:
+def _build_snippets(kind: str, url: str, *, placeholder: str) -> dict:
     """Generate copy-pasteable client config blocks.
 
-    The Claude Desktop / Cursor formats come from their respective docs
-    (both use the same ``mcpServers`` JSON shape with ``url`` + ``headers``).
-    The ``curl`` block is a generic smoke test.
+    The plaintext token is not available on this code path (S1 hardening —
+    token plaintext only exists on the POST create/rotate response). The
+    frontend is expected to swap ``placeholder`` with the freshly-minted
+    token it captured client-side.
     """
     claude_block = {
         "mcpServers": {
             "stryda": {
                 "url": url,
-                "headers": {"Authorization": f"Bearer {bearer}"},
+                "headers": {"Authorization": f"Bearer {placeholder}"},
             }
         }
     }
     cursor_block = claude_block  # Cursor reuses the Claude config shape
     curl_block = (
         f"curl -sS -X POST '{url}' \\\n"
-        f"  -H 'Authorization: Bearer {bearer}' \\\n"
+        f"  -H 'Authorization: Bearer {placeholder}' \\\n"
         "  -H 'Content-Type: application/json' \\\n"
         "  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'"
     )

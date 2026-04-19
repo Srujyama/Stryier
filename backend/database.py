@@ -319,3 +319,28 @@ async def init_db():
                 logger.info("Migration: dropped legacy budget_configs table")
             except Exception as e:
                 logger.warning(f"Drop budget_configs skipped: {e}")
+
+            # ── [SESSION-1: token-auth] ────────────────────────────────
+            # mcp_client_tokens + user_tool_grants tables are created by
+            # Base.metadata.create_all above on a fresh DB. This block only
+            # exists for future column adds on existing deployments.
+            s1_migrations = [
+                # Reserved — add ("mcp_client_tokens", "<col>", "<type>") here
+                # when we extend the schema post-MERGED.
+            ]
+            for table, column, col_type in s1_migrations:
+                if not _SAFE_IDENT.match(table) or not _SAFE_IDENT.match(column):
+                    logger.error("S1 migration skipped: unsafe identifier %s.%s", table, column)
+                    continue
+                if not _SAFE_COL_TYPE.match(col_type.strip()):
+                    logger.error(
+                        "S1 migration skipped: unsafe col_type %r for %s.%s",
+                        col_type, table, column,
+                    )
+                    continue
+                try:
+                    await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"))
+                    logger.info("S1 migration: added %s.%s", table, column)
+                except Exception:
+                    pass  # already exists
+            # ── [/SESSION-1] ───────────────────────────────────────────
