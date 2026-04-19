@@ -319,3 +319,11 @@ async def init_db():
                 logger.info("Migration: dropped legacy budget_configs table")
             except Exception as e:
                 logger.warning(f"Drop budget_configs skipped: {e}")
+
+            # ── [SESSION-5: budgets-ratelimit] ────────────────────────────
+            # BudgetReservation is created by Base.metadata.create_all above.
+            # Nothing to ALTER — the table is new and has no predecessor.
+            # Left here as an intentional no-op so future columns can drop
+            # in without touching the block layout. Sweeper logic in
+            # budget_service lazily expires stale ``held`` rows on read.
+            # ── [/SESSION-5] ──────────────────────────────────────────────
