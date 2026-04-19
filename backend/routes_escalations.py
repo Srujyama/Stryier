@@ -7,7 +7,7 @@ pending escalations.
 
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional  # noqa: F401 — used by _replay_escalation return type
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -91,6 +91,40 @@ def _escalation_to_dict(e: Escalation) -> dict:
         "approval_chain": e.approval_chain or [],
         "expires_at": e.expires_at.isoformat() if e.expires_at else None,
         "created_at": e.created_at.isoformat() if e.created_at else None,
+        # Surface a redacted view of the parked spec so the UI can show
+        # "Approving will run payments.create_refund(charge=…, amount=…)".
+        # We deliberately drop ``meta`` and any field whose key includes
+        # secret-ish substrings; full-fidelity redaction is S4's job.
+        "execution_spec": _safe_execution_spec(e.execution_state or {}),
+    }
+
+
+_SECRET_KEY_HINTS = ("token", "secret", "password", "authorization", "api_key", "apikey")
+
+
+def _safe_execution_spec(spec: dict) -> dict:
+    """Surface the call spec to the UI minus obvious secrets.
+
+    Returns ``{}`` for a missing or unrecognized spec. Real per-field
+    redaction lives in S4's ``backend/redaction.py``; this is a coarse
+    fallback so the UI never echoes a raw bearer header back to a reviewer
+    before S4 lands.
+    """
+    if not isinstance(spec, dict) or not spec.get("tool_name"):
+        return {}
+    args = spec.get("args") or {}
+    safe_args: dict = {}
+    if isinstance(args, dict):
+        for k, v in args.items():
+            lk = str(k).lower()
+            if any(hint in lk for hint in _SECRET_KEY_HINTS):
+                safe_args[k] = "[REDACTED]"
+            else:
+                safe_args[k] = v
+    return {
+        "tool_name": spec.get("tool_name"),
+        "args": safe_args,
+        "has_idempotency_key": bool(spec.get("idempotency_key")),
     }
 
 
@@ -232,8 +266,19 @@ async def approve_escalation(
     """Approve an escalated action.
 
     Supports multi-approver flows (Compliance plan): each unique approver
-    adds to the approval chain. The escalation is only fully approved once
-    current_approvals >= required_approvals.
+    adds to the approval chain. Once ``current_approvals >= required_approvals``,
+    the escalation flips to ``approved`` AND we replay the original tool call
+    through the MCP pipeline using the spec stashed on
+    ``Escalation.execution_state``. This is what makes refunds, emails, etc
+    actually execute after a human signs off — previously we only flipped
+    status and called a webhook.
+
+    The replay re-enters ``mcp.pipeline.run`` with the trusted
+    ``resuming_from_escalation`` marker (set via
+    :func:`idempotency.mark_resuming`) so policy auto-approves once and the
+    idempotency row transitions ``pending_approval → running → succeeded``
+    atomically. Two approvers racing the same escalation produce one
+    execution.
     """
     result = await db.execute(
         select(Escalation).where(
@@ -270,33 +315,8 @@ async def approve_escalation(
     escalation.approval_chain = chain
     escalation.current_approvals = len(chain)
 
-    if len(chain) >= required:
-        # Fully approved — all required approvers have signed off
-        escalation.status = "approved"
-        escalation.decided_by = user.email  # last approver
-        escalation.decided_at = datetime.now(timezone.utc)
-        escalation.decision_notes = body.notes
-
-        # Update the related ledger entry
-        if escalation.ledger_entry_id:
-            ledger_result = await db.execute(
-                select(AccountabilityLedger).where(
-                    AccountabilityLedger.id == escalation.ledger_entry_id
-                )
-            )
-            ledger_entry = ledger_result.scalar_one_or_none()
-            if ledger_entry:
-                ledger_entry.human_reviewer = ", ".join(e.get("email", "") for e in chain)
-
-        logger.info(
-            "Escalation fully approved: %s (agent=%s, action=%s) by %d approvers",
-            escalation_id, escalation.agent_id[:8], escalation.action_type, len(chain),
-        )
-
-        await db.commit()
-        await _send_escalation_callback(escalation, "approved", body.notes)
-    else:
-        # Partially approved — still waiting for more approvers
+    if len(chain) < required:
+        # Partially approved — still waiting for more approvers. No replay yet.
         escalation.status = "partially_approved"
         await db.commit()
 
@@ -304,8 +324,101 @@ async def approve_escalation(
             "Escalation partially approved: %s (%d/%d) by %s",
             escalation_id, len(chain), required, user.email,
         )
+        return {"escalation": _escalation_to_dict(escalation)}
 
-    return {"escalation": _escalation_to_dict(escalation)}
+    # ── Final approval — flip + replay ──
+    escalation.status = "approved"
+    escalation.decided_by = user.email  # last approver
+    escalation.decided_at = datetime.now(timezone.utc)
+    escalation.decision_notes = body.notes
+
+    # Update the related ledger entry
+    if escalation.ledger_entry_id:
+        ledger_result = await db.execute(
+            select(AccountabilityLedger).where(
+                AccountabilityLedger.id == escalation.ledger_entry_id
+            )
+        )
+        ledger_entry = ledger_result.scalar_one_or_none()
+        if ledger_entry:
+            ledger_entry.human_reviewer = ", ".join(e.get("email", "") for e in chain)
+
+    logger.info(
+        "Escalation fully approved: %s (agent=%s, action=%s) by %d approvers",
+        escalation_id, escalation.agent_id[:8], escalation.action_type, len(chain),
+    )
+
+    await db.commit()
+
+    replay_result = await _replay_escalation(db, escalation, user)
+    await _send_escalation_callback(escalation, "approved", body.notes)
+
+    response = {"escalation": _escalation_to_dict(escalation)}
+    if replay_result is not None:
+        response["replay"] = replay_result
+    return response
+
+
+async def _replay_escalation(
+    db: AsyncSession, escalation: Escalation, user: User
+) -> Optional[dict]:
+    """Re-enter the MCP pipeline with the original tool call spec.
+
+    Returns the structured pipeline result (same payload the MCP client
+    would have received originally) or ``None`` when there is no spec to
+    replay (e.g. legacy escalations that pre-date this code path). Failures
+    here do NOT roll back the approval — the human said yes; if the adapter
+    blew up, the operator can retry from the idempotency row, and the
+    failure is recorded on it.
+    """
+    spec = escalation.execution_state or {}
+    if not spec or not spec.get("tool_name"):
+        # Legacy escalation — nothing to replay. The caller can re-issue the
+        # original MCP tools/call now that policy will not re-escalate.
+        logger.info(
+            "Escalation %s has no execution_state — caller must retry the call manually",
+            escalation.id,
+        )
+        return None
+
+    # Lazy imports — keep this route module light at import time and avoid
+    # circular dependencies with mcp_server's CallContext + the engine.
+    import idempotency as idem
+    from mcp.pipeline import CallContext, ToolCallError, run as pipeline_run
+
+    ctx = CallContext(
+        user=user,
+        client_id=str(spec.get("client_id") or ""),
+        db=db,
+        source=str(spec.get("source") or "mcp"),
+        idempotency_key=spec.get("idempotency_key"),
+        meta=dict(spec.get("meta") or {}),
+    )
+    # Trust marker: set ONLY here, server-side. The pipeline (and policy)
+    # treat it as proof that this re-entry is replaying an approved call,
+    # not a fresh client request.
+    idem.mark_resuming(ctx, escalation.id)
+
+    try:
+        return await pipeline_run(str(spec["tool_name"]), dict(spec.get("args") or {}), ctx)
+    except ToolCallError as e:
+        logger.warning(
+            "Escalation replay surfaced ToolCallError: escalation=%s code=%d msg=%s",
+            escalation.id, e.code, e.message,
+        )
+        return {
+            "ok": False,
+            "status": "error",
+            "code": e.code,
+            "reason": e.message,
+        }
+    except Exception:  # noqa: BLE001 — last-resort barrier
+        logger.exception("Escalation replay failed unexpectedly: %s", escalation.id)
+        return {
+            "ok": False,
+            "status": "error",
+            "reason": "Internal error during escalation replay; see server logs.",
+        }
 
 
 @router.post("/{escalation_id}/reject")
@@ -346,6 +459,29 @@ async def reject_escalation(
         ledger_entry = ledger_result.scalar_one_or_none()
         if ledger_entry:
             ledger_entry.human_reviewer = user.email
+
+    # Mark the parked idempotency row as failed so a retry on the same key
+    # surfaces the rejection rather than re-entering the pipeline. We touch
+    # the ORM directly here (rather than going through pipeline.run) because
+    # there is no execution to run — this is purely a state transition.
+    from models import IdempotentExecution
+
+    parked = (await db.execute(
+        select(IdempotentExecution).where(
+            IdempotentExecution.escalation_id == escalation.id,
+            IdempotentExecution.status == "pending_approval",
+        )
+    )).scalar_one_or_none()
+    if parked is not None:
+        parked.status = "failed"
+        parked.completed_at = datetime.now(timezone.utc)
+        parked.result_json = {
+            "ok": False,
+            "status": "rejected",
+            "reason": f"Rejected by {user.email}: {body.notes}".strip(),
+            "tool": parked.tool_name,
+            "escalation_id": escalation.id,
+        }
 
     await db.commit()
 
