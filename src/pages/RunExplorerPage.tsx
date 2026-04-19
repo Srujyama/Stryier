@@ -494,7 +494,7 @@ function RunDetailPanel({ run, onClose }: { run: RunOut; onClose: () => void }) 
 export default function RunExplorerPage() {
   usePageTitle('Run Explorer');
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'agents' | 'workflows'>('agents');
+  const [tab, setTab] = useState<'agents' | 'workflows' | 'trace'>('agents');
   const [workflows, setWorkflows] = useState<WorkflowOut[]>([]);
   const [runs, setRuns] = useState<RunOut[]>([]);
   const [agentRuns, setAgentRuns] = useState<AgentRunData[]>([]);
@@ -664,7 +664,27 @@ export default function RunExplorerPage() {
         >
           Workflow Runs ({runs.length})
         </button>
+        {/* [SESSION-6] Trace tab placeholder — wired to AgentTrace/ReasoningSpan in Phase 3. */}
+        <button
+          onClick={() => setTab('trace')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            tab === 'trace' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Trace
+        </button>
       </div>
+
+      {tab === 'trace' && (
+        <div className="border border-dashed border-border rounded-xl px-6 py-16 text-center">
+          <Zap size={32} className="mx-auto text-muted-foreground/50 mb-3" />
+          <p className="text-foreground font-medium">Reasoning traces — coming soon</p>
+          <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+            Per-stage reasoning spans (validate → policy → adapter → audit) will render here once
+            pipeline capture points ship in Phase 3 of the hardening rollout.
+          </p>
+        </div>
+      )}
 
       {/* Agent Runs Tab */}
       {tab === 'agents' && (
