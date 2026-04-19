@@ -1853,6 +1853,20 @@ export default function CostControlPage() {
                 <span className="text-muted-foreground">Spent</span>
                 <span className="font-medium">{f(spend.total_month_spend)}</span>
               </div>
+              {spend.reservations && (spend.reservations.held_usd > 0 || spend.reservations.settled_usd > 0) && (
+                <>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">Settled (reservations)</span>
+                    <span className="font-medium">{f(spend.reservations.settled_usd)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground" title="Estimated cost for in-flight requests; rolls into Settled once complete.">
+                      Held (in-flight)
+                    </span>
+                    <span className="font-medium text-amber-500">{f(spend.reservations.held_usd)}</span>
+                  </div>
+                </>
+              )}
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Remaining</span>
                 <span className="font-medium text-emerald-500">{f(spend.budget_remaining)}</span>
