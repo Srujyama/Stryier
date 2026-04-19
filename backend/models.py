@@ -1832,3 +1832,13 @@ def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
             elif isinstance(v, (int, float)):
                 base[k] = max(base.get(k, 0), v)
     return base
+
+
+# ── [SESSION-6: test-harness-obs-scaffold] ─────────────────────────────
+# Observability tables live in backend/observability/models.py. Importing
+# them here registers the classes against Base.metadata so init_db's
+# create_all picks them up on a fresh database without any extra wiring.
+# Capture points that write to these tables are landed in Phase 3 by a
+# follow-up session; the schema is ready ahead of time on purpose.
+from observability.models import AgentTrace, ReasoningSpan  # noqa: E402,F401
+# ── [/SESSION-6] ───────────────────────────────────────────────────────
