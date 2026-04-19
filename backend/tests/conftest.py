@@ -54,3 +54,67 @@ async def db_session():
         yield session
 
     await engine.dispose()
+
+
+# ── [SESSION-6: test-harness-obs-scaffold] ─────────────────────────────
+# Harness fixtures exposed as pytest fixtures so any session's tests can
+# request them by name without importing from backend.tests.harness.
+# Keeping the wiring in conftest.py means pytest's auto-discovery picks
+# them up in every test file automatically.
+
+
+@pytest.fixture
+def fake_adapter():
+    """A FakeAdapter instance fresh per test — see tests/harness/fixtures.py."""
+    from tests.harness.fixtures import fake_adapter as _make
+
+    return _make()
+
+
+@pytest.fixture
+def failing_adapter():
+    """A FailingAdapter that raises on every call by default."""
+    from tests.harness.fixtures import failing_adapter as _make
+
+    return _make()
+
+
+@pytest.fixture
+def slow_adapter():
+    """A SlowAdapter with a fast 10ms default so suites stay snappy."""
+    from tests.harness.fixtures import slow_adapter as _make
+
+    return _make(delay_seconds=0.01)
+
+
+@pytest_asyncio.fixture
+async def harness_user(db_session):
+    """An enterprise-plan user committed to db_session; used by S1–S5."""
+    from tests.harness.fixtures import make_user
+
+    return await make_user(db_session)
+
+
+@pytest_asyncio.fixture
+async def harness_mcp_client(db_session, harness_user):
+    """(MCPClientStub, plaintext_token) for the default harness_user."""
+    from tests.harness.fixtures import make_mcp_client_with_token
+
+    return await make_mcp_client_with_token(db_session, harness_user)
+
+
+@pytest.fixture
+def adversarial():
+    """Handy namespace alias so tests read ``adversarial.SSRF_URLS``."""
+    from tests.harness import adversarial as _adv
+
+    return _adv
+
+
+@pytest.fixture
+def failure_injection():
+    """Namespace alias for the failure-injection context managers."""
+    from tests.harness import failure_injection as _fi
+
+    return _fi
+# ── [/SESSION-6] ───────────────────────────────────────────────────────
