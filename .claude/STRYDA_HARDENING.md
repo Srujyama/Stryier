@@ -233,7 +233,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S6 — Test harness & observability scaffolding — status: `IN PROGRESS (session 6, claude-s6, 2026-04-19)`
+### S6 — Test harness & observability scaffolding — status: `READY FOR REVIEW (session-6/test-harness-obs-scaffold, 34a8b93..b847c0e)`
 
 **Branch:** `session-6/test-harness-obs-scaffold`
 **Owns:**
@@ -352,5 +352,12 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 
 Append one line per session status change. Keep newest at top.
 
+- 2026-04-19 · session 6 (claude-s6) · S6 scaffolding ready for review on
+  `session-6/test-harness-obs-scaffold` (34a8b93..b847c0e). Acceptance:
+  `pytest backend/tests/harness -x` = 36 passed; full suite `pytest
+  backend/tests` = 107 passed + 6 phase-2 skips; load driver hit
+  500/500 OK at 50 rps × 10s against `/api/health`
+  (p50=4.9ms, p95=5.6ms, p99=6.5ms); fresh-DB init creates
+  `agent_traces` and `reasoning_spans` alongside the 75 other tables.
 - 2026-04-19 · session 6 (claude-s6) · claimed S6, status → `IN PROGRESS`.
 - 2026-04-18 · coordinator · doc created, 6 sessions defined, all tracks `AVAILABLE`.
