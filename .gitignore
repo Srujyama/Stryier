@@ -30,6 +30,9 @@ backend/venv/
 backend/.venv/
 backend/*.db
 
+# Load harness output
+backend/tests/.loadreport.json
+
 # Environment
 .env
 .env.local
