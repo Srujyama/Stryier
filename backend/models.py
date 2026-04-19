@@ -1842,3 +1842,88 @@ def get_effective_limits(plan: str, active_addons: list[str]) -> dict:
 # follow-up session; the schema is ready ahead of time on purpose.
 from observability.models import AgentTrace, ReasoningSpan  # noqa: E402,F401
 # ── [/SESSION-6] ───────────────────────────────────────────────────────
+
+
+# ── [SESSION-1: token-auth] ────────────────────────────────────────────────
+# Tables introduced by the S1 hardening track. Keep them at the end of the
+# file so other sessions' marker blocks can land cleanly alongside.
+
+
+class MCPClientToken(Base):
+    """Hashed MCP bearer token issued to a registered client.
+
+    One PlatformConnection (the "MCP client") can have multiple tokens
+    across its lifetime — rotation issues a new row and keeps the previous
+    one usable for a short overlap before setting ``revoked_at``.
+
+    The plaintext token is *never* stored. It is returned once at create /
+    rotate time; afterwards only ``token_prefix`` (the first 12 chars, used
+    to narrow the argon2-verify lookup) and metadata are available.
+    """
+
+    __tablename__ = "mcp_client_tokens"
+    __table_args__ = (
+        # Prefix is the hot-path lookup. Indexed so _resolve_bearer can find
+        # the candidate row in O(log n) before running argon2.verify once.
+        Index("ix_mcp_client_tokens_prefix", "token_prefix"),
+        Index("ix_mcp_client_tokens_client", "client_id"),
+        Index("ix_mcp_client_tokens_user", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    # The "MCP client" in the onboarding UX is a PlatformConnection row with
+    # platform="claude". We keep the FK there so existing audit + connection
+    # tooling still works without a second catalog of clients.
+    client_id: Mapped[str] = mapped_column(String(36), ForeignKey("platform_connections.id"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # First 12 chars of the plaintext. Not a secret — it is shown in the UI so
+    # users can visually distinguish which of their tokens they are looking
+    # at. Length 12 gives ~72 bits of entropy in the prefix alone, well past
+    # the point where a prefix collision is a real concern in one user's set.
+    token_prefix: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Hard cap; enforced on every resolve. ``None`` means "no hard expiry" —
+    # only rotation + explicit revoke end the token's life.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When a token is issued by rotating a previous one, this points at the
+    # previous token's id. The previous token's ``expires_at`` is set to
+    # now+5min so in-flight clients keep working during the cutover.
+    rotated_from: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("mcp_client_tokens.id"), nullable=True,
+    )
+
+
+class UserToolGrant(Base):
+    """Per-user MCP tool grant.
+
+    A missing row defaults to ``allow`` — tools are gated by the registry's
+    ``requires_approval`` flag + the governance engine as before. A row with
+    ``mode="deny"`` makes the tool invisible to ``tools/list`` and causes
+    ``tools/call`` to reject. ``mode="require_approval"`` forces the call
+    through the escalation path even if the tool itself is marked safe.
+    """
+
+    __tablename__ = "user_tool_grants"
+    __table_args__ = (
+        Index("ix_user_tool_grants_user", "user_id"),
+        # One row per (user, tool) — the PATCH endpoint UPSERTs on this.
+        Index("ux_user_tool_grants_user_tool", "user_id", "tool_name", unique=True),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # "allow" | "require_approval" | "deny" — string rather than Enum so
+    # we can roll new modes out without a SQLite table rebuild.
+    mode: Mapped[str] = mapped_column(String(20), nullable=False, default="allow")
+    granted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Admin/user id that set the grant. Free-form string so UI-driven grants
+    # and bulk-import grants (e.g. "system:compliance-policy") both fit.
+    granted_by: Mapped[str] = mapped_column(String(64), default="")
+
+
+# ── [/SESSION-1] ───────────────────────────────────────────────────────────

@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from rate_limit import rate_limit
-from models import PlatformConnection, User
+from models import MCPClientToken, PlatformConnection, User
 
 # Importing ``mcp`` triggers tool registration as a side effect (each module
 # under ``mcp/tools/*`` calls ``registry.register(...)`` at import time).
@@ -54,6 +54,9 @@ from models import PlatformConnection, User
 from mcp import pipeline as mcp_pipeline
 from mcp import registry as mcp_registry
 from mcp.pipeline import CallContext, ToolCallError
+
+import mcp_auth
+import tool_grants
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +84,20 @@ def _rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict:
 
 
 async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
-    """Look up the PlatformConnection associated with the bearer token and
-    return its owning user. Accepts ``Authorization: Bearer <secret>``.
+    """Look up the :class:`MCPClientToken` matching the bearer and return
+    the owning user. Accepts ``Authorization: Bearer <secret>``.
+
+    Lookup path (S1 hardening):
+
+    1. Pull the first 12 chars of the plaintext as an indexed prefix.
+    2. Argon2id-verify the plaintext against every non-revoked, non-expired
+       candidate with that prefix. First match wins.
+    3. Update ``last_used_at`` on the matched row and commit with the
+       request transaction.
+
+    The legacy plaintext ``PlatformConnection.webhook_secret`` equality
+    match is **gone** — it was the core finding of the S1 scope. A leaked
+    DB dump no longer contains any verifiable bearer material.
 
     The resolved connection ID is stashed on the user object as
     ``_mcp_client_id`` so downstream helpers can correlate audit rows with
@@ -95,24 +110,41 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     if not token:
         raise HTTPException(status_code=401, detail="Empty Bearer token")
 
-    result = await db.execute(
+    row = await mcp_auth.resolve_token(db, token)
+    if row is None:
+        raise HTTPException(status_code=401, detail="Invalid or revoked MCP token")
+
+    # The token row points at a PlatformConnection ("MCP client"). A
+    # disconnected client cannot authenticate even if its token hash is
+    # still on disk — this matches the pre-S1 behaviour that required
+    # ``status="connected"`` in the resolver.
+    conn = (await db.execute(
         select(PlatformConnection).where(
             and_(
-                PlatformConnection.webhook_secret == token,
+                PlatformConnection.id == row.client_id,
                 PlatformConnection.status == "connected",
             )
         )
-    )
-    conn = result.scalar_one_or_none()
+    )).scalar_one_or_none()
     if not conn:
         raise HTTPException(status_code=401, detail="Invalid or revoked MCP token")
 
-    user_result = await db.execute(select(User).where(User.id == conn.user_id))
-    user = user_result.scalar_one_or_none()
+    user = (await db.execute(
+        select(User).where(User.id == row.user_id)
+    )).scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=401, detail="MCP token is orphaned — reconnect the platform")
+
+    # Commit the last_used_at bump. Auth updates should be durable even on
+    # a dispatcher that crashes before touching the pipeline.
+    try:
+        await db.commit()
+    except Exception:  # noqa: BLE001 — never 500 an authorized request on a touch failure
+        await db.rollback()
+
     try:
         object.__setattr__(user, "_mcp_client_id", conn.id)
+        object.__setattr__(user, "_mcp_token_id", row.id)
     except Exception:  # noqa: BLE001 — setattr on ORM instances is fine, belt & braces
         pass
     return user
@@ -131,6 +163,32 @@ def _tool_definitions() -> list[dict]:
     """MCP ``tools/list`` payload. Pure pass-through to the namespaced
     registry — there is no second catalog."""
     return mcp_registry.definitions()
+
+
+async def _tool_definitions_for_user(user: User, db: AsyncSession) -> list[dict]:
+    """User-scoped ``tools/list`` payload.
+
+    Applies per-user :class:`UserToolGrant` overlay:
+
+    * ``deny`` tools are dropped entirely so the client cannot even see
+      them (belt-and-braces — ``tools/call`` also rejects).
+    * ``require_approval`` tools get their ``_stryda.requires_approval``
+      flag forced to True so agent UIs can warn the user before dispatch.
+    """
+    defs = mcp_registry.definitions()
+    names = [d["name"] for d in defs]
+    modes = await tool_grants.get_grant_modes(db, user.id, names)
+
+    filtered: list[dict] = []
+    for d in defs:
+        mode = modes.get(d["name"], tool_grants.DEFAULT_MODE)
+        if mode == "deny":
+            continue
+        if mode == "require_approval":
+            # Shallow-copy so we don't mutate the registry's cached dicts.
+            d = {**d, "_stryda": {**d.get("_stryda", {}), "requires_approval": True}}
+        filtered.append(d)
+    return filtered
 
 
 # ── RPC dispatcher ──────────────────────────────────────────────────────────
@@ -163,7 +221,10 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
         return None
 
     if method == "tools/list":
-        return None if is_notification else _rpc_result(req_id, {"tools": _tool_definitions()})
+        if is_notification:
+            return None
+        tools = await _tool_definitions_for_user(user, db)
+        return _rpc_result(req_id, {"tools": tools})
 
     if method == "tools/call":
         name = params.get("name")
@@ -171,6 +232,39 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
 
         if mcp_registry.get(name) is None:
             return _rpc_error(req_id, -32601, f"Tool '{name}' not found")
+
+        # ── Per-user grant gate (S1 — defense in depth) ──
+        # Policy.py still evaluates inside the pipeline; this is a first
+        # line that hides denied tools and routes require_approval through
+        # the action_required response shape without ever touching the
+        # adapter. Full escalation-row plumbing for grant-driven approvals
+        # is S3's scope.
+        mode = await tool_grants.get_grant_mode(db, user.id, name)
+        if mode == "deny":
+            return _rpc_error(
+                req_id, -32000,
+                f"Tool '{name}' is denied for this user",
+                data={"status": "denied", "reason": "user_tool_grant=deny"},
+            )
+        if mode == "require_approval":
+            return _rpc_result(req_id, {
+                "content": [{
+                    "type": "text",
+                    "text": json.dumps({
+                        "ok": False,
+                        "status": "action_required",
+                        "reason": "This tool requires a user-grant approval before it can run.",
+                        "tool": name,
+                    }),
+                }],
+                "isError": True,
+                "structuredContent": {
+                    "ok": False,
+                    "status": "action_required",
+                    "reason": "This tool requires a user-grant approval before it can run.",
+                    "tool": name,
+                },
+            })
 
         try:
             client_id = _client_id_from_request(user)
