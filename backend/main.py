@@ -88,6 +88,9 @@ from routes_mcp_clients import (
     router as mcp_clients_router,
     public_router as mcp_public_router,
 )
+# ── [SESSION-4] ──
+from routes_callbacks import router as callbacks_router
+# ── [/SESSION-4] ──
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -268,6 +271,13 @@ async def lifespan(app: FastAPI):
     await init_db()
     await seed_templates()
 
+    # Fail boot if any registered MCP tool schema forgot ``additionalProperties: false``.
+    # Importing the tools package triggers registration as a side-effect, so the
+    # check has to happen after every router that registers tools is in scope.
+    import mcp.tools  # noqa: F401 — registration side-effect
+    from mcp.pipeline import assert_tool_schemas_locked_down
+    assert_tool_schemas_locked_down()
+
     # Start background tasks
     expiry_task = asyncio.create_task(_approval_expiry_loop())
     cron_task = asyncio.create_task(_cron_scheduler_loop())
@@ -372,9 +382,13 @@ app.add_middleware(
 from metrics import MetricsMiddleware
 from rate_limit import GlobalRateLimitMiddleware
 from logging_middleware import CorrelationIdMiddleware
+from validation_helpers import RequestSizeAndDepthMiddleware
 
 app.add_middleware(MetricsMiddleware)
 app.add_middleware(GlobalRateLimitMiddleware)
+# Body-size + JSON-depth gate runs before everything except correlation-id so
+# oversize/malformed bodies are rejected before any business logic touches them.
+app.add_middleware(RequestSizeAndDepthMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
 
 # ── Custom exception handler: convert StrydaError → consistent JSON shape ──
@@ -451,6 +465,9 @@ app.include_router(integrations_router)
 app.include_router(mcp_router)
 app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
+# ── [SESSION-4] ──
+app.include_router(callbacks_router)
+# ── [/SESSION-4] ──
 
 # ── [SESSION-2: ledger-audit] ─────────────────────────────────────────
 app.include_router(ledger_verify_router)
