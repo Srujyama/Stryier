@@ -48,6 +48,11 @@ class ToolDef:
     risk: str = "medium"           # "low" | "medium" | "high"
     action_type: str = "api_call"  # matched by authorization scopes
     requires_approval: bool = False
+    # "readonly" | "write". Write-side tools require an idempotency_key on
+    # every MCP tools/call. Default is "write" so omitting the field fails
+    # closed — you have to explicitly say a tool is safe to replay without a
+    # key.
+    side_effects: str = "write"
     tags: list[str] = field(default_factory=list)
 
 
