@@ -29,6 +29,8 @@ backend/*.pyc
 backend/venv/
 backend/.venv/
 backend/*.db
+# [SESSION-2] Runtime audit retry queue — rebuilt on demand, never committed.
+backend/data/
 
 # Environment
 .env
