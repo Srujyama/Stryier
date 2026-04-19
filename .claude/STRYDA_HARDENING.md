@@ -59,7 +59,7 @@ Final merge/sequence rules: §6.
 
 Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED (on: X)` · `READY FOR REVIEW (branch, commits)` · `MERGED`
 
-### S1 — Token & Auth  — status: `IN PROGRESS (session 1, s1-claude, 2026-04-19)`
+### S1 — Token & Auth  — status: `READY FOR REVIEW (branch session-1/token-auth, commits 467d051..15fdce5)`
 
 **Branch:** `session-1/token-auth`
 **Owns (edit freely):**
@@ -344,7 +344,7 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 2. **Is there an Alembic or similar migration framework?** Current read: no — `database.py` does hand-rolled init. Confirm before S2's back-fill.
 3. **Does `Escalation.execution_state` currently get replayed through `pipeline.run`, or does the approve handler call adapters directly?** S3's design assumes the latter needs to change.
 4. **Which tools are classified "non-idempotent / write"?** S3 needs a canonical list to enforce required idempotency keys. Current best guess: `payments.*`, `comms.send`, `crm.write`, `workflow.run_action`. Confirm.
-5. **Argon2id parameters:** pick sane defaults (`time_cost=2`, `memory_cost=19456`, `parallelism=1`) or match an existing hasher in the repo? S1 picks and documents here.
+5. ~~**Argon2id parameters:**~~ **ANSWERED (S1, 2026-04-19):** `time_cost=2`, `memory_cost=19456` KiB (~19 MB), `parallelism=1`. These match the OWASP 2024 recommendation for interactive auth with aggressive memory use. No existing argon2 hasher in the repo — `auth.py` uses SHA-256 for API keys (indexed lookup) and Firebase for user tokens. S1 introduces `argon2-cffi==23.1.0` in `backend/requirements.txt`. The values are locked in a regression test: `test_mcp_token_security.py::test_argon2_parameters_match_agreed_defaults`. If we ever want to tune (e.g. memory_cost=32768 on Postgres-backed deployments), bump the test and document the migration of existing hashes in this question.
 
 ---
 
@@ -353,5 +353,6 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 Append one line per session status change. Keep newest at top.
 
 - 2026-04-19 · session 4 · claimed S4 (callbacks + validation + redaction); will hold `backend/mcp/pipeline.py` for `_basic_validate` swap + audit-boundary redaction hook (S3, please coordinate).
+- 2026-04-19 · session 1 · S1 (Token & Auth) → READY FOR REVIEW. Commits 467d051..15fdce5 on `session-1/token-auth`. Full backend suite green (81 passed, 19 new in S1). `npm run typecheck` green. Empty-state curls captured in `.claude/SESSION1_CURL_OUTPUT.md`. Answered §8 Q5 (argon2 params).
 - 2026-04-19 · session 1 · S1 (Token & Auth) claimed → IN PROGRESS on branch `session-1/token-auth`.
 - 2026-04-18 · coordinator · doc created, 6 sessions defined, all tracks `AVAILABLE`.
