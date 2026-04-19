@@ -1930,3 +1930,38 @@ class UserToolGrant(Base):
 
 
 # ── [/SESSION-1] ───────────────────────────────────────────────────────────
+
+
+# ── [SESSION-4: callbacks-validation-redaction] ─────────────────────────────
+class RegisteredCallback(Base):
+    """An outbound callback URL the user has explicitly registered for HMAC-
+    signed delivery from Stryda. Pre-registration replaces the legacy "any URL
+    on the request body" pattern — callers can no longer pivot us into SSRF by
+    handing us an internal URL.
+
+    Each row owns one HMAC secret. Rotation issues a new secret and keeps the
+    old one accepted for a 10-minute overlap; ``last_rotated_at`` is the cutoff
+    used by the receiver verification helper. Revocation is soft (``revoked_at``)
+    so historical signed deliveries remain explainable.
+    """
+
+    __tablename__ = "registered_callbacks"
+    __table_args__ = (
+        Index("ix_registered_callbacks_user", "user_id"),
+        Index("ix_registered_callbacks_secret_prefix", "secret_prefix"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    label: Mapped[str] = mapped_column(String(200), default="")
+    url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    secret_prefix: Mapped[str] = mapped_column(String(16), default="")
+    # Old secret kept around so an in-flight signed request signed with the
+    # previous secret still verifies during the 10-minute rotation overlap.
+    previous_secret_hash: Mapped[str] = mapped_column(String(128), default="")
+    previous_secret_prefix: Mapped[str] = mapped_column(String(16), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+# ── [/SESSION-4] ────────────────────────────────────────────────────────────

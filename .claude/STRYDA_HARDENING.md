@@ -160,7 +160,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S4 — Callbacks, Schema Validation, Redaction — status: `READY FOR REVIEW (session-4/callbacks-validation-redaction, 90e2864..9f586df)`
+### S4 — Callbacks, Schema Validation, Redaction — status: `MERGED (session-4/callbacks-validation-redaction, 90e2864..9f586df)`
 
 **Branch:** `session-4/callbacks-validation-redaction`
 **Owns:**
@@ -352,6 +352,7 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 
 Append one line per session status change. Keep newest at top.
 
+- 2026-04-19 · coordinator · merged S4 (Callbacks + Schema Validation + Redaction) → `main`. Conflict resolved in `backend/models.py` (appended S4 marker block after S1's).
 - 2026-04-19 · coordinator · merged S2 (Ledger & Audit Durability) → `main`. Conflict resolved in `backend/database.py` (kept S1's in-sqlite migration block *and* S2's post-sqlite hash-chain back-fill).
 - 2026-04-19 · coordinator · merged S1 (Token & Auth) → `main`. Conflicts resolved in `backend/models.py` (appended S1 marker block after S6's) and `.claude/STRYDA_HARDENING.md` (reconciled status lines + Q5 answer + change log).
 - 2026-04-19 · coordinator · merged S6 (Test Harness & Obs Scaffolding) → `main` first per §6.

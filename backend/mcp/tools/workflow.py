@@ -29,10 +29,19 @@ def _make_handler():
 
 _TRIGGER_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "properties": {
         "connection_id": {"type": "string", "description": "Stryda platform connection ID."},
         "workflow_id": {"type": "string", "description": "The Zap / scenario / workflow ID on the platform."},
-        "input_data": {"type": "object", "description": "Optional payload forwarded to the workflow."},
+        # ``input_data`` is forwarded verbatim to the user's downstream
+        # workflow (Zapier / n8n / Make), which accepts arbitrary shapes. Opt
+        # out of the additionalProperties lockdown by marking pass-through —
+        # the redactor's regex pack still catches PII inside.
+        "input_data": {
+            "type": "object",
+            "description": "Optional payload forwarded to the workflow.",
+            "x-pass-through": True,
+        },
     },
     "required": ["connection_id", "workflow_id"],
 }
