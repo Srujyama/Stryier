@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, Float, Boolean, Integer, Text, DateTime, ForeignKey, JSON, Index
+from sqlalchemy import String, Float, Boolean, Integer, Text, DateTime, ForeignKey, JSON, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
 
@@ -1965,3 +1965,40 @@ class RegisteredCallback(Base):
     last_rotated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 # ── [/SESSION-4] ────────────────────────────────────────────────────────────
+
+
+# ── [SESSION-5: budgets-ratelimit] ─────────────────────────────────────
+# Reservation-based budget enforcement. A reservation is "held" before the
+# adapter call, "settled" with the actual cost on success, or "released" on
+# failure/timeout. A sweeper expires stale ``held`` rows on read so a crashed
+# request can never permanently block the cap.
+class BudgetReservation(Base):
+    __tablename__ = "budget_reservations"
+    __table_args__ = (
+        Index("ix_budget_reservations_user", "user_id"),
+        Index("ix_budget_reservations_budget", "budget_id"),
+        Index("ix_budget_reservations_status_expiry", "status", "expires_at"),
+        Index(
+            "ux_budget_reservations_idem",
+            "user_id", "idempotency_key",
+            unique=True,
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    budget_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("budgets.id", ondelete="CASCADE"), nullable=False
+    )
+    amount_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="held")
+    # held | settled | released | expired
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    settled_amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+# ── [/SESSION-5] ───────────────────────────────────────────────────────
