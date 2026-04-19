@@ -229,6 +229,18 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
     if method == "tools/call":
         name = params.get("name")
         args = params.get("arguments") or {}
+        # Pull MCP ``_meta`` (the spec-blessed channel for transport-level
+        # metadata). We only consume idempotency_key today; the rest is
+        # passed through to the call context so future hardening can use it.
+        meta_in = params.get("_meta") or {}
+        if not isinstance(meta_in, dict):
+            return _rpc_error(req_id, -32602, "_meta must be an object")
+        idempotency_key = meta_in.get("idempotency_key")
+        if idempotency_key is not None and not isinstance(idempotency_key, str):
+            return _rpc_error(req_id, -32602, "_meta.idempotency_key must be a string")
+        # Strip any client-supplied trust marker — only the approval route
+        # is allowed to set this server-side via idempotency.mark_resuming.
+        scrubbed_meta = {k: v for k, v in meta_in.items() if k != "resuming_from_escalation"}
 
         if mcp_registry.get(name) is None:
             return _rpc_error(req_id, -32601, f"Tool '{name}' not found")
@@ -268,7 +280,14 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
 
         try:
             client_id = _client_id_from_request(user)
-            ctx = CallContext(user=user, client_id=client_id, db=db, source="mcp")
+            ctx = CallContext(
+                user=user,
+                client_id=client_id,
+                db=db,
+                source="mcp",
+                idempotency_key=idempotency_key,
+                meta=scrubbed_meta,
+            )
             payload = await mcp_pipeline.run(name, args, ctx)
         except ToolCallError as e:
             return _rpc_error(req_id, e.code, e.message, e.data)

@@ -8,11 +8,18 @@ Every ``tools/call`` RPC lands here. The pipeline:
    ``additionalProperties: false`` — the startup check enforced by
    :func:`assert_tool_schemas_locked_down` fails fast if any tool slips
    through without it.
-3. Evaluates policy via the governance engine.
-4. For ``requires_approval`` or ``escalated`` decisions, records an audit
-   entry and returns an ``action_required`` result without executing.
-5. Executes the adapter (raw, un-redacted args).
-6. Records the final audit entry with **redacted** input + latency + outcome.
+3. For write-side tools, claims an :class:`IdempotentExecution` slot keyed
+   by ``(user_id, idempotency_key)``. Replays return the stored outcome
+   instead of re-executing.
+4. Evaluates policy via the governance engine.
+5. For ``requires_approval`` or ``escalated`` decisions, parks the
+   idempotency row as ``pending_approval``, stashes the full call spec on
+   the :class:`Escalation` row for later replay, records an audit entry,
+   and returns ``action_required`` without executing.
+6. Executes the adapter (raw, un-redacted args).
+7. Records the final audit entry with **redacted** input + latency + outcome
+   and stores the result on the idempotency row so future retries with the
+   same key replay instead of executing.
 
 The pipeline is the **only** caller of ``adapter.execute()``. Tools MUST NOT
 bypass it. That guarantee is what lets us claim centralized governance.
@@ -22,12 +29,15 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import User
+from models import Escalation, User
+
+import idempotency as idem
 
 from . import audit as audit_mod
 from . import policy as policy_mod
@@ -68,6 +78,18 @@ class CallContext:
     client_id: str              # bearer/connection id — correlates audit rows
     db: AsyncSession
     source: str = "mcp"         # "mcp" | "mcp-sse" — carried into audit
+    # Caller-supplied idempotency key — required for write-side tools.
+    # Threaded through from the MCP ``tools/call`` params under
+    # ``_meta.idempotency_key``. We intentionally do not let the caller set
+    # :data:`idempotency.RESUMING_ATTR` via params — the approval route sets
+    # that attribute directly via :func:`idempotency.mark_resuming`, and the
+    # JSON-RPC dispatcher strips any attempt to forge it (see
+    # :func:`_scrub_client_supplied_marker`).
+    idempotency_key: Optional[str] = None
+    # Free-form MCP ``_meta`` passthrough — kept for future use, stored
+    # verbatim on the escalation spec so a resume has all the context the
+    # original call had.
+    meta: dict = field(default_factory=dict)
 
 
 # ── JSON Schema validation ──────────────────────────────────────────────────
@@ -170,7 +192,60 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     # adapter path; adapters need real values to make the API call.
     audit_args = redact_payload(args, tool.input_schema)
 
-    # ── 2. Policy ──
+    # ── 2. Idempotency gate (write-side tools only) ──
+    # Read-only tools are free to run without a key — there is nothing to
+    # replay. For writes, the key is mandatory and we either claim a fresh
+    # slot or replay the stored outcome.
+    resuming_escalation_id = idem.is_resuming_trusted(ctx)
+    claim: Optional[idem.Claim] = None
+    if tool.side_effects != "readonly":
+        try:
+            claim = await idem.claim(
+                ctx.db,
+                user_id=ctx.user.id,
+                client_id=ctx.client_id,
+                idempotency_key=ctx.idempotency_key or "",
+                tool_name=tool.name,
+                args=args,
+                resuming=bool(resuming_escalation_id),
+            )
+        except idem.IdempotencyError as e:
+            raise ToolCallError(e.code, e.message, e.data)
+
+        if not claim.proceed:
+            # Replay — hand back the stored outcome verbatim.
+            await ctx.db.commit()
+            return claim.result or {}
+
+    # ── 3. Resume-from-escalation: flip the parked row pending→running ──
+    if resuming_escalation_id and claim is not None and claim.row.status == "pending_approval":
+        won = await idem.transition_pending_to_running(ctx.db, claim.row)
+        if not won:
+            # Someone else (another approver, a retried approval) already
+            # started or finished this run. Replay whatever ended up stored.
+            await ctx.db.rollback()
+            from models import IdempotentExecution as _IE
+            fresh = await ctx.db.execute(
+                select(_IE).where(_IE.id == claim.row.id)
+            )
+            row = fresh.scalar_one()
+            if row.status == "succeeded":
+                payload = dict(row.result_json or {})
+                payload["replayed"] = True
+                return payload
+            if row.status == "failed":
+                payload = dict(row.result_json or {})
+                payload.setdefault("ok", False)
+                payload["replayed"] = True
+                return payload
+            # Still running — tell the caller to wait.
+            raise ToolCallError(
+                -32000,
+                "Escalation resume is already in flight for this idempotency_key",
+                {"reason": "idempotency_key_in_flight"},
+            )
+
+    # ── 4. Policy ──
     decision = await policy_mod.evaluate(
         user=ctx.user,
         tool_name=tool.name,
@@ -180,6 +255,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         requires_approval=tool.requires_approval,
         source=ctx.source,
         client_id=ctx.client_id,
+        resuming_from_escalation=resuming_escalation_id,
     )
 
     if decision.result == "denied":
@@ -190,16 +266,48 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             latency_ms=latency_ms, error=decision.reason,
             extra={"action_type": tool.action_type, "risk": tool.risk},
         ))
-        await ctx.db.commit()
-        return {
+        payload = {
             "ok": False,
             "status": "denied",
             "reason": decision.reason or "Policy denied this action.",
             "tool": tool.name,
         }
+        if claim is not None:
+            await idem.mark_failed(ctx.db, claim.row, payload)
+        await ctx.db.commit()
+        return payload
 
     if decision.result == "escalated":
         latency_ms = int((time.monotonic() - started) * 1000)
+        # Stash the full call spec on the escalation row so the approval
+        # route can re-enter the pipeline with the exact original arguments.
+        # ``args`` may carry sensitive fields — redaction is S4's concern; we
+        # store as-is today so the resume is faithful, and let the ledger
+        # side of the audit pick up redacted copies.
+        spec = {
+            "tool_name": tool.name,
+            "args": args,
+            "idempotency_key": ctx.idempotency_key,
+            "client_id": ctx.client_id,
+            "source": ctx.source,
+            "meta": dict(ctx.meta or {}),
+        }
+        await _attach_execution_state(ctx.db, decision.escalation_id, spec)
+
+        payload = {
+            "ok": False,
+            "status": "action_required",
+            "reason": decision.reason or "Approval required before this action can run.",
+            "escalation_id": decision.escalation_id,
+            "tool": tool.name,
+        }
+        if claim is not None:
+            await idem.park_for_approval(
+                ctx.db,
+                claim.row,
+                escalation_id=decision.escalation_id or "",
+                payload=payload,
+            )
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
             input=audit_args, decision="escalated", outcome="escalated",
@@ -211,19 +319,22 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             },
         ))
         await ctx.db.commit()
-        return {
-            "ok": False,
-            "status": "action_required",
-            "reason": decision.reason or "Approval required before this action can run.",
-            "escalation_id": decision.escalation_id,
-            "tool": tool.name,
-        }
+        return payload
 
-    # ── 3. Execute adapter ──
+    # ── 5. Execute adapter ──
     try:
         result = await tool.handler(ctx.user, args, ctx.db, tool.adapter)
     except AdapterError as e:
         latency_ms = int((time.monotonic() - started) * 1000)
+        payload = {
+            "ok": False,
+            "status": "error",
+            "reason": str(e),
+            "code": e.code,
+            "tool": tool.name,
+        }
+        if claim is not None:
+            await idem.mark_failed(ctx.db, claim.row, payload)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
             input=audit_args, decision="authorized", outcome="error",
@@ -231,16 +342,18 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             extra={"adapter_code": e.code, "action_type": tool.action_type},
         ))
         await ctx.db.commit()
-        return {
-            "ok": False,
-            "status": "error",
-            "reason": str(e),
-            "code": e.code,
-            "tool": tool.name,
-        }
+        return payload
     except Exception as e:  # noqa: BLE001 — we want the audit row
         latency_ms = int((time.monotonic() - started) * 1000)
         logger.exception("MCP tool %s raised", tool.name)
+        payload = {
+            "ok": False,
+            "status": "error",
+            "reason": f"Tool execution failed: {e}",
+            "tool": tool.name,
+        }
+        if claim is not None:
+            await idem.mark_failed(ctx.db, claim.row, payload)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
             input=audit_args, decision="authorized", outcome="error",
@@ -250,7 +363,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         await ctx.db.commit()
         raise ToolCallError(-32000, f"Tool execution failed: {e}")
 
-    # ── 4. Audit success ──
+    # ── 6. Audit success ──
     latency_ms = int((time.monotonic() - started) * 1000)
     cost = float(result.get("_cost_usd") or 0.0)
     provider_ref = str(result.get("_provider_ref") or "")
@@ -264,12 +377,40 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         latency_ms=latency_ms, provider_ref=provider_ref, cost_usd=cost,
         extra={"action_type": tool.action_type, "risk": tool.risk},
     ))
-    await ctx.db.commit()
 
-    return {
+    final_payload = {
         "ok": True,
         "status": "success",
         "tool": tool.name,
         "result": clean,
         "latency_ms": latency_ms,
     }
+    if claim is not None:
+        await idem.mark_succeeded(ctx.db, claim.row, final_payload)
+    await ctx.db.commit()
+
+    return final_payload
+
+
+async def _attach_execution_state(
+    db: AsyncSession, escalation_id: Optional[str], spec: dict
+) -> None:
+    """Persist the original call spec on the escalation so approval can
+    faithfully re-run the pipeline. Best-effort — if the escalation row is
+    not findable, log and skip; the idempotency row still carries the
+    parked-approval status, so the caller will see a consistent replay."""
+    if not escalation_id:
+        return
+    try:
+        result = await db.execute(
+            select(Escalation).where(Escalation.id == escalation_id)
+        )
+        escalation = result.scalar_one_or_none()
+        if escalation is None:
+            logger.warning(
+                "Escalation %s not found when attaching execution_state", escalation_id
+            )
+            return
+        escalation.execution_state = spec
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to attach execution_state to escalation %s", escalation_id)

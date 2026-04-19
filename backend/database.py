@@ -355,6 +355,17 @@ async def init_db():
             # budget_service lazily expires stale ``held`` rows on read.
             # ── [/SESSION-5] ──────────────────────────────────────────────
 
+            # ── [SESSION-3: idempotency & escalation replay] ─────────────
+            # IdempotentExecution is brand-new — Base.metadata.create_all
+            # above takes care of it on a fresh DB. No ALTERs to existing
+            # tables are required: escalation.execution_state already exists
+            # and we extend its semantics (full call spec) without changing
+            # the column. Backfill rule: existing pending escalations have
+            # empty execution_state and will be replayed manually by their
+            # callers (the approve handler logs and short-circuits when the
+            # spec is missing).
+            # ── [/SESSION-3] ─────────────────────────────────────────────
+
     # ── [SESSION-2] AccountabilityLedger hash-chain back-fill ──
     # Walk each user's rows in (created_at, id) order and recompute the
     # canonical chain hash (see backend/ledger_verify.py). Idempotent — rows

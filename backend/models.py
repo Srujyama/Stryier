@@ -2002,3 +2002,61 @@ class BudgetReservation(Base):
     settled_amount_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     settled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 # ── [/SESSION-5] ───────────────────────────────────────────────────────
+
+
+# ── [SESSION-3: idempotency & escalation replay] ───────────────────────────
+# Tracks the outcome of every write-side MCP tool call keyed by
+# (user_id, idempotency_key). Lets us safely retry after network blips and
+# survive the "user clicks Approve twice" race on escalated actions.
+
+
+class IdempotentExecution(Base):
+    """One execution attempt per (user, idempotency_key).
+
+    Pipeline writes this row at call time before doing anything side-effecting.
+    Status transitions are:
+
+        pending_approval ──(approve)──> running ──(ok)──> succeeded
+                        │                        └─(err)──> failed
+                        └─(reject)──> failed
+        (no key row)    ──(call)────> running ──> {succeeded|failed}
+
+    ``args_hash`` is a canonical SHA-256 of the sorted-key JSON of the args the
+    caller sent. Collisions on the key with a different args_hash are a
+    correctness error — the pipeline raises 409.
+    ``result_json`` is the structured payload we returned to the MCP client
+    on success; replays return it verbatim with ``replayed=true`` spliced in.
+    """
+    __tablename__ = "idempotent_executions"
+    __table_args__ = (
+        Index(
+            "ux_idempotent_executions_user_key",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+        ),
+        Index("ix_idempotent_executions_status", "status"),
+        Index("ix_idempotent_executions_escalation", "escalation_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # client_id is the MCP bearer / PlatformConnection the call came in on.
+    # Stored as a plain string (not FK) because we also want to keep rows
+    # around after a client is revoked for post-incident forensics.
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    args_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # running | succeeded | failed | pending_approval
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="running")
+    result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    escalation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+# ── [/SESSION-3] ───────────────────────────────────────────────────────────

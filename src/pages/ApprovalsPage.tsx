@@ -118,6 +118,10 @@ export default function ApprovalsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [, setTick] = useState(0);
+  // Per-card decision result so an approved escalation visibly transitions
+  // to "executed" without waiting for the next list refresh. Keyed by
+  // approval/escalation id. Cleared on tab switch or a fresh load().
+  const [recentReplays, setRecentReplays] = useState<Record<string, { ok: boolean; status?: string; tool?: string; reason?: string }>>({});
   const api = useApi();
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -199,7 +203,12 @@ export default function ApprovalsPage() {
   useEffect(() => { load(); }, [load]);
 
   const handleDecision = async (id: string, action: 'approve' | 'reject') => {
+    // Idempotency on the client: refuse a second submit while one is in
+    // flight, and refuse if we already saw the server's reply for this id
+    // (the card is in the "executed" state and a fresh decision must come
+    // from a freshly loaded escalation).
     if (decidingId !== null || batchDeciding) return;
+    if (recentReplays[id]) return;
     if (!guardDemo('approve requests')) return;
     setDecidingId(id);
     try {
@@ -209,10 +218,27 @@ export default function ApprovalsPage() {
       const isGovEscalation = item?.context_data?._governance_escalation;
       if (isGovEscalation) {
         const endpoint = action === 'approve' ? 'approve' : 'reject';
-        await authedFetch(`/api/governance/escalations/${id}/${endpoint}`, {
+        type EscResp = {
+          escalation?: { status?: string };
+          replay?: { ok?: boolean; status?: string; tool?: string; reason?: string; replayed?: boolean };
+        };
+        const resp = await authedFetch<EscResp>(`/api/governance/escalations/${id}/${endpoint}`, {
           method: 'POST',
           body: JSON.stringify({ notes: notes || '' }),
         });
+        // Surface the replay outcome in-place so the user can confirm the
+        // action actually executed (and re-clicks no-op visibly).
+        if (action === 'approve' && resp?.replay) {
+          setRecentReplays(prev => ({
+            ...prev,
+            [id]: {
+              ok: Boolean(resp.replay?.ok),
+              status: resp.replay?.status,
+              tool: resp.replay?.tool,
+              reason: resp.replay?.reason,
+            },
+          }));
+        }
       } else {
         await api.approvals.decide(id, action, notes);
       }
@@ -451,7 +477,7 @@ export default function ApprovalsPage() {
               role="tab"
               aria-selected={tab === t.key}
               aria-controls={`tabpanel-${t.key}`}
-              onClick={() => { setTab(t.key); setSelectedIds(new Set()); setExpandedId(null); }}
+              onClick={() => { setTab(t.key); setSelectedIds(new Set()); setExpandedId(null); setRecentReplays({}); }}
               className={cn(
                 'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
                 tab === t.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -801,15 +827,22 @@ export default function ApprovalsPage() {
                               </>
                             )}
                           </span>
-                          {isPending && !isExpanded && (
+                          {isPending && !isExpanded && !recentReplays[a.id] && (
                             <div className="flex gap-2">
-                              <Button size="sm" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'approve'); }} disabled={decidingId === a.id} className="transition-colors">
+                              <Button size="sm" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'approve'); }} disabled={decidingId === a.id || Boolean(recentReplays[a.id])} className="transition-colors">
                                 {decidingId === a.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <><CheckCircle2 size={12} aria-hidden="true" /> Approve</>}
                               </Button>
-                              <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'reject'); }} disabled={decidingId === a.id} className="transition-colors">
+                              <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); handleDecision(a.id, 'reject'); }} disabled={decidingId === a.id || Boolean(recentReplays[a.id])} className="transition-colors">
                                 <XCircle size={12} aria-hidden="true" /> Reject
                               </Button>
                             </div>
+                          )}
+                          {recentReplays[a.id] && (
+                            <Badge variant={recentReplays[a.id].ok ? 'success' : 'destructive'} className="text-[10px]">
+                              {recentReplays[a.id].ok
+                                ? <><CheckCircle2 size={10} aria-hidden="true" /> Executed</>
+                                : <><XCircle size={10} aria-hidden="true" /> Replay {recentReplays[a.id].status || 'failed'}</>}
+                            </Badge>
                           )}
                         </div>
                       </div>
@@ -910,13 +943,25 @@ export default function ApprovalsPage() {
                             />
                           </div>
                           <div className="flex gap-2 justify-end">
-                            <Button size="sm" onClick={() => handleDecision(a.id, 'approve')} disabled={decidingId === a.id}>
+                            <Button size="sm" onClick={() => handleDecision(a.id, 'approve')} disabled={decidingId === a.id || Boolean(recentReplays[a.id])}>
                               {decidingId === a.id ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <><CheckCircle2 size={12} aria-hidden="true" /> Approve</>}
                             </Button>
-                            <Button size="sm" variant="outline" onClick={() => handleDecision(a.id, 'reject')} disabled={decidingId === a.id}>
+                            <Button size="sm" variant="outline" onClick={() => handleDecision(a.id, 'reject')} disabled={decidingId === a.id || Boolean(recentReplays[a.id])}>
                               <XCircle size={12} aria-hidden="true" /> Reject
                             </Button>
                           </div>
+                          {recentReplays[a.id] && (
+                            <div className="flex items-center gap-2 justify-end mt-2 text-xs">
+                              <Badge variant={recentReplays[a.id].ok ? 'success' : 'destructive'}>
+                                {recentReplays[a.id].ok
+                                  ? <><CheckCircle2 size={10} aria-hidden="true" /> {recentReplays[a.id].tool} executed</>
+                                  : <><XCircle size={10} aria-hidden="true" /> Replay {recentReplays[a.id].status || 'failed'}</>}
+                              </Badge>
+                              {recentReplays[a.id].reason && (
+                                <span className="text-muted-foreground">{recentReplays[a.id].reason}</span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
