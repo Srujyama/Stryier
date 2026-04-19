@@ -25,11 +25,21 @@ register(ToolDef(
     description="Create a new contact in HubSpot with email and optional profile fields.",
     input_schema={
         "type": "object",
+        "additionalProperties": False,
         "properties": {
-            "email": {"type": "string", "description": "Contact email (required)."},
+            "email": {
+                "type": "string",
+                "description": "Contact email (required).",
+                "x-sensitive": True,
+                "x-sensitive-kind": "email",
+            },
             "firstname": {"type": "string"},
             "lastname": {"type": "string"},
-            "phone": {"type": "string"},
+            "phone": {
+                "type": "string",
+                "x-sensitive": True,
+                "x-sensitive-kind": "phone",
+            },
             "company": {"type": "string"},
         },
         "required": ["email"],

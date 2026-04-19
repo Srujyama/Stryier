@@ -3,14 +3,16 @@
 Every ``tools/call`` RPC lands here. The pipeline:
 
 1. Looks up the tool in the registry.
-2. Validates arguments against the tool's JSON Schema (best-effort — missing
-   ``jsonschema`` dep falls back to shape checks the tool schema already
-   expresses via ``required`` keys).
+2. Validates arguments against the tool's JSON Schema using
+   ``jsonschema.Draft202012Validator``. Every registered tool must pin
+   ``additionalProperties: false`` — the startup check enforced by
+   :func:`assert_tool_schemas_locked_down` fails fast if any tool slips
+   through without it.
 3. Evaluates policy via the governance engine.
 4. For ``requires_approval`` or ``escalated`` decisions, records an audit
    entry and returns an ``action_required`` result without executing.
-5. Executes the adapter.
-6. Records the final audit entry with latency + outcome.
+5. Executes the adapter (raw, un-redacted args).
+6. Records the final audit entry with **redacted** input + latency + outcome.
 
 The pipeline is the **only** caller of ``adapter.execute()``. Tools MUST NOT
 bypass it. That guarantee is what lets us claim centralized governance.
@@ -31,6 +33,14 @@ from . import audit as audit_mod
 from . import policy as policy_mod
 from . import registry as registry_mod
 from .adapters.base import AdapterError
+
+# jsonschema is now a hard dependency — see backend/requirements.txt. Raising
+# at import time is fine: the audit/redaction story leans on this validator
+# being present, so a missing dep is a deploy bug, not a runtime one.
+from jsonschema import Draft202012Validator
+from jsonschema import ValidationError as JSONSchemaValidationError
+
+from redaction import redact_payload
 
 logger = logging.getLogger(__name__)
 
@@ -60,57 +70,76 @@ class CallContext:
     source: str = "mcp"         # "mcp" | "mcp-sse" — carried into audit
 
 
-# ── JSON-Schema-lite validation ─────────────────────────────────────────────
+# ── JSON Schema validation ──────────────────────────────────────────────────
 
 
-def _basic_validate(schema: dict, args: dict) -> None:
-    """Minimal validator: check ``required`` keys, type hints on scalars, and
-    ``enum``. Good enough to catch the common client bugs without pulling in
-    ``jsonschema`` at import time.
+def _validate_args(schema: dict, args: dict) -> None:
+    """Validate ``args`` against ``schema`` using Draft 2020-12.
+
+    The first error becomes a ``-32602`` invalid-params response, including
+    the field path (``foo.bar[0].baz``) so the caller can fix the request
+    without round-tripping for a stack trace.
     """
     if not isinstance(args, dict):
         raise ToolCallError(-32602, "Tool arguments must be an object")
+    if not isinstance(schema, dict):
+        # Should never happen — the registry has a dict schema for every tool.
+        raise ToolCallError(-32602, "Tool schema is invalid")
 
-    props = (schema or {}).get("properties") or {}
-    required = (schema or {}).get("required") or []
-    for k in required:
-        if k not in args:
-            raise ToolCallError(-32602, f"Missing required parameter: {k}")
-
-    for key, value in args.items():
-        spec = props.get(key)
-        if not isinstance(spec, dict):
-            continue
-        expected = spec.get("type")
-        if expected and not _matches_type(value, expected):
-            raise ToolCallError(
-                -32602, f"Parameter '{key}' must be of type '{expected}'"
-            )
-        enum = spec.get("enum")
-        if enum and value not in enum:
-            raise ToolCallError(
-                -32602, f"Parameter '{key}' must be one of {enum}"
-            )
+    validator = Draft202012Validator(schema)
+    errors = sorted(validator.iter_errors(args), key=lambda e: e.path)
+    if not errors:
+        return
+    err = errors[0]
+    path = ".".join(str(p) for p in err.absolute_path) or "<root>"
+    raise ToolCallError(
+        -32602,
+        f"Invalid arguments at '{path}': {err.message}",
+    )
 
 
-def _matches_type(value: Any, expected: str) -> bool:
-    mapping = {
-        "string": str,
-        "integer": int,
-        "number": (int, float),
-        "boolean": bool,
-        "array": list,
-        "object": dict,
-    }
-    py = mapping.get(expected)
-    if py is None:
+def assert_tool_schemas_locked_down() -> None:
+    """Boot-time check: every registered object schema sets
+    ``additionalProperties: false``.
+
+    Run from app startup so a tool author who forgets the lockdown gets a
+    crash on `init_db` rather than a silently-permissive validator in prod.
+    """
+    bad: list[str] = []
+    for tool in registry_mod.all_tools():
+        schema = tool.input_schema or {}
+        if not _is_locked_down(schema):
+            bad.append(tool.name)
+    if bad:
+        raise RuntimeError(
+            "MCP tool schemas missing additionalProperties=false: "
+            + ", ".join(sorted(bad))
+        )
+
+
+def _is_locked_down(schema: dict) -> bool:
+    """Return True when every nested object schema sets
+    ``additionalProperties: false`` (or is not an object).
+
+    A nested schema can opt out with ``x-pass-through: true`` — used for
+    workflow forwarding payloads where the platform downstream accepts an
+    arbitrary user-defined shape. The opt-out has to be explicit so it shows
+    up in code review.
+    """
+    if not isinstance(schema, dict):
         return True
-    # Booleans are ints in Python; reject that case explicitly for "integer".
-    if expected == "integer" and isinstance(value, bool):
+    if schema.get("x-pass-through") is True:
+        return True
+    t = schema.get("type")
+    if t == "object" and schema.get("additionalProperties", True) is not False:
         return False
-    if expected == "number" and isinstance(value, bool):
+    for v in (schema.get("properties") or {}).values():
+        if not _is_locked_down(v):
+            return False
+    items = schema.get("items")
+    if isinstance(items, dict) and not _is_locked_down(items):
         return False
-    return isinstance(value, py)
+    return True
 
 
 # ── Pipeline entry point ────────────────────────────────────────────────────
@@ -133,7 +162,13 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     started = time.monotonic()
 
     # ── 1. Validate input ──
-    _basic_validate(tool.input_schema, args)
+    _validate_args(tool.input_schema, args)
+
+    # Redacted copy used for every audit/ledger write below. Adapter still
+    # receives the raw ``args`` — redaction lives only at the audit/ledger
+    # boundary so PII never lands in storage. Don't move this call into the
+    # adapter path; adapters need real values to make the API call.
+    audit_args = redact_payload(args, tool.input_schema)
 
     # ── 2. Policy ──
     decision = await policy_mod.evaluate(
@@ -151,7 +186,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         latency_ms = int((time.monotonic() - started) * 1000)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
-            input=args, decision="denied", outcome="error",
+            input=audit_args, decision="denied", outcome="error",
             latency_ms=latency_ms, error=decision.reason,
             extra={"action_type": tool.action_type, "risk": tool.risk},
         ))
@@ -167,7 +202,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         latency_ms = int((time.monotonic() - started) * 1000)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
-            input=args, decision="escalated", outcome="escalated",
+            input=audit_args, decision="escalated", outcome="escalated",
             latency_ms=latency_ms,
             extra={
                 "escalation_id": decision.escalation_id,
@@ -191,7 +226,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         latency_ms = int((time.monotonic() - started) * 1000)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
-            input=args, decision="authorized", outcome="error",
+            input=audit_args, decision="authorized", outcome="error",
             latency_ms=latency_ms, error=str(e),
             extra={"adapter_code": e.code, "action_type": tool.action_type},
         ))
@@ -208,7 +243,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         logger.exception("MCP tool %s raised", tool.name)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
-            input=args, decision="authorized", outcome="error",
+            input=audit_args, decision="authorized", outcome="error",
             latency_ms=latency_ms, error=str(e),
             extra={"action_type": tool.action_type},
         ))
