@@ -97,17 +97,14 @@ async def _collect_governance_ledger_evidence(db: AsyncSession, user_id: str, da
         ).order_by(AccountabilityLedger.created_at.desc()).limit(10)
     )).scalars().all()
 
-    from governance_engine import compute_integrity_hash
+    # [SESSION-2] Use chain-aware hashing so this sample matches the
+    # canonical chain form used at write time.
+    from ledger_verify import compute_chain_hash, entry_to_hash_dict
     integrity_checks = 0
     integrity_passes = 0
     for entry in sample:
         integrity_checks += 1
-        entry_dict = {
-            "id": entry.id, "agent_id": entry.agent_id, "action_type": entry.action_type,
-            "action_detail": entry.action_detail, "authorization_result": entry.authorization_result,
-            "cost_usd": entry.cost_usd, "created_at": entry.created_at,
-        }
-        expected = compute_integrity_hash(entry_dict)
+        expected = compute_chain_hash(entry_to_hash_dict(entry))
         if expected == (entry.integrity_hash or ""):
             integrity_passes += 1
 
