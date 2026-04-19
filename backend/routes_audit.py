@@ -111,8 +111,24 @@ async def _get_retention_days(user: User, db: AsyncSession) -> int:
 # ── Validation constants ──────────────────────────────────────────────
 MAX_FILTER_LENGTH = 100
 _ID_RE = re.compile(r"^[a-zA-Z0-9_\-]{1,64}$")
-VALID_RESOURCE_TYPES = {"workflow", "agent", "chatbot", "table", "form", "connection", "memory", "api_gateway", "schedule", "team", "billing", "settings", "deploy"}
-VALID_ACTIONS = {"created", "updated", "deleted", "executed", "approved", "rejected", "exported", "imported", "connected", "disconnected", "login", "deployed"}
+VALID_RESOURCE_TYPES = {
+    "workflow", "agent", "chatbot", "table", "form", "connection", "memory",
+    "api_gateway", "schedule", "team", "billing", "settings", "deploy",
+    # MCP tool calls are logged by backend/mcp/audit.py with resource_type
+    # "mcp_tool". Keeping the filter whitelist in sync means the audit UI
+    # can narrow to MCP rows without silently rejecting the query.
+    "mcp_tool",
+}
+VALID_ACTIONS = {
+    "created", "updated", "deleted", "executed", "approved", "rejected",
+    "exported", "imported", "connected", "disconnected", "login", "deployed",
+    # Budget lifecycle actions emitted by routes_budget.py's CRUD and
+    # pause/resume endpoints so operators can audit spend-control changes.
+    "budget_update", "budget_delete", "budget_pause", "budget_resume",
+    # MCP action strings follow "mcp_tool_call:{decision}" where decision is
+    # one of authorized / escalated / denied (see mcp/audit.py::record).
+    "mcp_tool_call:authorized", "mcp_tool_call:escalated", "mcp_tool_call:denied",
+}
 
 
 def _validate_optional_filter(value: str | None, field: str, valid_set: set[str] | None = None) -> str | None:

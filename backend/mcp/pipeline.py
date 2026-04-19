@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models import Escalation, User
 
 import idempotency as idem
+import budget_service
 
 from . import audit as audit_mod
 from . import policy as policy_mod
@@ -281,9 +282,12 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         latency_ms = int((time.monotonic() - started) * 1000)
         # Stash the full call spec on the escalation row so the approval
         # route can re-enter the pipeline with the exact original arguments.
-        # ``args`` may carry sensitive fields — redaction is S4's concern; we
-        # store as-is today so the resume is faithful, and let the ledger
-        # side of the audit pick up redacted copies.
+        # The raw ``args`` are required for a faithful replay — a redacted
+        # copy would turn a refund into "refund [REDACTED]" on execute.
+        # The UI never sees this blob directly: ``routes_escalations.py``
+        # serves an ``_safe_execution_spec`` projection that strips
+        # secret-ish keys before the approver reads the row. The audit
+        # and ledger writes below already carry ``audit_args`` (redacted).
         spec = {
             "tool_name": tool.name,
             "args": args,
@@ -321,11 +325,67 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         await ctx.db.commit()
         return payload
 
-    # ── 5. Execute adapter ──
+    # ── 5. Budget reservation (write-side tools only) ──
+    # Policy authorized the call. Reserve the estimated cost so concurrent
+    # callers can't blow through the cap while this adapter runs. The
+    # reservation is keyed on ``idempotency_key`` — a replay after approval
+    # re-uses the same row instead of double-holding. Escalated calls
+    # never reach this point, so human-approval wait times don't burn TTL.
+    #
+    # Readonly tools skip entirely: they never incur cost and the account
+    # row doesn't need to exist for a first-time caller who only does
+    # read-side queries.
+    reservation = None
+    if tool.side_effects != "readonly":
+        estimated_cost = float(getattr(tool, "cost_estimate", 0.0) or 0.0)
+        try:
+            account_budget = await budget_service.get_or_create_account_budget(
+                ctx.db, ctx.user.id
+            )
+            reservation = await budget_service.reserve(
+                ctx.db,
+                user_id=ctx.user.id,
+                budget=account_budget,
+                estimated_cost=estimated_cost,
+                idempotency_key=ctx.idempotency_key,
+            )
+        except budget_service.BudgetExceeded as e:
+            latency_ms = int((time.monotonic() - started) * 1000)
+            payload = {
+                "ok": False,
+                "status": "denied",
+                "reason": f"Budget exceeded: {e.reason}",
+                "tool": tool.name,
+                "scope": e.scope,
+                "action": e.action,
+            }
+            if claim is not None:
+                await idem.mark_failed(ctx.db, claim.row, payload)
+            await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
+                user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
+                input=audit_args, decision="denied", outcome="error",
+                latency_ms=latency_ms, error=e.reason,
+                extra={
+                    "gate": "budget",
+                    "scope": e.scope,
+                    "cap": e.cap,
+                    "would_be_spend": e.amount,
+                    "action_type": tool.action_type,
+                    "risk": tool.risk,
+                },
+            ))
+            await ctx.db.commit()
+            return payload
+
+    # ── 6. Execute adapter ──
     try:
         result = await tool.handler(ctx.user, args, ctx.db, tool.adapter)
     except AdapterError as e:
         latency_ms = int((time.monotonic() - started) * 1000)
+        if reservation is not None:
+            # Adapter failed — free the hold so a retry (same key) can
+            # claim fresh cap instead of double-counting the estimate.
+            await _safe_release(ctx.db, reservation.id)
         payload = {
             "ok": False,
             "status": "error",
@@ -346,6 +406,8 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     except Exception as e:  # noqa: BLE001 — we want the audit row
         latency_ms = int((time.monotonic() - started) * 1000)
         logger.exception("MCP tool %s raised", tool.name)
+        if reservation is not None:
+            await _safe_release(ctx.db, reservation.id)
         payload = {
             "ok": False,
             "status": "error",
@@ -363,7 +425,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         await ctx.db.commit()
         raise ToolCallError(-32000, f"Tool execution failed: {e}")
 
-    # ── 6. Audit success ──
+    # ── 7. Audit success + settle reservation ──
     latency_ms = int((time.monotonic() - started) * 1000)
     cost = float(result.get("_cost_usd") or 0.0)
     provider_ref = str(result.get("_provider_ref") or "")
@@ -371,9 +433,12 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     # client — they're audit metadata, not tool output.
     clean = {k: v for k, v in result.items() if not k.startswith("_")}
 
+    if reservation is not None:
+        await _safe_settle(ctx.db, reservation.id, cost)
+
     await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
         user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
-        input=args, decision="authorized", outcome="success",
+        input=audit_args, decision="authorized", outcome="success",
         latency_ms=latency_ms, provider_ref=provider_ref, cost_usd=cost,
         extra={"action_type": tool.action_type, "risk": tool.risk},
     ))
@@ -390,6 +455,33 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     await ctx.db.commit()
 
     return final_payload
+
+
+async def _safe_release(db: AsyncSession, reservation_id: str) -> None:
+    """Best-effort reservation release on adapter failure.
+
+    A failure to release is logged but never re-raised — the reservation
+    will time out on its TTL and the sweeper will clean it up, so the
+    only consequence is a brief apparent over-hold. The caller's real
+    error (AdapterError / Exception) must propagate unchanged.
+    """
+    try:
+        await budget_service.release(db, reservation_id)
+    except Exception:
+        logger.exception("Failed to release budget reservation %s", reservation_id)
+
+
+async def _safe_settle(db: AsyncSession, reservation_id: str, actual_cost: float) -> None:
+    """Best-effort reservation settle on adapter success.
+
+    Same reasoning as :func:`_safe_release` — the adapter already did
+    its work; a bookkeeping hiccup should not shadow the successful
+    result payload we're about to return. The sweeper reconciles.
+    """
+    try:
+        await budget_service.settle(db, reservation_id, actual_cost)
+    except Exception:
+        logger.exception("Failed to settle budget reservation %s", reservation_id)
 
 
 async def _attach_execution_state(
