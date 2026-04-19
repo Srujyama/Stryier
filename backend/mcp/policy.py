@@ -22,9 +22,10 @@ import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import User
+from models import Escalation, User
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ async def evaluate(
     source: str = "mcp",
     client_id: str = "",
     cost_estimate: float = 0.0,
+    resuming_from_escalation: Optional[str] = None,
 ) -> PolicyDecision:
     """Run policy evaluation through the governance engine.
 
@@ -57,7 +59,42 @@ async def evaluate(
     ``Agent`` row, so policy is evaluated at the user level — the agent_id
     passed to the engine is synthesised from the client_id so the ledger
     row still carries a stable identifier.
+
+    When ``resuming_from_escalation`` is set, the pipeline is replaying an
+    approved escalation. We verify the escalation is real, owned by this
+    user, in ``approved`` status, and short-circuit to ``authorized``
+    without re-running the governance engine — re-running would either
+    re-escalate (looping forever) or, worse, re-deny on a transient policy
+    change since approval. The marker is trusted only when set server-side
+    by the approval route (see :func:`idempotency.mark_resuming`).
     """
+
+    # ── Approval-replay short-circuit ──
+    if resuming_from_escalation:
+        ok, reason, escalation = await _validate_resume(
+            db, user_id=user.id, escalation_id=resuming_from_escalation
+        )
+        if ok and escalation is not None:
+            return PolicyDecision(
+                allow=True,
+                result="authorized",
+                reason=f"Resumed by approval {escalation.id}",
+                escalation_id=escalation.id,
+                ledger_entry_id=escalation.ledger_entry_id or None,
+                details={"resumed": True, "decided_by": escalation.decided_by or ""},
+            )
+        # Marker present but invalid — refuse rather than fall through to
+        # normal evaluation. Falling through could escalate again, looping;
+        # denying is the safe failure mode for a marker that should always
+        # match a real approval.
+        logger.warning(
+            "Resume marker %s rejected: %s", resuming_from_escalation, reason
+        )
+        return PolicyDecision(
+            allow=False,
+            result="denied",
+            reason=f"Escalation resume rejected: {reason}",
+        )
 
     # Lazy import — governance_engine pulls heavy deps and is only needed on
     # the hot path for authenticated tool calls.
@@ -95,6 +132,27 @@ async def evaluate(
         ledger_entry_id=decision.get("ledger_entry_id"),
         details={k: v for k, v in decision.items() if k not in {"result", "reason", "escalation_id", "ledger_entry_id"}},
     )
+
+
+async def _validate_resume(
+    db: AsyncSession, *, user_id: str, escalation_id: str
+) -> tuple[bool, str, Optional[Escalation]]:
+    """Confirm the escalation exists, is owned by this user, and is approved.
+
+    Returns ``(ok, reason, escalation_or_none)``. Used by :func:`evaluate`
+    when the pipeline carries a server-set resume marker.
+    """
+    result = await db.execute(
+        select(Escalation).where(Escalation.id == escalation_id)
+    )
+    escalation = result.scalar_one_or_none()
+    if escalation is None:
+        return False, "escalation not found", None
+    if escalation.user_id != user_id:
+        return False, "escalation belongs to a different user", None
+    if escalation.status != "approved":
+        return False, f"escalation status is {escalation.status!r}", escalation
+    return True, "", escalation
 
 
 def _redact(args: dict) -> dict:

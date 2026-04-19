@@ -319,3 +319,14 @@ async def init_db():
                 logger.info("Migration: dropped legacy budget_configs table")
             except Exception as e:
                 logger.warning(f"Drop budget_configs skipped: {e}")
+
+            # ── [SESSION-3: idempotency & escalation replay] ─────────────
+            # IdempotentExecution is brand-new — Base.metadata.create_all
+            # above takes care of it on a fresh DB. No ALTERs to existing
+            # tables are required: escalation.execution_state already exists
+            # and we extend its semantics (full call spec) without changing
+            # the column. Backfill rule: existing pending escalations have
+            # empty execution_state and will be replayed manually by their
+            # callers (the approve handler logs and short-circuits when the
+            # spec is missing).
+            # ── [/SESSION-3] ─────────────────────────────────────────────
