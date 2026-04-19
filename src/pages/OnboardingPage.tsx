@@ -26,6 +26,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 
 type AgentKind = 'claude_desktop' | 'cursor' | 'custom' | 'other';
 
+interface McpTokenSummary {
+  id: string;
+  token_prefix: string;
+  label: string;
+  created_at: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  rotated_from: string | null;
+}
+
 interface McpClient {
   id: string;
   name: string;
@@ -33,7 +44,11 @@ interface McpClient {
   status: string;
   created_at: string | null;
   last_sync_at: string | null;
+  tokens?: McpTokenSummary[];
+  // S1: plaintext is returned EXACTLY ONCE — from POST create/rotate. Never
+  // persisted anywhere; lives only in component state for the banner copy UI.
   bearer_token?: string;
+  token_prefix?: string;
 }
 
 interface McpToolPreview {
@@ -48,7 +63,9 @@ interface McpToolPreview {
 
 interface ClientConfig {
   client: McpClient;
-  bearer_token: string;
+  // S1 rewrite: config endpoint no longer returns plaintext. Snippets use
+  // a placeholder that the UI swaps for the captured plaintext client-side.
+  token_prefix: string;
   mcp_url: string;
   config_snippets: {
     claude_desktop: unknown;
@@ -58,6 +75,22 @@ interface ClientConfig {
     curl: string;
   };
 }
+
+// The plaintext token paired with a freshly-created or rotated client.
+// Kept only in memory on this page; the backend never returns it again.
+interface FreshToken {
+  clientId: string;
+  plaintext: string;
+  prefix: string;
+}
+
+const swapPlaceholder = (s: string, token: string): string =>
+  s.replaceAll('<YOUR_MCP_TOKEN>', token);
+
+const swapPlaceholderInJson = <T,>(block: T, token: string): T => {
+  const raw = JSON.stringify(block);
+  return JSON.parse(swapPlaceholder(raw, token)) as T;
+};
 
 interface IntegrationRow {
   id: string;
@@ -97,6 +130,9 @@ export default function OnboardingPage() {
   const [creating, setCreating] = useState(false);
   const [clients, setClients] = useState<McpClient[]>([]);
   const [activeConfig, setActiveConfig] = useState<ClientConfig | null>(null);
+  // Plaintext for the most recently created/rotated client. Only available
+  // until the user navigates away — intentionally not persisted anywhere.
+  const [freshToken, setFreshToken] = useState<FreshToken | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   // Step 2 state
@@ -143,6 +179,16 @@ export default function OnboardingPage() {
         method: 'POST',
         body: JSON.stringify({ name: agentName.trim(), kind: agentKind }),
       });
+      // S1: plaintext is returned ONLY on this POST response — capture it
+      // into component state, then fetch the prefix-only config shape for
+      // the display snippets.
+      if (created.bearer_token) {
+        setFreshToken({
+          clientId: created.id,
+          plaintext: created.bearer_token,
+          prefix: created.token_prefix || created.bearer_token.slice(0, 12),
+        });
+      }
       const cfg = await authedFetch<ClientConfig>(`/api/mcp/clients/${created.id}/config`);
       setActiveConfig(cfg);
       setClients((prev) => [created, ...prev]);
@@ -166,25 +212,34 @@ export default function OnboardingPage() {
   }, []);
 
   const handleRevoke = useCallback(async (clientId: string) => {
-    if (!window.confirm('Revoke this MCP client? Its bearer token will stop working immediately.')) return;
+    if (!window.confirm('Revoke this MCP client? All of its tokens stop working immediately.')) return;
     try {
       await authedFetch(`/api/mcp/clients/${clientId}`, { method: 'DELETE' });
       setClients((prev) => prev.filter(c => c.id !== clientId));
       if (activeConfig?.client.id === clientId) setActiveConfig(null);
+      if (freshToken?.clientId === clientId) setFreshToken(null);
       toast({ title: 'Client revoked', variant: 'default' });
     } catch (err) {
       toast({ title: 'Revoke failed', description: err instanceof Error ? err.message : '', variant: 'destructive' });
     }
-  }, [activeConfig]);
+  }, [activeConfig, freshToken]);
 
   const handleRotate = useCallback(async (clientId: string) => {
-    if (!window.confirm('Rotate bearer? Current token stops working immediately.')) return;
+    if (!window.confirm('Rotate bearer? The previous token keeps working for 5 minutes then revokes.')) return;
     try {
       const updated = await authedFetch<McpClient>(`/api/mcp/clients/${clientId}/rotate`, { method: 'POST' });
+      // New plaintext comes back here and here only.
+      if (updated.bearer_token) {
+        setFreshToken({
+          clientId: updated.id,
+          plaintext: updated.bearer_token,
+          prefix: updated.token_prefix || updated.bearer_token.slice(0, 12),
+        });
+      }
       const cfg = await authedFetch<ClientConfig>(`/api/mcp/clients/${clientId}/config`);
       setActiveConfig(cfg);
       setClients((prev) => prev.map(c => c.id === updated.id ? updated : c));
-      toast({ title: 'Bearer rotated', variant: 'success' });
+      toast({ title: 'Bearer rotated', variant: 'success', description: 'Previous token keeps working for 5 minutes.' });
     } catch (err) {
       toast({ title: 'Rotate failed', description: err instanceof Error ? err.message : '', variant: 'destructive' });
     }
@@ -316,13 +371,26 @@ export default function OnboardingPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-muted-foreground">Bearer Token</span>
-                      <Button size="sm" variant="ghost" onClick={() => handleCopy(activeConfig.bearer_token, 'Token')}>
-                        {copied === 'Token' ? <Check size={12} /> : <Copy size={12} />}
-                      </Button>
+                      {freshToken && freshToken.clientId === activeConfig.client.id ? (
+                        <Button size="sm" variant="ghost" onClick={() => handleCopy(freshToken.plaintext, 'Token')}>
+                          {copied === 'Token' ? <Check size={12} /> : <Copy size={12} />}
+                        </Button>
+                      ) : null}
                     </div>
-                    <code className="block text-xs bg-muted/40 px-3 py-2 rounded border border-border font-mono break-all">
-                      {activeConfig.bearer_token}
-                    </code>
+                    {freshToken && freshToken.clientId === activeConfig.client.id ? (
+                      <>
+                        <code className="block text-xs bg-muted/40 px-3 py-2 rounded border border-border font-mono break-all">
+                          {freshToken.plaintext}
+                        </code>
+                        <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                          Copy this now — Stryda only shows it once. Rotate the client if you lose it.
+                        </p>
+                      </>
+                    ) : (
+                      <div className="text-xs bg-muted/40 px-3 py-2 rounded border border-border font-mono text-muted-foreground">
+                        {activeConfig.token_prefix ? `${activeConfig.token_prefix}…` : 'token hidden'} · rotate to see a new bearer
+                      </div>
+                    )}
                   </div>
                   <div>
                     <div className="flex items-center justify-between mb-1">
@@ -332,22 +400,27 @@ export default function OnboardingPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => handleCopy(
-                          JSON.stringify(
-                            agentKind === 'cursor'
-                              ? activeConfig.config_snippets.cursor
-                              : activeConfig.config_snippets.claude_desktop,
-                            null, 2,
-                          ),
-                          'Config',
-                        )}
+                        onClick={() => {
+                          const raw = agentKind === 'cursor'
+                            ? activeConfig.config_snippets.cursor
+                            : activeConfig.config_snippets.claude_desktop;
+                          const swapped = freshToken && freshToken.clientId === activeConfig.client.id
+                            ? swapPlaceholderInJson(raw, freshToken.plaintext)
+                            : raw;
+                          handleCopy(JSON.stringify(swapped, null, 2), 'Config');
+                        }}
                       >
                         {copied === 'Config' ? <Check size={12} /> : <Copy size={12} />}
                       </Button>
                     </div>
                     <pre className="text-xs bg-muted/40 px-3 py-2 rounded border border-border overflow-auto font-mono">
 {JSON.stringify(
-  agentKind === 'cursor' ? activeConfig.config_snippets.cursor : activeConfig.config_snippets.claude_desktop,
+  (() => {
+    const raw = agentKind === 'cursor' ? activeConfig.config_snippets.cursor : activeConfig.config_snippets.claude_desktop;
+    return freshToken && freshToken.clientId === activeConfig.client.id
+      ? swapPlaceholderInJson(raw, freshToken.plaintext)
+      : raw;
+  })(),
   null, 2,
 )}
                     </pre>
@@ -355,11 +428,24 @@ export default function OnboardingPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-muted-foreground">Smoke test (curl)</span>
-                      <Button size="sm" variant="ghost" onClick={() => handleCopy(activeConfig.config_snippets.curl, 'Curl')}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          const swapped = freshToken && freshToken.clientId === activeConfig.client.id
+                            ? swapPlaceholder(activeConfig.config_snippets.curl, freshToken.plaintext)
+                            : activeConfig.config_snippets.curl;
+                          handleCopy(swapped, 'Curl');
+                        }}
+                      >
                         {copied === 'Curl' ? <Check size={12} /> : <Copy size={12} />}
                       </Button>
                     </div>
-                    <pre className="text-xs bg-muted/40 px-3 py-2 rounded border border-border overflow-auto font-mono">{activeConfig.config_snippets.curl}</pre>
+                    <pre className="text-xs bg-muted/40 px-3 py-2 rounded border border-border overflow-auto font-mono">{
+                      freshToken && freshToken.clientId === activeConfig.client.id
+                        ? swapPlaceholder(activeConfig.config_snippets.curl, freshToken.plaintext)
+                        : activeConfig.config_snippets.curl
+                    }</pre>
                   </div>
                   <div className="flex items-center justify-end pt-2">
                     <Button onClick={() => setStep('tools')}>

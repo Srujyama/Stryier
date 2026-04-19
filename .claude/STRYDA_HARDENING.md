@@ -59,7 +59,7 @@ Final merge/sequence rules: §6.
 
 Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED (on: X)` · `READY FOR REVIEW (branch, commits)` · `MERGED`
 
-### S1 — Token & Auth  — status: `AVAILABLE`
+### S1 — Token & Auth  — status: `MERGED (session-1/token-auth, 467d051..cca7305)`
 
 **Branch:** `session-1/token-auth`
 **Owns (edit freely):**
@@ -160,7 +160,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S4 — Callbacks, Schema Validation, Redaction — status: `AVAILABLE`
+### S4 — Callbacks, Schema Validation, Redaction — status: `READY FOR REVIEW (session-4/callbacks-validation-redaction, 90e2864..9f586df)`
 
 **Branch:** `session-4/callbacks-validation-redaction`
 **Owns:**
@@ -233,7 +233,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S6 — Test harness & observability scaffolding — status: `READY FOR REVIEW (session-6/test-harness-obs-scaffold, 34a8b93..b847c0e)`
+### S6 — Test harness & observability scaffolding — status: `MERGED (session-6/test-harness-obs-scaffold, 34a8b93..f1da53b)`
 
 **Branch:** `session-6/test-harness-obs-scaffold`
 **Owns:**
@@ -344,7 +344,7 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 2. **Is there an Alembic or similar migration framework?** Current read: no — `database.py` does hand-rolled init. Confirm before S2's back-fill.
 3. **Does `Escalation.execution_state` currently get replayed through `pipeline.run`, or does the approve handler call adapters directly?** S3's design assumes the latter needs to change.
 4. **Which tools are classified "non-idempotent / write"?** S3 needs a canonical list to enforce required idempotency keys. Current best guess: `payments.*`, `comms.send`, `crm.write`, `workflow.run_action`. Confirm.
-5. **Argon2id parameters:** pick sane defaults (`time_cost=2`, `memory_cost=19456`, `parallelism=1`) or match an existing hasher in the repo? S1 picks and documents here.
+5. ~~**Argon2id parameters:**~~ **ANSWERED (S1, 2026-04-19):** `time_cost=2`, `memory_cost=19456` KiB (~19 MB), `parallelism=1`. These match the OWASP 2024 recommendation for interactive auth with aggressive memory use. No existing argon2 hasher in the repo — `auth.py` uses SHA-256 for API keys (indexed lookup) and Firebase for user tokens. S1 introduces `argon2-cffi==23.1.0` in `backend/requirements.txt`. The values are locked in a regression test: `test_mcp_token_security.py::test_argon2_parameters_match_agreed_defaults`. If we ever want to tune (e.g. memory_cost=32768 on Postgres-backed deployments), bump the test and document the migration of existing hashes in this question.
 
 ---
 
@@ -352,6 +352,8 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 
 Append one line per session status change. Keep newest at top.
 
+- 2026-04-19 · coordinator · merged S1 (Token & Auth) → `main`. Conflicts resolved in `backend/models.py` (appended S1 marker block after S6's) and `.claude/STRYDA_HARDENING.md` (reconciled status lines + Q5 answer + change log).
+- 2026-04-19 · coordinator · merged S6 (Test Harness & Obs Scaffolding) → `main` first per §6.
 - 2026-04-19 · session 6 (claude-s6) · S6 scaffolding ready for review on
   `session-6/test-harness-obs-scaffold` (34a8b93..b847c0e). Acceptance:
   `pytest backend/tests/harness -x` = 36 passed; full suite `pytest
@@ -360,4 +362,7 @@ Append one line per session status change. Keep newest at top.
   (p50=4.9ms, p95=5.6ms, p99=6.5ms); fresh-DB init creates
   `agent_traces` and `reasoning_spans` alongside the 75 other tables.
 - 2026-04-19 · session 6 (claude-s6) · claimed S6, status → `IN PROGRESS`.
+- 2026-04-19 · session 4 · claimed S4 (callbacks + validation + redaction); will hold `backend/mcp/pipeline.py` for `_basic_validate` swap + audit-boundary redaction hook (S3, please coordinate).
+- 2026-04-19 · session 1 · S1 (Token & Auth) → READY FOR REVIEW. Commits 467d051..15fdce5 on `session-1/token-auth`. Full backend suite green (81 passed, 19 new in S1). `npm run typecheck` green. Empty-state curls captured in `.claude/SESSION1_CURL_OUTPUT.md`. Answered §8 Q5 (argon2 params).
+- 2026-04-19 · session 1 · S1 (Token & Auth) claimed → IN PROGRESS on branch `session-1/token-auth`.
 - 2026-04-18 · coordinator · doc created, 6 sessions defined, all tracks `AVAILABLE`.
