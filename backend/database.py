@@ -347,6 +347,14 @@ async def init_db():
                     pass  # already exists
             # ── [/SESSION-1] ───────────────────────────────────────────
 
+            # ── [SESSION-5: budgets-ratelimit] ────────────────────────────
+            # BudgetReservation is created by Base.metadata.create_all above.
+            # Nothing to ALTER — the table is new and has no predecessor.
+            # Left here as an intentional no-op so future columns can drop
+            # in without touching the block layout. Sweeper logic in
+            # budget_service lazily expires stale ``held`` rows on read.
+            # ── [/SESSION-5] ──────────────────────────────────────────────
+
     # ── [SESSION-2] AccountabilityLedger hash-chain back-fill ──
     # Walk each user's rows in (created_at, id) order and recompute the
     # canonical chain hash (see backend/ledger_verify.py). Idempotent — rows

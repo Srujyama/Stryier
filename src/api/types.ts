@@ -183,6 +183,12 @@ export interface PerRunDefaults {
   run_count: number;
 }
 
+export interface BudgetReservationsSummary {
+  held_usd: number;
+  settled_usd: number;
+  period_start: string;
+}
+
 export interface SpendSummary {
   total_month_spend: number;
   budget_limit: number;
@@ -196,6 +202,7 @@ export interface SpendSummary {
     enforcement_action: EnforcementAction;
     reset_cadence: ResetCadence;
   };
+  reservations?: BudgetReservationsSummary;
   per_workflow: PerWorkflowSpend[];
   per_run: PerRunDefaults[];
   per_model: { provider: string; model: string; spend: number; input_tokens: number; output_tokens: number }[];
