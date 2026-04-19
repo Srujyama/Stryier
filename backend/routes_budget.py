@@ -22,8 +22,10 @@ from audit_helpers import audit_log
 from budget_service import (
     resolve_budget, check_enforcement, list_budgets, get_workflow_budget,
     get_run_budget, get_or_create_account_budget,
+    current_totals, expire_stale_reservations,
     VALID_ACTIONS, VALID_SCOPES,
 )
+from models import BudgetReservation
 
 router = APIRouter(prefix="/api/budget", tags=["budget"])
 
@@ -346,6 +348,12 @@ async def get_spend_summary(
     budget_limit = account.amount
     alert_pct = account.alert_threshold_pct
 
+    # Reservation split for the account budget: held = estimated-cost
+    # reserved by in-flight requests, settled = actuals recorded once
+    # adapter calls completed. Surfacing both lets the UI warn *before*
+    # the bill arrives.
+    account_reservations = await current_totals(db, user.id, account.id)
+
     utilization = (total_month_spend / budget_limit * 100) if budget_limit > 0 else 0
     alert_triggered = utilization >= alert_pct
 
@@ -401,10 +409,60 @@ async def get_spend_summary(
             "enforcement_action": account.enforcement_action,
             "reset_cadence": account.reset_cadence,
         },
+        "reservations": {
+            "held_usd": account_reservations["held_usd"],
+            "settled_usd": account_reservations["settled_usd"],
+            "period_start": account_reservations["period_start"],
+        },
         "per_workflow": per_workflow,
         "per_run": per_run,
         "per_model": per_model,
         "daily_spend": daily_spend,
+    }
+
+
+# ── [SESSION-5] Reservations read endpoint ────────────────────────────
+@router.get("/reservations")
+async def list_reservations(
+    budget_id: str | None = Query(None, description="Filter to one budget"),
+    status: str | None = Query(None, description="held|settled|released|expired"),
+    limit: int = Query(100, ge=1, le=500),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List budget reservations for the current user.
+
+    Default ordering is newest-first. The sweeper expires stale ``held``
+    rows before the read so the UI never shows a phantom hold from a
+    crashed request. Empty-state: a brand new user sees ``[]``.
+    """
+    await expire_stale_reservations(db, user_id=user.id)
+
+    q = select(BudgetReservation).where(BudgetReservation.user_id == user.id)
+    if budget_id:
+        q = q.where(BudgetReservation.budget_id == budget_id)
+    if status:
+        q = q.where(BudgetReservation.status == status)
+    q = q.order_by(BudgetReservation.created_at.desc()).limit(limit)
+
+    rows = (await db.execute(q)).scalars().all()
+    # db.commit so the sweeper's updates persist.
+    await db.commit()
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "budget_id": r.budget_id,
+                "amount_usd": r.amount_usd,
+                "status": r.status,
+                "idempotency_key": r.idempotency_key,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "expires_at": r.expires_at.isoformat() if r.expires_at else None,
+                "settled_amount_usd": r.settled_amount_usd,
+                "settled_at": r.settled_at.isoformat() if r.settled_at else None,
+            }
+            for r in rows
+        ],
     }
 
 
