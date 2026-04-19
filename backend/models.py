@@ -1553,6 +1553,9 @@ class AccountabilityLedger(Base):
     input_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of input
     output_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of output
     integrity_hash: Mapped[str] = mapped_column(String(64), default="")  # SHA-256 of entire entry for tamper detection
+    # [SESSION-2] Per-user hash chain — previous entry's integrity_hash, or "0"*64 genesis.
+    # Enables cross-row tamper detection: deleting or reordering a row breaks the chain.
+    previous_hash: Mapped[str] = mapped_column(String(64), default="")
     human_reviewer: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, gumloop, elevenlabs, api, manual
     ip_address: Mapped[str] = mapped_column(String(45), default="")

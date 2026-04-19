@@ -94,7 +94,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S2 — Ledger & Audit Durability — status: `AVAILABLE`
+### S2 — Ledger & Audit Durability — status: `MERGED (session-2/ledger-audit, 9b978b7..c7ce81b)`
 
 **Branch:** `session-2/ledger-audit`
 **Owns:**
@@ -352,6 +352,7 @@ Sessions: if you can answer these from code, edit this section and remove the qu
 
 Append one line per session status change. Keep newest at top.
 
+- 2026-04-19 · coordinator · merged S2 (Ledger & Audit Durability) → `main`. Conflict resolved in `backend/database.py` (kept S1's in-sqlite migration block *and* S2's post-sqlite hash-chain back-fill).
 - 2026-04-19 · coordinator · merged S1 (Token & Auth) → `main`. Conflicts resolved in `backend/models.py` (appended S1 marker block after S6's) and `.claude/STRYDA_HARDENING.md` (reconciled status lines + Q5 answer + change log).
 - 2026-04-19 · coordinator · merged S6 (Test Harness & Obs Scaffolding) → `main` first per §6.
 - 2026-04-19 · session 6 (claude-s6) · S6 scaffolding ready for review on
