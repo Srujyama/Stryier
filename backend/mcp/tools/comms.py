@@ -34,6 +34,7 @@ register(ToolDef(
     description="Post a message to a Slack channel or DM using the user's connected Slack workspace.",
     input_schema={
         "type": "object",
+        "additionalProperties": False,
         "properties": {
             "channel": {"type": "string", "description": "Channel name (e.g. '#general') or user ID."},
             "text": {"type": "string", "description": "Message text (Slack markdown supported)."},
@@ -54,8 +55,14 @@ register(ToolDef(
     description="Send an email via the user's connected Gmail account.",
     input_schema={
         "type": "object",
+        "additionalProperties": False,
         "properties": {
-            "to": {"type": "string", "description": "Recipient email address."},
+            "to": {
+                "type": "string",
+                "description": "Recipient email address.",
+                "x-sensitive": True,
+                "x-sensitive-kind": "email",
+            },
             "subject": {"type": "string"},
             "body": {"type": "string", "description": "Plain text body."},
         },
