@@ -124,7 +124,7 @@ Status values: `AVAILABLE` · `IN PROGRESS (session, id, utc-date)` · `BLOCKED 
 
 ---
 
-### S3 — Idempotency & Escalation Replay — status: `AVAILABLE`
+### S3 — Idempotency & Escalation Replay — status: `BLOCKED (no commits on session-3/idempotency-escalation as of 2026-04-19 — track deferred; S5 is merging without the idempotency-replay hook S3 was supposed to provide)`
 
 **Branch:** `session-3/idempotency-escalation`
 **Owns:**
