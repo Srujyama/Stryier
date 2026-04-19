@@ -1534,10 +1534,12 @@ class AccountabilityLedger(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    # ``agent_id`` is polymorphic — can reference either agents.id or
-    # discovered_agents.id depending on source_platform. No FK enforced for
-    # that reason; see governance_engine for the dispatch rules.
-    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    # ``agent_id`` is polymorphic — can reference either agents.id,
+    # discovered_agents.id, or a synthetic ``mcp:<client_id>`` identifier
+    # for MCP tool calls (see backend/mcp/policy.py). No FK enforced for
+    # that reason; see governance_engine for the dispatch rules. Width 64
+    # accommodates the prefix + full 36-char UUID.
+    agent_id: Mapped[str] = mapped_column(String(64), nullable=False)
     run_id: Mapped[str] = mapped_column(String(36), default="")  # Links to AgentRun for per-run correlation
     agent_name: Mapped[str] = mapped_column(String(255), default="")
     action_type: Mapped[str] = mapped_column(String(100), nullable=False)  # read, write, delete, send, execute, api_call

@@ -449,16 +449,36 @@ async def reserve(
             db, user_id, budget.id, since=period_start
         )
 
-        if budget.amount > 0 and (settled + held + estimated_cost) > budget.amount + 1e-9:
+        # Account-scope budgets cover MCP tool calls, which write to
+        # AccountabilityLedger instead of CostLog and pre-date reservations.
+        # Fold that spend in so a user who has already burned through their
+        # cap via MCP can't slip a fresh tool call past the gate just
+        # because no reservation row exists for the old ledger entries.
+        # Workflow/run-scope budgets stay narrow (CostLog is the canonical
+        # signal there — MCP calls aren't scoped to a workflow).
+        ledger_spend = 0.0
+        if budget.scope == "account":
+            from models import AccountabilityLedger  # local import — avoid circular
+            ledger_q = await db.execute(
+                select(func.coalesce(func.sum(AccountabilityLedger.cost_usd), 0.0))
+                .where(
+                    AccountabilityLedger.user_id == user_id,
+                    AccountabilityLedger.created_at >= period_start,
+                )
+            )
+            ledger_spend = float(ledger_q.scalar() or 0.0)
+
+        if budget.amount > 0 and (settled + held + ledger_spend + estimated_cost) > budget.amount + 1e-9:
             # No writes happened yet; leave the txn to the caller's next
             # commit/rollback. An explicit rollback here would race with
             # the greenlet in the exception path.
+            ledger_frag = f" + ${ledger_spend:.4f} mcp" if ledger_spend else ""
             raise BudgetExceeded(
                 f"{budget.scope}-scope budget exceeded "
-                f"(${settled:.4f} settled + ${held:.4f} held + ${estimated_cost:.4f} requested "
-                f"> ${budget.amount:.2f} cap)",
+                f"(${settled:.4f} settled + ${held:.4f} held{ledger_frag} + "
+                f"${estimated_cost:.4f} requested > ${budget.amount:.2f} cap)",
                 scope=budget.scope,
-                amount=settled + held + estimated_cost,
+                amount=settled + held + ledger_spend + estimated_cost,
                 cap=budget.amount,
                 action=budget.enforcement_action,
             )
