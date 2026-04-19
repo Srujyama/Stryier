@@ -70,6 +70,15 @@ interface ComplianceReport {
   security_events: { new_ips: number; off_hours_access: number; bulk_operations: number };
 }
 
+// [SESSION-2] Hash-chain verification result shape from GET /api/ledger/verify.
+interface ChainVerifyResult {
+  ok: boolean;
+  user_id: string;
+  checked: number;
+  first_bad_row_id: string | null;
+  reason: string | null;
+}
+
 /* ── Constants ── */
 
 const ACTION_LABELS: Record<string, string> = {
@@ -265,6 +274,10 @@ export default function AuditPage() {
   const [isLive, setIsLive] = useState(true);
   const [newEventCount, setNewEventCount] = useState(0);
   const lastLogCountRef = useRef(0);
+
+  // [SESSION-2] Hash-chain verify state.
+  const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<ChainVerifyResult | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
@@ -338,6 +351,33 @@ export default function AuditPage() {
       if (pollingRef.current) clearInterval(pollingRef.current);
     };
   }, [isLive, fetchData]);
+
+  // [SESSION-2] Walk the current user's ledger hash chain and surface the result.
+  const verifyChain = async () => {
+    setVerifyLoading(true);
+    setVerifyResult(null);
+    setActionError(null);
+    try {
+      const headers = await getHeaders();
+      const res = await fetch(`${backendUrl}/api/ledger/verify`, { headers });
+      if (res.ok) {
+        const data = (await res.json()) as ChainVerifyResult;
+        setVerifyResult(data);
+        toast({
+          title: data.ok ? 'Chain verified' : 'Chain tampered',
+          description: data.ok
+            ? `${data.checked} ledger row${data.checked === 1 ? '' : 's'} verified clean.`
+            : `Break at row ${data.first_bad_row_id ?? '?'}: ${data.reason ?? 'unknown reason'}`,
+          variant: data.ok ? 'success' : 'destructive',
+        });
+      } else {
+        setActionError(`Chain verify failed (${res.status})`);
+      }
+    } catch (e) {
+      setActionError((e as Error).message || 'Chain verify failed');
+    }
+    setVerifyLoading(false);
+  };
 
   const refreshAnomalies = async () => {
     setAnomalyLoading(true);
@@ -586,8 +626,56 @@ export default function AuditPage() {
             </Badge>
           )}
           <Badge variant="secondary" className="rounded-full">{stats?.total || 0} total events</Badge>
+
+          {/* [SESSION-2] Walk the accountability ledger hash chain and surface tamper breaks. */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={verifyChain}
+            disabled={verifyLoading}
+            className="transition-colors"
+            title="Walk the accountability ledger hash chain for your account"
+          >
+            <Shield size={14} className={cn('mr-1.5', verifyLoading && 'animate-pulse')} aria-hidden="true" />
+            {verifyLoading ? 'Verifying…' : 'Verify chain'}
+          </Button>
         </div>
       </div>
+
+      {/* [SESSION-2] Chain verify result banner. */}
+      {verifyResult && (
+        <div
+          className={cn(
+            'flex items-start gap-2 px-4 py-3 mb-4 rounded-lg border text-sm animate-fade-in',
+            verifyResult.ok
+              ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400'
+              : 'border-destructive/20 bg-destructive/5 text-destructive'
+          )}
+          role="status"
+        >
+          <Shield size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex-1">
+            <p className="font-medium">
+              {verifyResult.ok
+                ? `Chain verified — ${verifyResult.checked} row${verifyResult.checked === 1 ? '' : 's'} clean`
+                : 'Chain tampered'}
+            </p>
+            {!verifyResult.ok && (
+              <p className="text-xs mt-1 break-all">
+                First bad row: {verifyResult.first_bad_row_id ?? 'unknown'}
+                {verifyResult.reason ? ` — ${verifyResult.reason}` : ''}
+              </p>
+            )}
+          </div>
+          <button
+            onClick={() => setVerifyResult(null)}
+            aria-label="Dismiss chain verify result"
+            className="opacity-60 hover:opacity-100 shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* ── Summary Stats Bar ── */}
       {stats && (
