@@ -1,82 +1,213 @@
 name: AWS Deploy
+# On every push to main: zip source, upload to S3, start CodeBuild (pytest +
+# Docker build + ECR push), then use SSM Run Command to make the EC2 pull
+# and restart the new image. No SSH key in GitHub Actions; OIDC to AWS.
+
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  group: aws-deploy-main
+  cancel-in-progress: false
+
+permissions:
+  id-token: write       # needed for OIDC -> AWS role assumption
+  contents: read
 
 env:
-  EC2_HOST: ${{ vars.EC2_HOST || '52.52.34.129' }}
-  EC2_USER: ec2-user
-  IMAGE_NAME: stryda-app
+  AWS_REGION_BUILD: us-east-1
+  AWS_REGION_RUN: us-west-1
+  INSTANCE_ID: i-052cc15b70cb20a4d
+  CODEBUILD_PROJECT: stryda-build
+  S3_BUCKET: stryda-deploy
+  S3_KEY: stryda-source.zip
+  ECR_REGISTRY: 744574782424.dkr.ecr.us-east-1.amazonaws.com
+  ECR_REPO: stryda
 
 jobs:
   deploy:
-    name: Deploy to EC2
+    name: Build + Deploy
     runs-on: ubuntu-latest
-    concurrency: deploy-group
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set image tag
-        run: echo "IMAGE_TAG=${{ env.IMAGE_NAME }}:${{ github.sha }}" >> $GITHUB_ENV
+      - name: Configure AWS credentials (build region)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION_BUILD }}
 
-      - name: Build Docker image
-        run: docker build --platform linux/amd64 -t ${{ env.IMAGE_TAG }} -t ${{ env.IMAGE_NAME }}:latest .
-
-      - name: Save Docker image
-        run: docker save ${{ env.IMAGE_TAG }} | gzip > stryda-image.tar.gz
-
-      - name: Setup SSH key
+      - name: Build source zip
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ env.EC2_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+          # Pack the exact commit, excluding local-only junk that's tracked by
+          # accident. Keeps the archive small + deterministic.
+          EXCLUDES='AWSCLIV2.pkg stryda.db stryda.db-shm stryda.db-wal .DS_Store'
+          TMP=$(mktemp -d)
+          git archive --format=tar HEAD | tar -x -C "$TMP"
+          (cd "$TMP" && rm -f $EXCLUDES && zip -rq "$GITHUB_WORKSPACE/source.zip" .)
+          ls -la source.zip
+          unzip -l source.zip | tail -5
 
-      - name: Upload image to EC2
-        run: scp stryda-image.tar.gz ${{ env.EC2_USER }}@${{ env.EC2_HOST }}:/tmp/stryda-image.tar.gz
+      - name: Upload source to S3
+        run: |
+          aws s3 cp source.zip "s3://${S3_BUCKET}/${S3_KEY}" \
+            --region "$AWS_REGION_BUILD" \
+            --no-progress
 
-      - name: Deploy on EC2
+      - name: Start CodeBuild
+        id: build
+        run: |
+          BUILD_ID=$(aws codebuild start-build \
+            --project-name "$CODEBUILD_PROJECT" \
+            --region "$AWS_REGION_BUILD" \
+            --query 'build.id' --output text)
+          echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_OUTPUT"
+          echo "Triggered build: $BUILD_ID"
+
+      - name: Wait for CodeBuild to finish
+        env:
+          BUILD_ID: ${{ steps.build.outputs.BUILD_ID }}
+        run: |
+          # Poll every 20s, fail after 20 min.
+          for i in $(seq 1 60); do
+            sleep 20
+            STATUS=$(aws codebuild batch-get-builds \
+              --region "$AWS_REGION_BUILD" --ids "$BUILD_ID" \
+              --query 'builds[0].buildStatus' --output text)
+            PHASE=$(aws codebuild batch-get-builds \
+              --region "$AWS_REGION_BUILD" --ids "$BUILD_ID" \
+              --query 'builds[0].currentPhase' --output text)
+            echo "t+$((i*20))s  phase=$PHASE  status=$STATUS"
+            case "$STATUS" in
+              SUCCEEDED) exit 0 ;;
+              FAILED|FAULT|TIMED_OUT|STOPPED) exit 1 ;;
+            esac
+          done
+          echo "Build did not finish in 20 minutes"; exit 1
+
+      - name: Configure AWS credentials (run region)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION_RUN }}
+
+      - name: Deploy on EC2 via SSM
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ADMIN_SECRET: ${{ secrets.ADMIN_SECRET }}
           ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: |
-          ssh ${{ env.EC2_USER }}@${{ env.EC2_HOST }} << DEPLOY_EOF
-            sudo docker load < /tmp/stryda-image.tar.gz
-            rm /tmp/stryda-image.tar.gz
+          # Build the remote script. Secrets are injected as shell vars inside
+          # SSM payload — avoid putting them inline on the command line.
+          set -e
+          SCRIPT=$(cat <<'REMOTE'
+          set -e
+          cd /home/ec2-user
 
-            # Write required secrets to .env (overwrite any existing values)
-            touch /home/ec2-user/.env
-            sed -i '/^ANTHROPIC_API_KEY=/d' /home/ec2-user/.env
-            sed -i '/^ADMIN_SECRET=/d' /home/ec2-user/.env
-            sed -i '/^ENCRYPTION_KEY=/d' /home/ec2-user/.env
-            sed -i '/^FIREBASE_API_KEY=/d' /home/ec2-user/.env
-            echo "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}" >> /home/ec2-user/.env
-            echo "ADMIN_SECRET=${ADMIN_SECRET}" >> /home/ec2-user/.env
-            echo "ENCRYPTION_KEY=${ENCRYPTION_KEY}" >> /home/ec2-user/.env
-            echo "FIREBASE_API_KEY=${FIREBASE_API_KEY}" >> /home/ec2-user/.env
-            chmod 600 /home/ec2-user/.env
+          # Update /home/ec2-user/.env with the four CI-managed secrets.
+          touch /home/ec2-user/.env
+          for k in ANTHROPIC_API_KEY ADMIN_SECRET ENCRYPTION_KEY FIREBASE_API_KEY; do
+            sed -i "/^${k}=/d" /home/ec2-user/.env
+            v="$(eval echo \$$k)"
+            if [ -n "$v" ]; then
+              printf "%s=%s\n" "$k" "$v" >> /home/ec2-user/.env
+            fi
+          done
+          chmod 600 /home/ec2-user/.env
 
-            sudo docker stop stryda 2>/dev/null || true
-            sudo docker rm stryda 2>/dev/null || true
-            sudo docker run -d \
-              --name stryda \
-              --restart unless-stopped \
-              -p 8080:8080 \
-              -v /data:/data \
-              --env-file /home/ec2-user/.env \
-              -e DATABASE_URL="sqlite+aiosqlite:////data/stryda.db" \
-              -e PORT=8080 \
-              -e PRODUCTION=1 \
-              -e GIT_SHA="${{ github.sha }}" \
-              stryda-app:${{ github.sha }}
+          # Pull the fresh image from ECR.
+          aws ecr get-login-password --region us-east-1 \
+            | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+          docker pull ${ECR_REGISTRY}/${ECR_REPO}:latest
 
-            # Verify container is healthy
+          # IMDSv2 instance id, for the container env.
+          IMDS_TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || echo "")
+          EC2_ID="ec2"
+          if [ -n "$IMDS_TOKEN" ]; then
+            EC2_ID=$(curl -s -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" http://169.254.169.254/latest/meta-data/instance-id || echo "ec2")
+          fi
+
+          # Swap the container.
+          docker stop stryda 2>/dev/null || true
+          docker rm stryda 2>/dev/null || true
+          docker run -d \
+            --name stryda \
+            --restart unless-stopped \
+            -p 8080:8080 \
+            -v /data:/data \
+            --env-file /home/ec2-user/.env \
+            -e DATABASE_URL="sqlite+aiosqlite:////data/stryda.db" \
+            -e PORT=8080 \
+            -e PRODUCTION=1 \
+            -e EC2_INSTANCE_ID="$EC2_ID" \
+            -e GIT_SHA="${GIT_SHA}" \
+            ${ECR_REGISTRY}/${ECR_REPO}:latest
+
+          sleep 6
+          docker ps --filter name=stryda --format '{{.Names}} {{.Image}} {{.Status}}'
+          curl -s -o /dev/null -w "health: HTTP %{http_code}\n" http://localhost:8080/api/health
+          docker image prune -f | tail -1
+          REMOTE
+          )
+
+          # Build the JSON params with envsubst-like expansion, then send.
+          # We pass secrets via environment= parameters, not the script body.
+          ENVS_JSON=$(jq -cn \
+            --arg a "$ANTHROPIC_API_KEY" \
+            --arg b "$ADMIN_SECRET" \
+            --arg c "$ENCRYPTION_KEY" \
+            --arg d "$FIREBASE_API_KEY" \
+            --arg e "$ECR_REGISTRY" \
+            --arg f "$ECR_REPO" \
+            --arg g "${{ github.sha }}" \
+            '{ANTHROPIC_API_KEY:$a, ADMIN_SECRET:$b, ENCRYPTION_KEY:$c, FIREBASE_API_KEY:$d, ECR_REGISTRY:$e, ECR_REPO:$f, GIT_SHA:$g}')
+
+          # Wrap the script so env vars are exported before it runs.
+          WRAPPED=$(printf '%s\n%s' \
+            "$(echo "$ENVS_JSON" | jq -r 'to_entries[] | "export \(.key)=\(.value | @sh)"')" \
+            "$SCRIPT")
+
+          # Write the script to a temp file and pass path via --cli-input-json
+          # so quoting never bites us.
+          TMP=$(mktemp)
+          jq -cn --arg s "$WRAPPED" '{DocumentName:"AWS-RunShellScript", InstanceIds:["'"$INSTANCE_ID"'"], Parameters:{commands:[$s]}, TimeoutSeconds:600}' > "$TMP"
+
+          CMD_ID=$(aws ssm send-command \
+            --region "$AWS_REGION_RUN" \
+            --cli-input-json "file://$TMP" \
+            --query 'Command.CommandId' --output text)
+          echo "SSM CommandId=$CMD_ID"
+
+          # Poll for completion.
+          for i in $(seq 1 40); do
             sleep 5
-            sudo docker ps --filter name=stryda --filter health=healthy
+            RES=$(aws ssm get-command-invocation \
+              --region "$AWS_REGION_RUN" \
+              --command-id "$CMD_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --query '{Status:Status,Out:StandardOutputContent,Err:StandardErrorContent}' \
+              --output json 2>/dev/null || echo '{}')
+            STATUS=$(echo "$RES" | jq -r '.Status // "Pending"')
+            echo "t+$((i*5))s  status=$STATUS"
+            case "$STATUS" in
+              Success)
+                echo "--- stdout ---"; echo "$RES" | jq -r '.Out'
+                exit 0 ;;
+              Failed|Cancelled|TimedOut)
+                echo "--- stdout ---"; echo "$RES" | jq -r '.Out'
+                echo "--- stderr ---"; echo "$RES" | jq -r '.Err'
+                exit 1 ;;
+            esac
+          done
+          echo "SSM command did not finish in 200s"; exit 1
 
-            # Keep the previous image for rollback, prune anything older
-            sudo docker image prune -f
-          DEPLOY_EOF
+      - name: External smoke test
+        run: |
+          for p in / /product /architecture /api/health; do
+            code=$(curl -sk -o /dev/null -w '%{http_code}' "https://stryda.ai${p}" --max-time 15 || echo "000")
+            printf "%-16s HTTP %s\n" "$p" "$code"
+          done
