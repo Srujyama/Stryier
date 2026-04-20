@@ -1,0 +1,37 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import CodeBlock from '../ui/CodeBlock.astro';
+import { codeSample } from '../../content/product';
+---
+
+<section class="cs">
+  <SectionHead
+    eyebrow="REQUEST LIFECYCLE"
+    title={codeSample.caption}
+    sub="A refund that ships over $500 hits the pipeline, gets escalated, sits on the Escalation row with its full execution state, and resumes on approval with the same idempotency key. A second call with the same key while approval is pending returns the stored outcome instead of duplicating the charge."
+  />
+
+  <div class="cs-grid">
+    <div class="cs-col">
+      <CodeBlock label="Request" code={codeSample.request} lang="http" />
+    </div>
+    <div class="cs-col">
+      <CodeBlock label="First call — escalated" code={codeSample.responseOk} lang="json" />
+      <div class="cs-spacer" aria-hidden="true" />
+      <CodeBlock label="Same key, after approval — replayed" code={codeSample.responseReplay} lang="json" />
+    </div>
+  </div>
+</section>
+
+<style>
+  .cs { max-width: 1080px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .cs { padding: 2rem 2rem 4rem; } }
+
+  .cs-grid {
+    display: grid; grid-template-columns: 1fr; gap: 14px;
+  }
+  @media (min-width: 800px) { .cs-grid { grid-template-columns: 1fr 1fr; } }
+
+  .cs-col { display: flex; flex-direction: column; }
+  .cs-spacer { height: 12px; }
+</style>

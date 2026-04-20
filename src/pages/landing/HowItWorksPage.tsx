@@ -23,10 +23,10 @@ function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?:
 }
 
 const STEPS = [
-  { num: '01', icon: ScrollText, title: 'Define your policies', desc: 'Set governance rules: approval requirements, cost limits, data privacy controls, compliance requirements. Use pre-built templates or create custom policies.', detail: 'Policy types: approval, cost, data privacy, content safety, compliance, operational.' },
-  { num: '02', icon: Shield, title: 'Register your AI systems', desc: 'Catalog every AI system in your organization. Classify risk levels, assign owners, and map to regulatory frameworks like EU AI Act.', detail: 'Auto-discovery coming soon. Manual registry with bulk import available now.' },
-  { num: '03', icon: Eye, title: 'Enforce at runtime', desc: 'Policies auto-enforce while AI agents execute. Approvals pause workflows mid-run. Violations are blocked instantly. Cost overruns trigger kill switches.', detail: 'This is what makes Stryda different — enforcement happens during execution, not after.' },
-  { num: '04', icon: FileText, title: 'Audit and report', desc: 'Every AI decision, approval, and action is logged with tamper-evident SHA-256 hashing. Generate compliance reports for any regulatory framework with one click.', detail: 'Audit trails are always on. Reports export as PDF or CSV. API access for custom dashboards.' },
+  { num: '01', icon: ScrollText, title: 'Define your policies', desc: 'Configure governance rules via API: approval requirements, cost caps, data privacy, content safety. Deploy a pre-built pack or write custom policies — the runtime engine enforces what you define.', detail: 'Enforcement actions: allow, log, pause (escalate for approval), block. Policies are versioned; decisions land in the audit ledger.' },
+  { num: '02', icon: Shield, title: 'Register your AI systems', desc: 'Catalog every agent, workflow, chatbot, or external service in the AI System Registry. Classify risk levels and assign owners.', detail: 'Registry is manual today with bulk import; auto-discovery from network traffic is not shipped.' },
+  { num: '03', icon: Eye, title: 'Enforce at runtime', desc: 'Every tools/call lands on one pipeline: validate, claim idempotency, evaluate policy, reserve budget, execute, settle, audit. Adapters have no other entrypoint.', detail: 'This is what makes Stryda different — enforcement lives in pipeline.run, not in a side-car.' },
+  { num: '04', icon: FileText, title: 'Audit and verify', desc: 'Every decision writes to a per-user SHA-256 hash chain. GET /api/ledger/verify walks the chain and returns the first bad row. Export JSON or CSV with integrity hash.', detail: 'Audit trails are always on. Framework-specific attestation reports (SOC 2, ISO 42001) are not shipped; the ledger is the evidence source.' },
 ];
 
 const USE_CASES = [
@@ -89,7 +89,7 @@ export default function HowItWorksPage() {
         <R>
           <h2 className="sec-h">See governance in action.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <Link to="/login" className="btn-p" aria-label="Sign up for free">Sign Up Free <ArrowRight size={14} aria-hidden="true" /></Link>
+            <Link to="/login" className="btn-p" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
         </R>
       </section>

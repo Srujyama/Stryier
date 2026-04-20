@@ -1,0 +1,53 @@
+---
+import { whatWeDontClaim } from '../../content/landing';
+---
+
+<section class="wdc sec-tight">
+  <div class="container container-narrow">
+    <div class="wdc-inner">
+      <header class="wdc-head">
+        <span class="wdc-tag">Honest contract</span>
+        <h2 class="wdc-h">{whatWeDontClaim.heading}</h2>
+        <p class="wdc-sub">{whatWeDontClaim.sub}</p>
+      </header>
+      <ul class="wdc-list">
+        {whatWeDontClaim.items.map((it) => (
+          <li class="wdc-item">
+            <div class="wdc-dot" aria-hidden="true"></div>
+            <div>
+              <h3 class="wdc-t">{it.t}</h3>
+              <p class="wdc-d">{it.d}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+  .wdc-inner {
+    background: var(--lp-card-bg); border: 1px dashed var(--lp-border-strong);
+    border-radius: var(--lp-radius-lg); padding: 2rem 2rem;
+  }
+  .wdc-tag {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--lp-rose); font-weight: 600;
+  }
+  .wdc-head { margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 8px; }
+  .wdc-h {
+    font-family: var(--lp-font-serif); font-size: 1.7rem; font-weight: 400;
+    color: var(--lp-heading); margin: 0; letter-spacing: -0.018em;
+  }
+  .wdc-sub { font-size: 13px; color: var(--lp-subtle); line-height: 1.65; margin: 0; max-width: 640px; }
+
+  .wdc-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+  .wdc-item { display: flex; gap: 12px; align-items: flex-start; }
+  .wdc-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--lp-rose); opacity: 0.55; margin-top: 7px; flex-shrink: 0;
+  }
+  .wdc-t { font-size: 14px; font-weight: 600; color: var(--lp-heading); margin: 0 0 3px; }
+  .wdc-d { font-size: 12.5px; color: var(--lp-text); line-height: 1.6; margin: 0; }
+</style>

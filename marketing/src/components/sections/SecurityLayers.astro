@@ -1,0 +1,142 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import IconTile from '../ui/IconTile.astro';
+import Badge from '../ui/Badge.astro';
+
+const layers = [
+  {
+    glyph: 'lock',
+    tone: 'accent',
+    eyebrow: 'Credentials',
+    title: 'Bearer tokens that survive a DB dump.',
+    points: [
+      'Argon2id hashing pinned by regression test (time_cost=2, mem=19456 KiB).',
+      '12-char prefix index — auth path is one indexed scan + one verify.',
+      'Rotation overlap of 5 minutes; revoke is a row-level state change.',
+    ],
+    ref: 'mcp_auth.py',
+  },
+  {
+    glyph: 'shield',
+    tone: 'cyan',
+    eyebrow: 'Inputs',
+    title: 'Hostile payloads die at the door.',
+    points: [
+      'Body cap 256 KB and JSON depth 16 enforced before parse.',
+      'Draft 2020-12 schema with additionalProperties: false on every nested object.',
+      'Boot fails if any registered tool forgets the lockdown.',
+    ],
+    ref: 'validation_helpers.py · mcp/pipeline.py',
+  },
+  {
+    glyph: 'webhook',
+    tone: 'rose',
+    eyebrow: 'Egress',
+    title: 'Outbound traffic is constrained at send time.',
+    points: [
+      'Allowlist of RegisteredCallback rows; arbitrary URLs are not a runtime input.',
+      'DNS re-resolved every send; private/loopback/link-local rejected.',
+      'HMAC v1 signature with skew rejection > 5 min; secret rotation overlap.',
+    ],
+    ref: 'callback_client.py',
+  },
+  {
+    glyph: 'eye',
+    tone: 'violet',
+    eyebrow: 'Data boundary',
+    title: 'PII never lands in storage.',
+    points: [
+      'x-sensitive schema markers + regex pack for PAN/SSN/email/phone/JWT.',
+      'Redaction lives at the audit boundary, not in the adapter call.',
+      'BYOK provider keys Fernet-encrypted at rest; never logged.',
+    ],
+    ref: 'redaction.py · routes_byok.py',
+  },
+  {
+    glyph: 'wallet',
+    tone: 'amber',
+    eyebrow: 'Availability',
+    title: 'When things go wrong, you stay in control.',
+    points: [
+      'POST /api/budget/pause halts spend without changing caps.',
+      'Per-tenant rate buckets + concurrency caps per (client, user).',
+      'Reservation TTL 60s sweeper recovers held budget after a crash.',
+    ],
+    ref: 'routes_budget.py · rate_limit.py',
+  },
+] as const;
+
+type Glyph = 'lock' | 'shield' | 'webhook' | 'eye' | 'wallet';
+type Tone = 'accent' | 'cyan' | 'rose' | 'violet' | 'amber';
+---
+
+<section class="sl sec">
+  <div class="container">
+    <SectionHead
+      eyebrow="Security layers"
+      title="Five surfaces, each defended at the right layer."
+      sub="A control wired at the wrong layer is a future incident. Each layer here is enforced where the threat actually lives — input at parse, egress at send, audit independently of the request."
+    />
+
+    <div class="sl-list">
+      {layers.map((l) => (
+        <article class="sl-row">
+          <div class="sl-icon-col">
+            <IconTile glyph={l.glyph as Glyph} tone={l.tone as Tone} size={26} />
+            <Badge tone={l.tone as Tone} label={l.eyebrow} mono />
+          </div>
+          <div class="sl-body">
+            <h3 class="sl-t">{l.title}</h3>
+            <ul class="sl-points">
+              {l.points.map((p) => (
+                <li>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ul>
+            <code class="sl-ref">{l.ref}</code>
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .sl-list {
+    margin-top: 2rem;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .sl-row {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 1.25rem 1.5rem;
+    display: grid; grid-template-columns: 1fr; gap: 18px;
+  }
+  @media (min-width: 760px) {
+    .sl-row { grid-template-columns: 200px 1fr; align-items: start; }
+  }
+  .sl-icon-col {
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+  }
+  .sl-body { display: flex; flex-direction: column; gap: 12px; }
+  .sl-t { font-family: var(--lp-font-serif); font-size: 22px; font-weight: 400; color: var(--lp-heading); margin: 0; line-height: 1.2; }
+  .sl-points {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .sl-points li {
+    display: flex; gap: 9px; align-items: flex-start;
+    font-size: 13px; color: var(--lp-text); line-height: 1.55;
+  }
+  .sl-points svg { color: var(--lp-ok); margin-top: 4px; flex-shrink: 0; }
+  .sl-ref {
+    align-self: flex-start;
+    font-family: var(--lp-font-mono); font-size: 10.5px; color: var(--lp-subtle);
+    background: var(--lp-bg); border: 1px solid var(--lp-border-soft);
+    border-radius: 4px; padding: 3px 8px;
+  }
+</style>

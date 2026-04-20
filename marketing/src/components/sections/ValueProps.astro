@@ -1,0 +1,154 @@
+---
+import { valueProps, steps, capabilities } from '../../content/agencies';
+---
+
+<section class="ag-vp">
+  <h2 class="sec-h">Everything you need to govern your clients' AI</h2>
+  <p class="ag-vp-sub">
+    The core platform ships today. The agency-specific layer is in
+    early access — items marked <em>Coming soon</em> are on the
+    roadmap, not in production.
+  </p>
+
+  <div class="ag-vp-grid">
+    {valueProps.map((vp) => (
+      <article class="ag-vp-card">
+        <div class="ag-vp-head">
+          <h3 class="ag-vp-title">{vp.title}</h3>
+          {vp.comingSoon && (
+            <span class="ag-vp-soon" aria-label="Coming soon">Coming soon</span>
+          )}
+        </div>
+        <p class="ag-vp-desc">{vp.desc}</p>
+      </article>
+    ))}
+  </div>
+</section>
+
+<section class="ag-how">
+  <h2 class="sec-h">How the partner program works</h2>
+  <div class="ag-how-grid">
+    {steps.map((s) => (
+      <article class="ag-how-card">
+        <span class="ag-how-step">{s.step}</span>
+        <h3 class="ag-how-title">{s.title}</h3>
+        <p class="ag-how-desc">{s.desc}</p>
+      </article>
+    ))}
+  </div>
+</section>
+
+<section class="ag-cap">
+  <h2 class="sec-h">What partners get today</h2>
+  <ul class="ag-cap-grid" role="list">
+    {capabilities.map((c) => (
+      <li class="ag-cap-item">
+        <svg
+          width="12" height="12" viewBox="0 0 24 24" fill="none"
+          aria-hidden="true" class="ag-cap-ck"
+        >
+          <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>{c}</span>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .ag-vp, .ag-how, .ag-cap {
+    max-width: 1080px; margin: 0 auto;
+    padding: 2.5rem 1.25rem;
+  }
+  @media (min-width: 640px) {
+    .ag-vp, .ag-how, .ag-cap { padding: 3rem 2rem; }
+  }
+
+  .ag-vp-sub {
+    text-align: center; font-size: 13px; line-height: 1.65;
+    color: var(--lp-subtle); max-width: 520px; margin: 0 auto 2rem;
+  }
+  .ag-vp-sub em { font-style: italic; color: var(--lp-text); }
+
+  .ag-vp-grid {
+    display: grid; grid-template-columns: 1fr; gap: 12px;
+  }
+  @media (min-width: 640px) { .ag-vp-grid { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1000px) { .ag-vp-grid { grid-template-columns: repeat(4, 1fr); } }
+
+  .ag-vp-card {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius);
+    padding: 20px 18px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .ag-vp-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 8px;
+  }
+  .ag-vp-title {
+    font-family: var(--lp-font-serif); font-weight: 400;
+    font-size: 17px; line-height: 1.2;
+    color: var(--lp-heading); margin: 0;
+  }
+  .ag-vp-soon {
+    flex-shrink: 0;
+    font-family: var(--lp-font-mono);
+    font-size: 9.5px; font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--lp-warn);
+    background: rgba(217, 119, 6, 0.08);
+    border: 1px solid rgba(217, 119, 6, 0.25);
+    border-radius: 4px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+  .ag-vp-desc {
+    font-size: 12.5px; color: var(--lp-text); line-height: 1.55; margin: 0;
+  }
+
+  .ag-how-grid {
+    display: grid; grid-template-columns: 1fr; gap: 12px;
+  }
+  @media (min-width: 700px) { .ag-how-grid { grid-template-columns: repeat(3, 1fr); } }
+  .ag-how-card {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius);
+    padding: 22px 20px;
+  }
+  .ag-how-step {
+    font-family: var(--lp-font-mono);
+    font-size: 26px; font-weight: 700;
+    color: rgba(59, 130, 246, 0.18);
+    letter-spacing: -0.04em;
+    display: block; margin-bottom: 6px;
+  }
+  .ag-how-title {
+    font-family: var(--lp-font-serif); font-weight: 400;
+    font-size: 18px; line-height: 1.2;
+    color: var(--lp-heading); margin: 0 0 6px;
+  }
+  .ag-how-desc {
+    font-size: 12.5px; color: var(--lp-text); line-height: 1.6; margin: 0;
+  }
+
+  .ag-cap-grid {
+    list-style: none; padding: 0; margin: 0;
+    display: grid; grid-template-columns: 1fr;
+    gap: 1px;
+    background: var(--lp-border);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius);
+    overflow: hidden;
+  }
+  @media (min-width: 600px) { .ag-cap-grid { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 900px) { .ag-cap-grid { grid-template-columns: 1fr 1fr 1fr; } }
+  .ag-cap-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px;
+    background: var(--lp-card-bg);
+    font-size: 12.5px; color: var(--lp-heading);
+    line-height: 1.4;
+  }
+  .ag-cap-ck { color: var(--lp-ok); flex-shrink: 0; }
+</style>

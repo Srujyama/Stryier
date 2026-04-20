@@ -1,0 +1,32 @@
+---
+interface Props {
+  label?: string;
+  code: string;
+  lang?: string;
+}
+const { label, code, lang = 'bash' } = Astro.props;
+---
+
+<figure class="cb">
+  {label && <figcaption class="cb-cap">{label}</figcaption>}
+  <pre class:list={['cb-pre', `cb-lang-${lang}`]}><code>{code}</code></pre>
+</figure>
+
+<style>
+  .cb { margin: 0; }
+  .cb-cap {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); letter-spacing: 0.02em;
+    margin-bottom: 6px;
+  }
+  .cb-pre {
+    font-family: var(--lp-font-mono);
+    font-size: 12px; line-height: 1.6;
+    background: #0C0B09; color: #FAFAF8;
+    border-radius: 10px; padding: 14px 16px;
+    overflow-x: auto; margin: 0;
+    border: 1px solid #1f1d1a;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cb-pre code { font: inherit; color: inherit; }
+</style>

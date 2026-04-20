@@ -1,0 +1,133 @@
+---
+import { ledgerAnatomy } from '../../content/governance';
+import SectionHead from '../ui/SectionHead.astro';
+---
+
+<!--
+  Diagram: ledger row structure → hash → next row.
+  ------------------------------------------------
+  Single AccountabilityLedger row as a card with each field listed.
+  Arrows from the fields fan into a SHA-256 node, whose output becomes
+  integrity_hash. An outgoing arrow from integrity_hash enters the
+  previous_hash slot of the next row to the right. Reference:
+  backend/ledger_verify.py::canonical_payload + compute_chain_hash.
+-->
+
+<section class="la">
+  <SectionHead
+    eyebrow="LEDGER ANATOMY"
+    title="One row, nine fields, one hash"
+    sub="The canonical payload is what the SHA-256 is actually computed over. Keys are JSON-sorted before hashing so benign column additions do not corrupt history."
+  />
+
+  <div class="la-layout">
+    <article class="la-row">
+      <header class="la-row-h">
+        <span class="la-row-label">AccountabilityLedger row · N</span>
+        <code class="la-row-file">backend/mcp/audit.py</code>
+      </header>
+      <ul class="la-fields">
+        {ledgerAnatomy.map((f) => (
+          <li class="la-field">
+            <code class="la-field-name">{f.f}</code>
+            <span class="la-field-note">{f.note}</span>
+          </li>
+        ))}
+      </ul>
+    </article>
+
+    <div class="la-rail" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <div class="la-hash">SHA-256 over canonical payload</div>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>
+
+    <article class="la-row la-row-next">
+      <header class="la-row-h">
+        <span class="la-row-label">AccountabilityLedger row · N+1</span>
+        <code class="la-row-file">previous_hash = integrity_hash(N)</code>
+      </header>
+      <p class="la-row-p">
+        The next row inherits the prior row's <code>integrity_hash</code> into its own
+        <code>previous_hash</code> field. Mutating row N changes row N's hash; the verifier
+        walks the chain from the genesis block (<code>"0" × 64</code>) and reports the first
+        row where <code>previous_hash</code> stops matching.
+      </p>
+    </article>
+  </div>
+</section>
+
+<style>
+  .la { max-width: 1080px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .la { padding: 3rem 2rem 4rem; } }
+
+  .la-layout {
+    display: grid; grid-template-columns: 1fr; gap: 16px;
+    align-items: stretch;
+  }
+  @media (min-width: 900px) {
+    .la-layout { grid-template-columns: 1.2fr auto 1fr; gap: 18px; align-items: center; }
+  }
+
+  .la-row {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: 12px; padding: 1rem 1.1rem;
+  }
+  .la-row-h {
+    display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px;
+  }
+  @media (min-width: 640px) {
+    .la-row-h { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 10px; }
+  }
+  .la-row-label {
+    font-family: var(--lp-font-mono); font-size: 11px;
+    color: var(--lp-accent); letter-spacing: 0.04em;
+  }
+  .la-row-file {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); background: var(--lp-bg);
+    border: 1px solid var(--lp-border); border-radius: 4px;
+    padding: 2px 6px;
+  }
+
+  .la-fields {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .la-field {
+    display: grid; grid-template-columns: 160px 1fr; gap: 10px;
+    align-items: baseline; font-size: 11.5px; color: var(--lp-text);
+    padding: 5px 0; border-bottom: 1px solid var(--lp-border);
+  }
+  .la-field:last-child { border-bottom: none; }
+  .la-field-name {
+    font-family: var(--lp-font-mono); font-size: 11px;
+    color: var(--lp-heading);
+  }
+  .la-field-note { line-height: 1.5; color: var(--lp-text); }
+
+  .la-rail {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    color: var(--lp-subtle);
+  }
+  .la-hash {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-heading);
+    background: var(--lp-bg); border: 1px solid var(--lp-border);
+    padding: 6px 10px; border-radius: 6px; text-align: center;
+  }
+
+  .la-row-next { background: var(--lp-bg); }
+  .la-row-p {
+    font-size: 12px; color: var(--lp-text); line-height: 1.55; margin: 0;
+  }
+  .la-row-p code {
+    font-family: var(--lp-font-mono); font-size: 11px;
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: 4px; padding: 1px 5px;
+  }
+</style>

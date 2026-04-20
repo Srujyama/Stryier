@@ -1,0 +1,28 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import CodeBlock from '../ui/CodeBlock.astro';
+import { clientSample } from '../../content/onboarding';
+---
+
+<section class="clx">
+  <SectionHead
+    eyebrow="FIRST CALL"
+    title={clientSample.caption}
+    sub="Your MCP client talks to one endpoint — /api/mcp — over HTTPS with Bearer auth. tools/list is what it sees the moment you finish onboarding."
+  />
+
+  <div class="clx-grid">
+    <CodeBlock label="Request" code={clientSample.request} lang="bash" />
+    <CodeBlock label="Response" code={clientSample.response} lang="json" />
+  </div>
+</section>
+
+<style>
+  .clx { max-width: 1080px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .clx { padding: 2rem 2rem 4rem; } }
+
+  .clx-grid {
+    display: grid; grid-template-columns: 1fr; gap: 14px;
+  }
+  @media (min-width: 800px) { .clx-grid { grid-template-columns: 1fr 1fr; } }
+</style>

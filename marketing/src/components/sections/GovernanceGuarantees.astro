@@ -1,0 +1,86 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import IconTile from '../ui/IconTile.astro';
+import { guarantees } from '../../content/landing';
+
+type Glyph = 'lock' | 'chain' | 'split' | 'wallet' | 'webhook';
+type Tone = 'accent' | 'violet' | 'cyan' | 'amber' | 'rose';
+---
+
+<section class="gg sec">
+  <div class="container">
+    <SectionHead
+      eyebrow="Guarantees"
+      title="Five guarantees, grounded in code."
+      sub="Each one cites the module it comes from. If it's not in the codebase, it's not on this list."
+    />
+
+    <div class="gg-grid">
+      {guarantees.map((g) => (
+        <article class="gg-card">
+          <header class="gg-head">
+            <IconTile glyph={g.glyph as Glyph} tone={g.tone as Tone} />
+            <h3 class="gg-t">{g.title}</h3>
+          </header>
+          <p class="gg-summary">{g.summary}</p>
+          <ul class="gg-bullets">
+            {g.bullets.map((b) => (
+              <li>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="gg-ck">
+                  <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+          <code class="gg-code">{g.code}</code>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .gg-grid {
+    display: grid; grid-template-columns: 1fr; gap: 14px;
+    margin-top: 2rem;
+  }
+  @media (min-width: 880px) { .gg-grid { grid-template-columns: 1fr 1fr; } }
+
+  .gg-card {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg); padding: 1.5rem 1.5rem 1.25rem;
+    display: flex; flex-direction: column; gap: 14px;
+    transition: border-color var(--lp-dur) var(--lp-ease-soft),
+                transform var(--lp-dur) var(--lp-ease-soft),
+                box-shadow var(--lp-dur) var(--lp-ease-soft);
+  }
+  .gg-card:hover {
+    border-color: var(--lp-border-strong);
+    transform: translateY(-2px);
+    box-shadow: var(--lp-shadow-hover);
+  }
+
+  .gg-head { display: flex; align-items: center; gap: 12px; }
+  .gg-t {
+    font-family: var(--lp-font-serif); font-weight: 400;
+    font-size: 21px; line-height: 1.2; color: var(--lp-heading); margin: 0;
+  }
+  .gg-summary { font-size: 13.5px; color: var(--lp-text); line-height: 1.6; margin: 0; }
+  .gg-bullets {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .gg-bullets li {
+    display: flex; gap: 9px; align-items: flex-start;
+    font-size: 12.5px; color: var(--lp-text); line-height: 1.55;
+  }
+  .gg-ck { color: var(--lp-ok); margin-top: 4px; flex-shrink: 0; }
+  .gg-code {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); background: var(--lp-bg);
+    border: 1px solid var(--lp-border); border-radius: 4px;
+    padding: 4px 8px; align-self: flex-start;
+    word-break: break-word;
+  }
+</style>

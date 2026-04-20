@@ -4,10 +4,10 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const links = [
-  { to: '/features', label: 'Features' },
-  { to: '/how-it-works', label: 'How It Works' },
+  { to: '/product', label: 'Product' },
+  { to: '/security', label: 'Security' },
+  { to: '/governance', label: 'Governance' },
   { to: '/pricing', label: 'Pricing' },
-  { to: '/agencies', label: 'Agencies' },
   { to: '/docs', label: 'Docs' },
 ];
 

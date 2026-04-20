@@ -1,0 +1,65 @@
+---
+interface Props {
+  title?: string;
+  eyebrow?: string;
+  href?: string;
+  variant?: 'default' | 'ink' | 'soft';
+  hoverable?: boolean;
+}
+const { title, eyebrow, href, variant = 'default', hoverable = true } = Astro.props;
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag
+  class:list={['card', `card-${variant}`, { 'card-link': !!href, 'card-hoverable': hoverable }]}
+  {...(href ? { href } : {})}
+>
+  {eyebrow && <span class="card-eye">{eyebrow}</span>}
+  {title && <h3 class="card-t">{title}</h3>}
+  <div class="card-body"><slot /></div>
+</Tag>
+
+<style>
+  .card {
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 1.25rem 1.25rem 1.1rem;
+    color: inherit;
+  }
+  .card-soft { background: var(--lp-card-bg-soft); }
+  .card-ink {
+    background: var(--lp-ink-soft);
+    border-color: var(--lp-ink-line);
+    color: var(--lp-on-ink);
+  }
+  .card-hoverable {
+    transition: border-color var(--lp-dur) var(--lp-ease-soft),
+                transform var(--lp-dur) var(--lp-ease-soft),
+                box-shadow var(--lp-dur) var(--lp-ease-soft);
+  }
+  .card-hoverable:hover {
+    border-color: var(--lp-border-strong);
+    transform: translateY(-2px);
+    box-shadow: var(--lp-shadow-hover);
+  }
+  .card-link:hover {
+    border-color: var(--lp-accent-border);
+  }
+
+  .card-eye {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--lp-accent); font-weight: 600;
+  }
+  .card-ink .card-eye { color: var(--lp-cyan); }
+  .card-t {
+    font-family: var(--lp-font-serif); font-weight: 400;
+    font-size: 19px; line-height: 1.25; margin: 0;
+    color: var(--lp-heading);
+  }
+  .card-ink .card-t { color: var(--lp-on-ink); }
+  .card-body { font-size: 13px; line-height: 1.55; color: inherit; }
+  .card-body :global(p) { margin: 0; }
+</style>

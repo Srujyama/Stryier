@@ -1,0 +1,91 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import Badge from '../ui/Badge.astro';
+import StepBullet from '../ui/StepBullet.astro';
+import { approvalFlow } from '../../content/landing';
+
+const tones = ['amber', 'cyan', 'accent', 'violet'] as const;
+const resultLabels: Record<string, { label: string; tone: 'amber' | 'ok' | 'accent' | 'rose' }> = {
+  escalated: { label: 'escalated', tone: 'amber' },
+  resumed: { label: 'resumed', tone: 'ok' },
+  'one execution': { label: 'one execution', tone: 'accent' },
+  '409': { label: '409 conflict', tone: 'rose' },
+};
+---
+
+<section class="af sec">
+  <div class="container">
+    <SectionHead
+      eyebrow={approvalFlow.eyebrow}
+      title={approvalFlow.title}
+      sub={approvalFlow.sub}
+    />
+
+    <ol class="af-list">
+      {approvalFlow.scenarios.map((s, i) => {
+        const tone = tones[i % tones.length];
+        const res = resultLabels[s.result] ?? { label: s.result, tone: 'accent' as const };
+        return (
+          <li class="af-row">
+            <div class="af-row-head">
+              <StepBullet n={String(i + 1).padStart(2, '0')} tone={tone} />
+              <span class="af-label">{s.label}</span>
+              <Badge tone={res.tone} dot label={res.label} mono />
+            </div>
+            <p class="af-d">{s.d}</p>
+            <code class="af-policy">{s.policy}</code>
+          </li>
+        );
+      })}
+    </ol>
+
+    <p class="af-foot">
+      <span class="af-foot-label">Source of truth:</span>
+      <code class="lp-code">{approvalFlow.ref}</code>
+    </p>
+
+    <!--
+      Diagram intent: a request arrives, encounters policy escalation,
+      writes IdempotentExecution(status=pending_approval) + Escalation row,
+      returns action_required. Approver clicks approve. Server reloads spec
+      from execution_state, sets resuming_from_escalation, re-enters
+      pipeline.run. Two parallel approvals collapse via BEGIN IMMEDIATE
+      around pending_approval → running.
+    -->
+  </div>
+</section>
+
+<style>
+  .af-list {
+    list-style: none; padding: 0; margin: 2rem 0 1.25rem;
+    display: grid; gap: 12px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 720px) {
+    .af-list { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .af-row {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 1.1rem 1.1rem 0.95rem;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .af-row-head {
+    display: flex; align-items: center; gap: 10px;
+    flex-wrap: wrap;
+  }
+  .af-label { font-family: var(--lp-font-serif); font-size: 17px; color: var(--lp-heading); flex: 1; }
+  .af-d { font-size: 13px; line-height: 1.55; color: var(--lp-text); margin: 0; }
+  .af-policy {
+    font-family: var(--lp-font-mono); font-size: 10.5px; color: var(--lp-subtle);
+    background: var(--lp-bg); border: 1px solid var(--lp-border-soft);
+    border-radius: 4px; padding: 4px 8px; align-self: flex-start;
+  }
+  .af-foot {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 12px; color: var(--lp-subtle); margin: 0;
+  }
+  .af-foot-label { font-family: var(--lp-font-mono); text-transform: uppercase; letter-spacing: 0.1em; }
+</style>

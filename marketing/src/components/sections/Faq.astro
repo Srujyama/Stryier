@@ -1,0 +1,64 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import { faq } from '../../content/landing';
+---
+
+<section class="faq sec" id="faq">
+  <div class="container container-narrow">
+    <SectionHead
+      eyebrow={faq.eyebrow}
+      title={faq.title}
+      sub="Each answer either cites a backend file or honestly says 'not yet.' No marketing-grade evasion."
+    />
+
+    <div class="faq-list">
+      {faq.items.map((it, i) => (
+        <details class="faq-item" open={i === 0}>
+          <summary class="faq-q">
+            <span>{it.q}</span>
+            <svg class="faq-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </summary>
+          <p class="faq-a">{it.a}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .faq-list {
+    margin-top: 2rem;
+    display: flex; flex-direction: column;
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    overflow: hidden;
+    background: var(--lp-card-bg);
+  }
+  .faq-item {
+    border-bottom: 1px solid var(--lp-border-soft);
+  }
+  .faq-item:last-child { border-bottom: 0; }
+  .faq-q {
+    cursor: pointer;
+    list-style: none;
+    padding: 16px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    font-family: var(--lp-font-serif);
+    font-size: 16px;
+    color: var(--lp-heading);
+    transition: background var(--lp-dur) var(--lp-ease-soft);
+  }
+  .faq-q::-webkit-details-marker { display: none; }
+  .faq-q:hover { background: var(--lp-bg-sunken); }
+  .faq-chev {
+    color: var(--lp-subtle); flex-shrink: 0;
+    transition: transform var(--lp-dur) var(--lp-ease-soft);
+  }
+  .faq-item[open] .faq-chev { transform: rotate(180deg); }
+  .faq-a {
+    margin: 0; padding: 0 20px 18px;
+    font-size: 13px; line-height: 1.65; color: var(--lp-text);
+  }
+</style>
