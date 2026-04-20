@@ -1,4 +1,4 @@
-# ── Stage 1: Build React frontend with pnpm ──
+# ── Stage 1: Build React SPA with pnpm ──
 FROM public.ecr.aws/docker/library/node:20-slim AS frontend
 RUN corepack enable && corepack prepare pnpm@latest --activate
 WORKDIR /app
@@ -9,7 +9,15 @@ COPY public/ ./public/
 COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json ./
 RUN pnpm run build
 
-# ── Stage 2: Python backend + serve built frontend ──
+# ── Stage 2: Build Astro marketing site with npm ──
+FROM public.ecr.aws/docker/library/node:20-slim AS marketing
+WORKDIR /app/marketing
+COPY marketing/package.json marketing/package-lock.json ./
+RUN npm ci
+COPY marketing/ ./
+RUN npm run build
+
+# ── Stage 3: Python backend + serve both built frontends ──
 FROM public.ecr.aws/docker/library/python:3.11-slim
 WORKDIR /app
 
@@ -20,8 +28,13 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 # Copy backend code
 COPY backend/ /app/backend/
 
-# Copy built frontend from stage 1
+# Copy built React SPA from stage 1
 COPY --from=frontend /app/dist /app/dist
+
+# Copy built Astro marketing from stage 2 — backend/main.py resolves
+# /marketing/dist BEFORE falling through to the React SPA, so any path
+# Astro emits a folder for is owned by Astro.
+COPY --from=marketing /app/marketing/dist /app/marketing/dist
 
 # Create non-root user for security
 RUN useradd -m -u 1000 appuser
