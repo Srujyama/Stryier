@@ -2,8 +2,9 @@ import { useEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 import { authedFetch } from './lib/authedFetch';
-import { isDocsHost, DOCS_HOST } from './lib/docsHost';
 import ErrorBoundary from './components/common/ErrorBoundary';
+
+const DOCS_HOST = 'docs.stryda.ai';
 
 // Eagerly loaded — needed on first paint for every user
 import AppLayout from './components/layout/AppLayout';
@@ -50,17 +51,6 @@ const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
 const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPage'));
 const DataExplorerPage = lazyLoad(() => import('./pages/DataExplorerPage'));
 const NotFoundPage = lazyLoad(() => import('./pages/NotFoundPage'));
-
-// ── Docs ──
-const DocsLayout = lazyLoad(() => import('./pages/docs/DocsLayout'));
-const GettingStarted = lazyLoad(() => import('./pages/docs/GettingStarted'));
-const APIReference = lazyLoad(() => import('./pages/docs/APIReference'));
-const PolicyEngineDocs = lazyLoad(() => import('./pages/docs/PolicyEngine'));
-const ComplianceDocs = lazyLoad(() => import('./pages/docs/ComplianceDocs'));
-const AiRegistryDocs = lazyLoad(() => import('./pages/docs/AiRegistryDocs'));
-const RiskDocs = lazyLoad(() => import('./pages/docs/RiskDocs'));
-const PlatformGuides = lazyLoad(() => import('./pages/docs/PlatformGuides'));
-
 
 function Spinner() {
   return (
@@ -149,10 +139,10 @@ function AppInit({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-// Hard redirect for visits to stryda.ai/docs/* — we want a single canonical
-// home for documentation on docs.stryda.ai. Client-side hop is fine: the
-// SPA fallback already serves the React bundle for /docs/*, and the redirect
-// fires before anything below DocsLayout mounts.
+// Hard redirect for visits to stryda.ai/docs/* — docs live on docs.stryda.ai
+// as an Astro build. This fires before the user sees anything, so the hop is
+// invisible. The backend's SPA fallback also emits a 301 for crawlers that
+// don't execute JS.
 function DocsDomainRedirect() {
   useEffect(() => {
     const { pathname, search, hash } = window.location;
@@ -163,29 +153,12 @@ function DocsDomainRedirect() {
 }
 
 export default function App() {
-  const docsHost = isDocsHost();
-
   return (
     <ErrorBoundary>
     <BrowserRouter>
       <ScrollToTop />
       <AppInit>
         <Suspense fallback={<Spinner />}>
-          {docsHost ? (
-            // docs.stryda.ai — docs at root, everything else is 404.
-            <Routes>
-              <Route path="/" element={<DocsLayout />}>
-                <Route index element={<GettingStarted />} />
-                <Route path="policy-engine" element={<PolicyEngineDocs />} />
-                <Route path="compliance" element={<ComplianceDocs />} />
-                <Route path="ai-registry" element={<AiRegistryDocs />} />
-                <Route path="risk" element={<RiskDocs />} />
-                <Route path="platforms" element={<PlatformGuides />} />
-                <Route path="api" element={<APIReference />} />
-              </Route>
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          ) : (
           <Routes>
             {/* Public landing pages */}
             <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
@@ -221,13 +194,12 @@ export default function App() {
               <Route path="data-explorer" element={<DataExplorerPage />} />
             </Route>
 
-            {/* Legacy /docs/* — send visitors to the docs subdomain. */}
+            {/* Legacy /docs/* on stryda.ai — redirect to docs.stryda.ai. */}
             <Route path="/docs/*" element={<DocsDomainRedirect />} />
             <Route path="/docs" element={<DocsDomainRedirect />} />
 
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
-          )}
         </Suspense>
       </AppInit>
     </BrowserRouter>
