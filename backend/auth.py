@@ -231,6 +231,15 @@ async def get_current_user(
         except Exception:
             logger.warning("PostHog signup tracking failed", exc_info=True)
 
+        # Seed per-user default scopes and policy templates so the Scopes /
+        # Policies sidebar pages aren't empty for a brand-new user. Idempotent
+        # and best-effort — never blocks signup.
+        try:
+            from user_defaults import ensure_user_defaults
+            await ensure_user_defaults(db, user)
+        except Exception:
+            logger.warning("User defaults seed failed for %s", user.id, exc_info=True)
+
     return user
 
 
