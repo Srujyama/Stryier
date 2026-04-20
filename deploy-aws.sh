@@ -56,6 +56,10 @@ ssh -i "$KEY_PATH" "$EC2_USER@$EC2_HOST" << REMOTE_SCRIPT
     -e PRODUCTION=1 \
     -e EC2_INSTANCE_ID="\$EC2_ID" \
     -e GIT_SHA="$GIT_SHA" \
+    --log-driver=awslogs \
+    --log-opt awslogs-region=us-west-1 \
+    --log-opt awslogs-group=/stryda/app \
+    --log-opt awslogs-stream=ec2-\${EC2_ID}-${GIT_SHA} \
     $IMAGE_TAG
 
   echo "==> Container started:"

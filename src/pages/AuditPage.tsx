@@ -182,6 +182,101 @@ function toDateInputValue(d: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Produce a one-line human summary of an audit entry by pulling the most
+ * relevant details out of the details JSON. Surfaced inline in the row so
+ * users don't have to expand every entry to understand what happened.
+ *
+ * Intentionally returns empty string when there's nothing useful to add —
+ * the caller skips rendering in that case.
+ */
+function formatAuditSummary(entry: AuditEntry): string {
+  const d = entry.details || {};
+  const action = entry.action;
+  const rtype = entry.resource_type;
+  const parts: string[] = [];
+
+  const str = (k: string): string | undefined => {
+    const v = d[k];
+    return typeof v === 'string' && v ? v : undefined;
+  };
+  const num = (k: string): number | undefined => {
+    const v = d[k];
+    return typeof v === 'number' ? v : undefined;
+  };
+
+  // Agent lifecycle
+  if (rtype === 'agent' && action === 'created') {
+    const src = str('source_platform');
+    const model = str('model');
+    const cap = num('max_cost_per_run');
+    const trig = str('trigger_type');
+    if (src) parts.push(`host: ${src}`);
+    if (model) parts.push(model);
+    if (cap !== undefined) parts.push(`$${cap.toFixed(2)}/run`);
+    if (trig && trig !== 'manual') parts.push(`${trig} trigger`);
+  } else if (rtype === 'agent' && action === 'run') {
+    const runId = str('run_id');
+    const steps = num('total_steps');
+    const cost = num('total_cost');
+    const durMs = num('duration_ms');
+    if (steps !== undefined) parts.push(`${steps} step${steps === 1 ? '' : 's'}`);
+    if (cost !== undefined) parts.push(`$${cost.toFixed(4)}`);
+    if (durMs !== undefined) parts.push(`${(durMs / 1000).toFixed(1)}s`);
+    if (runId && parts.length === 0) parts.push(`run ${runId.slice(0, 8)}`);
+  }
+
+  // MCP client + platform connections
+  else if (rtype === 'platform_connection' && action === 'mcp_client_created') {
+    const kind = str('kind');
+    const name = str('name');
+    if (kind) parts.push(kind.replace('_', ' '));
+    if (name && name !== entry.resource_name) parts.push(`"${name}"`);
+  } else if (rtype === 'platform_connection' && action === 'mcp_client_rotated') {
+    parts.push('new token minted');
+  } else if (rtype === 'platform_connection' && action === 'mcp_client_revoked') {
+    const revoked = d.revoked_tokens;
+    if (Array.isArray(revoked)) parts.push(`${revoked.length} token${revoked.length === 1 ? '' : 's'} revoked`);
+  } else if (rtype === 'platform_connection' && action === 'platform_connected') {
+    const platform = str('platform');
+    const reachable = d.provider_reachable;
+    if (platform) parts.push(platform);
+    if (reachable === false) parts.push('provider unreachable');
+  }
+
+  // Approvals
+  else if (rtype === 'agent_approval') {
+    const tool = str('tool_name') || entry.resource_name;
+    if (tool) parts.push(tool);
+  }
+
+  // Tool grants
+  else if (rtype === 'user_tool_grant') {
+    const tool = str('tool_name');
+    const mode = str('mode');
+    if (tool) parts.push(tool);
+    if (mode) parts.push(mode);
+  }
+
+  // Fallback: surface the first short string/number in details so even
+  // unknown actions get something inline instead of an empty label.
+  if (parts.length === 0) {
+    for (const [k, v] of Object.entries(d)) {
+      if (k.endsWith('_id') || k === 'id') continue;
+      if (typeof v === 'string' && v.length < 80) {
+        parts.push(`${k.replace(/_/g, ' ')}: ${v}`);
+        break;
+      }
+      if (typeof v === 'number') {
+        parts.push(`${k.replace(/_/g, ' ')}: ${v}`);
+        break;
+      }
+    }
+  }
+
+  return parts.join(' · ');
+}
+
 /** Build PDF content from logs and export via print dialog */
 function exportToPdf(logs: AuditEntry[], stats: AuditStats | null) {
   const rows = logs.map(l => {
@@ -1353,9 +1448,18 @@ export default function AuditPage() {
 
                       <span className="text-xs text-muted-foreground capitalize">{log.resource_type}</span>
 
-                      <span className="text-sm text-foreground font-medium truncate flex-1 min-w-0">
+                      <span className="text-sm text-foreground font-medium truncate min-w-0 shrink-0 max-w-[40%]">
                         {log.resource_name || log.resource_id}
                       </span>
+
+                      {(() => {
+                        const summary = formatAuditSummary(log);
+                        return summary ? (
+                          <span className="text-xs text-muted-foreground truncate flex-1 min-w-0 hidden md:inline">
+                            — {summary}
+                          </span>
+                        ) : null;
+                      })()}
 
                       {log.user_email && (
                         <span className="text-[10px] text-muted-foreground hidden lg:flex items-center gap-1 shrink-0">

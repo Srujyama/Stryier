@@ -433,23 +433,53 @@ async def detect_anomalies(
                     "details": {"count": cnt, "average": round(avg_daily, 1)},
                 })
 
+    # "Off hours" should flag suspicious agent *runtime* activity overnight,
+    # not benign admin actions. Registering an agent or creating an MCP token
+    # at 2 AM is a normal onboarding moment, not an anomaly — before this
+    # filter a single "created" row would trigger a red banner on the Risk
+    # page for every new user.
+    #
+    # Heuristics:
+    #   - Only count actions that indicate the agent actually DID something.
+    #   - Require >=3 off-hours events in 7 days (one isolated action is noise).
+    #   - Require >=10 total events in the same window, else signal is too thin.
+    RUNTIME_ACTIONS = ("run", "tool_call", "approval_granted", "approval_denied", "policy_violated")
+    seven_days_ago = now - timedelta(days=7)
+
     off_hours_q = (
         select(func.count())
         .select_from(AuditLog)
         .where(
             AuditLog.user_id == user.id,
-            AuditLog.created_at >= now - timedelta(days=7),
+            AuditLog.created_at >= seven_days_ago,
             func.extract("hour", AuditLog.created_at) < 6,
+            AuditLog.action.in_(RUNTIME_ACTIONS),
         )
     )
     off_hours_count = (await db.execute(off_hours_q)).scalar() or 0
-    if off_hours_count > 0:
+
+    total_runtime_q = (
+        select(func.count())
+        .select_from(AuditLog)
+        .where(
+            AuditLog.user_id == user.id,
+            AuditLog.created_at >= seven_days_ago,
+            AuditLog.action.in_(RUNTIME_ACTIONS),
+        )
+    )
+    total_runtime_count = (await db.execute(total_runtime_q)).scalar() or 0
+
+    if off_hours_count >= 3 and total_runtime_count >= 10:
         anomalies.append({
             "type": "off_hours",
             "severity": "low" if off_hours_count < 5 else "medium",
-            "description": f"{off_hours_count} events detected between midnight and 6 AM in the last 7 days",
+            "description": f"{off_hours_count} agent actions detected between midnight and 6 AM in the last 7 days",
             "timestamp": now.isoformat(),
-            "details": {"count": off_hours_count, "window": "00:00-06:00 UTC"},
+            "details": {
+                "count": off_hours_count,
+                "total_runtime_events": total_runtime_count,
+                "window": "00:00-06:00 UTC",
+            },
         })
 
     yesterday = now - timedelta(days=1)
