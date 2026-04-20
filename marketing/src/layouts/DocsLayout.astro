@@ -1,0 +1,621 @@
+---
+import '../styles/tokens.css';
+import Logo from '../components/ui/Logo.astro';
+
+interface SidebarItem {
+  to: string;
+  label: string;
+  end?: boolean;
+  badge?: string;
+}
+interface SidebarSection {
+  title: string;
+  items: SidebarItem[];
+}
+
+interface Props {
+  title: string;
+  description: string;
+  canonical?: string;
+  ogImage?: string;
+  /** Page heading shown in the breadcrumb. Defaults to the sidebar item's label. */
+  breadcrumb?: string;
+}
+
+const { title, description, canonical, ogImage = '/og-default.png', breadcrumb } = Astro.props;
+
+// Docs site is served from docs.stryda.ai, so all hrefs are root-relative
+// without a /docs prefix.
+const sidebarSections: SidebarSection[] = [
+  {
+    title: 'Getting Started',
+    items: [{ to: '/', label: 'Introduction', end: true }],
+  },
+  {
+    title: 'Governance',
+    items: [
+      { to: '/policy-engine', label: 'Policy Engine' },
+      { to: '/ai-registry', label: 'AI System Registry' },
+      { to: '/risk', label: 'Risk Assessment' },
+    ],
+  },
+  {
+    title: 'Compliance',
+    items: [{ to: '/compliance', label: 'Compliance Frameworks' }],
+  },
+  {
+    title: 'Platforms',
+    items: [{ to: '/platforms', label: 'Zapier, n8n, Make & More' }],
+  },
+  {
+    title: 'Reference',
+    items: [{ to: '/api', label: 'API Reference' }],
+  },
+];
+
+const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+function isActive(item: SidebarItem): boolean {
+  if (item.end) return currentPath === item.to;
+  return currentPath === item.to || currentPath.startsWith(item.to + '/');
+}
+
+const activeItem = sidebarSections.flatMap((s) => s.items).find(isActive);
+const breadcrumbLabel = breadcrumb ?? activeItem?.label ?? 'Docs';
+
+const docsSite = 'https://docs.stryda.ai';
+const canonicalUrl = canonical
+  ? new URL(canonical, docsSite).toString()
+  : new URL(Astro.url.pathname, docsSite).toString();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:type" content="article" />
+    <meta property="og:image" content={new URL(ogImage, docsSite).toString()} />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <header class="docs-topbar" role="banner">
+      <div class="docs-topbar-inner">
+        <div class="docs-topbar-left">
+          <button
+            class="docs-burger"
+            aria-label="Toggle navigation"
+            aria-expanded="false"
+            data-docs-burger
+            type="button"
+          >
+            <span></span><span></span><span></span>
+          </button>
+          <a href="https://stryda.ai" class="docs-brand" aria-label="Stryda home">
+            <Logo size={20} />
+            <span class="docs-wordmark">stryda</span>
+          </a>
+          <span class="docs-sep" aria-hidden="true">/</span>
+          <span class="docs-crumb-root">Docs</span>
+          <span class="docs-version">v3.0</span>
+        </div>
+
+        <div class="docs-topbar-right">
+          <label class="docs-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"></circle>
+              <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+            </svg>
+            <input
+              type="text"
+              placeholder="Search docs…"
+              aria-label="Search documentation"
+              data-docs-search
+            />
+            <kbd>/</kbd>
+          </label>
+          <a href="https://stryda.ai/dashboard" class="docs-app-link">
+            <span>Go to app</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <div class="docs-shell">
+      <aside class="docs-sidebar" data-docs-sidebar aria-label="Docs navigation">
+        <nav class="docs-sidebar-inner">
+          {sidebarSections.map((section, i) => (
+            <div class="docs-section">
+              {i > 0 && <div class="docs-section-divider" aria-hidden="true"></div>}
+              <p class="docs-section-title">{section.title}</p>
+              <ul class="docs-section-list">
+                {section.items.map((item) => (
+                  <li>
+                    <a
+                      href={item.to}
+                      class:list={['docs-link', { 'docs-link-active': isActive(item) }]}
+                      aria-current={isActive(item) ? 'page' : undefined}
+                    >
+                      <span>{item.label}</span>
+                      {item.badge && <span class="docs-badge">{item.badge}</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+
+          <div class="docs-sidebar-footer">
+            <a href="https://stryda.ai/dashboard" class="docs-link docs-link-muted">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 13h6v8H4zm0-9h6v6H4zm10 0h6v8h-6zm0 11h6v6h-6z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+              </svg>
+              Dashboard
+            </a>
+            <a href="https://stryda.ai" class="docs-link docs-link-muted">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              Back to home
+            </a>
+          </div>
+        </nav>
+      </aside>
+
+      <div class="docs-sidebar-scrim" data-docs-scrim aria-hidden="true"></div>
+
+      <main class="docs-main" role="main">
+        <div class="docs-breadcrumb">
+          <a href="/" class="docs-crumb-link">Docs</a>
+          {breadcrumbLabel !== 'Introduction' && breadcrumbLabel !== 'Docs' && (
+            <>
+              <svg class="docs-crumb-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span class="docs-crumb-current">{breadcrumbLabel}</span>
+            </>
+          )}
+        </div>
+
+        <article class="docs-article">
+          <slot />
+        </article>
+
+        <footer class="docs-page-footer">
+          <p>
+            Questions? Email <a href="mailto:support@stryda.ai">support@stryda.ai</a> or join the
+            community on <a href="https://www.reddit.com/r/StrydaAI/" target="_blank" rel="noreferrer">r/StrydaAI</a>.
+          </p>
+        </footer>
+      </main>
+    </div>
+
+    <style>
+      :root {
+        --docs-sidebar-w: 272px;
+        --docs-topbar-h: 56px;
+      }
+      body { background: var(--lp-bg); color: var(--lp-text); }
+
+      /* ── Topbar ── */
+      .docs-topbar {
+        position: sticky; top: 0; z-index: 40;
+        height: var(--docs-topbar-h);
+        background: color-mix(in srgb, var(--lp-bg) 90%, transparent);
+        backdrop-filter: saturate(160%) blur(10px);
+        -webkit-backdrop-filter: saturate(160%) blur(10px);
+        border-bottom: 1px solid var(--lp-border-soft);
+      }
+      .docs-topbar-inner {
+        max-width: 1440px;
+        height: 100%;
+        margin: 0 auto;
+        padding: 0 1rem;
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 16px;
+      }
+      .docs-topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .docs-topbar-right { display: flex; align-items: center; gap: 14px; }
+
+      .docs-brand {
+        display: flex; align-items: center; gap: 8px;
+        color: var(--lp-heading);
+      }
+      .docs-wordmark {
+        font-family: var(--lp-font-mono);
+        font-size: 14px; font-weight: 500;
+        color: var(--lp-heading);
+      }
+      .docs-sep {
+        color: var(--lp-faint);
+        font-size: 14px;
+        user-select: none;
+      }
+      .docs-crumb-root {
+        font-family: var(--lp-font-mono);
+        font-size: 13px;
+        color: var(--lp-subtle);
+      }
+      .docs-version {
+        display: none;
+        font-family: var(--lp-font-mono);
+        font-size: 10px; font-weight: 600;
+        letter-spacing: 0.08em; text-transform: uppercase;
+        color: var(--lp-violet);
+        background: var(--lp-violet-soft);
+        border: 1px solid var(--lp-violet-border);
+        border-radius: 999px;
+        padding: 2px 8px;
+      }
+      @media (min-width: 640px) { .docs-version { display: inline-flex; } }
+
+      .docs-search {
+        display: none;
+        position: relative;
+        align-items: center;
+      }
+      .docs-search svg {
+        position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+        color: var(--lp-faint);
+      }
+      .docs-search input {
+        width: 240px;
+        padding: 7px 32px 7px 30px;
+        font-family: var(--lp-font-sans);
+        font-size: 13px;
+        color: var(--lp-text);
+        background: var(--lp-bg-sunken);
+        border: 1px solid var(--lp-border);
+        border-radius: 8px;
+        outline: none;
+        transition: border-color var(--lp-dur) var(--lp-ease-soft),
+                    background var(--lp-dur) var(--lp-ease-soft);
+      }
+      .docs-search input:focus {
+        border-color: var(--lp-accent-border);
+        background: var(--lp-bg-elevated);
+      }
+      .docs-search input::placeholder { color: var(--lp-faint); }
+      .docs-search kbd {
+        position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+        font-family: var(--lp-font-mono); font-size: 10px;
+        color: var(--lp-faint);
+        background: var(--lp-bg);
+        border: 1px solid var(--lp-border);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      @media (min-width: 720px) { .docs-search { display: flex; } }
+      @media (min-width: 1120px) { .docs-search input { width: 300px; } }
+
+      .docs-app-link {
+        display: inline-flex; align-items: center; gap: 5px;
+        font-family: var(--lp-font-mono); font-size: 12.5px;
+        color: var(--lp-subtle);
+        transition: color var(--lp-dur) var(--lp-ease-soft);
+      }
+      .docs-app-link:hover { color: var(--lp-heading); }
+      .docs-app-link span { display: none; }
+      @media (min-width: 640px) { .docs-app-link span { display: inline; } }
+
+      .docs-burger {
+        display: flex; flex-direction: column; justify-content: center; gap: 3.5px;
+        width: 32px; height: 32px;
+        background: transparent; border: 0; padding: 6px;
+      }
+      .docs-burger span {
+        display: block; width: 100%; height: 2px;
+        background: var(--lp-text); border-radius: 1px;
+        transition: transform var(--lp-dur) var(--lp-ease-soft),
+                    opacity var(--lp-dur) var(--lp-ease-soft);
+      }
+      @media (min-width: 1024px) { .docs-burger { display: none; } }
+
+      /* ── Shell layout ── */
+      .docs-shell {
+        max-width: 1440px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 1fr;
+        position: relative;
+      }
+      @media (min-width: 1024px) {
+        .docs-shell { grid-template-columns: var(--docs-sidebar-w) 1fr; }
+      }
+
+      /* ── Sidebar ── */
+      .docs-sidebar {
+        position: fixed;
+        top: var(--docs-topbar-h);
+        left: 0;
+        width: 300px;
+        height: calc(100vh - var(--docs-topbar-h));
+        background: var(--lp-bg);
+        border-right: 1px solid var(--lp-border-soft);
+        transform: translateX(-100%);
+        transition: transform var(--lp-dur) var(--lp-ease-soft);
+        z-index: 45;
+        overflow-y: auto;
+      }
+      .docs-sidebar[data-open='true'] { transform: translateX(0); }
+      @media (min-width: 1024px) {
+        .docs-sidebar {
+          position: sticky;
+          width: auto;
+          transform: none;
+          height: calc(100vh - var(--docs-topbar-h));
+          border-right: 1px solid var(--lp-border-soft);
+        }
+      }
+      .docs-sidebar-inner {
+        padding: 20px 16px;
+        display: flex; flex-direction: column; gap: 22px;
+      }
+      .docs-section-divider {
+        height: 1px; background: var(--lp-border-soft);
+        margin: 4px 10px;
+      }
+      .docs-section-title {
+        font-family: var(--lp-font-mono);
+        font-size: 10px; font-weight: 600;
+        letter-spacing: 0.14em; text-transform: uppercase;
+        color: var(--lp-faint);
+        margin: 0 0 8px;
+        padding: 0 10px;
+      }
+      .docs-section-list {
+        list-style: none; padding: 0; margin: 0;
+        display: flex; flex-direction: column; gap: 2px;
+      }
+      .docs-link {
+        display: flex; align-items: center; gap: 8px;
+        padding: 7px 10px;
+        font-size: 13px;
+        color: var(--lp-subtle);
+        border-radius: 7px;
+        position: relative;
+        transition: background var(--lp-dur) var(--lp-ease-soft),
+                    color var(--lp-dur) var(--lp-ease-soft);
+      }
+      .docs-link:hover {
+        background: var(--lp-bg-sunken);
+        color: var(--lp-heading);
+      }
+      .docs-link-active {
+        background: var(--lp-violet-soft);
+        color: var(--lp-heading);
+        font-weight: 500;
+      }
+      .docs-link-active::before {
+        content: '';
+        position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+        width: 3px; height: 18px;
+        background: var(--lp-violet);
+        border-radius: 0 2px 2px 0;
+      }
+      .docs-link-muted { color: var(--lp-faint); }
+      .docs-badge {
+        margin-left: auto;
+        font-family: var(--lp-font-mono); font-size: 10px; font-weight: 500;
+        color: var(--lp-subtle);
+        background: var(--lp-bg-sunken);
+        border-radius: 999px;
+        padding: 1px 7px;
+      }
+      .docs-sidebar-footer {
+        border-top: 1px solid var(--lp-border-soft);
+        padding-top: 14px;
+        display: flex; flex-direction: column; gap: 2px;
+      }
+
+      .docs-sidebar-scrim {
+        position: fixed;
+        inset: var(--docs-topbar-h) 0 0 0;
+        background: rgba(8, 7, 10, 0.38);
+        opacity: 0; pointer-events: none;
+        transition: opacity var(--lp-dur) var(--lp-ease-soft);
+        z-index: 44;
+      }
+      .docs-sidebar-scrim[data-open='true'] { opacity: 1; pointer-events: auto; }
+      @media (min-width: 1024px) { .docs-sidebar-scrim { display: none; } }
+
+      /* ── Main ── */
+      .docs-main {
+        min-width: 0;
+      }
+      .docs-breadcrumb {
+        display: flex; align-items: center; gap: 6px;
+        padding: 12px 1.25rem;
+        border-bottom: 1px solid var(--lp-border-soft);
+        font-family: var(--lp-font-mono); font-size: 12px;
+        color: var(--lp-subtle);
+      }
+      .docs-crumb-link {
+        color: var(--lp-subtle);
+        transition: color var(--lp-dur) var(--lp-ease-soft);
+      }
+      .docs-crumb-link:hover { color: var(--lp-heading); }
+      .docs-crumb-chev { color: var(--lp-faint); }
+      .docs-crumb-current { color: var(--lp-heading); font-weight: 500; }
+      @media (min-width: 720px) {
+        .docs-breadcrumb { padding: 14px 2rem; }
+      }
+
+      .docs-article {
+        max-width: 820px;
+        padding: 36px 1.25rem 56px;
+      }
+      @media (min-width: 720px) { .docs-article { padding: 48px 2rem 72px; } }
+
+      /* Base typography inside the article */
+      .docs-article :global(h1) {
+        font-family: var(--lp-font-serif);
+        font-size: clamp(2rem, 4vw, 2.6rem);
+        font-weight: 400;
+        line-height: 1.12;
+        letter-spacing: -0.02em;
+        color: var(--lp-heading);
+        margin: 0 0 16px;
+      }
+      .docs-article :global(h2) {
+        font-family: var(--lp-font-serif);
+        font-size: clamp(1.4rem, 2.6vw, 1.75rem);
+        font-weight: 400;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+        color: var(--lp-heading);
+        margin: 2.25rem 0 0.85rem;
+      }
+      .docs-article :global(h3) {
+        font-family: var(--lp-font-sans);
+        font-size: 15px; font-weight: 600;
+        color: var(--lp-heading);
+        margin: 1.75rem 0 0.5rem;
+      }
+      .docs-article :global(p) {
+        font-size: 14.5px;
+        line-height: 1.65;
+        color: var(--lp-text);
+        margin: 0 0 1rem;
+      }
+      .docs-article :global(p.lede) {
+        font-size: 16px;
+        color: var(--lp-subtle);
+        margin-top: 16px;
+      }
+      .docs-article :global(ul), .docs-article :global(ol) {
+        margin: 0 0 1rem;
+        padding-left: 1.25rem;
+        font-size: 14.5px;
+        color: var(--lp-text);
+        line-height: 1.65;
+      }
+      .docs-article :global(li) { margin: 4px 0; }
+      .docs-article :global(a) {
+        color: var(--lp-accent-strong);
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2.5px;
+      }
+      .docs-article :global(a:hover) { text-decoration-thickness: 2px; }
+      .docs-article :global(strong) { color: var(--lp-heading); font-weight: 600; }
+      .docs-article :global(code) {
+        font-family: var(--lp-font-mono);
+        font-size: 12.5px;
+        background: var(--lp-bg-sunken);
+        border: 1px solid var(--lp-border-soft);
+        border-radius: 4px;
+        padding: 1px 6px;
+        color: var(--lp-heading);
+      }
+      .docs-article :global(hr) {
+        border: 0;
+        border-top: 1px solid var(--lp-border-soft);
+        margin: 2.25rem 0;
+      }
+      .docs-article :global(table) {
+        width: 100%;
+        border-collapse: collapse;
+        border: 1px solid var(--lp-border);
+        border-radius: var(--lp-radius);
+        overflow: hidden;
+        font-size: 13.5px;
+        margin: 1rem 0 1.25rem;
+      }
+      .docs-article :global(thead) { background: var(--lp-bg-sunken); }
+      .docs-article :global(th) {
+        text-align: left;
+        padding: 10px 14px;
+        font-weight: 600;
+        color: var(--lp-heading);
+        border-bottom: 1px solid var(--lp-border);
+      }
+      .docs-article :global(td) {
+        padding: 10px 14px;
+        color: var(--lp-text);
+        border-top: 1px solid var(--lp-border-soft);
+      }
+      .docs-article :global(blockquote) {
+        margin: 1rem 0;
+        padding: 12px 16px;
+        border-left: 3px solid var(--lp-accent);
+        background: var(--lp-accent-soft);
+        border-radius: 0 var(--lp-radius) var(--lp-radius) 0;
+        color: var(--lp-text);
+        font-size: 14px;
+      }
+      .docs-article :global(section) {
+        margin: 0 0 2.25rem;
+      }
+      .docs-article :global(section:first-child) { margin-top: 0; }
+
+      .docs-page-footer {
+        padding: 24px 1.25rem 48px;
+        border-top: 1px solid var(--lp-border-soft);
+        font-size: 12.5px;
+        color: var(--lp-subtle);
+      }
+      @media (min-width: 720px) { .docs-page-footer { padding: 24px 2rem 56px; } }
+      .docs-page-footer a {
+        color: var(--lp-accent-strong);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    </style>
+
+    <script>
+      const burger = document.querySelector<HTMLButtonElement>('[data-docs-burger]');
+      const sidebar = document.querySelector<HTMLElement>('[data-docs-sidebar]');
+      const scrim = document.querySelector<HTMLElement>('[data-docs-scrim]');
+      const searchInput = document.querySelector<HTMLInputElement>('[data-docs-search]');
+
+      function setOpen(open: boolean) {
+        if (!sidebar || !scrim || !burger) return;
+        sidebar.dataset.open = String(open);
+        scrim.dataset.open = String(open);
+        burger.setAttribute('aria-expanded', String(open));
+      }
+
+      burger?.addEventListener('click', () => {
+        const open = sidebar?.dataset.open !== 'true';
+        setOpen(open);
+      });
+      scrim?.addEventListener('click', () => setOpen(false));
+
+      // Close sidebar when a nav link is clicked (mobile).
+      sidebar?.querySelectorAll<HTMLAnchorElement>('a.docs-link').forEach((link) => {
+        link.addEventListener('click', () => setOpen(false));
+      });
+
+      // "/" focuses search, but not when the user is already typing somewhere.
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== '/') return;
+        const t = e.target as HTMLElement | null;
+        if (t && ['INPUT', 'TEXTAREA'].includes(t.tagName)) return;
+        if (t && (t as HTMLElement).isContentEditable) return;
+        e.preventDefault();
+        searchInput?.focus();
+      });
+    </script>
+  </body>
+</html>
