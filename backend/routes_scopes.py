@@ -95,6 +95,14 @@ async def list_scopes(
     db: AsyncSession = Depends(get_db),
 ):
     """List all authorization scopes for the current user."""
+    # Seed defaults if this user predates the 2026-04-20 onboarding pass and
+    # has no scopes yet. Idempotent; no-op after first call.
+    try:
+        from user_defaults import ensure_user_defaults
+        await ensure_user_defaults(db, user)
+    except Exception:
+        logger.warning("ensure_user_defaults failed on /scopes GET", exc_info=True)
+
     result = await db.execute(
         select(AuthorizationScope)
         .where(AuthorizationScope.user_id == user.id)

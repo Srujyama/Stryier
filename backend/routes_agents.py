@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Agent, AgentRun, AgentActionLog, AgentApproval, new_id
+from models import User, Agent, AgentRun, AgentActionLog, AgentApproval, AISystemRegistry, new_id
 from auth import get_current_user
 from agent_engine import execute_agent
 
@@ -125,6 +125,44 @@ async def list_agents(
     return {"agents": out, "total": total}
 
 
+# ── Registration-wizard sub-shapes ──
+# These mirror the Register Agent UI so the frontend can POST the whole
+# wizard payload in one call. We don't add SQL columns for each — budget
+# and escalation settings live in Agent.guardrails_config (JSON) so we
+# don't need a live-DB migration for every tweak.
+
+VALID_SOURCE_PLATFORMS = {"zapier", "n8n", "make", "gumloop", "elevenlabs", "api", "manual"}
+VALID_TIMEOUT_ACTIONS = {"auto-reject", "auto-approve", "re-escalate"}
+VALID_TIMEOUTS = {"1h", "4h", "8h", "24h", "48h"}
+
+
+class BudgetShape(BaseModel):
+    per_run: float = Field(ge=0.0, le=1000.0)
+    daily: float = Field(ge=0.0, le=100000.0)
+    monthly: float = Field(ge=0.0, le=1000000.0)
+    alert_at_80: bool = True
+
+
+class EscalationShape(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    timeout: str = "4h"
+    timeout_action: str = "auto-reject"
+
+    @field_validator("timeout")
+    @classmethod
+    def _check_timeout(cls, v: str) -> str:
+        if v not in VALID_TIMEOUTS:
+            raise ValueError(f"Invalid timeout. Must be one of: {', '.join(sorted(VALID_TIMEOUTS))}")
+        return v
+
+    @field_validator("timeout_action")
+    @classmethod
+    def _check_timeout_action(cls, v: str) -> str:
+        if v not in VALID_TIMEOUT_ACTIONS:
+            raise ValueError(f"Invalid timeout_action. Must be one of: {', '.join(sorted(VALID_TIMEOUT_ACTIONS))}")
+        return v
+
+
 class CreateAgentRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     goal: str | None = Field(default="", max_length=5000)
@@ -137,6 +175,11 @@ class CreateAgentRequest(BaseModel):
     max_cost_per_run: float = Field(default=1.0, ge=0.0, le=1000.0)
     trigger_type: str = "manual"
     cron_expression: str = Field(default="", max_length=200)
+    # ── Register-Agent wizard fields (optional — older callers still work) ──
+    source_platform: str | None = Field(default=None, max_length=50)
+    scope_id: str | None = Field(default=None, max_length=36)
+    budget: BudgetShape | None = None
+    escalation: EscalationShape | None = None
 
     @field_validator("name", "goal", "instructions", "cron_expression")
     @classmethod
@@ -157,6 +200,18 @@ class CreateAgentRequest(BaseModel):
             raise ValueError(f"Invalid trigger_type. Must be one of: {', '.join(sorted(VALID_TRIGGERS))}")
         return v
 
+    @field_validator("source_platform")
+    @classmethod
+    def _check_source(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip().lower()
+        if not v:
+            return None
+        if v not in VALID_SOURCE_PLATFORMS:
+            raise ValueError(f"Invalid source_platform. Must be one of: {', '.join(sorted(VALID_SOURCE_PLATFORMS))}")
+        return v
+
 
 # ── Create agent ──
 @router.post("")
@@ -168,6 +223,26 @@ async def create_agent(
     if not req.name:
         raise HTTPException(status_code=400, detail="Agent name is required")
 
+    # Pack wizard-only fields into guardrails_config so we don't need a live
+    # SQL migration every time we add a setting. The Agent model already
+    # stores guardrails_config as a JSON blob meant for exactly this.
+    guardrails_config: dict = {}
+    if req.budget is not None:
+        guardrails_config["budget"] = req.budget.model_dump()
+    if req.escalation is not None:
+        guardrails_config["escalation"] = req.escalation.model_dump()
+    if req.source_platform:
+        guardrails_config["source_platform"] = req.source_platform
+    if req.scope_id:
+        guardrails_config["scope_id"] = req.scope_id
+
+    # Cap per-run cost from the wizard's budget.per_run if the caller didn't
+    # pass max_cost_per_run explicitly (frontend does pass it, but old
+    # callers and /generate still use the default 1.0).
+    effective_max_cost = req.max_cost_per_run
+    if req.budget and req.max_cost_per_run == 1.0:
+        effective_max_cost = req.budget.per_run
+
     agent = Agent(
         user_id=user.id,
         name=req.name,
@@ -178,17 +253,68 @@ async def create_agent(
         allowed_actions=req.allowed_actions,
         require_approval=req.require_approval,
         max_actions_per_run=req.max_actions_per_run,
-        max_cost_per_run=req.max_cost_per_run,
+        max_cost_per_run=effective_max_cost,
         trigger_type=req.trigger_type,
         cron_expression=req.cron_expression,
+        guardrails_config=guardrails_config,
     )
     db.add(agent)
     await db.commit()
     await db.refresh(agent)
 
+    # Auto-register in the AI Registry so the AI Registry page shows the
+    # agent immediately. Without this the page is empty even though the
+    # agent exists — a frequent confusion in launch-week testing.
+    try:
+        registry_row = AISystemRegistry(
+            id=new_id(),
+            user_id=user.id,
+            name=agent.name,
+            description=agent.goal or "",
+            system_type="agent",
+            model=agent.model,
+            owner=user.email or "",
+            risk_level="unassessed",
+            status="active",
+            has_guardrails=bool(guardrails_config),
+            has_approval_gates=agent.require_approval,
+            has_budget_cap=bool(req.budget),
+            linked_system_id=agent.id,
+        )
+        db.add(registry_row)
+        await db.commit()
+    except Exception as e:
+        # Registry is a soft dependency — don't fail agent creation on it.
+        logger.warning(f"AI Registry auto-insert failed for agent {agent.id}: {e}")
+
+    # Rich audit details so the UI can render "Created agent 'X' — host:
+    # gumloop, cap $1.00/run" inline without the user needing to expand.
     try:
         from routes_audit import log_audit
-        await log_audit(db=db, user_id=user.id, action="created", resource_type="agent", resource_id=agent.id, resource_name=agent.name)
+        audit_details: dict = {
+            "agent_id": agent.id,
+            "model": agent.model,
+            "max_cost_per_run": agent.max_cost_per_run,
+            "trigger_type": agent.trigger_type,
+        }
+        if req.source_platform:
+            audit_details["source_platform"] = req.source_platform
+        if req.scope_id:
+            audit_details["scope_id"] = req.scope_id
+        if req.budget:
+            audit_details["budget"] = req.budget.model_dump()
+        if req.escalation:
+            audit_details["escalation_email"] = req.escalation.email
+
+        await log_audit(
+            db=db,
+            user_id=user.id,
+            action="created",
+            resource_type="agent",
+            resource_id=agent.id,
+            resource_name=agent.name,
+            details=audit_details,
+        )
         await db.commit()
     except Exception as e:
         logger.warning(f"Audit log failed for agent create: {e}")
@@ -207,6 +333,7 @@ async def create_agent(
         "trigger_type": agent.trigger_type,
         "cron_expression": agent.cron_expression,
         "is_active": agent.is_active,
+        "guardrails_config": agent.guardrails_config,
         "created_at": agent.created_at.isoformat(),
         "updated_at": agent.updated_at.isoformat(),
     }

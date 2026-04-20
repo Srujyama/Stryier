@@ -143,6 +143,49 @@ async def registry_stats(
     }
 
 
+async def _backfill_registry_from_agents(db: AsyncSession, user_id: str) -> None:
+    """One-shot backfill for pre-2026-04-20 users: mirror every existing
+    ``Agent`` row that has no matching registry entry into
+    ``AISystemRegistry`` so the AI Registry page stops reading as empty.
+
+    Idempotent: we key off ``linked_system_id`` so we never double-insert.
+    """
+    existing_agent_ids = set(
+        r[0] for r in (await db.execute(
+            select(AISystemRegistry.linked_system_id).where(
+                AISystemRegistry.user_id == user_id,
+                AISystemRegistry.system_type == "agent",
+                AISystemRegistry.linked_system_id.isnot(None),
+            )
+        )).all()
+    )
+    agents = (await db.execute(
+        select(Agent).where(Agent.user_id == user_id)
+    )).scalars().all()
+
+    inserted = 0
+    for a in agents:
+        if a.id in existing_agent_ids:
+            continue
+        db.add(AISystemRegistry(
+            id=new_id(),
+            user_id=user_id,
+            name=a.name,
+            description=a.goal or "",
+            system_type="agent",
+            model=a.model,
+            risk_level="unassessed",
+            status="active" if a.is_active else "inactive",
+            has_guardrails=bool(a.guardrails_config),
+            has_approval_gates=a.require_approval,
+            has_budget_cap=bool((a.guardrails_config or {}).get("budget")),
+            linked_system_id=a.id,
+        ))
+        inserted += 1
+    if inserted:
+        await db.commit()
+
+
 @router.get("")
 async def list_registry(
     system_type: Optional[str] = None,
@@ -152,6 +195,11 @@ async def list_registry(
     db: AsyncSession = Depends(get_db),
 ):
     """List all registered AI systems with filtering."""
+    try:
+        await _backfill_registry_from_agents(db, user.id)
+    except Exception:
+        logger.warning("registry backfill failed", exc_info=True)
+
     query = select(AISystemRegistry).where(AISystemRegistry.user_id == user.id)
     if system_type:
         query = query.where(AISystemRegistry.system_type == system_type)

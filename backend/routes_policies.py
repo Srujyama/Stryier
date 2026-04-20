@@ -270,6 +270,13 @@ async def list_policies(
     db: AsyncSession = Depends(get_db),
 ):
     """List all governance policies for the current user."""
+    # Seed policy templates for pre-2026-04-20 users who have none yet.
+    try:
+        from user_defaults import ensure_user_defaults
+        await ensure_user_defaults(db, user)
+    except Exception:
+        logger.warning("ensure_user_defaults failed on /policies GET", exc_info=True)
+
     query = select(GovernancePolicy).where(GovernancePolicy.user_id == user.id)
     if status:
         query = query.where(GovernancePolicy.status == status)
