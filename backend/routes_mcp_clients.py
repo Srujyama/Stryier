@@ -134,6 +134,10 @@ async def register_client(
         },
     )
     db.add(conn)
+    # Flush so the PlatformConnection row exists before the token's FK
+    # points at it — there's no SQLAlchemy relationship() between the two,
+    # so UoW ordering is not guaranteed and SQLite trips FOREIGN KEY otherwise.
+    await db.flush()
 
     new = mcp_auth.generate_token()
     token_row = MCPClientToken(
