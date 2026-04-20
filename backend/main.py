@@ -575,20 +575,30 @@ if STATIC_DIR.exists():
     @app.get("/assets/{file_path:path}")
     async def serve_asset(file_path: str):
         from fastapi.responses import JSONResponse
-        fp = STATIC_DIR / "assets" / file_path
-        if fp.is_file():
-            return FileResponse(
-                str(fp),
-                headers={"Cache-Control": "public, max-age=31536000, immutable"},
-            )
+        # Marketing (Astro) assets are checked first — both builds emit into
+        # an /assets/ folder with content-hashed filenames so collisions are
+        # impossible, but resolution order has to favor marketing or any
+        # Astro-generated CSS/JS would 404 here before the SPA fallback runs.
+        for base in (MARKETING_DIR / "assets", STATIC_DIR / "assets"):
+            fp = base / file_path
+            try:
+                if fp.is_file() and base.resolve() in fp.resolve().parents:
+                    return FileResponse(
+                        str(fp),
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+                    )
+            except (OSError, ValueError):
+                continue
         # Don't serve index.html for missing assets — return 404 so the browser knows to reload
         return JSONResponse({"error": "Asset not found. Please refresh the page."}, status_code=404)
 
     @app.get("/favicon.svg")
     async def favicon():
-        fp = STATIC_DIR / "favicon.svg"
-        if fp.exists():
-            return FileResponse(str(fp), headers={"Cache-Control": "public, max-age=86400"})
+        # Marketing favicon wins if both exist (Astro overrides during A2 migration).
+        for base in (MARKETING_DIR, STATIC_DIR):
+            fp = base / "favicon.svg"
+            if fp.exists():
+                return FileResponse(str(fp), headers={"Cache-Control": "public, max-age=86400"})
         return {"error": "not found"}
 
     # SPA fallback — serve index.html for all non-API routes
