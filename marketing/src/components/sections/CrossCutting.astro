@@ -1,0 +1,56 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import Badge from '../ui/Badge.astro';
+import { crossCutting } from '../../content/architecture';
+
+type Tone = 'ok' | 'amber' | 'rose';
+const toneByStatus: Record<string, Tone> = {
+  shipped: 'ok',
+  scaffolded: 'amber',
+  'not shipped': 'rose',
+};
+---
+
+<section class="cc sec">
+  <div class="container">
+    <SectionHead
+      eyebrow="Cross-cutting"
+      title="Concerns that touch every phase."
+      sub="Observability, BYOK, admin access, and the test harness don't sit on one phase — they sit across them. Each is tagged shipped or scaffolded; nothing here is a future we haven't written code for."
+    />
+
+    <ul class="cc-list">
+      {crossCutting.map((c) => (
+        <li class="cc-row">
+          <Badge tone={toneByStatus[c.status] ?? 'ok'} dot label={c.status} mono />
+          <h3 class="cc-t">{c.t}</h3>
+          <p class="cc-d">{c.d}</p>
+          <code class="cc-ref">{c.ref}</code>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .cc-list {
+    list-style: none; padding: 0; margin: 2rem 0 0;
+    display: grid; gap: 12px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 720px) { .cc-list { grid-template-columns: repeat(2, 1fr); } }
+
+  .cc-row {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 1.15rem 1.25rem 1rem;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .cc-t { font-family: var(--lp-font-serif); font-size: 17px; font-weight: 400; margin: 0; color: var(--lp-heading); }
+  .cc-d { font-size: 12.5px; line-height: 1.55; color: var(--lp-text); margin: 0; }
+  .cc-ref {
+    margin-top: auto;
+    font-family: var(--lp-font-mono); font-size: 10.5px; color: var(--lp-subtle);
+  }
+</style>

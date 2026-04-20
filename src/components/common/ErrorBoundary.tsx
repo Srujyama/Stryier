@@ -29,18 +29,6 @@ export default class ErrorBoundary extends Component<Props, State> {
       console.error('[ErrorBoundary]', error, info.componentStack);
     }
     reportError(error, { stack: info.componentStack ?? error.stack });
-    // Best-effort Sentry capture. Dynamic import + try/catch so the boundary
-    // stays functional when @sentry/react isn't installed in this build.
-    // @ts-expect-error — optional dep; module may not be installed in every build
-    import('@sentry/react')
-      .then((Sentry: { captureException: (e: Error, ctx?: unknown) => void }) => {
-        Sentry.captureException(error, {
-          contexts: { react: { componentStack: info.componentStack ?? '' } },
-        });
-      })
-      .catch(() => {
-        /* Sentry not installed in this bundle — ignore */
-      });
   }
 
   handleReset = () => {

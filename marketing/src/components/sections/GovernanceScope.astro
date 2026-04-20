@@ -1,0 +1,72 @@
+---
+import { scope } from '../../content/governance';
+import SectionHead from '../ui/SectionHead.astro';
+---
+
+<section class="gs">
+  <SectionHead
+    eyebrow="SCOPE"
+    title="What the ledger records — and what it does not"
+    sub="An audit record is not a reasoning trace and not a SOC 2 attestation. The clearer that line is, the more useful each of those pieces becomes on its own."
+  />
+
+  <div class="gs-grid">
+    <article class="gs-col gs-yes">
+      <h3 class="gs-h">Every row captures</h3>
+      <ul>
+        {scope.ledgerRecords.map((r) => (
+          <li>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>{r}</span>
+          </li>
+        ))}
+      </ul>
+    </article>
+
+    <article class="gs-col gs-no">
+      <h3 class="gs-h">Not in the ledger's job description</h3>
+      <ul>
+        {scope.ledgerDoesNot.map((r) => (
+          <li>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+            <span>{r}</span>
+          </li>
+        ))}
+      </ul>
+    </article>
+  </div>
+</section>
+
+<style>
+  .gs { max-width: 1080px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .gs { padding: 2rem 2rem 4rem; } }
+
+  .gs-grid {
+    display: grid; grid-template-columns: 1fr; gap: 14px;
+  }
+  @media (min-width: 800px) { .gs-grid { grid-template-columns: 1fr 1fr; } }
+
+  .gs-col {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: 12px; padding: 1.25rem 1.5rem;
+  }
+  .gs-h {
+    font-family: var(--lp-font-serif); font-weight: 400;
+    font-size: 18px; line-height: 1.2; color: var(--lp-heading);
+    margin: 0 0 12px;
+  }
+  .gs-col ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 7px; }
+  .gs-col li {
+    display: flex; gap: 8px; align-items: flex-start;
+    font-size: 12px; line-height: 1.55; color: var(--lp-text);
+  }
+  .gs-col svg { margin-top: 4px; flex-shrink: 0; }
+
+  .gs-yes svg { color: var(--lp-ok); }
+  .gs-no svg { color: var(--lp-subtle); opacity: 0.6; }
+  .gs-no li { color: var(--lp-subtle); }
+</style>

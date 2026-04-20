@@ -1,0 +1,25 @@
+---
+import MetricCard from '../ui/MetricCard.astro';
+import { metricsStrip } from '../../content/landing';
+
+type Tone = 'neutral' | 'accent' | 'violet' | 'cyan';
+---
+
+<section class="ms sec-tight">
+  <div class="container">
+    <div class="ms-grid">
+      {metricsStrip.map((m) => (
+        <MetricCard value={m.value} label={m.label} hint={m.hint} ref={m.ref} tone={(m.tone ?? 'neutral') as Tone} />
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .ms-grid {
+    display: grid; gap: 12px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 640px) { .ms-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1024px) { .ms-grid { grid-template-columns: repeat(4, 1fr); } }
+</style>

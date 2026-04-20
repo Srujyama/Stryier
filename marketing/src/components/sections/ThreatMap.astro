@@ -1,0 +1,67 @@
+---
+import { threatMap } from '../../content/security';
+import SectionHead from '../ui/SectionHead.astro';
+---
+
+<section class="tm">
+  <SectionHead
+    eyebrow="THREAT MODEL"
+    title={threatMap.caption}
+    sub="A short threat register, mapped one-to-one to the code that defends against it. If the control on the right is removed, the threat on the left is live."
+  />
+
+  <div class="tm-wrap">
+    <table class="tm-tbl" aria-label="Threat to control mapping">
+      <thead>
+        <tr>
+          <th scope="col" style="width:26%">Threat</th>
+          <th scope="col">Control</th>
+          <th scope="col" style="width:28%">Code</th>
+        </tr>
+      </thead>
+      <tbody>
+        {threatMap.rows.map(([threat, control, code]) => (
+          <tr>
+            <th scope="row" class="tm-threat">{threat}</th>
+            <td class="tm-control">{control}</td>
+            <td class="tm-code"><code>{code}</code></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .tm { max-width: 1080px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .tm { padding: 2rem 2rem 4rem; } }
+
+  .tm-wrap {
+    border: 1px solid var(--lp-border); border-radius: 10px;
+    overflow-x: auto; background: var(--lp-card-bg);
+    -webkit-overflow-scrolling: touch;
+  }
+  .tm-tbl {
+    width: 100%; border-collapse: collapse; min-width: 640px;
+    font-size: 12.5px;
+  }
+  .tm-tbl th, .tm-tbl td {
+    padding: 11px 14px; border-bottom: 1px solid var(--lp-border);
+    text-align: left; vertical-align: top;
+  }
+  .tm-tbl thead th {
+    font-size: 10.5px; font-weight: 600; color: var(--lp-subtle);
+    text-transform: uppercase; letter-spacing: 0.08em;
+    background: var(--lp-bg);
+  }
+  .tm-tbl tbody tr:last-child th, .tm-tbl tbody tr:last-child td { border-bottom: none; }
+
+  .tm-threat {
+    font-weight: 600; color: var(--lp-heading);
+  }
+  .tm-control { color: var(--lp-text); line-height: 1.55; }
+  .tm-code code {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); word-break: break-word;
+  }
+</style>

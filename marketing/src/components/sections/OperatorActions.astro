@@ -1,0 +1,50 @@
+---
+import { operatorActions } from '../../content/governance';
+import SectionHead from '../ui/SectionHead.astro';
+---
+
+<section class="oa">
+  <SectionHead
+    eyebrow="OPERATOR TOOLKIT"
+    title="Six things an incident responder can do in the next sixty seconds"
+    sub="These are endpoints that ship today. No dashboards required — curl them from your runbook."
+  />
+
+  <div class="oa-grid">
+    {operatorActions.map((a) => (
+      <article class="oa-card">
+        <h3 class="oa-t">{a.t}</h3>
+        <p class="oa-d">{a.d}</p>
+        <code class="oa-ref">{a.ref}</code>
+      </article>
+    ))}
+  </div>
+</section>
+
+<style>
+  .oa { max-width: 1080px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .oa { padding: 2rem 2rem 4rem; } }
+
+  .oa-grid {
+    display: grid; grid-template-columns: 1fr; gap: 12px;
+  }
+  @media (min-width: 640px) { .oa-grid { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 960px) { .oa-grid { grid-template-columns: 1fr 1fr 1fr; } }
+
+  .oa-card {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: 10px; padding: 1rem 1.1rem;
+    display: flex; flex-direction: column; gap: 6px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .oa-card:hover { border-color: var(--lp-accent-border); transform: translateY(-1px); }
+
+  .oa-t { font-size: 13px; font-weight: 600; color: var(--lp-heading); margin: 0; }
+  .oa-d { font-size: 11.5px; color: var(--lp-text); line-height: 1.55; margin: 0; }
+  .oa-ref {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); background: var(--lp-bg);
+    border: 1px solid var(--lp-border); border-radius: 4px;
+    padding: 3px 7px; align-self: flex-start; word-break: break-word;
+  }
+</style>

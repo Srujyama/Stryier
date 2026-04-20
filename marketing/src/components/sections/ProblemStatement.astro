@@ -1,0 +1,50 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import IconTile from '../ui/IconTile.astro';
+import { problemStatement } from '../../content/landing';
+
+const glyphs = ['split', 'pulse', 'gauge', 'shield', 'eye', 'webhook'] as const;
+---
+
+<section class="ps surface-sunken sec">
+  <div class="container">
+    <SectionHead
+      eyebrow={problemStatement.eyebrow}
+      title={problemStatement.title}
+      sub={problemStatement.sub}
+    />
+
+    <div class="ps-grid">
+      {problemStatement.pains.map((p, i) => (
+        <article class="ps-card">
+          <IconTile glyph={glyphs[i % glyphs.length]} tone={i % 2 === 0 ? 'amber' : 'rose'} />
+          <h3 class="ps-t">{p.t}</h3>
+          <p class="ps-d">{p.d}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .ps-grid {
+    display: grid; gap: 14px;
+    grid-template-columns: 1fr;
+    margin-top: 2rem;
+  }
+  @media (min-width: 720px) { .ps-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1024px) { .ps-grid { grid-template-columns: repeat(3, 1fr); } }
+
+  .ps-card {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 1.25rem 1.25rem 1.1rem;
+    display: flex; flex-direction: column; gap: 12px;
+    transition: border-color var(--lp-dur) var(--lp-ease-soft),
+                transform var(--lp-dur) var(--lp-ease-soft);
+  }
+  .ps-card:hover { border-color: var(--lp-border-strong); transform: translateY(-2px); }
+  .ps-t { font-family: var(--lp-font-serif); font-size: 18px; font-weight: 400; margin: 0; color: var(--lp-heading); }
+  .ps-d { font-size: 13px; line-height: 1.6; color: var(--lp-text); margin: 0; }
+</style>

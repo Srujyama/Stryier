@@ -1,0 +1,257 @@
+---
+import Logo from './Logo.astro';
+
+const platformGroup = [
+  { href: '/product', label: 'Product overview', d: 'Anatomy of one tool call.' },
+  { href: '/architecture', label: 'Architecture', d: 'How the control plane is wired.' },
+  { href: '/security', label: 'Security', d: 'Posture, primitives, and threat map.' },
+  { href: '/governance', label: 'Governance', d: 'The hash-chained audit ledger.' },
+  { href: '/integrations', label: 'Integrations', d: 'MCP clients and tool namespaces.' },
+];
+const companyGroup = [
+  { href: '/principles', label: 'Principles', d: 'How we decide what ships.' },
+  { href: '/trust', label: 'Trust', d: 'What we store, what we redact, what we promise.' },
+  { href: '/agencies', label: 'For agencies', d: 'Multi-client governance posture.' },
+];
+const directLinks = [
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/docs', label: 'Docs' },
+];
+
+const path = Astro.url.pathname;
+const platformActive = platformGroup.some((l) => l.href === path) || path === '/architecture';
+const companyActive = companyGroup.some((l) => l.href === path);
+---
+
+<nav class="nav" aria-label="Main navigation">
+  <div class="nav-inner">
+    <a href="/" class="nav-brand" aria-label="Stryda home">
+      <Logo size={22} />
+      <span class="nav-wordmark">stryda</span>
+      <span class="nav-tag">control plane</span>
+    </a>
+
+    <div class="nav-links">
+      <details class:list={['nav-mega', { 'nav-link-active': platformActive }]}>
+        <summary class="nav-link">
+          Platform
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+          </svg>
+        </summary>
+        <div class="nav-mega-panel">
+          <ul class="nav-mega-list">
+            {platformGroup.map((l) => (
+              <li>
+                <a href={l.href} class="nav-mega-link">
+                  <span class="nav-mega-t">{l.label}</span>
+                  <span class="nav-mega-d">{l.d}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
+
+      <details class:list={['nav-mega', { 'nav-link-active': companyActive }]}>
+        <summary class="nav-link">
+          Company
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+          </svg>
+        </summary>
+        <div class="nav-mega-panel nav-mega-panel-narrow">
+          <ul class="nav-mega-list">
+            {companyGroup.map((l) => (
+              <li>
+                <a href={l.href} class="nav-mega-link">
+                  <span class="nav-mega-t">{l.label}</span>
+                  <span class="nav-mega-d">{l.d}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
+
+      {directLinks.map((l) => (
+        <a
+          href={l.href}
+          class:list={['nav-link', { 'nav-link-active': path === l.href }]}
+          aria-current={path === l.href ? 'page' : undefined}
+        >
+          {l.label}
+        </a>
+      ))}
+    </div>
+
+    <div class="nav-cta">
+      <a href="/login" class="nav-signin">Sign In</a>
+      <a href="/onboarding" class="nav-signup">Start free</a>
+    </div>
+
+    <button class="nav-burger" aria-label="Open menu" aria-expanded="false" data-nav-burger>
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+
+  <div class="nav-mobile" data-nav-mobile hidden>
+    <p class="nav-mobile-h">Platform</p>
+    {platformGroup.map((l) => (
+      <a href={l.href} class="nav-mobile-link">{l.label}</a>
+    ))}
+    <p class="nav-mobile-h">Company</p>
+    {companyGroup.map((l) => (
+      <a href={l.href} class="nav-mobile-link">{l.label}</a>
+    ))}
+    <p class="nav-mobile-h">More</p>
+    {directLinks.map((l) => (
+      <a href={l.href} class="nav-mobile-link">{l.label}</a>
+    ))}
+    <a href="/login" class="nav-mobile-link">Sign in</a>
+    <a href="/onboarding" class="nav-mobile-cta">Start free</a>
+  </div>
+</nav>
+<div class="nav-spacer"></div>
+
+<style>
+  .nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+    background: color-mix(in srgb, var(--lp-bg) 88%, transparent);
+    backdrop-filter: saturate(160%) blur(10px);
+    -webkit-backdrop-filter: saturate(160%) blur(10px);
+    border-bottom: 1px solid var(--lp-border-soft);
+  }
+  .nav-inner {
+    max-width: 1180px; margin: 0 auto;
+    padding: 0 1.5rem; height: 60px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 24px;
+  }
+  .nav-brand { display: flex; align-items: center; gap: 8px; color: var(--lp-heading); }
+  .nav-wordmark {
+    font-family: var(--lp-font-mono);
+    font-size: 14px; font-weight: 500; letter-spacing: -0.01em;
+    color: var(--lp-heading);
+  }
+  .nav-tag {
+    display: none;
+    font-family: var(--lp-font-mono);
+    font-size: 10px; color: var(--lp-subtle);
+    text-transform: uppercase; letter-spacing: 0.12em;
+    padding: 2px 6px; border: 1px solid var(--lp-border);
+    border-radius: 4px; margin-left: 4px;
+  }
+  .nav-links { display: none; align-items: center; gap: 18px; }
+  .nav-link {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--lp-font-mono);
+    font-size: 12.5px; color: var(--lp-text);
+    transition: color var(--lp-dur) var(--lp-ease-soft);
+    background: none; border: 0; cursor: pointer;
+    padding: 4px 0;
+  }
+  .nav-link:hover, .nav-link-active > .nav-link, .nav-link-active.nav-link { color: var(--lp-heading); }
+  .nav-mega { position: relative; }
+  .nav-mega summary { list-style: none; }
+  .nav-mega summary::-webkit-details-marker { display: none; }
+  .nav-mega-panel {
+    position: absolute; top: calc(100% + 12px); left: -20px;
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 12px;
+    min-width: 360px;
+    box-shadow: var(--lp-shadow-lg);
+    z-index: 60;
+    animation: navFade 0.16s var(--lp-ease-soft);
+  }
+  .nav-mega-panel-narrow { min-width: 300px; }
+  .nav-mega-list {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .nav-mega-link {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 9px 11px; border-radius: 8px;
+    color: var(--lp-text);
+    transition: background var(--lp-dur) var(--lp-ease-soft);
+  }
+  .nav-mega-link:hover { background: var(--lp-bg-sunken); }
+  .nav-mega-t { font-size: 13px; color: var(--lp-heading); font-weight: 500; }
+  .nav-mega-d { font-size: 11.5px; color: var(--lp-subtle); }
+  @keyframes navFade {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .nav-cta { display: none; align-items: center; gap: 12px; }
+  .nav-signin {
+    font-family: var(--lp-font-mono); font-size: 12.5px; color: var(--lp-text);
+  }
+  .nav-signin:hover { color: var(--lp-heading); }
+  .nav-signup {
+    font-family: var(--lp-font-mono); font-size: 12.5px;
+    padding: 7px 18px; border-radius: 6px;
+    color: #fff; background: var(--lp-heading);
+    transition: opacity var(--lp-dur) var(--lp-ease-soft);
+  }
+  .nav-signup:hover { opacity: 0.9; }
+
+  .nav-burger {
+    display: flex; flex-direction: column; justify-content: center; gap: 4px;
+    width: 32px; height: 32px; background: transparent; border: 0; padding: 6px;
+  }
+  .nav-burger span {
+    display: block; width: 100%; height: 2px; background: var(--lp-text); border-radius: 1px;
+  }
+  .nav-mobile {
+    border-top: 1px solid var(--lp-border);
+    padding: 12px 1.5rem 18px;
+    display: flex; flex-direction: column; gap: 4px;
+    background: var(--lp-bg);
+  }
+  .nav-mobile[hidden] { display: none; }
+  .nav-mobile-h {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--lp-subtle); margin: 14px 0 4px;
+  }
+  .nav-mobile-h:first-of-type { margin-top: 4px; }
+  .nav-mobile-link {
+    font-family: var(--lp-font-mono); font-size: 13px;
+    padding: 9px 12px; border-radius: 6px; color: var(--lp-text);
+  }
+  .nav-mobile-link:hover { background: var(--lp-border); color: var(--lp-heading); }
+  .nav-mobile-cta {
+    font-family: var(--lp-font-mono); font-size: 13px;
+    padding: 11px 12px; border-radius: 6px; text-align: center;
+    color: #fff; background: var(--lp-heading); margin-top: 10px;
+  }
+  .nav-spacer { height: 60px; }
+
+  @media (min-width: 920px) {
+    .nav-links, .nav-cta { display: flex; }
+    .nav-burger { display: none; }
+    .nav-mobile { display: none !important; }
+    .nav-tag { display: inline-flex; }
+  }
+</style>
+
+<script>
+  const burger = document.querySelector<HTMLButtonElement>('[data-nav-burger]');
+  const mobile = document.querySelector<HTMLElement>('[data-nav-mobile]');
+  if (burger && mobile) {
+    burger.addEventListener('click', () => {
+      const open = !mobile.hidden;
+      mobile.hidden = open;
+      burger.setAttribute('aria-expanded', String(!open));
+    });
+  }
+  // Close nav-mega <details> when clicking outside
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll<HTMLDetailsElement>('.nav-mega[open]').forEach((d) => {
+      if (!d.contains(e.target as Node)) d.removeAttribute('open');
+    });
+  });
+</script>

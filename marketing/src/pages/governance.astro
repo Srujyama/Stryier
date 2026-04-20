@@ -1,0 +1,56 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import LedgerPreview from '../components/sections/LedgerPreview.astro';
+import LedgerAnatomy from '../components/sections/LedgerAnatomy.astro';
+import VerifyProof from '../components/sections/VerifyProof.astro';
+import VerifySample from '../components/sections/VerifySample.astro';
+import DurabilityStory from '../components/sections/DurabilityStory.astro';
+import GovernanceScope from '../components/sections/GovernanceScope.astro';
+import OperatorActions from '../components/sections/OperatorActions.astro';
+import OperatorRights from '../components/sections/OperatorRights.astro';
+import ApprovalFlow from '../components/sections/ApprovalFlow.astro';
+import RoadmapBoundary from '../components/sections/RoadmapBoundary.astro';
+import CalloutBanner from '../components/ui/CalloutBanner.astro';
+import DualCta from '../components/sections/DualCta.astro';
+import { meta, hero, cta } from '../content/governance';
+---
+
+<Base title={meta.title} description={meta.description} canonical="/governance">
+  <PageHero
+    tag={hero.tag}
+    headline={hero.headline}
+    headlineAccent={hero.headlineAccent}
+    sub={hero.sub}
+  />
+
+  <LedgerPreview />
+  <LedgerAnatomy />
+  <VerifySample />
+  <VerifyProof />
+  <DurabilityStory />
+
+  <CalloutBanner tone="info" title="Verification is a public contract, not an internal tool.">
+    <p>
+      <code>GET /api/ledger/verify</code> is accessible to the authenticated user
+      over the same TLS and auth as everything else. Wire it into your own
+      monitoring — a daily external check is a stronger signal than an internal
+      dashboard you can edit.
+    </p>
+  </CalloutBanner>
+
+  <ApprovalFlow />
+  <GovernanceScope />
+  <OperatorActions />
+  <OperatorRights />
+  <RoadmapBoundary />
+
+  <DualCta
+    headline={cta.headline}
+    sub={cta.sub}
+    primaryLabel={cta.primaryCta.label}
+    primaryHref={cta.primaryCta.href}
+    secondaryLabel={cta.secondaryCta.label}
+    secondaryHref={cta.secondaryCta.href}
+  />
+</Base>

@@ -1,0 +1,176 @@
+---
+import Logo from './Logo.astro';
+
+const sections = [
+  {
+    title: 'Platform',
+    links: [
+      { label: 'Product', href: '/product' },
+      { label: 'Architecture', href: '/architecture' },
+      { label: 'Security', href: '/security' },
+      { label: 'Governance', href: '/governance' },
+      { label: 'Integrations', href: '/integrations' },
+    ],
+  },
+  {
+    title: 'Use cases',
+    links: [
+      { label: 'For agencies', href: '/agencies' },
+      { label: 'How it works', href: '/how-it-works' },
+      { label: 'Features', href: '/features' },
+      { label: 'Onboarding', href: '/onboarding' },
+    ],
+  },
+  {
+    title: 'Company',
+    links: [
+      { label: 'Principles', href: '/principles' },
+      { label: 'Trust', href: '/trust' },
+      { label: 'Pricing', href: '/pricing' },
+      { label: 'Docs', href: '/docs' },
+    ],
+  },
+  {
+    title: 'Connect',
+    links: [
+      { label: 'LinkedIn', href: 'https://www.linkedin.com/company/stryda-ai/', external: true },
+      { label: 'X (Twitter)', href: 'https://x.com/stryda_ai', external: true },
+      { label: 'Reddit', href: 'https://www.reddit.com/r/StrydaAI/', external: true },
+      { label: 'info@stryda.ai', href: 'mailto:info@stryda.ai' },
+    ],
+  },
+];
+
+const trust = [
+  'Hash-chained ledger',
+  'Argon2id MCP bearers',
+  'HMAC-signed callbacks',
+  'Schema-driven redaction',
+];
+
+const year = new Date().getFullYear();
+---
+
+<footer class="footer" role="contentinfo" aria-label="Site footer">
+  <div class="footer-inner">
+    <div class="footer-marquee" aria-hidden="true">
+      <p class="footer-marquee-label">Posture in code</p>
+      <ul class="footer-marquee-list">
+        {trust.map((t) => <li class="footer-marquee-item">{t}</li>)}
+      </ul>
+    </div>
+
+    <div class="footer-cols">
+      <div class="footer-brand">
+        <a href="/" class="footer-brand-link" aria-label="Stryda home">
+          <Logo size={26} />
+          <span class="footer-wordmark">Stryda</span>
+        </a>
+        <p class="footer-desc">
+          The governance and execution control plane for AI agents. Validate every
+          tool call, reserve budget under concurrency, redact secrets at the audit
+          boundary, and write a tamper-evident record nobody — including us — can
+          edit silently.
+        </p>
+        <div class="footer-cta-row">
+          <a href="/onboarding" class="btn-p">
+            Start onboarding
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </a>
+          <a href="/architecture" class="btn-g">Read the architecture</a>
+        </div>
+      </div>
+
+      {sections.map((s) => (
+        <div class="footer-col">
+          <h4 class="footer-h">{s.title}</h4>
+          <ul class="footer-list">
+            {s.links.map((l) => (
+              <li>
+                <a
+                  href={l.href}
+                  class="footer-link"
+                  {...(l.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                >
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+
+    <div class="footer-bottom">
+      <p class="footer-fine">&copy; {year} Stryda. All rights reserved.</p>
+      <p class="footer-fine">Built for teams running agents on real production stacks.</p>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .footer { background: var(--lp-ink); color: var(--lp-on-ink); border-top: 1px solid var(--lp-ink-line); }
+  .footer-inner { max-width: 1180px; margin: 0 auto; padding: 3rem 1.5rem 2rem; }
+
+  .footer-marquee {
+    display: flex; align-items: center; gap: 18px;
+    padding-bottom: 1.5rem; margin-bottom: 2rem;
+    border-bottom: 1px solid var(--lp-ink-line);
+    overflow: hidden;
+  }
+  .footer-marquee-label {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.16em;
+    color: var(--lp-on-ink-faint); margin: 0; flex-shrink: 0;
+  }
+  .footer-marquee-list {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; gap: 22px; flex-wrap: wrap;
+  }
+  .footer-marquee-item {
+    font-family: var(--lp-font-mono); font-size: 11.5px;
+    color: var(--lp-on-ink-soft);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .footer-marquee-item::before {
+    content: '✓'; color: var(--lp-cyan); font-size: 10px;
+  }
+
+  .footer-cols {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2rem; margin-bottom: 2rem;
+  }
+  @media (min-width: 768px) {
+    .footer-cols { grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 2.5rem; }
+  }
+  .footer-brand { grid-column: span 2; }
+  @media (min-width: 768px) { .footer-brand { grid-column: auto; } }
+  .footer-brand-link { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .footer-wordmark { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--lp-on-ink); }
+  .footer-desc { font-size: 12.5px; line-height: 1.6; color: var(--lp-on-ink-soft); max-width: 360px; margin: 0 0 18px; }
+  .footer-cta-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .footer-cta-row .btn-p { background: var(--lp-on-ink); color: var(--lp-ink); }
+  .footer-cta-row .btn-g { color: var(--lp-on-ink); border-color: var(--lp-ink-line); }
+  .footer-cta-row .btn-g:hover { background: var(--lp-ink-elevated); color: var(--lp-on-ink); border-color: var(--lp-on-ink-faint); }
+
+  .footer-h {
+    font-family: var(--lp-font-mono);
+    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em;
+    color: var(--lp-on-ink-faint); margin: 0 0 14px;
+  }
+  .footer-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 9px; }
+  .footer-link { font-size: 13px; color: var(--lp-on-ink-soft); transition: color var(--lp-dur) var(--lp-ease-soft); }
+  .footer-link:hover { color: var(--lp-on-ink); }
+
+  .footer-bottom {
+    padding-top: 1.5rem; border-top: 1px solid var(--lp-ink-line);
+    display: flex; flex-direction: column; gap: 8px; align-items: center;
+  }
+  @media (min-width: 640px) {
+    .footer-bottom { flex-direction: row; justify-content: space-between; }
+  }
+  .footer-fine { font-size: 11px; color: var(--lp-on-ink-faint); margin: 0; }
+</style>
