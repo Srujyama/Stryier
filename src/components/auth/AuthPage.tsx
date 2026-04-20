@@ -334,12 +334,12 @@ export default function AuthPage({ variant }: AuthPageProps = {}) {
           </div>
 
           <div className="auth-card">
-            {isGoogleOnly ? (
+            {isGoogleOnly && mode !== 'forgot' ? (
               <>
                 <h1 className="text-2xl font-bold mb-1 text-center" style={{ color: 'var(--lp-heading)' }}>
                   {isSignup ? 'Create your account' : 'Sign in'}
                 </h1>
-                <p className="text-sm mb-8 text-center" style={{ color: 'var(--lp-subtle)' }}>
+                <p className="text-sm mb-6 text-center" style={{ color: 'var(--lp-subtle)' }}>
                   {isSignup ? 'Start governing your AI in seconds' : 'Welcome back to your workspace'}
                 </p>
 
@@ -362,15 +362,81 @@ export default function AuthPage({ variant }: AuthPageProps = {}) {
 
                 <div className="flex items-center gap-3 mb-5">
                   <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
-                  <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>
-                    {isSignup ? 'already have an account?' : "don't have an account?"}
-                  </span>
+                  <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>or</span>
                   <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
                 </div>
 
-                <Link to={isSignup ? '/login' : '/signup'} className="auth-btn-secondary" style={{ width: '100%', textDecoration: 'none' }}>
-                  {isSignup ? 'Sign in' : 'Sign up free'}
-                </Link>
+                <form onSubmit={handleEmailSubmit} className="space-y-4">
+                  {isSignup && (
+                    <div>
+                      <label htmlFor="auth-name" className="auth-label">Full name</label>
+                      <input
+                        id="auth-name" type="text" value={name} onChange={(e) => setName(e.target.value)}
+                        className="auth-input" placeholder="Your name" autoComplete="name"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="auth-email" className="auth-label">Email address</label>
+                    <input
+                      id="auth-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+                      className="auth-input" placeholder="you@company.com" required autoComplete="email"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="auth-password" className="auth-label">Password</label>
+                    <input
+                      id="auth-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                      className="auth-input" placeholder="Min 6 characters" required minLength={6} autoComplete={isSignup ? 'new-password' : 'current-password'}
+                    />
+                    {isSignup && password.length > 0 && (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex gap-1">
+                          {[1, 2, 3, 4].map(level => {
+                            const strength = (password.length >= 6 ? 1 : 0) + (password.length >= 8 ? 1 : 0) + (/[A-Z]/.test(password) && /[a-z]/.test(password) ? 1 : 0) + (/[0-9!@#$%^&*]/.test(password) ? 1 : 0);
+                            const colors = ['bg-red-500', 'bg-amber-500', 'bg-emerald-400', 'bg-emerald-500'];
+                            return (
+                              <div
+                                key={level}
+                                className={`h-1 flex-1 rounded-full transition-colors duration-300 ${level <= strength ? colors[strength - 1] : ''}`}
+                                style={{ background: level <= strength ? undefined : 'var(--lp-border)' }}
+                              />
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px]" style={{ color: 'var(--lp-subtle)' }}>
+                          {password.length < 6 ? 'Too short' : password.length < 8 ? 'Weak' : /[A-Z]/.test(password) && /[0-9!@#$%^&*]/.test(password) ? 'Strong' : 'Moderate'}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  {!isSignup && (
+                    <div className="flex items-center justify-end -mt-1">
+                      <button
+                        type="button"
+                        onClick={() => setMode('forgot')}
+                        className="text-xs transition-colors hover:underline"
+                        style={{ color: '#8b5cf6' }}
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
+                  <button type="submit" disabled={loading} className="auth-btn-primary mt-2">
+                    {loading ? 'Loading...' : isSignup ? 'Sign up with email' : 'Sign in with email'}
+                  </button>
+                </form>
+
+                <p className="text-center text-xs mt-5" style={{ color: 'var(--lp-subtle)' }}>
+                  {isSignup ? 'Already have an account? ' : "Don't have an account? "}
+                  <Link
+                    to={isSignup ? '/login' : '/signup'}
+                    className="transition-colors font-medium"
+                    style={{ color: '#8b5cf6' }}
+                  >
+                    {isSignup ? 'Sign in' : 'Sign up'}
+                  </Link>
+                </p>
               </>
             ) : mode === 'forgot' ? (
               <>
