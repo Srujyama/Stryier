@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import {
   ArrowRight,
   ArrowLeft,
@@ -806,14 +807,14 @@ client.approvals.decide(
       {/* Navigation */}
       <div className="border-t border-border pt-6 flex justify-between items-center">
         <Link
-          to="/docs/workflow-builder"
+          to={docsPath('/docs/workflow-builder')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={14} />
           Workflow Builder
         </Link>
         <Link
-          to="/docs/cost-control"
+          to={docsPath('/docs/cost-control')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           Next: Cost Control

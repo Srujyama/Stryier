@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import {
   ArrowRight,
   ArrowLeft,
@@ -708,14 +709,14 @@ client.budget.update(
       {/* Navigation */}
       <div className="border-t border-border pt-6 flex justify-between items-center">
         <Link
-          to="/docs/human-in-the-loop"
+          to={docsPath('/docs/human-in-the-loop')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={14} />
           Human-in-the-Loop
         </Link>
         <Link
-          to="/docs/memory"
+          to={docsPath('/docs/memory')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           Next: Memory

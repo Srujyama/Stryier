@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 
 export default function RiskDocs() {
   return (
@@ -39,7 +40,7 @@ export default function RiskDocs() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Getting Started</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Risk assessments run automatically when you register a system in the <Link to="/docs/ai-registry" className="text-foreground underline underline-offset-2">AI Registry</Link>.
+          Risk assessments run automatically when you register a system in the <Link to={docsPath('/docs/ai-registry')} className="text-foreground underline underline-offset-2">AI Registry</Link>.
           You can also trigger manual assessments from the <Link to="/risk" className="text-foreground underline underline-offset-2">Risk Assessment</Link> dashboard.
         </p>
       </section>

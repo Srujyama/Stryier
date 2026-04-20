@@ -618,6 +618,17 @@ if STATIC_DIR.exists():
         "aws-secret", "@vite",
     )
 
+    # Paths that belong to the React SPA only — skip the marketing fallback
+    # for these even if a stale Astro build has emitted a directory of the
+    # same name. Without this guard, reloading e.g. /onboarding serves the
+    # marketing page and the user loses their session context.
+    _REACT_ONLY_PREFIXES = (
+        "dashboard", "approvals", "costs", "memory", "settings", "audit",
+        "billing", "policies", "compliance", "risk", "ai-registry",
+        "onboarding", "connections", "scopes", "agents", "runs",
+        "data-explorer", "login", "signup", "verify",
+    )
+
     @app.get("/{full_path:path}")
     async def spa_fallback(request: Request, full_path: str):
         from fastapi.responses import JSONResponse
@@ -635,7 +646,21 @@ if STATIC_DIR.exists():
         if any(part.startswith(".") for part in full_path.split("/")):
             return JSONResponse({"error": "not found"}, status_code=404)
 
-        # Serve marketing (Astro) output first. Two shapes to check:
+        # docs.stryda.ai serves only the React SPA docs subtree. Never fall
+        # through to the Astro marketing output — otherwise /security,
+        # /governance, etc. on the docs subdomain would render marketing
+        # pages instead of the docs 404.
+        host_header = (request.headers.get("host") or "").split(":")[0].lower()
+        docs_subdomain = host_header == "docs.stryda.ai"
+
+        # React-only routes bypass the marketing fallback. These are the
+        # authenticated app routes plus the auth pages — they must render
+        # through React so the auth store runs and the user keeps their
+        # session across reloads.
+        first_segment = path_lower.strip("/").split("/", 1)[0]
+        is_react_only = first_segment in _REACT_ONLY_PREFIXES or docs_subdomain
+
+        # Serve marketing (Astro) output first (unless React owns this path). Two shapes to check:
         #   /foo      → marketing/dist/foo/index.html   (Astro folder output)
         #   /foo.ext  → marketing/dist/foo.ext          (assets, robots, etc.)
         # Root /      → marketing/dist/index.html
@@ -643,7 +668,7 @@ if STATIC_DIR.exists():
         # do, we fall through to the React SPA below — that's how /features,
         # /pricing, /dashboard, etc. keep working while the A2 migration
         # ports pages one at a time.
-        if MARKETING_DIR.exists():
+        if MARKETING_DIR.exists() and not is_react_only:
             normalized = full_path.strip("/")
             marketing_candidates = []
             if not normalized:

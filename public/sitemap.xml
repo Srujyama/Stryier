@@ -31,37 +31,37 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs</loc>
+    <loc>https://docs.stryda.ai/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs/policy-engine</loc>
+    <loc>https://docs.stryda.ai/policy-engine</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs/compliance</loc>
+    <loc>https://docs.stryda.ai/compliance</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs/ai-registry</loc>
+    <loc>https://docs.stryda.ai/ai-registry</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs/risk</loc>
+    <loc>https://docs.stryda.ai/risk</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs/platforms</loc>
+    <loc>https://docs.stryda.ai/platforms</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://stryda.ai/docs/api</loc>
+    <loc>https://docs.stryda.ai/api</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
