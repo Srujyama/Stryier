@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import {
   Shield, DollarSign, ArrowRight,
-  Check, Pause, Power, ScrollText, ShieldCheck, Eye, AlertTriangle,
+  Check, Pause, ScrollText, ShieldCheck, Eye, AlertTriangle,
   Layers, FileSearch, Scale, Lock, Activity, Users,
 } from 'lucide-react';
 import LandingNav from './LandingNav';
@@ -23,44 +23,62 @@ function R({ children, d = 0, className = '' }: { children: React.ReactNode; d?:
   return <div ref={ref} className={className} style={{ opacity: v ? 1 : 0, transform: v ? 'none' : 'translateY(8px)', transition: `opacity 0.4s ease ${d}ms, transform 0.4s ease ${d}ms` }}>{children}</div>;
 }
 
+// React fallback. Authoritative version lives at marketing/src/pages/features.astro.
+// Every claim here is grounded in a file under backend/. No auto-kill switches,
+// no "auto-pause mid-run" for budgets (that's escalation, not a budget feature),
+// no visual policy builder (the UI is API-driven today).
 const FEATURES = [
   {
-    icon: Pause, title: 'Mid-Execution Approval Gates',
-    desc: 'Pause any AI workflow mid-run for human review. The engine serializes state, notifies reviewers, and waits. Resume exactly where it left off.',
-    bullets: ['Pause at any step — not just deployment, but during execution', 'Full execution context shown to reviewer', 'Notify via Slack, email, or in-app', 'Configurable timeout: auto-approve, auto-reject, or escalate', 'A capability most governance tools lack'],
+    icon: Pause, title: 'Mid-execution approval gates',
+    desc: 'Pause any tool call mid-pipeline for human review. The engine snapshots the full call spec (tool, args, idempotency key) onto the escalation row and resumes the same pipeline run on approve.',
+    bullets: [
+      'Execution state (tool_name, args, ctx, idempotency_key) written before the pause.',
+      'Approve re-enters pipeline.run with a server-only marker; policy recognises it and auto-approves once per escalation.',
+      'Approving the same escalation twice resolves to a single execution — guarded by BEGIN IMMEDIATE around pending_approval → running.',
+      'Best-effort Slack / email fan-out when notification settings are configured.',
+    ],
   },
   {
-    icon: Power, title: 'Kill Switches',
-    desc: 'Stop rogue AI agents in real-time. Instant termination with complete audit trail of every action taken before shutdown.',
-    bullets: ['One-click emergency stop for any agent or workflow', 'Automatic kill on policy violation', 'Full state capture at termination', 'Post-mortem audit trail automatically generated', 'Configurable auto-kill triggers (cost, time, content)'],
+    icon: DollarSign, title: 'Cost governance',
+    desc: 'Reserve-then-settle accounting on every adapter call. Three budget scopes — per-run, per-workflow, per-account — evaluated most-specific-first. Concurrent calls cannot over-spend a cap.',
+    bullets: [
+      'BudgetReservation rows hold estimated cost before the adapter runs and settle the actual cost after.',
+      'SELECT + INSERT serialised under BEGIN IMMEDIATE and a per-user asyncio.Lock; 10 concurrent $1.20 refunds against a $10 cap yield exactly 8 successes.',
+      'Per-tenant rate buckets on (client_id, user_id); Redis-backed when available, in-process fallback documented.',
+      'Replays of an already-settled idempotent execution skip reservation — no double-counting on retry.',
+    ],
   },
   {
-    icon: DollarSign, title: 'Cost Governance',
-    desc: 'Three layers: per-run, per-agent, and per-team budget caps. Hit any limit and execution pauses for human review.',
-    bullets: ['Per-run budget caps that auto-pause mid-execution', 'Daily, monthly, and per-team spending limits', 'Real-time cost tracking across all AI systems', 'Cost alerts before budgets are exceeded', 'Prevent AI from spending more than employees'],
+    icon: ScrollText, title: 'Policy engine',
+    desc: 'Rules evaluated on every tool call inside one pipeline. Denials and escalations are recorded, not raised — so the ledger always shows the authorisation decision that was made.',
+    bullets: [
+      'Policy evaluated between schema validation and budget reservation — never in front of or behind the pipeline.',
+      'Enforcement actions: allow, log, pause (escalate), block — set per policy.',
+      'Server-side tool grants (allow / require_approval / deny) provide a second, per-user gate in front of policy.',
+      'Policies are API-driven today — a visual builder is not shipped.',
+    ],
   },
   {
-    icon: ScrollText, title: 'Policy Engine',
-    desc: 'Define governance rules that auto-enforce. Version policies, track changes, and ensure consistent enforcement across your organization.',
-    bullets: ['Visual policy builder — no code required', 'Policy types: approval, cost, data privacy, content, compliance', 'Enforcement modes: block, pause, alert, log', 'Policy versioning with change history', 'Bulk apply policies across AI systems'],
-  },
-  {
-    icon: ShieldCheck, title: 'Compliance Frameworks',
-    desc: 'Pre-built templates for EU AI Act, NIST AI RMF, ISO 42001, and more. Map your policies to regulatory requirements automatically.',
-    bullets: ['EU AI Act ready — risk classification, documentation, human oversight', 'NIST AI RMF control mapping with evidence tracking', 'ISO 42001 gap analysis and remediation', 'One-click audit-ready compliance reports', 'Deadline tracking for regulatory enforcement dates'],
+    icon: ShieldCheck, title: 'Runtime-enforcement policy packs',
+    desc: 'Pre-built policy templates aligned to the language of EU AI Act, NIST AI RMF, ISO 42001, SOC 2, and GDPR. Deploying a pack creates policies the runtime engine actually enforces — it does not file attestations for you.',
+    bullets: [
+      'POST /api/governance/policy-packs/{key}/deploy materialises templates into GovernancePolicy rows; undeploy removes them.',
+      'Runtime-only, Stryda-specific packs (cost governance, agent safety) use the same mechanism.',
+      'Not an evidence-collection engine and not an attestation generator — see "What we don\'t claim".',
+    ],
   },
 ];
 
 const CAPS = [
-  { icon: Layers, t: 'AI System Registry', d: 'Catalog every AI system. Risk classification. Owner assignment.' },
-  { icon: AlertTriangle, t: 'Risk Assessment', d: 'Score systems on bias, privacy, operational, regulatory risk.' },
-  { icon: FileSearch, t: 'Audit Trail', d: 'Tamper-evident logs of every AI decision, approval, and action.' },
-  { icon: Scale, t: 'Compliance Reports', d: 'Generate audit-ready reports for any regulatory framework.' },
-  { icon: Eye, t: 'Runtime Monitoring', d: 'See what every agent is doing. PII detection. Content filtering.' },
-  { icon: Lock, t: 'Sandbox Mode', d: 'Test governance policies safely before enforcing in production.' },
-  { icon: Activity, t: 'Guardrails', d: 'PII redaction, toxicity filtering, output validation per agent.' },
-  { icon: Users, t: 'Role-Based Access', d: 'Different approval flows for different risk levels and teams.' },
-  { icon: Shield, t: 'BYOK Security', d: 'Your API keys, encrypted at rest. Data never leaves your control.' },
+  { icon: Layers, t: 'AI System Registry', d: 'Catalog every AI system with owner, department, and risk level.' },
+  { icon: AlertTriangle, t: 'Risk Assessment', d: 'Score systems on bias, privacy, operational, and regulatory risk.' },
+  { icon: FileSearch, t: 'Hash-chained audit trail', d: 'Per-user SHA-256 chain over every authorisation decision. Verify endpoint returns the first bad row.' },
+  { icon: Scale, t: 'Ledger export with integrity hash', d: 'Export the ledger as JSON or CSV with its integrity hash. Attestation templates are not shipped.' },
+  { icon: Eye, t: 'Audit-boundary redaction', d: 'Schema-driven redaction at the ledger write. x-sensitive fields + regex pack (PAN, SSN, email, phone, JWT, api-keys).' },
+  { icon: Lock, t: 'Per-user tool grants', d: 'allow / require_approval / deny per tool per user. tools/list hides denied tools; tools/call re-checks server-side.' },
+  { icon: Activity, t: 'Idempotent execution', d: 'Write tools require an idempotency key. Same key + same args + succeeded replays the stored result.' },
+  { icon: Users, t: 'HMAC-signed callbacks', d: 'HTTPS-only, registered allowlist, DNS re-resolved at send time, HMAC-SHA256 per body.' },
+  { icon: Shield, t: 'BYOK with encrypted storage', d: 'Provider API keys Fernet-encrypted at rest in UserProviderKey. Decrypted only at proxy-call time.' },
 ];
 
 export default function FeaturesPage() {
@@ -87,8 +105,8 @@ export default function FeaturesPage() {
       {/* Hero */}
       <section className="fp-hero">
         <R><p className="h-tag">Features</p></R>
-        <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>AI governance that actually governs</h1></R>
-        <R d={80}><p className="fp-sub">Runtime enforcement, not just compliance documentation. Five core governance systems purpose-built for no-code AI stacks.</p></R>
+        <R d={40}><h1 className="sec-h" style={{ marginBottom: '0.5rem' }}>Governance that runs at tool-call time</h1></R>
+        <R d={80}><p className="fp-sub">Runtime enforcement for AI agents on MCP. Every feature below names the file that backs it — if it is not in the codebase, it is not on this page.</p></R>
       </section>
 
       {/* Feature rows */}
@@ -130,9 +148,9 @@ export default function FeaturesPage() {
       {/* CTA */}
       <section className="cta">
         <R>
-          <h2 className="sec-h">Runtime enforcement for every AI system.</h2>
+          <h2 className="sec-h">Put Stryda between your agents and the tools they call.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <Link to="/login" className="btn-p" aria-label="Start governing your AI">Start Governing <ArrowRight size={14} aria-hidden="true" /></Link>
+            <Link to="/login" className="btn-p" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
         </R>
       </section>

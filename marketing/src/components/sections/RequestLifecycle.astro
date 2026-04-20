@@ -1,0 +1,120 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import { lifecycle } from '../../content/landing';
+---
+
+<section class="rl sec">
+  <div class="container">
+    <SectionHead
+      eyebrow="Request lifecycle"
+      title="What happens when an agent calls a tool."
+      sub="Every tools/call lands on one pipeline. Adapters have no other entrypoint — that is the guarantee behind &ldquo;centralized governance.&rdquo;"
+    />
+
+    <div class="rl-rail" role="list">
+      {lifecycle.map((s, i) => (
+        <div class="rl-cell" role="listitem">
+          <div class="rl-card">
+            <div class="rl-n">{s.n}</div>
+            <h3 class="rl-t">{s.t}</h3>
+            <p class="rl-d">{s.d}</p>
+            <code class="rl-ref">{s.ref}</code>
+          </div>
+          {i < lifecycle.length - 1 && (
+            <svg class="rl-arrow" width="22" height="14" viewBox="0 0 22 14" fill="none" aria-hidden="true">
+              <path d="M0 7h20M14 1l6 6-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          )}
+        </div>
+      ))}
+    </div>
+
+    <div class="rl-footnote">
+      <p>
+        <strong>Branches the pipeline records, not raises:</strong>
+        <code class="lp-code">policy → escalate</code>
+        <code class="lp-code">budget → over-cap</code>
+        <code class="lp-code">adapter → release reservation</code>
+        <code class="lp-code">audit-commit → on-disk retry queue</code>.
+        Each branch lands on the ledger with the right authorization_result.
+      </p>
+    </div>
+
+    <!--
+      Diagram intent: full MCP request lifecycle —
+      seven boxes left-to-right (Authenticate → Validate → Idempotency → Policy → Budget → Execute → Audit)
+      with side branches labelled at each fork. Overlay file pointers
+      (mcp_auth.py, mcp/pipeline.py, idempotency.py, mcp/policy.py,
+      budget_service.py, adapter, mcp/audit.py · callback_client.py).
+    -->
+  </div>
+</section>
+
+<style>
+  .rl-rail {
+    margin-top: 2rem;
+    display: grid; gap: 12px;
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+  @media (min-width: 700px) {
+    .rl-rail {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  @media (min-width: 1100px) {
+    .rl-rail {
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+  }
+
+  .rl-cell {
+    display: flex; align-items: center; gap: 6px;
+    min-width: 0;
+  }
+  .rl-cell > .rl-card { flex: 1; }
+  .rl-arrow {
+    color: var(--lp-faint); flex-shrink: 0;
+    display: none;
+  }
+  @media (min-width: 1100px) {
+    .rl-arrow { display: block; }
+  }
+
+  .rl-card {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius); padding: 14px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+    height: 100%;
+  }
+  .rl-n {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: var(--lp-accent-soft); color: var(--lp-accent-strong);
+    border: 1px solid var(--lp-accent-border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; font-family: var(--lp-font-mono);
+  }
+  .rl-t { font-size: 13px; font-weight: 600; color: var(--lp-heading); margin: 0; }
+  .rl-d { font-size: 11.5px; color: var(--lp-text); line-height: 1.5; margin: 0; }
+  .rl-ref {
+    margin-top: auto; font-family: var(--lp-font-mono); font-size: 10px;
+    color: var(--lp-subtle); background: var(--lp-bg);
+    border: 1px solid var(--lp-border-soft); border-radius: 4px;
+    padding: 2px 6px; align-self: flex-start;
+    word-break: break-word;
+  }
+
+  .rl-footnote {
+    margin-top: 1.75rem;
+    background: var(--lp-bg-sunken);
+    border: 1px solid var(--lp-border-soft);
+    border-radius: var(--lp-radius-lg);
+    padding: 14px 18px;
+  }
+  .rl-footnote p {
+    font-size: 12.5px; line-height: 1.65; color: var(--lp-text); margin: 0;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .rl-footnote strong { color: var(--lp-heading); font-weight: 600; }
+</style>

@@ -1,0 +1,38 @@
+---
+interface Props {
+  value: string;
+  label: string;
+  ref?: string;
+}
+const { value, label, ref } = Astro.props;
+---
+
+<div class="stat">
+  <p class="stat-v">{value}</p>
+  <p class="stat-l">{label}</p>
+  {ref && <code class="stat-r">{ref}</code>}
+</div>
+
+<style>
+  .stat {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 12px 16px;
+    border-left: 1px solid var(--lp-border);
+  }
+  .stat:first-of-type { border-left: 0; }
+  .stat-v {
+    font-family: var(--lp-font-serif);
+    font-size: clamp(1.4rem, 3vw, 1.75rem);
+    color: var(--lp-heading); margin: 0; letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+  .stat-l {
+    font-size: 11px; color: var(--lp-subtle);
+    text-transform: uppercase; letter-spacing: 0.08em;
+    margin: 0;
+  }
+  .stat-r {
+    font-family: var(--lp-font-mono); font-size: 10px;
+    color: var(--lp-subtle); margin-top: 4px;
+  }
+</style>

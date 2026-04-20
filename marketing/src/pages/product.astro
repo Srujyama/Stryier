@@ -1,0 +1,76 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import ControlPlaneOverview from '../components/sections/ControlPlaneOverview.astro';
+import PipelineDiagram from '../components/sections/PipelineDiagram.astro';
+import RequestLifecycle from '../components/sections/RequestLifecycle.astro';
+import GovernanceGuarantees from '../components/sections/GovernanceGuarantees.astro';
+import ToolNamespaces from '../components/sections/ToolNamespaces.astro';
+import IntegrationsSurface from '../components/sections/IntegrationsSurface.astro';
+import ApprovalFlow from '../components/sections/ApprovalFlow.astro';
+import BudgetControls from '../components/sections/BudgetControls.astro';
+import CodeSample from '../components/sections/CodeSample.astro';
+import ArchitectureMap from '../components/sections/ArchitectureMap.astro';
+import ArchitectureExplainer from '../components/sections/ArchitectureExplainer.astro';
+import RoadmapBoundary from '../components/sections/RoadmapBoundary.astro';
+import CalloutBanner from '../components/ui/CalloutBanner.astro';
+import DualCta from '../components/sections/DualCta.astro';
+import { meta, hero, cta } from '../content/product';
+---
+
+<Base title={meta.title} description={meta.description} canonical="/product">
+  <PageHero
+    tag={hero.tag}
+    headline={hero.headline}
+    headlineAccent={hero.headlineAccent}
+    sub={hero.sub}
+  />
+
+  <ControlPlaneOverview />
+  <PipelineDiagram />
+
+  <CalloutBanner tone="info" title="The pipeline is the only path to an adapter.">
+    <p>
+      Every <code>tools/call</code> lands in <code>backend/mcp/pipeline.py::run</code>.
+      Tools cannot bypass it — that guarantee is what makes validation, redaction,
+      budgeting, and auditing structurally true instead of operationally
+      aspirational. Adding a new tool means registering it with the registry and
+      conforming to the contract; there is no back door to register a
+      pipeline-bypass.
+    </p>
+  </CalloutBanner>
+
+  <RequestLifecycle />
+  <GovernanceGuarantees />
+  <ApprovalFlow />
+  <BudgetControls />
+
+  <ToolNamespaces />
+  <IntegrationsSurface />
+
+  <CodeSample />
+
+  <ArchitectureMap />
+  <ArchitectureExplainer />
+
+  <RoadmapBoundary />
+
+  <CalloutBanner tone="warn" title="Reasoning traces are not shipped yet.">
+    <p>
+      The <code>AgentTrace</code> and <code>ReasoningSpan</code> tables exist
+      (Session 6 scaffolding) but capture points inside <code>pipeline.run</code>
+      are still stubs. The Trace tab in the Run Explorer UI is a placeholder until
+      Phase 3 wires the capture in. We track this as explicitly not-yet-shipped so
+      you do not plan a launch around it.
+    </p>
+  </CalloutBanner>
+
+  <DualCta
+    headline={cta.headline}
+    sub={cta.sub}
+    primaryLabel={cta.primaryCta.label}
+    primaryHref={cta.primaryCta.href}
+    secondaryLabel={cta.secondaryCta.label}
+    secondaryHref={cta.secondaryCta.href}
+  />
+</Base>

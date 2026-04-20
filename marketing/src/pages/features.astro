@@ -1,0 +1,91 @@
+---
+import Base from '../layouts/Base.astro';
+import FeatureRow from '../components/sections/FeatureRow.astro';
+import PlatformCapabilities from '../components/sections/PlatformCapabilities.astro';
+import { meta, hero, features, cta } from '../content/features';
+---
+
+<Base
+  title={meta.title}
+  description={meta.description}
+  canonical="/features"
+>
+  <section class="fp-hero">
+    <p class="h-tag">{hero.tag}</p>
+    <h1 class="fp-title">
+      {hero.headline}<br />
+      <span class="fp-accent">{hero.headlineAccent}</span>
+    </h1>
+    <p class="fp-sub">{hero.sub}</p>
+  </section>
+
+  <section class="fp-rows" aria-label="Feature rows">
+    {features.map((f) => (
+      <FeatureRow
+        id={f.id}
+        title={f.title}
+        desc={f.desc}
+        bullets={f.bullets}
+        code={f.code}
+      />
+    ))}
+  </section>
+
+  <PlatformCapabilities />
+
+  <section class="fp-cta">
+    <h2 class="sec-h">{cta.headline}</h2>
+    <p class="fp-cta-sub">{cta.sub}</p>
+    <div class="fp-cta-row">
+      <a href={cta.primaryCta.href} class="btn-p">
+        {cta.primaryCta.label}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .fp-hero {
+    max-width: 720px; margin: 0 auto;
+    padding: 4rem 1.25rem 2rem; text-align: center;
+  }
+  @media (min-width: 640px) { .fp-hero { padding: 6rem 2rem 2.5rem; } }
+
+  .fp-title {
+    font-family: var(--lp-font-serif);
+    font-size: clamp(1.75rem, 4.5vw, 3rem);
+    font-weight: 400; line-height: 1.15; letter-spacing: -0.025em;
+    color: var(--lp-heading); margin: 0 0 1.2rem;
+  }
+  .fp-accent {
+    font-style: italic;
+    background: linear-gradient(135deg, #3b82f6, #06b6d4 60%, #7c3aed);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .fp-sub {
+    font-size: 14px; line-height: 1.65; color: var(--lp-subtle);
+    max-width: 560px; margin: 0 auto;
+  }
+  @media (min-width: 640px) { .fp-sub { font-size: 15px; } }
+
+  .fp-rows {
+    max-width: 1080px; margin: 0 auto;
+    padding: 1rem 1.25rem 2rem;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  @media (min-width: 640px) { .fp-rows { padding: 2rem 2rem 3rem; } }
+
+  .fp-cta {
+    padding: 4rem 1.25rem; text-align: center;
+    border-top: 1px solid var(--lp-border);
+  }
+  @media (min-width: 640px) { .fp-cta { padding: 5rem 2rem; } }
+  .fp-cta-sub {
+    font-size: 13px; color: var(--lp-subtle); line-height: 1.65;
+    max-width: 520px; margin: 0 auto 1.5rem;
+  }
+  .fp-cta-row { display: flex; justify-content: center; }
+</style>

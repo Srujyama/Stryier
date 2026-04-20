@@ -1,0 +1,83 @@
+---
+import { architecture } from '../../content/product';
+import SectionHead from '../ui/SectionHead.astro';
+---
+
+<!--
+  Diagram: architecture map.
+  --------------------------
+  Five vertical columns labeled Ingress / Decision / Enforcement / Execution / Record.
+  Each column contains three "tiles" (one per entry in the group). Arrows flow
+  left-to-right between columns showing the default path; dashed back-arrows show:
+    - Decision → Ingress (rejected payloads / 401s)
+    - Enforcement → Decision (escalation resume)
+    - Record → Execution (callback fires, HMAC-signed, after audit write)
+  Reference: backend/mcp/pipeline.py::run.
+-->
+
+<section class="am">
+  <SectionHead
+    eyebrow="ARCHITECTURE"
+    title="Five layers you can point at"
+    sub="A mental model for the control plane. Each tile cites the file that implements it — nothing here is a slide. If a layer disappears, the pipeline fails to boot."
+  />
+
+  <div class="am-grid">
+    {architecture.map((col) => (
+      <div class="am-col">
+        <div class="am-col-h">{col.group}</div>
+        <div class="am-col-body">
+          {col.tiles.map((tile) => (
+            <article class="am-tile">
+              <h3 class="am-tt">{tile.t}</h3>
+              <p class="am-td">{tile.d}</p>
+              <code class="am-tref">{tile.ref}</code>
+            </article>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .am { max-width: 1200px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .am { padding: 3rem 2rem 4rem; } }
+
+  .am-grid {
+    display: grid; grid-template-columns: 1fr; gap: 16px;
+  }
+  @media (min-width: 720px) { .am-grid { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1100px) { .am-grid { grid-template-columns: repeat(5, 1fr); gap: 12px; } }
+
+  .am-col {
+    display: flex; flex-direction: column; gap: 10px;
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: 12px; padding: 14px;
+  }
+  .am-col-h {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.12em;
+    color: var(--lp-accent); font-weight: 700;
+  }
+  .am-col-body { display: flex; flex-direction: column; gap: 8px; }
+
+  .am-tile {
+    border: 1px solid var(--lp-border); border-radius: 8px;
+    padding: 10px 11px; background: var(--lp-bg);
+    display: flex; flex-direction: column; gap: 5px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .am-tile:hover { border-color: var(--lp-accent-border); transform: translateY(-1px); }
+
+  .am-tt {
+    font-size: 12.5px; font-weight: 600; color: var(--lp-heading); margin: 0;
+  }
+  .am-td {
+    font-size: 11px; color: var(--lp-text); line-height: 1.5; margin: 0;
+  }
+  .am-tref {
+    font-family: var(--lp-font-mono); font-size: 10px;
+    color: var(--lp-subtle); word-break: break-word;
+  }
+</style>

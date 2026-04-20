@@ -1,0 +1,35 @@
+---
+interface Props {
+  eyebrow?: string;
+  title: string;
+  sub?: string;
+  align?: 'center' | 'left';
+}
+const { eyebrow, title, sub, align = 'center' } = Astro.props;
+---
+
+<header class:list={['sh', `sh-${align}`]}>
+  {eyebrow && <p class="sh-eyebrow">{eyebrow}</p>}
+  <h2 class="sec-h sh-title">{title}</h2>
+  {sub && <p class="sh-sub">{sub}</p>}
+</header>
+
+<style>
+  .sh { margin: 0 auto 2rem; max-width: 680px; }
+  .sh-center { text-align: center; }
+  .sh-left { text-align: left; margin-left: 0; }
+
+  .sh-eyebrow {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--lp-accent); font-weight: 600;
+    margin: 0 0 10px;
+  }
+
+  .sh-title { margin: 0; }
+
+  .sh-sub {
+    font-size: 13px; line-height: 1.65; color: var(--lp-subtle);
+    max-width: 560px; margin: 0.9rem auto 0;
+  }
+  .sh-left .sh-sub { margin-left: 0; }
+</style>

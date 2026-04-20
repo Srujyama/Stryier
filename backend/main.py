@@ -95,8 +95,15 @@ from seed import seed_templates
 
 logger = logging.getLogger(__name__)
 
-# Static files directory — built React app
+# Static files directory — built React app (SPA for the authed surface)
 STATIC_DIR = Path(__file__).parent.parent / "dist"
+
+# Marketing static output — Astro build under /marketing/dist. Populated
+# by `cd marketing && npm run build`. The SPA fallback resolves marketing
+# first: if a path has a prerendered Astro page we serve it, otherwise we
+# fall through to the React SPA. Missing directory is fine — dev
+# environments may not have built Astro yet.
+MARKETING_DIR = Path(__file__).parent.parent / "marketing" / "dist"
 
 
 async def _approval_expiry_loop():
@@ -617,6 +624,37 @@ if STATIC_DIR.exists():
         # Block hidden files/dirs (starting with .)
         if any(part.startswith(".") for part in full_path.split("/")):
             return JSONResponse({"error": "not found"}, status_code=404)
+
+        # Serve marketing (Astro) output first. Two shapes to check:
+        #   /foo      → marketing/dist/foo/index.html   (Astro folder output)
+        #   /foo.ext  → marketing/dist/foo.ext          (assets, robots, etc.)
+        # Root /      → marketing/dist/index.html
+        # If any of these exist the marketing site owns the path. If none
+        # do, we fall through to the React SPA below — that's how /features,
+        # /pricing, /dashboard, etc. keep working while the A2 migration
+        # ports pages one at a time.
+        if MARKETING_DIR.exists():
+            normalized = full_path.strip("/")
+            marketing_candidates = []
+            if not normalized:
+                marketing_candidates.append(MARKETING_DIR / "index.html")
+            else:
+                marketing_candidates.append(MARKETING_DIR / normalized / "index.html")
+                marketing_candidates.append(MARKETING_DIR / normalized)
+            for candidate in marketing_candidates:
+                try:
+                    if candidate.is_file() and MARKETING_DIR in candidate.resolve().parents:
+                        # index.html goes out no-cache so copy tweaks land on refresh;
+                        # everything else (hashed assets) gets the immutable header.
+                        headers = (
+                            {"Cache-Control": "no-cache"}
+                            if candidate.name == "index.html"
+                            else {"Cache-Control": "public, max-age=31536000, immutable"}
+                        )
+                        return FileResponse(str(candidate), headers=headers)
+                except (OSError, ValueError):
+                    # resolve() can raise on symlink loops; treat as miss.
+                    continue
 
         # Serve actual static files from dist/
         file_path = STATIC_DIR / full_path

@@ -1,0 +1,59 @@
+---
+import SectionHead from '../ui/SectionHead.astro';
+import IconTile from '../ui/IconTile.astro';
+import { callerSurfaces } from '../../content/integrations';
+
+type Glyph = 'agent' | 'flow' | 'tool' | 'cube';
+type Tone = 'accent' | 'violet' | 'cyan' | 'amber';
+---
+
+<section class="cs sec surface-sunken">
+  <div class="container">
+    <SectionHead
+      eyebrow="How callers connect"
+      title="Four shapes of caller, one contract."
+      sub="The pipeline doesn't know who is calling. It checks the bearer, validates the schema, claims the idempotency slot, and runs. Pick the caller shape that fits your stack."
+    />
+
+    <div class="cs-grid">
+      {callerSurfaces.map((c) => (
+        <article class="cs-card">
+          <IconTile glyph={c.glyph as Glyph} tone={c.tone as Tone} size={26} />
+          <h3 class="cs-t">{c.t}</h3>
+          <p class="cs-d">{c.d}</p>
+          <ul class="cs-list">
+            {c.examples.map((ex) => <li>{ex}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .cs-grid {
+    display: grid; gap: 14px; margin-top: 2rem;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 720px) { .cs-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1100px) { .cs-grid { grid-template-columns: repeat(4, 1fr); } }
+
+  .cs-card {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 1.25rem 1.25rem 1.1rem;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .cs-t { margin: 0; font-family: var(--lp-font-serif); font-size: 17px; font-weight: 400; color: var(--lp-heading); }
+  .cs-d { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--lp-text); }
+  .cs-list {
+    list-style: none; padding: 0; margin: auto 0 0; display: flex; flex-wrap: wrap; gap: 5px;
+  }
+  .cs-list li {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    padding: 3px 8px; border-radius: 999px;
+    background: var(--lp-bg); border: 1px solid var(--lp-border-soft);
+    color: var(--lp-text);
+  }
+</style>

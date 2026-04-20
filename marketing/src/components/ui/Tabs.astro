@@ -1,0 +1,91 @@
+---
+interface Tab {
+  id: string;
+  label: string;
+}
+interface Props {
+  id: string;
+  tabs: Tab[];
+  /** Index of the tab opened by default. */
+  initial?: number;
+}
+
+const { id, tabs, initial = 0 } = Astro.props;
+---
+
+<div class="tabs" data-tabs id={id}>
+  <div class="tabs-bar" role="tablist" aria-label="Tabs">
+    {tabs.map((t, i) => (
+      <button
+        type="button"
+        role="tab"
+        id={`${id}-tab-${t.id}`}
+        aria-controls={`${id}-panel-${t.id}`}
+        aria-selected={i === initial ? 'true' : 'false'}
+        data-tab-target={t.id}
+        class:list={['tabs-btn', { 'tabs-btn-active': i === initial }]}
+      >
+        {t.label}
+      </button>
+    ))}
+  </div>
+  <div class="tabs-panels">
+    <slot />
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((root) => {
+    const buttons = root.querySelectorAll<HTMLButtonElement>('.tabs-btn');
+    const panels = root.querySelectorAll<HTMLElement>('[data-tab-panel]');
+
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tabTarget!;
+        buttons.forEach((b) => {
+          const active = b.dataset.tabTarget === target;
+          b.classList.toggle('tabs-btn-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.tabPanel !== target;
+        });
+      });
+    });
+  });
+</script>
+
+<style>
+  .tabs {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    overflow: hidden;
+  }
+  .tabs-bar {
+    display: flex; gap: 0;
+    border-bottom: 1px solid var(--lp-border);
+    background: var(--lp-bg-sunken);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tabs-btn {
+    background: transparent; border: 0;
+    padding: 12px 18px;
+    font-family: var(--lp-font-mono); font-size: 12px;
+    color: var(--lp-subtle); white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: color var(--lp-dur) var(--lp-ease-soft),
+                border-color var(--lp-dur) var(--lp-ease-soft);
+  }
+  .tabs-btn:hover { color: var(--lp-heading); }
+  .tabs-btn-active {
+    color: var(--lp-heading);
+    border-bottom-color: var(--lp-accent);
+    background: var(--lp-card-bg);
+  }
+  .tabs-panels {
+    padding: 1.25rem;
+  }
+  .tabs-panels :global([data-tab-panel][hidden]) { display: none; }
+</style>

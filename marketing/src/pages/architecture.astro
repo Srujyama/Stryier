@@ -1,0 +1,47 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import ControlPlaneOverview from '../components/sections/ControlPlaneOverview.astro';
+import RequestLifecycle from '../components/sections/RequestLifecycle.astro';
+import ArchitectureDeep from '../components/sections/ArchitectureDeep.astro';
+import DataStores from '../components/sections/DataStores.astro';
+import FailureModes from '../components/sections/FailureModes.astro';
+import CrossCutting from '../components/sections/CrossCutting.astro';
+import DualCta from '../components/sections/DualCta.astro';
+import CalloutBanner from '../components/ui/CalloutBanner.astro';
+import { meta, hero, cta } from '../content/architecture';
+---
+
+<Base title={meta.title} description={meta.description} canonical="/architecture">
+  <PageHero
+    tag={hero.tag}
+    headline={hero.headline}
+    headlineAccent={hero.headlineAccent}
+    sub={hero.sub}
+  />
+
+  <ControlPlaneOverview />
+  <RequestLifecycle />
+  <ArchitectureDeep />
+  <DataStores />
+  <FailureModes />
+  <CrossCutting />
+
+  <CalloutBanner tone="info" title="The diagrams are intentionally code-shaped.">
+    <p>
+      This page doesn't have hero illustrations. It has tile grids with file
+      pointers because the architecture is the files — the pictures would just
+      be a second source of truth to drift. Each phase above is a section of
+      <code>backend/mcp/pipeline.py::run</code>.
+    </p>
+  </CalloutBanner>
+
+  <DualCta
+    headline={cta.headline}
+    sub={cta.sub}
+    primaryLabel={cta.primaryCta.label}
+    primaryHref={cta.primaryCta.href}
+    secondaryLabel={cta.secondaryCta.label}
+    secondaryHref={cta.secondaryCta.href}
+  />
+</Base>

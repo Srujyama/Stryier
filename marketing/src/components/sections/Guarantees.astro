@@ -1,0 +1,82 @@
+---
+import { guarantees } from '../../content/landing';
+---
+
+<section class="gtx">
+  <h2 class="sec-h">Five guarantees, grounded in code</h2>
+  <p class="gtx-sub">
+    Each one cites the module it comes from. If it's not in the codebase,
+    it's not on this list.
+  </p>
+
+  <div class="gtx-grid">
+    {guarantees.map((g) => (
+      <article class="gtx-card">
+        <h3 class="gtx-t">{g.title}</h3>
+        <p class="gtx-summary">{g.summary}</p>
+        <ul class="gtx-bullets">
+          {g.bullets.map((b) => (
+            <li>
+              <svg
+                width="10" height="10" viewBox="0 0 24 24" fill="none"
+                aria-hidden="true" class="gtx-ck"
+              >
+                <path
+                  d="M20 6L9 17l-5-5"
+                  stroke="currentColor" stroke-width="3"
+                  stroke-linecap="round" stroke-linejoin="round"
+                />
+              </svg>
+              <span>{b}</span>
+            </li>
+          ))}
+        </ul>
+        <code class="gtx-code">{g.code}</code>
+      </article>
+    ))}
+  </div>
+</section>
+
+<style>
+  .gtx { max-width: 1080px; margin: 0 auto; padding: 3rem 1.25rem; }
+  @media (min-width: 640px) { .gtx { padding: 4rem 2rem; } }
+
+  .gtx-sub {
+    text-align: center; font-size: 13px; line-height: 1.65;
+    color: var(--lp-subtle); max-width: 520px; margin: 0 auto 2rem;
+  }
+
+  .gtx-grid {
+    display: grid; grid-template-columns: 1fr; gap: 12px;
+  }
+  @media (min-width: 800px) { .gtx-grid { grid-template-columns: 1fr 1fr; } }
+
+  .gtx-card {
+    background: var(--lp-card-bg); border: 1px solid var(--lp-border);
+    border-radius: 10px; padding: 1.5rem 1.5rem 1.25rem;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .gtx-t {
+    font-family: var(--lp-font-serif); font-weight: 400;
+    font-size: 20px; line-height: 1.2; color: var(--lp-heading); margin: 0;
+  }
+  .gtx-summary {
+    font-size: 13px; color: var(--lp-text); line-height: 1.55; margin: 0;
+  }
+  .gtx-bullets {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .gtx-bullets li {
+    display: flex; gap: 8px; align-items: flex-start;
+    font-size: 12px; color: var(--lp-text); line-height: 1.5;
+  }
+  .gtx-ck { color: var(--lp-ok); margin-top: 4px; flex-shrink: 0; }
+  .gtx-code {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); background: var(--lp-bg);
+    border: 1px solid var(--lp-border); border-radius: 4px;
+    padding: 4px 8px; align-self: flex-start;
+    word-break: break-word;
+  }
+</style>

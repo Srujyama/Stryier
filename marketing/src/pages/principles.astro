@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import PrinciplesSection from '../components/sections/Principles.astro';
+import RoadmapBoundary from '../components/sections/RoadmapBoundary.astro';
+import WhatWeDontClaim from '../components/sections/WhatWeDontClaim.astro';
+import DualCta from '../components/sections/DualCta.astro';
+import CalloutBanner from '../components/ui/CalloutBanner.astro';
+---
+
+<Base
+  title="Principles — Stryda"
+  description="Six rules that gate every shipped change. Each is enforced by code review and tied to a specific file in the backend."
+  canonical="/principles"
+>
+  <PageHero
+    tag="Principles"
+    headline="Six rules,"
+    headlineAccent="enforced by code review."
+    sub="A principles page is a place to argue with — not a vibes board. Each principle below is paired with the file or contract that makes it concrete."
+  />
+
+  <CalloutBanner tone="info" title="Principles are subordinate to code.">
+    <p>
+      A principle that contradicts the codebase is a bug — either in the code
+      or in the principle. The version of these rules below matches what
+      <code>main</code> enforces today; if you find a divergence, file it.
+    </p>
+  </CalloutBanner>
+
+  <PrinciplesSection />
+  <RoadmapBoundary />
+  <WhatWeDontClaim />
+
+  <DualCta
+    headline="If a principle here doesn't match the code, file it."
+    sub="The point of a principles page is to be falsifiable. We'll either fix the code or rewrite the principle — whichever way the code review goes."
+    primaryLabel="Read the architecture"
+    primaryHref="/architecture"
+    secondaryLabel="Open onboarding"
+    secondaryHref="/onboarding"
+  />
+</Base>
