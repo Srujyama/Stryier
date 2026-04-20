@@ -1,0 +1,394 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import Callout from '../../components/docs/Callout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+
+const toc = [
+  ['how-it-works', 'How it works'],
+  ['mcp-clients', 'MCP clients (Claude Desktop, Cursor, custom)'],
+  ['zapier', 'Zapier'],
+  ['n8n', 'n8n'],
+  ['make', 'Make'],
+  ['elevenlabs', 'ElevenLabs'],
+  ['gumloop', 'Gumloop'],
+  ['what-gets-logged', 'What gets logged'],
+];
+---
+
+<DocsLayout
+  title="Stryda Docs — Platform Integration Guides"
+  description="Connect Claude Desktop, Cursor, Zapier, n8n, Make, ElevenLabs, and Gumloop to Stryda — via MCP or a single webhook."
+  canonical="/platforms"
+>
+  <header>
+    <h1>Platform Integration Guides</h1>
+    <p class="lede">
+      Two ways in: connect an MCP client directly to <code>/api/mcp</code>, or drop a single
+      webhook URL into any automation tool. Either path runs through the same pipeline and
+      produces the same audit record.
+    </p>
+  </header>
+
+  <nav class="platforms-toc" aria-label="On this page">
+    <p class="toc-label">On this page</p>
+    <ul>
+      {toc.map(([id, label]) => (
+        <li><a href={`#${id}`}>{label}</a></li>
+      ))}
+    </ul>
+  </nav>
+
+  <section id="how-it-works">
+    <h2>How it works</h2>
+    <p>
+      Stryda is a control plane. Your platform calls Stryda — not the other way around — and
+      Stryda returns an <strong>authorized / escalated / denied</strong> decision in under 100 ms.
+      Your automation reads the response and either continues or stops.
+    </p>
+    <Callout type="info" title="Pick the path that fits your client">
+      <strong>MCP clients</strong> (Claude Desktop, Cursor, custom Python/TS agents) connect to
+      a single endpoint at <code>/api/mcp</code> and get the full namespaced tool catalog
+      (<code>comms.*</code>, <code>payments.*</code>, <code>crm.*</code>, <code>workflow.*</code>).
+      <br /><br />
+      <strong>Automation platforms</strong> (Zapier, n8n, Make, Gumloop, ElevenLabs) stay on the
+      webhook path — one POST per consequential step, governance decision back in the response.
+    </Callout>
+  </section>
+
+  <section id="mcp-clients">
+    <h2>MCP clients</h2>
+    <p>
+      One hosted MCP server exposes every tool. A user running Claude Desktop + Cursor + a
+      custom agent connects all three to the same URL and gets the same policy enforcement on
+      every call. No per-SaaS MCP to set up, no pasted platform API keys.
+    </p>
+
+    <h3>Claude Desktop</h3>
+    <p>
+      Add the server to <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>:
+    </p>
+    <CodeBlock
+      language="json"
+      title="claude_desktop_config.json"
+      code={`{
+  "mcpServers": {
+    "stryda": {
+      "url": "https://mcp.stryda.ai/api/mcp",
+      "headers": { "Authorization": "Bearer whsec_YOUR_TOKEN" }
+    }
+  }
+}`}
+    />
+    <p>
+      Generate the bearer token in <strong>Settings → MCP Clients</strong>. Claude Desktop
+      discovers the namespaced tool catalog on startup; every tool call runs through the
+      validate → policy → approval → adapter → audit pipeline.
+    </p>
+
+    <h3>Cursor</h3>
+    <p>
+      Same JSON shape; add to <code>.cursor/mcp.json</code> or paste into the Cursor settings UI.
+    </p>
+    <CodeBlock
+      language="json"
+      title=".cursor/mcp.json"
+      code={`{
+  "mcpServers": {
+    "stryda": {
+      "url": "https://mcp.stryda.ai/api/mcp",
+      "headers": { "Authorization": "Bearer whsec_YOUR_TOKEN" }
+    }
+  }
+}`}
+    />
+
+    <h3>Custom client (JSON-RPC over HTTP)</h3>
+    <p>
+      Stryda speaks MCP Streamable HTTP (JSON-RPC 2.0). Any HTTP client can call it directly:
+    </p>
+    <CodeBlock
+      language="bash"
+      title="curl"
+      code={`curl -sS -X POST https://mcp.stryda.ai/api/mcp \\
+  -H "Authorization: Bearer whsec_YOUR_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "comms.send_slack_message",
+      "arguments": { "channel": "#general", "text": "hello from my agent" }
+    }
+  }'`}
+    />
+    <Callout type="tip" title="Tool namespaces">
+      The catalog is namespaced by surface: <code>comms.*</code>, <code>payments.*</code>,
+      <code>crm.*</code>, <code>workflow.*</code>. Legacy <code>stryda_*</code> tool names have
+      been removed — clients that hardcode the old names get <code>-32601 Tool not found</code>.
+    </Callout>
+  </section>
+
+  <section id="zapier">
+    <h2>Zapier</h2>
+    <p>
+      Zapier ships two products — linear <strong>Zaps</strong> and autonomous
+      <strong>Zapier Agents</strong>. Stryda governs both via the webhook path.
+    </p>
+
+    <h3>Governing Zaps</h3>
+    <ol>
+      <li>Open <strong>Platforms</strong> in the dashboard, pick Zapier, copy the webhook URL.</li>
+      <li>In the Zap, add a <strong>Webhooks by Zapier → POST</strong> step before the step you want to govern.</li>
+      <li>URL: your Stryda webhook URL. Payload Type: JSON.</li>
+    </ol>
+    <CodeBlock
+      language="json"
+      title="Zapier webhook body"
+      code={`{
+  "agent_id": "{{zap_id}}",
+  "action_type": "email_send",
+  "action_detail": {
+    "to": "{{email}}",
+    "subject": "{{subject}}"
+  },
+  "cost_estimate": 0.01,
+  "source_platform": "zapier"
+}`}
+    />
+    <ol start={4}>
+      <li>Add a <strong>Filter</strong> step: <code>result</code> exactly matches <code>authorized</code>.</li>
+      <li>Your consequential action lives on the authorized side of the filter — it only runs if Stryda approved.</li>
+    </ol>
+
+    <h3>Governing Zapier Agents</h3>
+    <p>
+      Zapier Agents are autonomous — they reason and pick tools dynamically. Integrate by adding
+      Stryda as a tool the agent calls before consequential actions. The agent sends its intent,
+      Stryda returns a decision, the agent respects it.
+    </p>
+
+    <h3>Auto-discover Zaps (optional)</h3>
+    <p>
+      Add your Zapier API key during onboarding and Stryda calls <code>api.zapier.com/v2/zaps</code>
+      to enumerate your Zaps. Without it, add the webhook step to each Zap by hand — the
+      enforcement is identical.
+    </p>
+  </section>
+
+  <section id="n8n">
+    <h2>n8n</h2>
+    <p>
+      n8n is the deepest webhook integration. The HTTP Request node supports full governance
+      checks with pause-and-resume escalation callbacks.
+    </p>
+    <ol>
+      <li>Copy your n8n webhook URL from <strong>Platforms</strong>.</li>
+      <li>Add an <strong>HTTP Request</strong> node before any AI action.</li>
+      <li>Method: POST. URL: the webhook. Body Content Type: JSON.</li>
+    </ol>
+    <CodeBlock
+      language="json"
+      title="n8n HTTP Request body"
+      code={`{
+  "agent_id": "={{ $workflow.id }}",
+  "action_type": "api_call",
+  "action_detail": {
+    "workflow_name": "={{ $workflow.name }}",
+    "node_name": "={{ $node.name }}",
+    "operation": "={{ $json.operation }}"
+  },
+  "cost_estimate": 0.01,
+  "source_platform": "n8n"
+}`}
+    />
+    <ol start={4}>
+      <li>Add an <strong>IF</strong> node after the HTTP Request. Condition: <code>{'{{ $json.result }}'}</code> equals <code>authorized</code>.</li>
+      <li>True branch: the AI action. False branch: notification or stop.</li>
+    </ol>
+
+    <h3>Alternative: Function node</h3>
+    <CodeBlock
+      language="javascript"
+      title="n8n Function node"
+      code={`const response = await $http.request({
+  method: 'POST',
+  url: 'YOUR_WEBHOOK_URL',
+  headers: { 'X-Webhook-Secret': 'YOUR_SECRET' },
+  body: {
+    agent_id: $workflow.id,
+    action_type: 'api_call',
+    action_detail: { node: $node.name },
+    cost_estimate: 0.01,
+    source_platform: 'n8n',
+  },
+});
+
+if (response.result !== 'authorized') {
+  throw new Error(\`Blocked by Stryda: \${response.reason}\`);
+}
+return [{ json: response }];`}
+    />
+  </section>
+
+  <section id="make">
+    <h2>Make</h2>
+    <ol>
+      <li>Copy your Make webhook URL (region-specific) from <strong>Platforms</strong>.</li>
+      <li>Add an <strong>HTTP → Make a request</strong> module before your AI action module.</li>
+      <li>Method: POST. Body type: Raw. Content type: JSON.</li>
+    </ol>
+    <CodeBlock
+      language="json"
+      title="Make HTTP module body"
+      code={`{
+  "agent_id": "{{scenario_id}}",
+  "action_type": "api_call",
+  "action_detail": {
+    "module": "{{module_name}}",
+    "operation": "{{operation}}",
+    "target": "{{target_app}}"
+  },
+  "cost_estimate": 0.01,
+  "source_platform": "make"
+}`}
+    />
+    <ol start={4}>
+      <li>Add a <strong>Router</strong> after the HTTP module.</li>
+      <li>Authorized route: filter <code>{'{{3.data.result}}'}</code> equals <code>authorized</code>. Connect to the AI action.</li>
+      <li>Blocked route: filter where result is not authorized. Connect to notification or stop.</li>
+    </ol>
+  </section>
+
+  <section id="elevenlabs">
+    <h2>ElevenLabs</h2>
+    <p>
+      Govern voice synthesis and conversational agents. Every TTS generation and agent
+      conversation is logged with character counts and cost.
+    </p>
+    <CodeBlock
+      language="python"
+      title="ElevenLabs pre-check (Python)"
+      code={`import requests, os
+
+# Before calling ElevenLabs TTS
+gov = requests.post(
+    os.environ["STRYDA_WEBHOOK_URL"],
+    json={
+        "agent_id": "my-voice-agent",
+        "action_type": "voice_synthesis",
+        "action_detail": {
+            "voice_id": "21m00Tcm4TlvDq8ikWAM",
+            "voice_name": "Rachel",
+            "text_length": len(text),
+            "model_id": "eleven_multilingual_v2",
+        },
+        "cost_estimate": len(text) * 0.0003,  # ~$0.30 per 1K chars
+        "source_platform": "elevenlabs",
+    },
+).json()
+
+if gov["result"] != "authorized":
+    raise RuntimeError(f"Blocked: {gov['reason']}")
+
+audio = elevenlabs.generate(text=text, voice="Rachel")`}
+    />
+    <h3>Auto-discover with an API key (optional)</h3>
+    <p>With your <code>xi-api-key</code>, Stryda pulls:</p>
+    <ul>
+      <li><strong>Conversational AI agents</strong> via <code>/v1/convai/agents</code> — name, language, voice config.</li>
+      <li><strong>Voices</strong> via <code>/v1/voices</code> — voice ID, category, labels.</li>
+      <li><strong>Usage history</strong> via <code>/v1/history</code> — character counts, voice used, model, timestamps.</li>
+    </ul>
+  </section>
+
+  <section id="gumloop">
+    <h2>Gumloop</h2>
+    <ol>
+      <li>Copy your Gumloop webhook URL from <strong>Platforms</strong>.</li>
+      <li>Add an <strong>HTTP Request</strong> node before any AI action.</li>
+      <li>Method: POST. URL: the webhook. Body (JSON):</li>
+    </ol>
+    <CodeBlock
+      language="json"
+      title="Gumloop HTTP Request body"
+      code={`{
+  "agent_id": "{{flow_id}}",
+  "action_type": "api_call",
+  "action_detail": {
+    "flow_name": "{{flow_name}}",
+    "node": "{{node_name}}",
+    "operation": "{{operation}}"
+  },
+  "cost_estimate": 0.01,
+  "source_platform": "gumloop"
+}`}
+    />
+    <ol start={4}>
+      <li>Add a conditional. Check <code>result</code> equals <code>authorized</code>.</li>
+      <li>Only proceed with the AI action on the authorized branch.</li>
+    </ol>
+  </section>
+
+  <section id="what-gets-logged">
+    <h2>What gets logged</h2>
+    <p>
+      Every MCP tool call and every webhook call produces the same pair of records — one for the
+      ledger (compliance-grade, hash-chained), one for the operational audit log (what the UI
+      queries). Each carries:
+    </p>
+    <table>
+      <thead>
+        <tr><th>Field</th><th>Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Authorization decision</td><td><code>authorized</code>, <code>escalated</code>, or <code>denied</code> — with the specific reason and scope rule that applied.</td></tr>
+        <tr><td>Action detail</td><td>What the agent was trying to do: tool name, arguments, target resource.</td></tr>
+        <tr><td>Cost</td><td>Estimated cost of the action. Used for budget enforcement and spend reporting.</td></tr>
+        <tr><td>Source platform</td><td>Which surface the call came from — an MCP client kind, or one of the webhook platforms.</td></tr>
+        <tr><td>Integrity hash</td><td>SHA-256 of the ledger entry, carrying the prior row's hash. The chain makes deletion detectable.</td></tr>
+        <tr><td>Scope snapshot</td><td>The authorization rules at the exact moment of evaluation. Immutable evidence.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Data is retained per workspace policy and viewable in the
+      <a href="https://stryda.ai/data-explorer">Data Explorer</a>. Export to CSV, JSON, or a
+      framework-specific evidence bundle anytime.
+    </p>
+  </section>
+</DocsLayout>
+
+<style>
+  .platforms-toc {
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius);
+    padding: 14px 16px;
+    margin: 1rem 0 1.5rem;
+    background: var(--lp-card-bg-soft);
+  }
+  .platforms-toc .toc-label {
+    font-family: var(--lp-font-mono);
+    font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--lp-faint);
+    margin: 0 0 8px;
+  }
+  .platforms-toc ul {
+    list-style: none;
+    padding: 0; margin: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  @media (min-width: 640px) {
+    .platforms-toc ul { grid-template-columns: 1fr 1fr; }
+  }
+  .platforms-toc a {
+    font-size: 13px;
+    color: var(--lp-text);
+    text-decoration: none;
+    padding: 3px 0;
+    transition: color var(--lp-dur) var(--lp-ease-soft);
+  }
+  .platforms-toc a:hover { color: var(--lp-heading); }
+</style>
