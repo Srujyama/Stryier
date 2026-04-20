@@ -403,7 +403,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               <DropdownMenuItem onClick={() => navigate('/settings')}>
                 <Settings size={14} /> Settings
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate('/docs')}>
+              <DropdownMenuItem onClick={() => { window.location.href = 'https://docs.stryda.ai'; }}>
                 <HelpCircle size={14} /> Documentation
               </DropdownMenuItem>
               <DropdownMenuSeparator />

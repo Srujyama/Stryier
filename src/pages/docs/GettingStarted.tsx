@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import {
   Blocks,
   UserCheck,
@@ -97,12 +98,12 @@ function Callout({ type = 'info', title, children }: { type?: 'info' | 'tip' | '
 /* ── Data ── */
 
 const quickLinks = [
-  { to: '/docs/workflow-builder', icon: Blocks, title: 'Workflows & Policies', description: 'Visual workflow builder with governance policy enforcement at every step.' },
-  { to: '/docs/human-in-the-loop', icon: UserCheck, title: 'Approval Gates', description: 'Mid-execution human approval with configurable escalation and timeout policies.' },
-  { to: '/docs/cost-control', icon: DollarSign, title: 'Cost Governance', description: 'Per-run, per-agent, and per-team budget controls with automatic enforcement.' },
-  { to: '/docs/api', icon: Code2, title: 'API Reference', description: 'REST API for governance, policies, compliance, and runtime enforcement.' },
-  { to: '/docs/integrations', icon: Plug, title: 'Integrations', description: '5 live integrations (Slack, Gmail, Discord, Sheets, Outlook) with 220+ coming soon across 28 categories.' },
-  { to: '/docs/templates', icon: LayoutTemplate, title: 'Templates', description: 'Pre-built governance policy templates and workflow patterns.' },
+  { to: docsPath('/docs/workflow-builder'), icon: Blocks, title: 'Workflows & Policies', description: 'Visual workflow builder with governance policy enforcement at every step.' },
+  { to: docsPath('/docs/human-in-the-loop'), icon: UserCheck, title: 'Approval Gates', description: 'Mid-execution human approval with configurable escalation and timeout policies.' },
+  { to: docsPath('/docs/cost-control'), icon: DollarSign, title: 'Cost Governance', description: 'Per-run, per-agent, and per-team budget controls with automatic enforcement.' },
+  { to: docsPath('/docs/api'), icon: Code2, title: 'API Reference', description: 'REST API for governance, policies, compliance, and runtime enforcement.' },
+  { to: docsPath('/docs/integrations'), icon: Plug, title: 'Integrations', description: '5 live integrations (Slack, Gmail, Discord, Sheets, Outlook) with 220+ coming soon across 28 categories.' },
+  { to: docsPath('/docs/templates'), icon: LayoutTemplate, title: 'Templates', description: 'Pre-built governance policy templates and workflow patterns.' },
 ];
 
 const products = [
@@ -110,7 +111,7 @@ const products = [
     icon: Blocks,
     name: 'Workflows',
     desc: 'Visual drag-and-drop automation builder with 8 node types. Trigger via API, webhook, or schedule. AI actions, branching, HITL, and PDF output.',
-    to: '/docs/workflow-builder',
+    to: docsPath('/docs/workflow-builder'),
     color: 'text-violet-400',
     bgColor: 'bg-violet-500/10',
   },
@@ -720,7 +721,7 @@ console.log(run.run_id, run.status); // "run_abc123" "running"`}
         <h2 className="text-2xl font-semibold text-foreground">Next Steps</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Link
-            to="/docs/workflow-builder"
+            to={docsPath('/docs/workflow-builder')}
             className="group flex items-center gap-3 p-4 rounded-xl border border-border hover:border-violet-500/30 transition-all"
           >
             <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center">
@@ -733,7 +734,7 @@ console.log(run.run_id, run.status); // "run_abc123" "running"`}
             <ArrowRight size={16} className="text-muted-foreground/30 group-hover:text-violet-400 transition-colors" />
           </Link>
           <Link
-            to="/docs/api"
+            to={docsPath('/docs/api')}
             className="group flex items-center gap-3 p-4 rounded-xl border border-border hover:border-violet-500/30 transition-all"
           >
             <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">

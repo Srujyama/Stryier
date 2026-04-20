@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import {
   ArrowRight,
   ArrowLeft,
@@ -720,14 +721,14 @@ curl -X POST https://api.stryda.ai/v1/secrets \\
       {/* Navigation */}
       <div className="border-t border-border pt-6 flex justify-between items-center">
         <Link
-          to="/docs/api"
+          to={docsPath('/docs/api')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={14} />
           API Reference
         </Link>
         <Link
-          to="/docs/templates"
+          to={docsPath('/docs/templates')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-muted-foreground transition-colors"
         >
           Next: Templates

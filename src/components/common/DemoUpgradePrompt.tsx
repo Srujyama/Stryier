@@ -50,7 +50,7 @@ export default function DemoUpgradePrompt() {
         </ul>
         <div className="flex gap-2">
           <Button asChild size="sm" className="flex-1">
-            <Link to="/login" aria-label="Create free account">Create Free Account <ArrowRight size={12} aria-hidden="true" /></Link>
+            <Link to="/signup" aria-label="Create free account">Create Free Account <ArrowRight size={12} aria-hidden="true" /></Link>
           </Button>
           <Button variant="outline" size="sm" onClick={() => { setVisible(false); setDismissed(true); }} aria-label="Dismiss, remind me later">
             Later

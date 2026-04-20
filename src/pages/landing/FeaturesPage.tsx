@@ -150,7 +150,7 @@ export default function FeaturesPage() {
         <R>
           <h2 className="sec-h">Put Stryda between your agents and the tools they call.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <Link to="/login" className="btn-p" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true" /></Link>
+            <Link to="/signup" className="btn-p" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
         </R>
       </section>

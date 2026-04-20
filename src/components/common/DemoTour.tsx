@@ -302,7 +302,7 @@ export default function DemoTour() {
                 </Button>
               )}
               {isLast && user?.isGuest ? (
-                <Button size="sm" onClick={() => { dismiss(); navigate('/login'); }} aria-label="Sign up free" className="h-7 px-3 text-xs">
+                <Button size="sm" onClick={() => { dismiss(); navigate('/signup'); }} aria-label="Sign up free" className="h-7 px-3 text-xs">
                   Sign up free <ArrowRight size={11} />
                 </Button>
               ) : (

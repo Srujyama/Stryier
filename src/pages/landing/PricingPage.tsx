@@ -1,8 +1,16 @@
 import { useState, useEffect, useRef } from 'react';
 import { Check, Minus, ArrowRight, ChevronDown } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import LandingNav from './LandingNav';
 import Footer from '../../components/common/Footer';
+
+// Stash the post-login destination so PostLoginRedirect (App.tsx) lands the
+// user on /billing after they finish signup — instead of the default
+// /onboarding or /dashboard.
+function startBillingSignup(navigate: (to: string) => void) {
+  try { sessionStorage.setItem('stryda_post_login_intent', '/billing'); } catch { /* ignore */ }
+  navigate('/signup');
+}
 
 function useReveal(t = 0.1) {
   const ref = useRef<HTMLDivElement>(null);
@@ -132,6 +140,7 @@ const FAQ = [
 
 export default function PricingPage() {
   useEffect(() => { document.title = 'Pricing — Stryda'; return () => { document.title = 'Stryda — AI Agent Accountability Platform'; }; }, []);
+  const navigate = useNavigate();
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [annual, setAnnual] = useState(true);
 
@@ -190,9 +199,13 @@ export default function PricingPage() {
                 </div>
                 {annual && <p className="pp-billed">billed annually</p>}
                 <p className="pp-desc">{p.desc}</p>
-                <Link to="/login" className={p.highlight ? 'btn-p pp-cta-btn' : 'btn-g pp-cta-btn'}>
+                <button
+                  type="button"
+                  onClick={() => startBillingSignup(navigate)}
+                  className={p.highlight ? 'btn-p pp-cta-btn' : 'btn-g pp-cta-btn'}
+                >
                   {p.cta}
-                </Link>
+                </button>
                 {p.ctaNote && <p className="pp-cta-note">{p.ctaNote}</p>}
                 <ul className="pp-feat">
                   {p.features.map(f => (
@@ -273,7 +286,9 @@ export default function PricingPage() {
         <R>
           <h2 className="sec-h">EU AI Act enforces August 2, 2026. Start governing today.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <Link to="/login" className="btn-p">Get Started <ArrowRight size={14} /></Link>
+            <button type="button" onClick={() => startBillingSignup(navigate)} className="btn-p">
+              Get Started <ArrowRight size={14} />
+            </button>
           </div>
         </R>
       </section>

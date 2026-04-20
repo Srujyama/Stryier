@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import {
   ArrowLeft,
   Headphones,
@@ -438,14 +439,14 @@ POST /api/v1/templates
       {/* Navigation */}
       <div className="border-t border-border pt-6 flex justify-between items-center">
         <Link
-          to="/docs/integrations"
+          to={docsPath('/docs/integrations')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={14} />
           Integrations
         </Link>
         <Link
-          to="/docs"
+          to={docsPath('/docs')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-muted-foreground transition-colors"
         >
           Back to Introduction

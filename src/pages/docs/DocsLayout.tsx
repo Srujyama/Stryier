@@ -28,6 +28,7 @@ import {
 import clsx from 'clsx';
 import { useState, useEffect } from 'react';
 import { LogoIcon } from '../../components/common/Logo';
+import { docsPath } from '../../lib/docsHost';
 
 interface SidebarItem {
   to: string;
@@ -42,40 +43,43 @@ interface SidebarSection {
   items: SidebarItem[];
 }
 
-const sidebarSections: SidebarSection[] = [
-  {
-    title: 'Getting Started',
-    items: [
-      { to: '/docs', label: 'Introduction', icon: BookOpen, end: true },
-    ],
-  },
-  {
-    title: 'Governance',
-    items: [
-      { to: '/docs/policy-engine', label: 'Policy Engine', icon: Shield },
-      { to: '/docs/ai-registry', label: 'AI System Registry', icon: Layers },
-      { to: '/docs/risk', label: 'Risk Assessment', icon: FileText },
-    ],
-  },
-  {
-    title: 'Compliance',
-    items: [
-      { to: '/docs/compliance', label: 'Compliance Frameworks', icon: Shield },
-    ],
-  },
-  {
-    title: 'Platforms',
-    items: [
-      { to: '/docs/platforms', label: 'Zapier, n8n, Make & More', icon: Plug },
-    ],
-  },
-  {
-    title: 'Reference',
-    items: [
-      { to: '/docs/api', label: 'API Reference', icon: Code2 },
-    ],
-  },
-];
+// Built inside the component so docsPath() is evaluated with window available.
+function buildSidebarSections(): SidebarSection[] {
+  return [
+    {
+      title: 'Getting Started',
+      items: [
+        { to: docsPath('/docs'), label: 'Introduction', icon: BookOpen, end: true },
+      ],
+    },
+    {
+      title: 'Governance',
+      items: [
+        { to: docsPath('/docs/policy-engine'), label: 'Policy Engine', icon: Shield },
+        { to: docsPath('/docs/ai-registry'), label: 'AI System Registry', icon: Layers },
+        { to: docsPath('/docs/risk'), label: 'Risk Assessment', icon: FileText },
+      ],
+    },
+    {
+      title: 'Compliance',
+      items: [
+        { to: docsPath('/docs/compliance'), label: 'Compliance Frameworks', icon: Shield },
+      ],
+    },
+    {
+      title: 'Platforms',
+      items: [
+        { to: docsPath('/docs/platforms'), label: 'Zapier, n8n, Make & More', icon: Plug },
+      ],
+    },
+    {
+      title: 'Reference',
+      items: [
+        { to: docsPath('/docs/api'), label: 'API Reference', icon: Code2 },
+      ],
+    },
+  ];
+}
 
 function SidebarLink({
   to,
@@ -128,6 +132,7 @@ export default function DocsLayout() {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const sidebarSections = buildSidebarSections();
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -266,7 +271,7 @@ export default function DocsLayout() {
           {/* Breadcrumb */}
           <div className="border-b border-border px-4 sm:px-8 py-3">
             <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Link to="/docs" className="hover:text-foreground transition-colors">
+              <Link to={docsPath('/docs')} className="hover:text-foreground transition-colors">
                 Docs
               </Link>
               {breadcrumbLabel !== 'Introduction' && breadcrumbLabel !== 'Docs' && (
