@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import { useState } from 'react';
 import {
   ArrowRight,
@@ -1226,10 +1227,10 @@ console.log(\`Run \${run.run_id} is \${run.status}\`);`} />
 
       {/* ── Navigation ── */}
       <div className="flex items-center justify-between pt-8 border-t border-border">
-        <Link to="/docs/memory" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+        <Link to={docsPath('/docs/memory')} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft size={14} /> Memory
         </Link>
-        <Link to="/docs/integrations" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors group">
+        <Link to={docsPath('/docs/integrations')} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors group">
           Integrations <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
         </Link>
       </div>

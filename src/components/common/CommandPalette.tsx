@@ -35,9 +35,9 @@ const COMMANDS: CommandItem[] = [
   { id: 'register', label: 'Register Agent', description: 'Add new agent', icon: Globe, path: '/agents/new', section: 'Connect', keywords: ['add', 'new', 'agent'] },
   { id: 'settings', label: 'Settings', description: 'User & workspace', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },
   { id: 'billing', label: 'Billing', description: 'Plans & billing', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
-  { id: 'docs', label: 'Documentation', description: 'Getting started & guides', icon: Database, path: '/docs', section: 'Help', keywords: ['help', 'guide', 'docs', 'tutorial'] },
-  { id: 'docs-api', label: 'API Reference', description: 'REST API documentation', icon: Globe, path: '/docs/api', section: 'Help', keywords: ['api', 'rest', 'endpoint'] },
-  { id: 'docs-platforms', label: 'Platform Guides', description: 'Zapier, n8n, Make setup', icon: Plug, path: '/docs/platforms', section: 'Help', keywords: ['zapier', 'n8n', 'make', 'setup'] },
+  { id: 'docs', label: 'Documentation', description: 'Getting started & guides', icon: Database, path: 'https://docs.stryda.ai', section: 'Help', keywords: ['help', 'guide', 'docs', 'tutorial'] },
+  { id: 'docs-api', label: 'API Reference', description: 'REST API documentation', icon: Globe, path: 'https://docs.stryda.ai/api', section: 'Help', keywords: ['api', 'rest', 'endpoint'] },
+  { id: 'docs-platforms', label: 'Platform Guides', description: 'Zapier, n8n, Make setup', icon: Plug, path: 'https://docs.stryda.ai/platforms', section: 'Help', keywords: ['zapier', 'n8n', 'make', 'setup'] },
 ];
 
 export default function CommandPalette() {
@@ -112,7 +112,11 @@ export default function CommandPalette() {
   const handleSelect = useCallback((cmd: CommandItem) => {
     setOpen(false);
     addRecent(cmd.path);
-    navigate(cmd.path);
+    if (/^https?:\/\//i.test(cmd.path)) {
+      window.location.href = cmd.path;
+    } else {
+      navigate(cmd.path);
+    }
   }, [navigate]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

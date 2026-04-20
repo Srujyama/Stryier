@@ -89,7 +89,7 @@ export default function HowItWorksPage() {
         <R>
           <h2 className="sec-h">See governance in action.</h2>
           <div className="h-c" style={{ marginTop: '1.5rem' }}>
-            <Link to="/login" className="btn-p" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true" /></Link>
+            <Link to="/signup" className="btn-p" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
         </R>
       </section>

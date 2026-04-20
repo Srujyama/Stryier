@@ -3,12 +3,13 @@ import { LogoIcon } from '../../components/common/Logo';
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-const links = [
+type NavLinkDef = { to: string; label: string; external?: boolean };
+const links: NavLinkDef[] = [
   { to: '/product', label: 'Product' },
   { to: '/security', label: 'Security' },
   { to: '/governance', label: 'Governance' },
   { to: '/pricing', label: 'Pricing' },
-  { to: '/docs', label: 'Docs' },
+  { to: 'https://docs.stryda.ai', label: 'Docs', external: true },
 ];
 
 export default function LandingNav() {
@@ -46,21 +47,37 @@ export default function LandingNav() {
           </Link>
 
           <div className="hidden md:flex items-center gap-6">
-            {links.map(l => (
-              <Link
-                key={l.to} to={l.to}
-                className="text-[12px] transition-colors duration-200"
-                aria-current={location.pathname === l.to ? 'page' : undefined}
-                style={{
-                  fontFamily: "'JetBrains Mono','Fira Code',monospace",
-                  color: location.pathname === l.to ? 'var(--lp-heading)' : 'var(--lp-text)',
-                }}
-                onMouseEnter={e => { if (location.pathname !== l.to) (e.currentTarget as HTMLElement).style.color = 'var(--lp-heading)'; }}
-                onMouseLeave={e => { if (location.pathname !== l.to) (e.currentTarget as HTMLElement).style.color = 'var(--lp-text)'; }}
-              >
-                {l.label}
-              </Link>
-            ))}
+            {links.map(l => {
+              const isActive = !l.external && location.pathname === l.to;
+              const linkStyle = {
+                fontFamily: "'JetBrains Mono','Fira Code',monospace",
+                color: isActive ? 'var(--lp-heading)' : 'var(--lp-text)',
+              } as const;
+              const onEnter = (e: React.MouseEvent<HTMLElement>) => {
+                if (!isActive) (e.currentTarget as HTMLElement).style.color = 'var(--lp-heading)';
+              };
+              const onLeave = (e: React.MouseEvent<HTMLElement>) => {
+                if (!isActive) (e.currentTarget as HTMLElement).style.color = 'var(--lp-text)';
+              };
+              return l.external ? (
+                <a
+                  key={l.to} href={l.to}
+                  className="text-[12px] transition-colors duration-200"
+                  style={linkStyle} onMouseEnter={onEnter} onMouseLeave={onLeave}
+                >
+                  {l.label}
+                </a>
+              ) : (
+                <Link
+                  key={l.to} to={l.to}
+                  className="text-[12px] transition-colors duration-200"
+                  aria-current={isActive ? 'page' : undefined}
+                  style={linkStyle} onMouseEnter={onEnter} onMouseLeave={onLeave}
+                >
+                  {l.label}
+                </Link>
+              );
+            })}
           </div>
 
           <div className="hidden md:flex items-center gap-3">
@@ -74,7 +91,7 @@ export default function LandingNav() {
               Sign In
             </Link>
             <Link
-              to="/login"
+              to="/signup"
               className="text-[12px] px-4 py-[6px] rounded-md transition-all duration-200"
               style={{
                 fontFamily: "'JetBrains Mono','Fira Code',monospace",
@@ -99,25 +116,37 @@ export default function LandingNav() {
 
         {mobileOpen && (
           <div className="md:hidden px-6 py-4 space-y-1 animate-fade-in" style={{ background: 'var(--lp-nav-bg)', borderTop: '1px solid var(--lp-nav-border)' }}>
-            {links.map(l => (
-              <Link
-                key={l.to} to={l.to}
-                className="block px-4 py-3 text-sm rounded-md transition-colors"
-                style={{
-                  fontFamily: "'JetBrains Mono','Fira Code',monospace",
-                  color: location.pathname === l.to ? 'var(--lp-heading)' : 'var(--lp-text)',
-                  background: location.pathname === l.to ? 'var(--lp-border)' : 'transparent',
-                }}
-                aria-current={location.pathname === l.to ? 'page' : undefined}
-              >
-                {l.label}
-              </Link>
-            ))}
+            {links.map(l => {
+              const isActive = !l.external && location.pathname === l.to;
+              const style = {
+                fontFamily: "'JetBrains Mono','Fira Code',monospace",
+                color: isActive ? 'var(--lp-heading)' : 'var(--lp-text)',
+                background: isActive ? 'var(--lp-border)' : 'transparent',
+              } as const;
+              return l.external ? (
+                <a
+                  key={l.to} href={l.to}
+                  className="block px-4 py-3 text-sm rounded-md transition-colors"
+                  style={style}
+                >
+                  {l.label}
+                </a>
+              ) : (
+                <Link
+                  key={l.to} to={l.to}
+                  className="block px-4 py-3 text-sm rounded-md transition-colors"
+                  style={style}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  {l.label}
+                </Link>
+              );
+            })}
             <div className="pt-3 mt-3 space-y-2" style={{ borderTop: '1px solid var(--lp-nav-border)' }}>
               <Link to="/login" className="block px-4 py-3 text-sm rounded-md transition-colors" style={{ color: 'var(--lp-text)' }}>
                 Sign In
               </Link>
-              <Link to="/login" className="block w-full py-3 rounded-md text-sm text-center transition-colors" style={{ color: '#fff', background: 'var(--lp-heading)' }}>
+              <Link to="/signup" className="block w-full py-3 rounded-md text-sm text-center transition-colors" style={{ color: '#fff', background: 'var(--lp-heading)' }}>
                 Sign Up Free
               </Link>
             </div>

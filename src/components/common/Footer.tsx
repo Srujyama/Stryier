@@ -8,16 +8,16 @@ const footerLinks = [
       { label: 'Features', to: '/features' },
       { label: 'Pricing', to: '/pricing' },
       { label: 'How It Works', to: '/how-it-works' },
-      { label: 'Docs', to: '/docs' },
+      { label: 'Docs', to: 'https://docs.stryda.ai', external: true },
     ],
   },
   {
     title: 'Platform',
     links: [
-      { label: 'Policy Engine', to: '/docs/policy-engine' },
-      { label: 'Compliance', to: '/docs/compliance' },
-      { label: 'AI Registry', to: '/docs/ai-registry' },
-      { label: 'Risk Assessment', to: '/docs/risk' },
+      { label: 'Policy Engine', to: 'https://docs.stryda.ai/policy-engine', external: true },
+      { label: 'Compliance', to: 'https://docs.stryda.ai/compliance', external: true },
+      { label: 'AI Registry', to: 'https://docs.stryda.ai/ai-registry', external: true },
+      { label: 'Risk Assessment', to: 'https://docs.stryda.ai/risk', external: true },
     ],
   },
   {

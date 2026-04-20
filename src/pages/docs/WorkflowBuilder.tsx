@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { docsPath } from '../../lib/docsHost';
 import { useState } from 'react';
 import {
   Zap,
@@ -723,7 +724,7 @@ export default function WorkflowBuilder() {
 
         <Callout type="info">
           For full details on approval flows, notifications, and the approval API, see the{' '}
-          <Link to="/docs/human-in-the-loop" className="text-blue-400 underline underline-offset-2 hover:text-blue-300">
+          <Link to={docsPath('/docs/human-in-the-loop')} className="text-blue-400 underline underline-offset-2 hover:text-blue-300">
             Human-in-the-Loop
           </Link>{' '}
           documentation.
@@ -1102,7 +1103,7 @@ Step 4: Send Notification (id: "notify-1")
         <Callout type="info">
           For the complete endpoint reference including CRUD operations, run status, and node
           configuration, see the{' '}
-          <Link to="/docs/api" className="text-blue-400 underline underline-offset-2 hover:text-blue-300">
+          <Link to={docsPath('/docs/api')} className="text-blue-400 underline underline-offset-2 hover:text-blue-300">
             API Reference
           </Link>.
         </Callout>
@@ -1111,14 +1112,14 @@ Step 4: Send Notification (id: "notify-1")
       {/* ── Navigation ── */}
       <div className="border-t border-border pt-6 flex justify-between items-center">
         <Link
-          to="/docs"
+          to={docsPath('/docs')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={14} />
           Introduction
         </Link>
         <Link
-          to="/docs/human-in-the-loop"
+          to={docsPath('/docs/human-in-the-loop')}
           className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors group"
         >
           Next: Human-in-the-Loop

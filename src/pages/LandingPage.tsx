@@ -127,7 +127,7 @@ export default function LandingPage() {
         </R>
         <R d={140}>
           <div className="h-c">
-            <Link to="/login" className="btn-p" aria-label="Sign up for free">Sign Up Free <ArrowRight size={14} aria-hidden="true"/></Link>
+            <Link to="/signup" className="btn-p" aria-label="Sign up for free">Sign Up Free <ArrowRight size={14} aria-hidden="true"/></Link>
             <Link to="/login" className="btn-g" aria-label="Sign in to your account">Sign In</Link>
           </div>
         </R>
@@ -225,7 +225,7 @@ export default function LandingPage() {
           <h2 className="sec-h">Sit between your agents and the tools they call.</h2>
           <p className="cta-sub">Point your MCP client at Stryda in under ten minutes. Every call from that moment on is authorized, budgeted, and recorded.</p>
           <div className="h-c" style={{marginTop:'1.25rem'}}>
-            <Link to="/login" className="btn-p btn-glow" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true"/></Link>
+            <Link to="/signup" className="btn-p btn-glow" aria-label="Start onboarding">Start onboarding <ArrowRight size={14} aria-hidden="true"/></Link>
           </div>
         </R>
       </section>

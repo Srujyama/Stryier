@@ -2,6 +2,7 @@ import { useEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 import { authedFetch } from './lib/authedFetch';
+import { isDocsHost, DOCS_HOST } from './lib/docsHost';
 import ErrorBoundary from './components/common/ErrorBoundary';
 
 // Eagerly loaded — needed on first paint for every user
@@ -81,11 +82,21 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-// Where to send an authenticated user who just hit a public route. New
-// users (no MCP clients registered yet) go to /onboarding; everyone else
-// to /dashboard. Cached in sessionStorage so we only decide once per tab.
+// Where to send an authenticated user who just hit a public route. Priority:
+//   1. A one-shot intent flag (e.g. "start trial from pricing") stored in
+//      sessionStorage before login — consumed once and cleared.
+//   2. Cached decision from the MCP clients check (/onboarding vs /dashboard).
+//   3. Fresh MCP clients probe → cached for the tab.
 function PostLoginRedirect() {
-  const [dest, setDest] = useState<string | null>(() => sessionStorage.getItem('stryda_post_login_dest'));
+  const [dest, setDest] = useState<string | null>(() => {
+    // Consume one-shot intent (e.g. /billing after signup from pricing).
+    const intent = sessionStorage.getItem('stryda_post_login_intent');
+    if (intent) {
+      sessionStorage.removeItem('stryda_post_login_intent');
+      return intent;
+    }
+    return sessionStorage.getItem('stryda_post_login_dest');
+  });
 
   useEffect(() => {
     if (dest) return;
@@ -138,20 +149,51 @@ function AppInit({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+// Hard redirect for visits to stryda.ai/docs/* — we want a single canonical
+// home for documentation on docs.stryda.ai. Client-side hop is fine: the
+// SPA fallback already serves the React bundle for /docs/*, and the redirect
+// fires before anything below DocsLayout mounts.
+function DocsDomainRedirect() {
+  useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    const suffix = pathname === '/docs' ? '' : pathname.replace(/^\/docs/, '');
+    window.location.replace(`https://${DOCS_HOST}${suffix || '/'}${search}${hash}`);
+  }, []);
+  return <Spinner />;
+}
+
 export default function App() {
+  const docsHost = isDocsHost();
+
   return (
     <ErrorBoundary>
     <BrowserRouter>
       <ScrollToTop />
       <AppInit>
         <Suspense fallback={<Spinner />}>
+          {docsHost ? (
+            // docs.stryda.ai — docs at root, everything else is 404.
+            <Routes>
+              <Route path="/" element={<DocsLayout />}>
+                <Route index element={<GettingStarted />} />
+                <Route path="policy-engine" element={<PolicyEngineDocs />} />
+                <Route path="compliance" element={<ComplianceDocs />} />
+                <Route path="ai-registry" element={<AiRegistryDocs />} />
+                <Route path="risk" element={<RiskDocs />} />
+                <Route path="platforms" element={<PlatformGuides />} />
+                <Route path="api" element={<APIReference />} />
+              </Route>
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          ) : (
           <Routes>
             {/* Public landing pages */}
             <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
             <Route path="/features" element={<PublicRoute><FeaturesPage /></PublicRoute>} />
             <Route path="/how-it-works" element={<PublicRoute><HowItWorksPage /></PublicRoute>} />
             <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
-            <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
+            <Route path="/login" element={<PublicRoute><AuthPage variant="signin" /></PublicRoute>} />
+            <Route path="/signup" element={<PublicRoute><AuthPage variant="signup" /></PublicRoute>} />
             <Route path="/verify" element={<VerifyPage />} />
             <Route path="/verify/:certId" element={<VerifyPage />} />
 
@@ -179,19 +221,13 @@ export default function App() {
               <Route path="data-explorer" element={<DataExplorerPage />} />
             </Route>
 
-            {/* Documentation pages */}
-            <Route path="/docs" element={<DocsLayout />}>
-              <Route index element={<GettingStarted />} />
-              <Route path="policy-engine" element={<PolicyEngineDocs />} />
-              <Route path="compliance" element={<ComplianceDocs />} />
-              <Route path="ai-registry" element={<AiRegistryDocs />} />
-              <Route path="risk" element={<RiskDocs />} />
-              <Route path="platforms" element={<PlatformGuides />} />
-              <Route path="api" element={<APIReference />} />
-            </Route>
+            {/* Legacy /docs/* — send visitors to the docs subdomain. */}
+            <Route path="/docs/*" element={<DocsDomainRedirect />} />
+            <Route path="/docs" element={<DocsDomainRedirect />} />
 
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          )}
         </Suspense>
       </AppInit>
     </BrowserRouter>

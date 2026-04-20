@@ -1,12 +1,26 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
-import { ArrowLeft, Mail, ArrowRight, GitBranch, Shield, DollarSign, Database, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Mail, GitBranch, Shield, DollarSign, Database, Sparkles } from 'lucide-react';
 import { LogoIcon } from '../common/Logo';
 
-export default function AuthPage() {
-  useEffect(() => { document.title = 'Sign In - Stryda'; return () => { document.title = 'Stryda'; }; }, []);
-  const [mode, setMode] = useState<'choice' | 'login' | 'register' | 'forgot'>('choice');
+interface AuthPageProps {
+  // 'signin' = /login (Google sign-in only); 'signup' = /signup (Google sign-up only).
+  // When unset, preserves the legacy combined page used by older links.
+  variant?: 'signin' | 'signup';
+}
+
+export default function AuthPage({ variant }: AuthPageProps = {}) {
+  const isGoogleOnly = variant === 'signin' || variant === 'signup';
+  const isSignup = variant === 'signup';
+  useEffect(() => {
+    const title = isSignup ? 'Sign Up - Stryda' : 'Sign In - Stryda';
+    document.title = title;
+    return () => { document.title = 'Stryda'; };
+  }, [isSignup]);
+  const initialMode: 'choice' | 'login' | 'register' | 'forgot' =
+    variant === 'signin' ? 'login' : variant === 'signup' ? 'register' : 'choice';
+  const [mode, setMode] = useState<'choice' | 'login' | 'register' | 'forgot'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -313,12 +327,52 @@ export default function AuthPage() {
               <Sparkles size={22} style={{ color: '#8b5cf6' }}/>
             </div>
             <p className="text-[11px] uppercase tracking-[0.15em] font-medium" style={{ color: 'var(--lp-subtle)' }}>
-              {mode === 'choice' ? 'Welcome to Stryda' : mode === 'login' ? 'Welcome back' : mode === 'forgot' ? 'Reset your password' : 'Join Stryda'}
+              {isGoogleOnly
+                ? (isSignup ? 'Join Stryda' : 'Welcome back')
+                : mode === 'choice' ? 'Welcome to Stryda' : mode === 'login' ? 'Welcome back' : mode === 'forgot' ? 'Reset your password' : 'Join Stryda'}
             </p>
           </div>
 
           <div className="auth-card">
-            {mode === 'forgot' ? (
+            {isGoogleOnly ? (
+              <>
+                <h1 className="text-2xl font-bold mb-1 text-center" style={{ color: 'var(--lp-heading)' }}>
+                  {isSignup ? 'Create your account' : 'Sign in'}
+                </h1>
+                <p className="text-sm mb-8 text-center" style={{ color: 'var(--lp-subtle)' }}>
+                  {isSignup ? 'Start governing your AI in seconds' : 'Welcome back to your workspace'}
+                </p>
+
+                {error && (
+                  <div className="px-4 py-3 rounded-xl mb-5 text-sm flex items-start justify-between gap-3" style={{ background: 'var(--lp-border)', border: '1px solid var(--lp-card-border)', color: 'var(--lp-text)' }}>
+                    <span>{error}</span>
+                    <button onClick={clearError} className="text-xs underline shrink-0" style={{ color: 'var(--lp-subtle)' }}>dismiss</button>
+                  </div>
+                )}
+
+                <button onClick={handleGoogle} disabled={loading} className="auth-btn-google mb-5">
+                  <svg width="16" height="16" viewBox="0 0 48 48">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                  </svg>
+                  {isSignup ? 'Sign up with Google' : 'Sign in with Google'}
+                </button>
+
+                <div className="flex items-center gap-3 mb-5">
+                  <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
+                  <span className="text-xs" style={{ color: 'var(--lp-subtle)' }}>
+                    {isSignup ? 'already have an account?' : "don't have an account?"}
+                  </span>
+                  <div className="flex-1 h-px" style={{ background: 'var(--lp-border)' }} />
+                </div>
+
+                <Link to={isSignup ? '/login' : '/signup'} className="auth-btn-secondary" style={{ width: '100%', textDecoration: 'none' }}>
+                  {isSignup ? 'Sign in' : 'Sign up free'}
+                </Link>
+              </>
+            ) : mode === 'forgot' ? (
               <>
                 <button
                   onClick={() => switchMode('login')}
