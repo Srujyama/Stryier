@@ -303,11 +303,18 @@ async def lifespan(app: FastAPI):
     logger.info("Stopped background tasks")
 
 
+# /docs is reserved for the Astro docs site on docs.stryda.ai, and
+# stryda.ai/docs/* redirects there. Move FastAPI's Swagger/ReDoc to
+# an internal path so it doesn't intercept the redirect in production
+# — we still expose it for developers at /_api-docs.
 app = FastAPI(
     title="Stryda API",
     description="Stryda — Workflow + HITL + Cost Control for AI Agents",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url="/_api-docs",
+    redoc_url="/_api-redoc",
+    openapi_url="/_api-openapi.json",
 )
 
 from config import ALLOWED_ORIGINS, IS_PRODUCTION, FRONTEND_URL, EMBED_ALLOWED_ORIGINS
@@ -631,7 +638,7 @@ if STATIC_DIR.exists():
 
     @app.get("/{full_path:path}")
     async def spa_fallback(request: Request, full_path: str):
-        from fastapi.responses import JSONResponse
+        from fastapi.responses import JSONResponse, RedirectResponse
 
         # Block API routes that don't exist
         if full_path.startswith("api/"):
@@ -646,19 +653,57 @@ if STATIC_DIR.exists():
         if any(part.startswith(".") for part in full_path.split("/")):
             return JSONResponse({"error": "not found"}, status_code=404)
 
-        # docs.stryda.ai serves only the React SPA docs subtree. Never fall
-        # through to the Astro marketing output — otherwise /security,
-        # /governance, etc. on the docs subdomain would render marketing
-        # pages instead of the docs 404.
         host_header = (request.headers.get("host") or "").split(":")[0].lower()
         docs_subdomain = host_header == "docs.stryda.ai"
+
+        # stryda.ai/docs[/...] → docs.stryda.ai[/...] (301).
+        # Handled here, server-side, so crawlers without JS see the
+        # canonical docs URL without needing to render the SPA. The React
+        # DocsDomainRedirect route covers the same case for users who
+        # bookmarked a deep path and get there via client-side nav.
+        if not docs_subdomain:
+            normalized = full_path.strip("/")
+            if normalized == "docs" or normalized.startswith("docs/"):
+                suffix = normalized[len("docs"):]  # "" or "/rest"
+                target = f"https://docs.stryda.ai{suffix or '/'}"
+                if request.url.query:
+                    target = f"{target}?{request.url.query}"
+                return RedirectResponse(target, status_code=301)
+
+        # docs.stryda.ai serves the Astro docs subtree at the root of its
+        # own domain. Every path on this host resolves against
+        # marketing/dist/docs/ — anything outside that tree returns 404 so
+        # we don't leak marketing pages (/security, /governance, …) on the
+        # docs surface.
+        if docs_subdomain:
+            docs_root = MARKETING_DIR / "docs"
+            if docs_root.exists():
+                normalized = full_path.strip("/")
+                docs_candidates = []
+                if not normalized:
+                    docs_candidates.append(docs_root / "index.html")
+                else:
+                    docs_candidates.append(docs_root / normalized / "index.html")
+                    docs_candidates.append(docs_root / normalized)
+                for candidate in docs_candidates:
+                    try:
+                        if candidate.is_file() and docs_root in candidate.resolve().parents:
+                            headers = (
+                                {"Cache-Control": "no-cache"}
+                                if candidate.name == "index.html"
+                                else {"Cache-Control": "public, max-age=31536000, immutable"}
+                            )
+                            return FileResponse(str(candidate), headers=headers)
+                    except (OSError, ValueError):
+                        continue
+            return JSONResponse({"error": "not found"}, status_code=404)
 
         # React-only routes bypass the marketing fallback. These are the
         # authenticated app routes plus the auth pages — they must render
         # through React so the auth store runs and the user keeps their
         # session across reloads.
         first_segment = path_lower.strip("/").split("/", 1)[0]
-        is_react_only = first_segment in _REACT_ONLY_PREFIXES or docs_subdomain
+        is_react_only = first_segment in _REACT_ONLY_PREFIXES
 
         # Serve marketing (Astro) output first (unless React owns this path). Two shapes to check:
         #   /foo      → marketing/dist/foo/index.html   (Astro folder output)
