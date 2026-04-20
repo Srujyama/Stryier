@@ -1,0 +1,92 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import Callout from '../../components/docs/Callout.astro';
+import CardGrid from '../../components/docs/CardGrid.astro';
+import FeatureCard from '../../components/docs/FeatureCard.astro';
+
+const dimensions = [
+  { t: 'Bias risk', tone: 'rose' as const, d: 'Does this system process protected attributes or make consequential decisions (hiring, lending, insurance)? Stryda flags agents whose scope includes those surfaces.' },
+  { t: 'Privacy risk', tone: 'blue' as const, d: 'What data does it touch? PII, health, or financial records bump the score. Data classifications come from the integration connector and your own labels on custom tools.' },
+  { t: 'Operational risk', tone: 'amber' as const, d: 'What happens if it fails or misbehaves? Systems with write access, customer-facing output, or financial authority score higher.' },
+  { t: 'Regulatory risk', tone: 'violet' as const, d: 'Does it fall under a specific framework (EU AI Act, Colorado SB24-205, HIPAA, GDPR)? Stryda cross-references the registry with your active compliance frameworks.' },
+];
+---
+
+<DocsLayout
+  title="Stryda Docs — Risk Assessment"
+  description="How Stryda scores AI systems on bias, privacy, operational, and regulatory risk — and how the score drives policy."
+  canonical="/risk"
+>
+  <header>
+    <h1>Risk Assessment</h1>
+    <p class="lede">
+      Every agent, workflow, and MCP client gets a composite risk score. The score is not
+      cosmetic — it drives which policies apply, how long scopes stay valid, and how closely
+      runs are sampled into the audit pipeline.
+    </p>
+  </header>
+
+  <section>
+    <h2>Four dimensions</h2>
+    <p>
+      Stryda scores four dimensions independently and composites them into one 0 – 100 number.
+      The dimensions stay visible in the UI so you can see <em>why</em> a system is flagged, not
+      just that it is.
+    </p>
+    <CardGrid cols={2}>
+      {dimensions.map((d) => (
+        <FeatureCard title={d.t} tone={d.tone}>
+          <span slot="icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3 2 20h20L12 3Zm0 6v5m0 3h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </span>
+          {d.d}
+        </FeatureCard>
+      ))}
+    </CardGrid>
+  </section>
+
+  <section>
+    <h2>How the score is computed</h2>
+    <p>
+      Each dimension contributes a 0 – 100 sub-score based on signals we collect automatically:
+    </p>
+    <ul>
+      <li><strong>Scope surface</strong> — namespaces and tools the agent is authorized to use.</li>
+      <li><strong>Data classification</strong> — labels on the resources each tool touches (PII, financial, health).</li>
+      <li><strong>Autonomy</strong> — how many tools run without human approval in a typical week.</li>
+      <li><strong>Regulatory tags</strong> — frameworks the workspace has enabled and which of them apply to this system's surface.</li>
+    </ul>
+    <p>
+      The composite score is a weighted mean, with weights configurable per workspace. Systems
+      above your threshold (default: 60) are flagged in the registry and get stricter policy
+      defaults — mandatory approvals on sensitive tools, shorter scope lifetimes, denser audit
+      sampling.
+    </p>
+  </section>
+
+  <section>
+    <h2>Runtime anomaly detection</h2>
+    <p>
+      Assessment is not just pre-execution. While a run is in flight, the pipeline watches for
+      anomalous behavior — sudden spikes in cost, tools being called that were never called
+      before by this agent, prompts that diverge sharply from the normal distribution. An
+      anomaly raises the effective risk score for the run, which can trigger a pause even if
+      the static policy would have allowed it.
+    </p>
+    <Callout type="tip" title="Start with the threshold on">
+      New workspaces default to a threshold of 60. If you're seeing too many flags, tune it up;
+      if nothing is ever flagged, tune it down. The goal is a small number of real flags per
+      week, not a clean dashboard.
+    </Callout>
+  </section>
+
+  <section>
+    <h2>When assessments run</h2>
+    <ul>
+      <li><strong>On registration</strong> — a new agent or MCP client is assessed the first time it calls <code>/api/mcp</code>.</li>
+      <li><strong>On scope change</strong> — widening a scope re-runs the assessment for every agent it touches.</li>
+      <li><strong>Nightly</strong> — a recomputation job picks up data-classification changes and regulatory-tag updates.</li>
+      <li><strong>Manually</strong> — run a fresh assessment from the Risk page for any system.</li>
+    </ul>
+  </section>
+</DocsLayout>

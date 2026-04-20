@@ -1,0 +1,1089 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import Callout from '../../components/docs/Callout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import Endpoint from '../../components/docs/Endpoint.astro';
+import Pill from '../../components/docs/Pill.astro';
+
+const BASE = 'https://stryda.ai';
+
+const sections = [
+  ['auth', 'Authentication'],
+  ['mcp', 'MCP control plane'],
+  ['workflows', 'Workflows'],
+  ['agents', 'Agents'],
+  ['chatbots', 'Chatbots'],
+  ['runs', 'Runs'],
+  ['approvals', 'Approvals'],
+  ['budget', 'Budget'],
+  ['tables', 'Tables'],
+  ['forms', 'Forms'],
+  ['memory', 'Memory'],
+  ['integrations', 'Integrations'],
+  ['templates', 'Templates'],
+  ['webhooks', 'Webhooks'],
+  ['errors', 'Errors'],
+  ['sdks', 'SDK examples'],
+];
+
+const errorRows = [
+  ['400', 'invalid_request', 'Missing or malformed request body'],
+  ['401', 'unauthorized', 'Missing or invalid API key or bearer token'],
+  ['403', 'forbidden', 'Key does not have access to this resource, or free plan without AI access'],
+  ['404', 'not_found', 'Resource does not exist or belongs to another user'],
+  ['409', 'conflict', 'Resource already exists or state conflict'],
+  ['422', 'validation_error', 'Request body failed schema validation'],
+  ['429', 'rate_limited', 'Too many requests — 60/min (API) or 30/min (embed)'],
+  ['500', 'internal_error', 'Unexpected server error — retry with exponential backoff'],
+  ['503', 'budget_exceeded', 'Budget cap reached, execution halted'],
+];
+
+const tsExample = `const API_KEY = process.env.STRYDA_API_KEY!;
+const BASE = 'https://stryda.ai/api/v1';
+
+const res = await fetch(\`\${BASE}/workflows/wf_abc123/run\`, {
+  method: 'POST',
+  headers: {
+    'x-api-key': API_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    input_data: { prompt: 'Analyze this email' },
+  }),
+});
+const run = await res.json();
+
+console.log(\`Run \${run.run_id} is \${run.status}\`);`;
+
+const mcpTools = [
+  ['comms.send_slack_message', 'Post a message to a Slack channel or DM.'],
+  ['comms.send_email', 'Send an email via the connected Gmail account.'],
+  ['crm.create_contact', 'Create a HubSpot contact.'],
+  ['payments.create_refund', 'Issue a Stripe refund. Always requires human approval.'],
+  ['workflow.zapier_action', 'Trigger a Zap on a connected Zapier account.'],
+  ['workflow.n8n_trigger', 'Trigger an n8n workflow.'],
+  ['workflow.make_scenario', 'Run a Make scenario.'],
+];
+---
+
+<DocsLayout
+  title="Stryda Docs — API Reference"
+  description="REST API for governance, workflows, agents, approvals, and the MCP control plane. Base URL https://stryda.ai/api/v1."
+  canonical="/api"
+  breadcrumb="API Reference"
+>
+  <header>
+    <div class="api-badges">
+      <Pill tone="accent">REST API</Pill>
+      <Pill tone="ok">v1</Pill>
+    </div>
+    <h1>API Reference</h1>
+    <p class="lede">
+      Programmatic access to every Stryda surface — workflows, agents, approvals, the MCP
+      control plane, and the audit ledger. All endpoints accept and return JSON. Base URL:
+      <code>{BASE}/api/v1</code>.
+    </p>
+  </header>
+
+  <nav class="api-toc" aria-label="On this page">
+    <p class="toc-label">On this page</p>
+    <ul>
+      {sections.map(([id, label]) => (
+        <li><a href={`#${id}`}>{label}</a></li>
+      ))}
+    </ul>
+  </nav>
+
+  <section id="auth">
+    <h2>Authentication</h2>
+    <p>
+      REST endpoints use an API key passed in the <code>x-api-key</code> header. Generate keys
+      in <strong>Settings → API Keys</strong>. MCP endpoints use a bearer token in the
+      <code>Authorization</code> header — see the MCP section below.
+    </p>
+
+    <CodeBlock
+      language="bash"
+      title="Authenticated request"
+      code={`curl https://stryda.ai/api/v1/workflows \\
+  -H "x-api-key: sk_live_xxxxxxxxxxxxxxxx"`}
+    />
+
+    <Callout type="warning" title="Key security">
+      Never commit API keys to version control. Use environment variables or a secrets manager.
+      If a key leaks, revoke it in Settings → API Keys — the full key is shown once; we store
+      only a SHA-256 hash.
+    </Callout>
+
+    <h3>Rate limits</h3>
+    <p>
+      API endpoints: <strong>60 requests per minute</strong> per key. Chatbot embed endpoints:
+      <strong>30 per minute</strong> per IP. Every response carries <code>X-RateLimit-Limit</code>,
+      <code>X-RateLimit-Remaining</code>, and <code>X-RateLimit-Reset</code> headers.
+    </p>
+
+    <Endpoint
+      method="GET"
+      path="/api/auth/me"
+      description="Get the currently authenticated user's profile and plan details."
+      curlExample={`curl https://stryda.ai/api/auth/me \\
+  -H "Authorization: Bearer YOUR_FIREBASE_TOKEN"`}
+      responseBody={`{
+  "id": "user_abc123",
+  "email": "user@example.com",
+  "name": "Jane Smith",
+  "plan": "free",
+  "has_ai_access": true
+}`}
+    />
+
+    <Endpoint
+      method="GET"
+      path="/api/auth/validate-key"
+      description="Validate an API key and return the associated user."
+      curlExample={`curl https://stryda.ai/api/auth/validate-key \\
+  -H "x-api-key: sk_live_xxxxxxxxxxxxxxxx"`}
+      responseBody={`{
+  "valid": true,
+  "user_id": "user_abc123",
+  "scopes": ["workflows", "chatbots", "agents", "tables", "forms", "memory"]
+}`}
+    />
+  </section>
+
+  <section id="mcp">
+    <h2>MCP control plane</h2>
+    <p>
+      A single MCP server at <code>/api/mcp</code> exposes every tool, namespaced by surface.
+      Every <code>tools/call</code> goes through the same pipeline — validate → policy →
+      approval → adapter → audit — with no bypass. Clients connect with a bearer token
+      generated under <strong>Settings → MCP Clients</strong>.
+    </p>
+
+    <h3>Transport</h3>
+    <p>
+      Streamable HTTP with JSON-RPC 2.0 is the default. SSE is supported at
+      <code>/api/mcp/sse</code> for legacy clients.
+    </p>
+
+    <Endpoint
+      method="POST"
+      path="/api/mcp"
+      description="The MCP JSON-RPC endpoint. Call tools/list to discover the catalog, tools/call to invoke a tool."
+      curlExample={`curl -X POST https://stryda.ai/api/mcp \\
+  -H "Authorization: Bearer whsec_xxxxxxxxxxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "comms.send_slack_message",
+      "arguments": { "channel": "#general", "text": "hello" }
+    }
+  }'`}
+      requestBody={`{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "comms.send_slack_message",
+    "arguments": { "channel": "#general", "text": "hello" }
+  }
+}`}
+      responseBody={`{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      { "type": "text", "text": "{\\"ok\\":true,\\"ts\\":\\"1718212...\\",\\"_cost_usd\\":0}" }
+    ]
+  }
+}`}
+    />
+
+    <p>
+      When a tool is gated (for example <code>payments.create_refund</code>, which registers
+      with <code>requires_approval=True</code>), the pipeline forces an escalation regardless
+      of scope:
+    </p>
+    <CodeBlock
+      language="json"
+      title="Escalation response (approval required)"
+      code={`{
+  "ok": false,
+  "status": "action_required",
+  "reason": "Tool requires explicit approval.",
+  "escalation_id": "esc_abc123",
+  "tool": "payments.create_refund"
+}`}
+    />
+
+    <h3>Catalog preview (without MCP transport)</h3>
+    <p>
+      For the onboarding UI and programmatic inspection, a plain REST endpoint returns the
+      tool catalog:
+    </p>
+    <Endpoint
+      method="GET"
+      path="/api/mcp/tools"
+      description="Returns the registered tool catalog — name, namespace, input schema, risk level, and whether approval is required."
+      curlExample={`curl https://stryda.ai/api/mcp/tools \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`{
+  "tools": [
+    {
+      "name": "comms.send_slack_message",
+      "namespace": "comms",
+      "description": "Post a message to a Slack channel or DM.",
+      "input_schema": { "type": "object", "properties": { "channel": { "type": "string" }, "text": { "type": "string" } }, "required": ["channel", "text"] },
+      "requires_approval": false,
+      "risk": "low"
+    },
+    {
+      "name": "payments.create_refund",
+      "namespace": "payments",
+      "description": "Issue a Stripe refund.",
+      "requires_approval": true,
+      "risk": "high"
+    }
+  ]
+}`}
+    />
+
+    <h3>Client registration</h3>
+    <Endpoint
+      method="POST"
+      path="/api/mcp/clients"
+      description="Register an MCP client (Claude Desktop, Cursor, or custom). Returns a bearer token shown once."
+      requestBody={`{
+  "name": "Zain's laptop — Claude Desktop",
+  "kind": "claude_desktop"
+}`}
+      responseBody={`{
+  "client_id": "cli_abc123",
+  "kind": "claude_desktop",
+  "bearer": "whsec_xxxxxxxxxxxxxxxx",
+  "url": "https://mcp.stryda.ai/api/mcp",
+  "created_at": "2026-04-19T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/mcp/clients/{client_id}/rotate"}
+      description="Rotate the bearer token. The old token stops working immediately."
+      responseBody={`{
+  "client_id": "cli_abc123",
+  "bearer": "whsec_yyyyyyyyyyyyyyyy",
+  "rotated_at": "2026-04-19T12:30:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/mcp/clients/{client_id}/revoke"}
+      description="Revoke a client. Sets status to disconnected and nulls the bearer."
+      responseBody={`{
+  "client_id": "cli_abc123",
+  "status": "disconnected",
+  "revoked_at": "2026-04-19T12:45:00Z"
+}`}
+    />
+
+    <h3>Available tools</h3>
+    <table>
+      <thead>
+        <tr><th>Tool</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        {mcpTools.map(([name, desc]) => (
+          <tr><td><code>{name}</code></td><td>{desc}</td></tr>
+        ))}
+      </tbody>
+    </table>
+    <p>
+      Want the full input schemas? <code>GET /api/mcp/tools</code> returns them. Want to add a
+      new tool? See <a href="/platforms#mcp-clients">Platforms</a> and the MCP architecture
+      doc in the repo.
+    </p>
+  </section>
+
+  <section id="workflows">
+    <h2>Workflows</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/workflows"
+      description="List all workflows for the authenticated user."
+      curlExample={`curl https://stryda.ai/api/v1/workflows \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`[
+  {
+    "id": "wf_abc123",
+    "name": "Customer Support Triage",
+    "status": "published",
+    "node_count": 5,
+    "created_at": "2026-01-10T09:00:00Z",
+    "updated_at": "2026-01-14T15:30:00Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/workflows"
+      description="Create a new workflow."
+      requestBody={`{
+  "name": "Lead Scoring Pipeline",
+  "description": "Score and route inbound leads"
+}`}
+      responseBody={`{
+  "id": "wf_def456",
+  "name": "Lead Scoring Pipeline",
+  "status": "draft",
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="PATCH"
+      path={"/api/v1/workflows/{workflow_id}"}
+      description="Update a workflow's name, description, or status."
+      requestBody={`{
+  "name": "Lead Scoring v2",
+  "status": "published"
+}`}
+      responseBody={`{
+  "id": "wf_def456",
+  "name": "Lead Scoring v2",
+  "status": "published",
+  "updated_at": "2026-01-15T14:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="DELETE"
+      path={"/api/v1/workflows/{workflow_id}"}
+      description="Delete a workflow and all its execution history."
+      curlExample={`curl -X DELETE https://stryda.ai/api/v1/workflows/wf_def456 \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`{ "deleted": true }`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/v1/workflows/{workflow_id}/run"}
+      description="Trigger a workflow run. Optional input_data is passed to the Trigger node."
+      requestBody={`{
+  "input_data": {
+    "prompt": "Analyze this customer email and suggest a response"
+  }
+}`}
+      curlExample={`curl -X POST https://stryda.ai/api/v1/workflows/wf_abc123/run \\
+  -H "x-api-key: YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"input_data": {"prompt": "Analyze this email"}}'`}
+      responseBody={`{
+  "run_id": "run_789",
+  "workflow_id": "wf_abc123",
+  "status": "running",
+  "started_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+  </section>
+
+  <section id="agents">
+    <h2>Agents</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/agents"
+      description="List all agents."
+      responseBody={`[
+  {
+    "id": "agent_abc123",
+    "name": "Research Agent",
+    "model": "claude-opus-4-7",
+    "tools": ["web_search", "file_read", "slack_post"],
+    "status": "active",
+    "created_at": "2026-01-10T09:00:00Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/agents"
+      description="Create a new agent with tool access and scope."
+      requestBody={`{
+  "name": "Data Analyst",
+  "model": "claude-sonnet-4-6",
+  "system_prompt": "You are a data analyst with access to company databases.",
+  "tools": ["sql_query", "chart_create", "slack_post"],
+  "max_iterations": 10,
+  "budget_per_run": 0.50
+}`}
+      responseBody={`{
+  "id": "agent_def456",
+  "name": "Data Analyst",
+  "status": "active",
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/v1/agents/{agent_id}/run"}
+      description="Trigger an agent run. The agent executes autonomously through the MCP pipeline using its configured tools."
+      requestBody={`{
+  "input_data": {
+    "task": "Analyze Q4 revenue trends and post a summary to #analytics"
+  }
+}`}
+      curlExample={`curl -X POST https://stryda.ai/api/v1/agents/agent_abc123/run \\
+  -H "x-api-key: YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"input_data": {"task": "Analyze Q4 revenue trends"}}'`}
+      responseBody={`{
+  "run_id": "run_012",
+  "agent_id": "agent_abc123",
+  "status": "running",
+  "started_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="DELETE"
+      path={"/api/v1/agents/{agent_id}"}
+      description="Delete an agent."
+      responseBody={`{ "deleted": true }`}
+    />
+  </section>
+
+  <section id="chatbots">
+    <h2>Chatbots</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/chatbots"
+      description="List all chatbots."
+      responseBody={`[
+  {
+    "id": "cb_abc123",
+    "name": "Support Bot",
+    "model": "claude-sonnet-4-6",
+    "embed_id": "emb_xyz",
+    "status": "deployed",
+    "created_at": "2026-01-10T09:00:00Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/chatbots"
+      description="Create a new chatbot."
+      requestBody={`{
+  "name": "Sales Assistant",
+  "model": "gpt-4.1",
+  "system_prompt": "You are a helpful sales assistant.",
+  "knowledge_base": ["kb_doc1", "kb_doc2"]
+}`}
+      responseBody={`{
+  "id": "cb_def456",
+  "name": "Sales Assistant",
+  "embed_id": "emb_abc",
+  "status": "draft",
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/embed/{embed_id}/chat"}
+      description="Send a message to a deployed chatbot. No API key required for public chatbots."
+      auth={false}
+      requestBody={`{
+  "message": "How do I reset my password?",
+  "session_id": "sess_user123"
+}`}
+      curlExample={`curl -X POST https://stryda.ai/api/embed/emb_xyz/chat \\
+  -H "Content-Type: application/json" \\
+  -d '{"message": "How do I reset my password?", "session_id": "sess_user123"}'`}
+      responseBody={`{
+  "response": "To reset your password, go to Settings > Security...",
+  "session_id": "sess_user123",
+  "tokens": 245,
+  "cost": 0.0008
+}`}
+    />
+
+    <h3>Embed via script tag</h3>
+    <p>Paste into any HTML page to render the chat widget:</p>
+    <CodeBlock
+      language="html"
+      title="embed.js"
+      code={`<script
+  src="https://stryda.ai/embed.js"
+  data-chatbot-id="YOUR_EMBED_ID"
+  async
+></script>`}
+    />
+  </section>
+
+  <section id="runs">
+    <h2>Runs</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/runs"
+      description="List execution runs across all workflows and agents. Supports filtering by status and workflow_id."
+      curlExample={`curl "https://stryda.ai/api/v1/runs?status=completed&limit=10" \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`[
+  {
+    "run_id": "run_789",
+    "workflow_id": "wf_abc123",
+    "status": "completed",
+    "total_cost": 0.0847,
+    "started_at": "2026-01-15T12:00:00Z",
+    "completed_at": "2026-01-15T12:00:12Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="GET"
+      path={"/api/v1/workflows/{workflow_id}/runs/{run_id}"}
+      description="Get detailed information about a specific run, including per-node cost breakdown and every tool call in the MCP audit log."
+      responseBody={`{
+  "run_id": "run_789",
+  "workflow_id": "wf_abc123",
+  "status": "completed",
+  "total_cost": 0.0847,
+  "total_tokens": 15650,
+  "nodes": [
+    { "node_id": "classify", "model": "gpt-4.1-mini", "status": "completed", "cost": 0.0006 },
+    { "node_id": "analyze", "model": "claude-sonnet-4-6", "status": "completed", "cost": 0.0606 },
+    { "node_id": "output", "status": "completed", "cost": 0 }
+  ],
+  "mcp_calls": [
+    { "tool": "comms.send_slack_message", "decision": "authorized", "cost": 0, "latency_ms": 184 }
+  ],
+  "output": { "summary": "Customer reported login issue...", "priority": "high" },
+  "started_at": "2026-01-15T12:00:00Z",
+  "completed_at": "2026-01-15T12:00:12Z"
+}`}
+    />
+  </section>
+
+  <section id="approvals">
+    <h2>Approvals</h2>
+    <Endpoint
+      method="POST"
+      path={"/api/v1/approvals/{id}/approve"}
+      description="Approve a pending HITL gate. The same tool call payload re-runs with the approval on file."
+      requestBody={`{
+  "comment": "Looks good, approved for release.",
+  "edited_output": null
+}`}
+      curlExample={`curl -X POST https://stryda.ai/api/v1/approvals/appr_abc123/approve \\
+  -H "x-api-key: YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"comment": "Approved"}'`}
+      responseBody={`{
+  "id": "appr_abc123",
+  "action": "approved",
+  "reviewer": "user_abc123",
+  "comment": "Looks good, approved for release.",
+  "approved_at": "2026-01-15T14:32:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/v1/approvals/{id}/reject"}
+      description="Reject a pending HITL gate. Execution stops or follows the configured fallback branch."
+      requestBody={`{
+  "comment": "Output contains inaccurate pricing. Please revise.",
+  "reason": "factual_error"
+}`}
+      responseBody={`{
+  "id": "appr_abc123",
+  "action": "rejected",
+  "reviewer": "user_abc123",
+  "comment": "Output contains inaccurate pricing. Please revise.",
+  "rejected_at": "2026-01-15T14:32:00Z"
+}`}
+    />
+  </section>
+
+  <section id="budget">
+    <h2>Budget</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/budget"
+      description="Get overall budget status and spending summary."
+      responseBody={`{
+  "monthly_cap": 200.00,
+  "monthly_spent": 47.23,
+  "monthly_remaining": 152.77,
+  "daily_spent": 3.12,
+  "alerts": [
+    { "threshold_percent": 80, "channels": ["slack", "email"], "triggered": false }
+  ]
+}`}
+    />
+    <Endpoint
+      method="PATCH"
+      path="/api/v1/budget"
+      description="Update budget caps and alert thresholds."
+      requestBody={`{
+  "monthly_cap": 300.00,
+  "per_run_cap": 1.00,
+  "alerts": [
+    { "threshold_percent": 75, "channels": ["slack"] },
+    { "threshold_percent": 95, "channels": ["slack", "email"] }
+  ]
+}`}
+      responseBody={`{
+  "monthly_cap": 300.00,
+  "per_run_cap": 1.00,
+  "updated_at": "2026-01-15T14:00:00Z"
+}`}
+    />
+  </section>
+
+  <section id="tables">
+    <h2>Tables</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/tables"
+      description="List all tables."
+      responseBody={`[
+  {
+    "id": "tbl_abc123",
+    "name": "Customer Leads",
+    "columns": ["name", "email", "score", "status"],
+    "row_count": 1247,
+    "created_at": "2026-01-10T09:00:00Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/tables"
+      description="Create a new table with column definitions."
+      requestBody={`{
+  "name": "Product Feedback",
+  "columns": [
+    { "name": "customer", "type": "text" },
+    { "name": "rating", "type": "number" },
+    { "name": "feedback", "type": "text" },
+    { "name": "category", "type": "select", "options": ["bug", "feature", "praise"] }
+  ]
+}`}
+      responseBody={`{
+  "id": "tbl_def456",
+  "name": "Product Feedback",
+  "columns": ["customer", "rating", "feedback", "category"],
+  "row_count": 0,
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/v1/tables/{id}/rows"}
+      description="Add a row to a table."
+      requestBody={`{
+  "data": {
+    "customer": "Jane Smith",
+    "rating": 5,
+    "feedback": "The workflow builder is incredibly intuitive",
+    "category": "praise"
+  }
+}`}
+      responseBody={`{
+  "id": "row_789",
+  "table_id": "tbl_def456",
+  "data": {
+    "customer": "Jane Smith",
+    "rating": 5,
+    "feedback": "The workflow builder is incredibly intuitive",
+    "category": "praise"
+  },
+  "created_at": "2026-01-15T12:30:00Z"
+}`}
+    />
+    <Endpoint
+      method="GET"
+      path={"/api/v1/tables/{id}/rows"}
+      description="List rows in a table. Pagination via limit and offset query parameters."
+      curlExample={`curl "https://stryda.ai/api/v1/tables/tbl_abc123/rows?limit=50&offset=0" \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`{
+  "rows": [
+    { "id": "row_001", "data": { "name": "Acme Corp", "score": 85 } },
+    { "id": "row_002", "data": { "name": "Globex", "score": 72 } }
+  ],
+  "total": 1247,
+  "limit": 50,
+  "offset": 0
+}`}
+    />
+    <Endpoint
+      method="DELETE"
+      path={"/api/v1/tables/{id}"}
+      description="Delete a table and all its rows."
+      responseBody={`{ "deleted": true }`}
+    />
+  </section>
+
+  <section id="forms">
+    <h2>Forms</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/forms"
+      description="List all forms."
+      responseBody={`[
+  {
+    "id": "frm_abc123",
+    "name": "Contact Form",
+    "slug": "contact",
+    "submission_count": 342,
+    "linked_table": "tbl_abc123",
+    "status": "published",
+    "created_at": "2026-01-10T09:00:00Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/forms"
+      description="Create a new form."
+      requestBody={`{
+  "name": "Bug Report",
+  "slug": "bug-report",
+  "fields": [
+    { "name": "title", "type": "text", "required": true },
+    { "name": "description", "type": "textarea", "required": true },
+    { "name": "severity", "type": "select", "options": ["low", "medium", "high", "critical"] }
+  ],
+  "linked_table": "tbl_def456",
+  "trigger_workflow": "wf_abc123"
+}`}
+      responseBody={`{
+  "id": "frm_def456",
+  "name": "Bug Report",
+  "slug": "bug-report",
+  "public_url": "https://stryda.ai/f/bug-report",
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/v1/forms/{id}/submit"}
+      description="Submit a form entry. Triggers any linked workflow and populates the linked table."
+      auth={false}
+      requestBody={`{
+  "data": {
+    "title": "Dashboard loading slowly",
+    "description": "The analytics dashboard takes 15 seconds to load",
+    "severity": "medium"
+  }
+}`}
+      responseBody={`{
+  "id": "sub_789",
+  "form_id": "frm_def456",
+  "status": "received",
+  "workflow_run_id": "run_012",
+  "created_at": "2026-01-15T12:30:00Z"
+}`}
+    />
+  </section>
+
+  <section id="memory">
+    <h2>Memory</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/memory"
+      description="List all memory entries."
+      curlExample={`curl https://stryda.ai/api/v1/memory \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`[
+  {
+    "id": "mem_abc123",
+    "content": "User prefers concise responses",
+    "type": "user",
+    "tags": ["preferences"],
+    "created_at": "2026-01-10T09:00:00Z"
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/memory"
+      description="Create a memory entry. Memories are injected into AI prompts for context-aware responses."
+      requestBody={`{
+  "content": "Customer Acme Corp renewed their enterprise contract for 3 years",
+  "type": "business",
+  "tags": ["customers", "contracts", "acme"]
+}`}
+      responseBody={`{
+  "id": "mem_def456",
+  "content": "Customer Acme Corp renewed their enterprise contract for 3 years",
+  "type": "business",
+  "tags": ["customers", "contracts", "acme"],
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+    <Endpoint
+      method="POST"
+      path="/api/v1/memory/search"
+      description="Semantic search across memories using Pinecone."
+      requestBody={`{
+  "query": "What is Acme Corp's contract status?",
+  "top_k": 5
+}`}
+      responseBody={`{
+  "results": [
+    {
+      "id": "mem_def456",
+      "content": "Customer Acme Corp renewed their enterprise contract for 3 years",
+      "score": 0.94,
+      "tags": ["customers", "contracts", "acme"]
+    }
+  ]
+}`}
+    />
+    <Endpoint
+      method="DELETE"
+      path={"/api/v1/memory/{id}"}
+      description="Delete a memory entry."
+      responseBody={`{ "deleted": true }`}
+    />
+  </section>
+
+  <section id="integrations">
+    <h2>Integrations</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/integrations"
+      description="List all available integrations and their connection status."
+      curlExample={`curl https://stryda.ai/api/v1/integrations \\
+  -H "x-api-key: YOUR_KEY"`}
+      responseBody={`{
+  "total": 228,
+  "available": 5,
+  "coming_soon": 223,
+  "connected": 3,
+  "integrations": [
+    {
+      "id": "int_slack",
+      "name": "Slack",
+      "category": "Communication",
+      "connected": true,
+      "connected_at": "2026-01-05T10:00:00Z"
+    },
+    {
+      "id": "int_hubspot",
+      "name": "HubSpot",
+      "category": "CRM & Sales",
+      "connected": false
+    }
+  ]
+}`}
+    />
+  </section>
+
+  <section id="templates">
+    <h2>Templates</h2>
+    <Endpoint
+      method="GET"
+      path="/api/v1/templates"
+      description="List all available workflow templates."
+      responseBody={`[
+  {
+    "id": "tpl_support_triage",
+    "name": "Customer Support Triage",
+    "category": "support",
+    "node_count": 5,
+    "estimated_cost_per_run": 0.003,
+    "installs": 1247
+  }
+]`}
+    />
+    <Endpoint
+      method="POST"
+      path={"/api/v1/templates/{id}/instantiate"}
+      description="Create a new workflow from a template. Override any node configuration during instantiation."
+      requestBody={`{
+  "name": "My Custom Triage",
+  "overrides": {
+    "nodes": {
+      "draft_reply": {
+        "config": { "model": "claude-sonnet-4-6", "temperature": 0.7 }
+      }
+    },
+    "budget": { "per_run_cap": 0.25, "daily_cap": 15.00 }
+  }
+}`}
+      curlExample={`curl -X POST https://stryda.ai/api/v1/templates/tpl_support_triage/instantiate \\
+  -H "x-api-key: YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name": "My Custom Triage"}'`}
+      responseBody={`{
+  "workflow_id": "wf_new789",
+  "name": "My Custom Triage",
+  "template_id": "tpl_support_triage",
+  "status": "draft",
+  "created_at": "2026-01-15T12:00:00Z"
+}`}
+    />
+  </section>
+
+  <section id="webhooks">
+    <h2>Webhooks</h2>
+    <Endpoint
+      method="POST"
+      path="/hooks/{slug}"
+      description="Trigger a workflow via webhook. The JSON body is passed as input_data. Supports HMAC-SHA256 signature verification."
+      auth={false}
+      requestBody={`{
+  "event": "new_order",
+  "customer": "john@example.com",
+  "total": 99.99
+}`}
+      curlExample={`curl -X POST https://stryda.ai/hooks/my-webhook-slug \\
+  -H "Content-Type: application/json" \\
+  -H "X-Stryda-Signature: sha256=abc123..." \\
+  -d '{"event": "new_order", "customer": "john@example.com"}'`}
+      responseBody={`{ "status": "accepted", "run_id": "run_789" }`}
+    />
+    <Callout type="info" title="Webhook security">
+      Verify incoming webhooks by checking the <code>X-Stryda-Signature</code> header against
+      your webhook secret using HMAC-SHA256. You can also restrict by IP allowlist or require
+      a shared-secret header.
+    </Callout>
+  </section>
+
+  <section id="errors">
+    <h2>Error responses</h2>
+    <p>
+      All errors return a consistent JSON shape with a <code>detail</code> field (or an
+      <code>error</code> object with <code>code</code>, <code>message</code>, and
+      <code>details</code>). Use the HTTP status code to determine the category.
+    </p>
+
+    <CodeBlock
+      language="json"
+      title="Example error (422)"
+      code={`{
+  "detail": "Validation error: 'name' is required and must be a non-empty string."
+}`}
+    />
+
+    <CodeBlock
+      language="json"
+      title="Example error (503 budget exceeded)"
+      code={`{
+  "error": {
+    "code": "budget_exceeded",
+    "message": "Monthly budget cap of $200.00 has been reached",
+    "details": {
+      "monthly_spent": 200.12,
+      "monthly_cap": 200.00
+    }
+  }
+}`}
+    />
+
+    <table>
+      <thead>
+        <tr><th>Status</th><th>Code</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        {errorRows.map(([status, code, desc]) => (
+          <tr><td><code>{status}</code></td><td><code>{code}</code></td><td>{desc}</td></tr>
+        ))}
+      </tbody>
+    </table>
+
+    <h3>Common mistakes</h3>
+    <Callout type="warning" title="Missing Content-Type header">
+      POST/PATCH/PUT requests must include <code>Content-Type: application/json</code>. Without
+      it, the server returns 422 or ignores the body.
+    </Callout>
+    <Callout type="warning" title="Paginated vs array responses">
+      Some list endpoints return a paginated object with <code>items</code> and <code>total</code>
+      fields instead of a plain array. Check for an <code>items</code> key before iterating.
+    </Callout>
+    <Callout type="tip" title="Use x-api-key, not Authorization">
+      REST endpoints take <code>x-api-key</code>. The <code>Authorization: Bearer</code> header
+      is for Firebase session tokens (the frontend uses those) and for MCP bearer tokens.
+    </Callout>
+  </section>
+
+  <section id="sdks">
+    <h2>SDK examples</h2>
+    <p>No official SDK yet — here are idiomatic patterns for common languages.</p>
+
+    <CodeBlock
+      language="python"
+      title="Python"
+      code={`import os, requests
+
+API_KEY = os.environ["STRYDA_API_KEY"]
+BASE = "https://stryda.ai/api/v1"
+
+res = requests.post(
+    f"{BASE}/workflows/wf_abc123/run",
+    headers={"x-api-key": API_KEY, "Content-Type": "application/json"},
+    json={"input_data": {"prompt": "Analyze this email"}},
+)
+run = res.json()
+print(f"Run {run['run_id']} is {run['status']}")`}
+    />
+
+    <CodeBlock
+      language="typescript"
+      title="TypeScript"
+      code={tsExample}
+    />
+
+    <CodeBlock
+      language="bash"
+      title="Calling MCP directly from a script"
+      code={`curl -sS -X POST https://mcp.stryda.ai/api/mcp \\
+  -H "Authorization: Bearer \${MCP_BEARER}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}
+    />
+  </section>
+</DocsLayout>
+
+<style>
+  .api-badges {
+    display: inline-flex; gap: 8px;
+    margin-bottom: 16px;
+  }
+  .api-toc {
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius);
+    padding: 14px 16px;
+    margin: 1rem 0 1.5rem;
+    background: var(--lp-card-bg-soft);
+  }
+  .api-toc .toc-label {
+    font-family: var(--lp-font-mono);
+    font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    color: var(--lp-faint);
+    margin: 0 0 8px;
+  }
+  .api-toc ul {
+    list-style: none;
+    padding: 0; margin: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  @media (min-width: 640px) {
+    .api-toc ul { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 960px) {
+    .api-toc ul { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  .api-toc a {
+    font-size: 13px;
+    color: var(--lp-text);
+    text-decoration: none;
+    padding: 3px 0;
+    transition: color var(--lp-dur) var(--lp-ease-soft);
+  }
+  .api-toc a:hover { color: var(--lp-heading); }
+</style>
