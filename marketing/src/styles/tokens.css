@@ -1,0 +1,101 @@
+/* Design tokens — kept in sync with the React app's ../../../src/components
+   landing inline CSS so a user navigating between the Astro marketing
+   surface and the React app never sees a color/font shift. If you change
+   a token here, change it in the React app too (or delete the React
+   landing pages once A2 migration lands — see .claude/ASTRO_MIGRATION_A2.md). */
+
+:root {
+  --lp-bg: #FAFAF8;
+  --lp-card-bg: #FFFFFF;
+  --lp-heading: #0C0B09;
+  --lp-text: #3A3832;
+  --lp-subtle: #6B6960;
+  --lp-border: #DDDBD2;
+  --lp-btn-primary-bg: #0C0B09;
+  --lp-btn-primary-text: #FAFAF8;
+
+  --lp-accent: #3b82f6;
+  --lp-accent-soft: rgba(59, 130, 246, 0.07);
+  --lp-accent-border: rgba(59, 130, 246, 0.4);
+  --lp-ok: #22c55e;
+  --lp-warn: #d97706;
+  --lp-err: #dc2626;
+
+  --lp-font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --lp-font-serif: 'Instrument Serif', Georgia, serif;
+  --lp-font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  --lp-radius-sm: 6px;
+  --lp-radius: 10px;
+  --lp-radius-lg: 12px;
+
+  --lp-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --lp-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--lp-bg);
+  color: var(--lp-text);
+  font-family: var(--lp-font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; cursor: pointer; }
+
+.sec-h {
+  font-family: var(--lp-font-serif);
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--lp-heading);
+  text-align: center;
+  margin: 0 0 1rem;
+}
+
+.h-tag {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--lp-subtle);
+  font-weight: 500;
+  margin-bottom: 1.2rem;
+}
+
+.btn-p {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--lp-btn-primary-bg); color: var(--lp-btn-primary-text);
+  font-weight: 500; font-size: 14px;
+  padding: 11px 24px; border-radius: 8px; border: none;
+  transition: all 0.2s; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.btn-p:hover { opacity: 0.92; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
+
+.btn-g {
+  font-size: 14px; color: var(--lp-text);
+  padding: 11px 20px; border-radius: 8px;
+  border: 1px solid var(--lp-border); background: transparent;
+  transition: all 0.2s;
+}
+.btn-g:hover { border-color: var(--lp-heading); color: var(--lp-heading); background: var(--lp-card-bg); }
+
+.container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+@media (min-width: 640px) {
+  .container { padding: 0 2rem; }
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}

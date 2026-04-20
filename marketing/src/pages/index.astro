@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import Hero from '../components/sections/Hero.astro';
+import LedgerPreview from '../components/sections/LedgerPreview.astro';
+import Lifecycle from '../components/sections/Lifecycle.astro';
+import Guarantees from '../components/sections/Guarantees.astro';
+import WhatWeDontClaim from '../components/sections/WhatWeDontClaim.astro';
+import Comparison from '../components/sections/Comparison.astro';
+import FinalCta from '../components/sections/FinalCta.astro';
+---
+
+<Base
+  title="Stryda — Governance and execution control plane for AI agents"
+  description="Stryda sits between your AI agents and the tools they call — enforcing policy, reserving budget, redacting secrets, and writing a tamper-evident record of every decision."
+  canonical="/"
+>
+  <Hero />
+  <LedgerPreview />
+  <Lifecycle />
+  <Guarantees />
+  <WhatWeDontClaim />
+  <Comparison />
+  <FinalCta />
+</Base>

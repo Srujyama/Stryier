@@ -1,0 +1,87 @@
+---
+import { comparison } from '../../content/landing';
+
+const strydaIdx = comparison.columns.length - 1;
+---
+
+<section class="cmp">
+  <h2 class="sec-h">{comparison.caption}</h2>
+  <p class="cmp-sub">{comparison.sub}</p>
+
+  <div class="cmp-wrap">
+    <table class="cmp-tbl" role="table" aria-label="Honest feature comparison">
+      <thead>
+        <tr>
+          {comparison.columns.map((c, i) => (
+            <th
+              scope="col"
+              class:list={['cmp-th', { 'cmp-thc': i > 0, 'cmp-ths': i === strydaIdx }]}
+              style={i === 0 ? 'width: 28%' : 'width: 12%'}
+            >
+              {c}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {comparison.rows.map((r) => (
+          <tr class="cmp-tr">
+            <th scope="row" class="cmp-td">{r.label}</th>
+            {r.values.map((v, i) => (
+              <td class:list={['cmp-td', 'cmp-tdc', { 'cmp-tds': i === strydaIdx - 1 }]}>
+                {v ? (
+                  <span class:list={['cmp-ck', { 'cmp-ck-primary': i === strydaIdx - 1 }]} aria-label="Yes">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                ) : (
+                  <span class="cmp-x" aria-label="No">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                )}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .cmp { max-width: 1080px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  @media (min-width: 640px) { .cmp { padding: 3rem 2rem 4rem; } }
+  .cmp-sub {
+    text-align: center; font-size: 13px; color: var(--lp-subtle);
+    max-width: 640px; margin: 0 auto 1.5rem; line-height: 1.65;
+  }
+  .cmp-wrap {
+    border: 1px solid var(--lp-border); border-radius: 10px;
+    overflow-x: auto; background: var(--lp-card-bg);
+    margin-top: 1rem;
+  }
+  .cmp-tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+  .cmp-th {
+    padding: 12px 16px; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--lp-subtle); border-bottom: 1px solid var(--lp-border); text-align: left;
+  }
+  .cmp-thc { text-align: center; }
+  .cmp-ths { color: var(--lp-heading); background: rgba(59, 130, 246, 0.04); }
+  .cmp-tr { transition: background 0.1s; }
+  .cmp-tr:hover { background: rgba(59, 130, 246, 0.02); }
+  .cmp-td {
+    padding: 11px 16px; border-bottom: 1px solid var(--lp-border);
+    color: var(--lp-heading); font-size: 13px; text-align: left;
+  }
+  .cmp-tdc { text-align: center; }
+  .cmp-tds { background: rgba(59, 130, 246, 0.03); }
+  .cmp-tr:last-child .cmp-td { border-bottom: none; }
+
+  .cmp-ck { color: var(--lp-subtle); opacity: 0.6; }
+  .cmp-ck-primary { color: var(--lp-accent); opacity: 1; }
+  .cmp-x { color: var(--lp-subtle); opacity: 0.3; }
+</style>

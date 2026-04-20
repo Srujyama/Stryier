@@ -1,0 +1,112 @@
+---
+import Logo from './Logo.astro';
+
+const sections = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'Features', href: '/features' },
+      { label: 'Pricing', href: '/pricing' },
+      { label: 'How It Works', href: '/how-it-works' },
+      { label: 'Docs', href: '/docs' },
+    ],
+  },
+  {
+    title: 'Platform',
+    links: [
+      { label: 'Policy Engine', href: '/docs/policy-engine' },
+      { label: 'Compliance', href: '/docs/compliance' },
+      { label: 'AI Registry', href: '/docs/ai-registry' },
+      { label: 'Risk Assessment', href: '/docs/risk' },
+    ],
+  },
+  {
+    title: 'Connect',
+    links: [
+      { label: 'LinkedIn', href: 'https://www.linkedin.com/company/stryda-ai/', external: true },
+      { label: 'X (Twitter)', href: 'https://x.com/stryda_ai', external: true },
+      { label: 'Reddit', href: 'https://www.reddit.com/r/StrydaAI/', external: true },
+      { label: 'Email', href: 'mailto:info@stryda.ai' },
+    ],
+  },
+];
+
+const year = new Date().getFullYear();
+---
+
+<footer class="footer" role="contentinfo" aria-label="Site footer">
+  <div class="footer-inner">
+    <div class="footer-cols">
+      <div class="footer-brand">
+        <a href="/" class="footer-brand-link" aria-label="Stryda home">
+          <Logo size={22} />
+          <span class="footer-wordmark">Stryda</span>
+        </a>
+        <p class="footer-desc">
+          Governance and execution control plane for AI agents. Runtime policy,
+          tamper-evident audit, safe execution guarantees.
+        </p>
+      </div>
+
+      {sections.map((s) => (
+        <div>
+          <h4 class="footer-h">{s.title}</h4>
+          <ul class="footer-list">
+            {s.links.map((l) => (
+              <li>
+                <a
+                  href={l.href}
+                  class="footer-link"
+                  {...(l.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                >
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+
+    <div class="footer-bottom">
+      <p class="footer-fine">&copy; {year} Stryda. All rights reserved.</p>
+      <p class="footer-fine">info@stryda.ai</p>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .footer { background: var(--lp-bg); border-top: 1px solid var(--lp-border); }
+  .footer-inner { max-width: 1080px; margin: 0 auto; padding: 2.5rem 1.5rem; }
+  .footer-cols {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2rem; margin-bottom: 2rem;
+  }
+  @media (min-width: 768px) {
+    .footer-cols { grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2.5rem; }
+    .footer-brand { grid-column: auto; }
+  }
+  .footer-brand { grid-column: span 2; }
+  @media (min-width: 768px) { .footer-brand { grid-column: auto; } }
+  .footer-brand-link { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .footer-wordmark { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--lp-heading); }
+  .footer-desc { font-size: 12px; line-height: 1.55; color: var(--lp-text); max-width: 320px; margin: 0; }
+
+  .footer-h {
+    font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--lp-subtle); margin: 0 0 12px;
+  }
+  .footer-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .footer-link { font-size: 12px; color: var(--lp-text); transition: opacity 0.15s; }
+  .footer-link:hover { opacity: 0.75; color: var(--lp-heading); }
+
+  .footer-bottom {
+    padding-top: 1.5rem; border-top: 1px solid var(--lp-border);
+    display: flex; flex-direction: column; gap: 8px; align-items: center;
+  }
+  @media (min-width: 640px) {
+    .footer-bottom { flex-direction: row; justify-content: space-between; }
+  }
+  .footer-fine { font-size: 10px; color: var(--lp-subtle); margin: 0; }
+</style>

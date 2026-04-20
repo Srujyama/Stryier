@@ -41,7 +41,6 @@ const PoliciesPage = lazyLoad(() => import('./pages/PoliciesPage'));
 const CompliancePage = lazyLoad(() => import('./pages/CompliancePage'));
 const RiskPage = lazyLoad(() => import('./pages/RiskPage'));
 const AiRegistryPage = lazyLoad(() => import('./pages/AiRegistryPage'));
-const AgencyPage = lazyLoad(() => import('./pages/AgencyPage'));
 const OnboardingPage = lazyLoad(() => import('./pages/OnboardingPage'));
 const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
 const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
@@ -153,7 +152,7 @@ export default function App() {
             <Route path="/how-it-works" element={<PublicRoute><HowItWorksPage /></PublicRoute>} />
             <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
             <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
-            <Route path="/agencies" element={<AgencyPage />} />
+            {/* /agencies is served from Astro (marketing/src/pages/agencies.astro) */}
             <Route path="/verify" element={<VerifyPage />} />
             <Route path="/verify/:certId" element={<VerifyPage />} />
 

@@ -1,0 +1,106 @@
+---
+import { hero } from '../../content/agencies';
+---
+
+<section class="ag-hero">
+  <p class="ag-hero-badge">
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3 9l4-4h10l4 4v10a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M3 9h18M9 13h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    {hero.badge}
+  </p>
+
+  <h1 class="ag-hero-title">
+    {hero.headline}<br />
+    <span class="ag-hero-accent">{hero.headlineAccent}</span>
+  </h1>
+
+  <p class="ag-hero-sub">{hero.sub}</p>
+
+  <div class="ag-hero-stats" aria-label="Partner program at a glance">
+    {hero.stats.map((s, i) => (
+      <>
+        <div class="ag-hero-stat">
+          <span class="ag-hero-stat-n">{s.n}</span>
+          <span class="ag-hero-stat-l">{s.l}</span>
+        </div>
+        {i < hero.stats.length - 1 && <div class="ag-hero-stat-div" aria-hidden="true" />}
+      </>
+    ))}
+  </div>
+
+  <div class="ag-hero-cta">
+    <a href={hero.primaryCta.href} class="btn-p">
+      {hero.primaryCta.label}
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </a>
+    <a href={hero.secondaryCta.href} class="btn-g">{hero.secondaryCta.label}</a>
+  </div>
+</section>
+
+<style>
+  .ag-hero {
+    max-width: 720px; margin: 0 auto;
+    padding: 5rem 1.25rem 2.5rem; text-align: center;
+  }
+  @media (min-width: 640px) { .ag-hero { padding: 7rem 2rem 3rem; } }
+
+  .ag-hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--lp-font-mono);
+    font-size: 11px; font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--lp-subtle);
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: 20px;
+    padding: 5px 14px;
+    margin: 0 0 1.5rem;
+  }
+
+  .ag-hero-title {
+    font-family: var(--lp-font-serif);
+    font-size: clamp(1.85rem, 5vw, 3.4rem);
+    font-weight: 400; line-height: 1.15; letter-spacing: -0.03em;
+    color: var(--lp-heading); margin: 0 0 1.2rem;
+  }
+  .ag-hero-accent {
+    font-style: italic;
+    background: linear-gradient(135deg, #3b82f6, #06b6d4 60%, #7c3aed);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .ag-hero-sub {
+    font-size: 14px; line-height: 1.65; color: var(--lp-subtle);
+    max-width: 560px; margin: 0 auto 2rem;
+  }
+  @media (min-width: 640px) { .ag-hero-sub { font-size: 15px; } }
+
+  .ag-hero-stats {
+    display: flex; align-items: center; justify-content: center;
+    gap: 14px; margin-bottom: 2.5rem; flex-wrap: wrap;
+  }
+  @media (min-width: 640px) { .ag-hero-stats { gap: 24px; } }
+  .ag-hero-stat { text-align: center; }
+  .ag-hero-stat-n {
+    display: block; font-size: 20px; font-weight: 700;
+    color: var(--lp-heading); font-family: var(--lp-font-serif);
+  }
+  @media (min-width: 640px) { .ag-hero-stat-n { font-size: 24px; } }
+  .ag-hero-stat-l {
+    font-size: 10px; color: var(--lp-subtle);
+    text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px;
+  }
+  @media (min-width: 640px) { .ag-hero-stat-l { font-size: 11px; } }
+  .ag-hero-stat-div { width: 1px; height: 32px; background: var(--lp-border); }
+  @media (max-width: 500px) { .ag-hero-stat-div { display: none; } }
+
+  .ag-hero-cta {
+    display: flex; align-items: center; justify-content: center;
+    gap: 12px; flex-wrap: wrap;
+  }
+</style>

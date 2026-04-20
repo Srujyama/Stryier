@@ -1,0 +1,29 @@
+---
+import { finalCta } from '../../content/landing';
+---
+
+<section class="cta">
+  <h2 class="sec-h">{finalCta.headline}</h2>
+  <p class="cta-sub">{finalCta.sub}</p>
+  <div class="cta-row">
+    <a href={finalCta.primaryCta.href} class="btn-p">
+      {finalCta.primaryCta.label}
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </a>
+  </div>
+</section>
+
+<style>
+  .cta {
+    padding: 4rem 1.25rem; text-align: center;
+    border-top: 1px solid var(--lp-border);
+  }
+  @media (min-width: 640px) { .cta { padding: 5rem 2rem; } }
+  .cta-sub {
+    font-size: 13px; color: var(--lp-subtle); line-height: 1.65;
+    max-width: 520px; margin: 0 auto 1.5rem;
+  }
+  .cta-row { display: flex; justify-content: center; }
+</style>

@@ -1,0 +1,115 @@
+---
+import LedgerIsland from './LedgerIsland.tsx';
+---
+
+<section class="ledger-section">
+  <LedgerIsland client:visible />
+  <p class="ledger-caption">
+    A slice of the governance ledger. Every row is hash-chained to the previous row in the
+    same user's chain — deletion, reordering, or in-place mutation is detectable by walking
+    the chain.
+  </p>
+</section>
+
+<!--
+  Diagram: Governance ledger row structure
+  -----------------------------------------
+  Show a single AccountabilityLedger row as a card, with arrows into:
+    (id, user_id, agent_id, run_id, action_type, action_detail,
+     authorization_result, created_at, previous_hash) → SHA-256 → integrity_hash
+  Then an arrow from integrity_hash into the `previous_hash` slot of the next row.
+  Reference: backend/ledger_verify.py::canonical_payload + compute_chain_hash.
+-->
+
+<style is:global>
+  /* Kept global so the React island matches the Astro component without
+     shadow-DOM workarounds. Selectors are prefixed .ui- so collisions with
+     the rest of the page are avoided. */
+  .ui-frame {
+    border-radius: 10px; overflow: hidden; background: #fff;
+    border: 1px solid #e5e5e0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  .ui-topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px; border-bottom: 1px solid #f0eeea;
+  }
+  .ui-topbar-left { display: flex; align-items: center; gap: 8px; }
+  .ui-topbar-icon {
+    width: 20px; height: 20px; border-radius: 5px; background: #0C0B09;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; color: #fff;
+  }
+  .ui-topbar-title { font-size: 13px; font-weight: 600; color: #0C0B09; }
+  .ui-topbar-sep { color: #ccc; font-size: 12px; }
+  .ui-topbar-sub { font-size: 12px; color: #8C8A84; }
+  .ui-topbar-badge {
+    font-size: 9px; font-weight: 600; color: #16a34a;
+    background: rgba(22, 163, 74, 0.08); padding: 2px 8px; border-radius: 10px;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .ui-topbar-badge::before {
+    content: ''; width: 5px; height: 5px; border-radius: 50%;
+    background: #16a34a; animation: ui-pulse 2s infinite;
+  }
+  @keyframes ui-pulse {
+    0%, 100% { opacity: 1; } 50% { opacity: 0.4; }
+  }
+
+  .ui-table { font-size: 12px; }
+  .ui-thead {
+    display: flex; padding: 0 16px; border-bottom: 1px solid #f0eeea;
+    background: #fafaf8;
+  }
+  .ui-th {
+    padding: 8px 0; color: #8C8A84; font-weight: 500;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .ui-row {
+    display: flex; padding: 0 16px; border-bottom: 1px solid #f5f3ef;
+    transition: background 0.1s;
+  }
+  .ui-row:last-child { border-bottom: none; }
+  .ui-row:hover { background: #fafaf8; }
+  .ui-row-new { animation: uiSlide 0.4s ease-out; }
+  @keyframes uiSlide {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .ui-cell { padding: 10px 0; display: flex; align-items: center; }
+  .ui-th-status { width: 90px; flex-shrink: 0; }
+  .ui-th-agent { width: 120px; flex-shrink: 0; }
+  .ui-th-action { flex: 1; min-width: 0; }
+  .ui-th-cost { width: 60px; flex-shrink: 0; justify-content: flex-end; }
+  .ui-th-time { width: 60px; flex-shrink: 0; justify-content: flex-end; }
+
+  .ui-status {
+    font-size: 10px; font-weight: 500; padding: 2px 8px;
+    border-radius: 10px; text-transform: capitalize;
+  }
+  .ui-s-authorized { color: #16a34a; background: rgba(22, 163, 74, 0.06); }
+  .ui-s-blocked { color: #dc2626; background: rgba(220, 38, 38, 0.06); }
+  .ui-s-escalated { color: #d97706; background: rgba(217, 119, 6, 0.06); }
+  .ui-agent-name { font-weight: 500; color: #0C0B09; }
+  .ui-action-text {
+    color: #8C8A84; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ui-cost-text { color: #8C8A84; font-family: var(--lp-font-mono); font-size: 11px; }
+  .ui-time-text { color: #bbb; font-size: 11px; }
+
+  @media (max-width: 600px) {
+    .ui-th-cost, .ui-th-time { display: none; }
+    .ui-th-agent { width: 90px; }
+  }
+</style>
+
+<style>
+  .ledger-section {
+    max-width: 900px; margin: 0 auto;
+    padding: 0 1.25rem 2rem;
+  }
+  @media (min-width: 640px) { .ledger-section { padding: 0 2rem 3rem; } }
+  .ledger-caption {
+    font-size: 12px; line-height: 1.6; color: var(--lp-subtle);
+    text-align: center; max-width: 640px; margin: 1.25rem auto 0;
+  }
+</style>
