@@ -185,7 +185,10 @@ async def _recompute_framework_progress(db: AsyncSession, framework: ComplianceF
     partial = partial_result.scalar() or 0
 
     framework.completed_requirements = completed
-    if completed >= framework.total_requirements:
+    # Empty framework (total_requirements == 0) must NOT auto-mark itself
+    # "compliant" — `0 >= 0` would otherwise tag a brand-new framework as
+    # fully met before any requirements are loaded.
+    if framework.total_requirements > 0 and completed >= framework.total_requirements:
         framework.status = "compliant"
     elif completed > 0 or partial > 0:
         framework.status = "in_progress"
