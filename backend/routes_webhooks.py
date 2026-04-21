@@ -68,13 +68,37 @@ async def webhook_ingress(slug: str, request: Request):
         # Read body once — request.body() may not be replayable
         body_bytes = await request.body()
 
-        # HMAC signature verification — mandatory if endpoint has a secret
+        # HMAC signature verification — mandatory if endpoint has a secret.
+        # We also enforce a 5-minute timestamp skew window when the sender
+        # provides ``x-stryda-timestamp`` so a captured signed body cannot be
+        # replayed indefinitely. Senders that don't include a timestamp keep
+        # working (back-compat) but are reminded in the audit log that
+        # they're missing replay protection.
         sig_header = request.headers.get("x-stryda-signature", "")
+        ts_header = request.headers.get("x-stryda-timestamp", "")
         if endpoint.secret:
             if not sig_header:
                 raise HTTPException(status_code=401, detail="Signature required")
-            expected = hmac.new(endpoint.secret.encode(), body_bytes, hashlib.sha256).hexdigest()
-            if not hmac.compare_digest(sig_header, expected):
+            if ts_header:
+                try:
+                    request_ts = int(ts_header)
+                except (ValueError, TypeError):
+                    raise HTTPException(status_code=401, detail="Invalid timestamp header")
+                now_ts = int(datetime.now(timezone.utc).timestamp())
+                if abs(now_ts - request_ts) > 300:
+                    raise HTTPException(
+                        status_code=401,
+                        detail="Request timestamp expired (replay protection)",
+                    )
+                # When a timestamp is present, sign over `${ts}.${body}` so a
+                # captured signature can't be re-attached to a fresh timestamp.
+                signed_payload = ts_header.encode("ascii") + b"." + body_bytes
+            else:
+                signed_payload = body_bytes
+            expected = hmac.new(endpoint.secret.encode(), signed_payload, hashlib.sha256).hexdigest()
+            # compare_digest still requires equal lengths; coerce both sides
+            # to str so a malformed header doesn't crash the comparison.
+            if not hmac.compare_digest(str(sig_header), expected):
                 raise HTTPException(status_code=401, detail="Invalid signature")
 
         # Parse payload

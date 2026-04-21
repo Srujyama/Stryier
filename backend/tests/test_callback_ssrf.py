@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 import time
 from unittest.mock import patch
 
@@ -10,7 +11,10 @@ import pytest
 from callback_client import (
     CallbackUrlError,
     DEFAULT_MAX_SKEW_SECONDS,
+    MAX_RESPONSE_BYTES,
+    MAX_URL_LENGTH,
     ROTATION_OVERLAP_SECONDS,
+    _pinned_resolver,
     generate_secret,
     hash_secret,
     sign_request,
@@ -78,6 +82,163 @@ def test_public_hostname_accepted():
 def test_public_ip_literal_accepted():
     url = validate_callback_url("https://93.184.216.34/x")
     assert url == "https://93.184.216.34/x"
+
+
+def test_blocked_ports_rejected():
+    """SSH / RDP / DB ports are blocked even on public hostnames — these are
+    almost never real webhook targets and a request to one is a strong SSRF
+    signal."""
+    with patch("callback_client._resolve_host", return_value=["93.184.216.34"]):
+        for port in (22, 3306, 3389, 5432, 6379, 27017):
+            with pytest.raises(CallbackUrlError):
+                validate_callback_url(f"https://example.com:{port}/x")
+
+
+def test_overlong_url_rejected():
+    """A multi-megabyte URL is not a real webhook target — reject before DNS."""
+    long_url = "https://example.com/" + ("a" * MAX_URL_LENGTH)
+    with pytest.raises(CallbackUrlError):
+        validate_callback_url(long_url)
+
+
+def test_invalid_port_rejected():
+    """urlparse raises ValueError on garbage port; the validator must convert
+    that to a clean CallbackUrlError instead of bubbling a 500."""
+    with pytest.raises(CallbackUrlError):
+        validate_callback_url("https://example.com:notaport/x")
+
+
+def test_pinned_resolver_only_returns_pinned_ips():
+    """The _pinned_resolver context manager forces socket.getaddrinfo to
+    return ONLY the pre-validated IPs for the target host — even if the
+    underlying DNS would otherwise hand back a different (private) address.
+
+    This is the DNS rebinding TOCTOU defense: validate_callback_url checks
+    DNS, then we pin the resolver before httpx does its own lookup so a
+    TTL=0 record can't flip in between.
+    """
+    pinned = ["93.184.216.34"]
+    with _pinned_resolver("attacker.example.com", pinned):
+        results = socket.getaddrinfo("attacker.example.com", 443)
+    sockaddrs = [r[4][0] for r in results]
+    assert sockaddrs == pinned
+
+
+def test_pinned_resolver_passes_through_other_hosts():
+    """Only the pinned host is intercepted — other hostnames should fall
+    through to the real resolver so the pin doesn't break unrelated lookups
+    happening in the same process."""
+    real_results = []
+    try:
+        real_results = socket.getaddrinfo("127.0.0.1", 80)
+    except socket.gaierror:
+        pytest.skip("loopback resolution unavailable")
+    with _pinned_resolver("attacker.example.com", ["93.184.216.34"]):
+        passthrough = socket.getaddrinfo("127.0.0.1", 80)
+    assert [r[4] for r in passthrough] == [r[4] for r in real_results]
+
+
+@pytest.mark.asyncio
+async def test_send_callback_pins_resolver_against_rebind(monkeypatch):
+    """End-to-end DNS rebinding defense: even if socket.getaddrinfo would
+    return a private IP at the moment httpx connects, send_callback pins
+    the resolver to the IPs validate_callback_url already approved."""
+    import asyncio
+    import httpx
+    from unittest.mock import AsyncMock
+
+    from callback_client import send_callback
+
+    captured = {}
+
+    async def fake_post(self, url, **kwargs):
+        # Snapshot what socket.getaddrinfo returns inside the post — this is
+        # what httpx would have used had it performed a real lookup.
+        try:
+            res = socket.getaddrinfo("attacker.example.com", 443)
+            captured["addrs"] = [r[4][0] for r in res]
+        except socket.gaierror:
+            captured["addrs"] = []
+        req = httpx.Request("POST", url)
+        return httpx.Response(200, content=b"ok", request=req)
+
+    # validate_callback_url + send_callback both call _resolve_host. Public IP.
+    monkeypatch.setattr("callback_client._resolve_host", lambda host: ["93.184.216.34"])
+    # Force the OS-level resolver to return a *private* IP so the pin matters.
+    real_getaddrinfo = socket.getaddrinfo
+
+    def hostile_getaddrinfo(node, *a, **kw):
+        if isinstance(node, str) and node == "attacker.example.com":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("10.0.0.5", 443))]
+        return real_getaddrinfo(node, *a, **kw)
+
+    monkeypatch.setattr(socket, "getaddrinfo", hostile_getaddrinfo)
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    await send_callback(
+        "https://attacker.example.com/x",
+        body=b"{}",
+        secret="s",
+    )
+    assert captured["addrs"] == ["93.184.216.34"], (
+        "send_callback must pin the resolver to the validated IPs — "
+        f"got {captured['addrs']}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_send_callback_truncates_response_body(monkeypatch):
+    """A receiver returning gigabytes must not be able to OOM us — the
+    response body is capped at MAX_RESPONSE_BYTES."""
+    import httpx
+    from callback_client import send_callback
+
+    huge = b"A" * (MAX_RESPONSE_BYTES + 1024)
+
+    async def fake_post(self, url, **kwargs):
+        req = httpx.Request("POST", url)
+        return httpx.Response(200, content=huge, request=req)
+
+    monkeypatch.setattr("callback_client._resolve_host", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    resp = await send_callback("https://example.com/x", body=b"{}", secret="s")
+    assert len(resp.content) == MAX_RESPONSE_BYTES
+
+
+def test_verify_signature_rejects_empty_signature_header():
+    """An empty signature header must NEVER verify, even if the secrets list
+    happens to contain an empty string."""
+    body = b"x"
+    bad = verify_signature(
+        ["", None],  # type: ignore[list-item]
+        body=body,
+        timestamp_header="1700000000",
+        signature_header="",
+        now=1_700_000_000,
+    )
+    assert bad is False
+
+
+def test_verify_signature_rejects_malformed_signature_header():
+    """``X-Stryda-Signature`` without t= or v1= must be rejected outright,
+    not silently treated as 'verified'."""
+    bad = verify_signature(
+        ["secret"],
+        body=b"x",
+        timestamp_header="1700000000",
+        signature_header="garbage",
+        now=1_700_000_000,
+    )
+    assert bad is False
+
+
+def test_credentials_in_userinfo_with_public_ip_still_blocked():
+    """``https://internal@evil.example.com/`` is a classic SSRF bypass — the
+    userinfo segment is rejected even when the host resolves to a public IP."""
+    with patch("callback_client._resolve_host", return_value=["93.184.216.34"]):
+        with pytest.raises(CallbackUrlError):
+            validate_callback_url("https://attacker:bypass@example.com/x")
 
 
 # ── HMAC signing + verification ────────────────────────────────────────────
@@ -242,6 +403,155 @@ async def test_registration_endpoint_rejects_ssrf_url(db_session, monkeypatch):
             select(RegisteredCallback).where(RegisteredCallback.user_id == user.id)
         )).scalars().all()
         assert rows == []
+
+
+def test_governance_webhook_cache_is_per_tenant():
+    """Cross-tenant idempotency cache leak regression.
+
+    The governance ingest cache used to be keyed on the raw idempotency_key
+    only — tenant A could submit ``idempotency_key="abc"`` and tenant B
+    re-using ``"abc"`` later would receive A's cached response. Cache keys
+    are now scoped to (user_id, key).
+    """
+    from routes_webhook_governance import (
+        _check_idempotency,
+        _store_idempotency,
+        _idempotency_cache,
+    )
+
+    _idempotency_cache.clear()
+
+    _store_idempotency("user-A", "abc", {"who": "alice"})
+    assert _check_idempotency("user-A", "abc") == {"who": "alice"}
+    # Tenant B must NOT see Tenant A's cached entry under the same key.
+    assert _check_idempotency("user-B", "abc") is None
+    # And tenant B's own entry must not collide with Tenant A's.
+    _store_idempotency("user-B", "abc", {"who": "bob"})
+    assert _check_idempotency("user-B", "abc") == {"who": "bob"}
+    assert _check_idempotency("user-A", "abc") == {"who": "alice"}
+    _idempotency_cache.clear()
+
+
+def test_governance_webhook_cache_ignores_blank_user():
+    """Defensive: a missing user_id must never cache or hit the cache."""
+    from routes_webhook_governance import (
+        _check_idempotency,
+        _store_idempotency,
+        _idempotency_cache,
+    )
+
+    _idempotency_cache.clear()
+    _store_idempotency("", "abc", {"x": 1})
+    assert _check_idempotency("", "abc") is None
+    assert _idempotency_cache == {}
+
+
+def test_governance_webhook_signature_mandatory_when_secret_configured(monkeypatch):
+    """When STRYDA_WEBHOOK_SECRET is set (production), an unsigned ingest
+    request must be rejected. Previously, omitting ``X-Stryda-Signature``
+    silently bypassed verification — turning the verifier into a no-op."""
+    import asyncio
+    from fastapi import HTTPException
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", "shared-secret")
+
+    request = MagicMock()
+    request.headers = {}
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.get_event_loop().run_until_complete(
+            rwg._verify_webhook_signature(request, b'{"foo":"bar"}')
+        )
+    assert exc.value.status_code == 401
+
+
+def test_governance_webhook_invalid_signature_rejected(monkeypatch):
+    """A request with the right shape but a wrong HMAC must 401."""
+    import asyncio
+    from fastapi import HTTPException
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", "shared-secret")
+
+    now = int(time.time())
+    request = MagicMock()
+    request.headers = {
+        "X-Stryda-Timestamp": str(now),
+        "X-Stryda-Signature": "deadbeef" * 8,  # wrong hex digest
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.get_event_loop().run_until_complete(
+            rwg._verify_webhook_signature(request, b"{}")
+        )
+    assert exc.value.status_code == 401
+
+
+def test_governance_webhook_correct_signature_accepted(monkeypatch):
+    """A correctly signed request flows through without raising."""
+    import asyncio
+    import hashlib
+    import hmac
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    secret = "shared-secret"
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", secret)
+
+    body = b'{"foo":"bar"}'
+    now = int(time.time())
+    sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    request = MagicMock()
+    request.headers = {
+        "X-Stryda-Timestamp": str(now),
+        "X-Stryda-Signature": sig,
+    }
+
+    # Should not raise.
+    asyncio.get_event_loop().run_until_complete(
+        rwg._verify_webhook_signature(request, body)
+    )
+
+
+def test_governance_webhook_replay_window_enforced(monkeypatch):
+    """A 10-minute-old timestamp falls outside the 5-minute skew → 401."""
+    import asyncio
+    from fastapi import HTTPException
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", "")  # dev mode for this case
+
+    stale = int(time.time()) - 10 * 60
+    request = MagicMock()
+    request.headers = {"X-Stryda-Timestamp": str(stale)}
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.get_event_loop().run_until_complete(
+            rwg._verify_webhook_signature(request, b"{}")
+        )
+    assert exc.value.status_code == 401
+
+
+def test_rate_limit_store_bounded(monkeypatch):
+    """The agent_id rate-limit dict cannot grow without bound — an attacker
+    cycling through fresh agent_ids must not OOM the worker."""
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "RATE_LIMIT_MAX_AGENTS", 16)
+    rwg._rate_limit_store.clear()
+
+    for i in range(64):
+        rwg._check_rate_limit(f"agent-{i}")
+
+    assert len(rwg._rate_limit_store) <= 16
 
 
 @pytest.mark.asyncio
