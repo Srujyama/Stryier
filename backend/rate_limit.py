@@ -22,7 +22,9 @@ traffic generates the wrong alerts.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
+import os
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -41,13 +43,79 @@ logger = logging.getLogger(__name__)
 _buckets: dict[str, dict[str, Deque[float]]] = defaultdict(lambda: defaultdict(deque))
 
 
+def _trusted_proxy_networks() -> list[ipaddress._BaseNetwork]:
+    """Networks whose direct peer IP we'll accept as a trusted proxy.
+
+    Defaults to standard private/loopback ranges (covers the typical
+    nginx-in-front-of-uvicorn deploy and ELB/ALB targets that also live in
+    private subnets). Override with a comma-separated list of CIDRs in
+    ``TRUSTED_PROXY_CIDRS`` if your edge proxy lives elsewhere.
+    """
+    raw = os.getenv("TRUSTED_PROXY_CIDRS", "").strip()
+    if raw:
+        nets: list[ipaddress._BaseNetwork] = []
+        for cidr in raw.split(","):
+            cidr = cidr.strip()
+            if not cidr:
+                continue
+            try:
+                nets.append(ipaddress.ip_network(cidr, strict=False))
+            except ValueError:
+                logger.warning("Ignoring invalid TRUSTED_PROXY_CIDRS entry: %r", cidr)
+        if nets:
+            return nets
+    # Defaults: loopback + private + link-local. Anything outside these is
+    # treated as untrusted, so its X-Forwarded-For is ignored.
+    return [
+        ipaddress.ip_network("127.0.0.0/8"),
+        ipaddress.ip_network("10.0.0.0/8"),
+        ipaddress.ip_network("172.16.0.0/12"),
+        ipaddress.ip_network("192.168.0.0/16"),
+        ipaddress.ip_network("169.254.0.0/16"),
+        ipaddress.ip_network("::1/128"),
+        ipaddress.ip_network("fc00::/7"),
+        ipaddress.ip_network("fe80::/10"),
+    ]
+
+
+_TRUSTED_PROXIES_CACHE: list[ipaddress._BaseNetwork] | None = None
+
+
+def _is_trusted_proxy(host: str) -> bool:
+    global _TRUSTED_PROXIES_CACHE
+    if _TRUSTED_PROXIES_CACHE is None:
+        _TRUSTED_PROXIES_CACHE = _trusted_proxy_networks()
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip in net for net in _TRUSTED_PROXIES_CACHE)
+
+
 def _client_ip(request: Request) -> str:
-    # Trust a single forwarded-for hop when behind ALB/ELB. Multiple hops are
-    # rejected to avoid header-spoofing — only the first IP we see gets rate-limited.
-    fwd = request.headers.get("x-forwarded-for", "")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """Return the rate-limit key for this request.
+
+    Hardened against header-spoofing bypass: ``X-Forwarded-For`` is honoured
+    **only** when the direct peer IP is one of our trusted proxies. A
+    malicious client connecting directly cannot evade per-IP caps by setting
+    XFF to a different value each request — we always fall back to the real
+    peer address. Multiple hops are also rejected: we take the first hop
+    (the original client) on a trusted XFF and ignore the rest.
+    """
+    peer = request.client.host if request.client else ""
+    if peer and _is_trusted_proxy(peer):
+        fwd = request.headers.get("x-forwarded-for", "")
+        if fwd:
+            first = fwd.split(",")[0].strip()
+            if first:
+                return first
+    return peer or "unknown"
+
+
+def _reset_trusted_proxies_cache() -> None:
+    """Test helper — clears the trusted-proxy CIDR cache so env changes apply."""
+    global _TRUSTED_PROXIES_CACHE
+    _TRUSTED_PROXIES_CACHE = None
 
 
 def rate_limit(bucket: str, max_hits: int, window_s: int) -> Callable:
@@ -446,6 +514,7 @@ def _reset_local_state() -> None:
     _buckets.clear()
     _inflight_local.clear()
     _inflight_local_counts.clear()
+    _reset_trusted_proxies_cache()
 
 
 __all__ = [
