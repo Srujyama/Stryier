@@ -559,3 +559,135 @@ async def test_connect_webhook_requires_https_url(db_session, fake_http):
             request, user=user, db=db_session,
         )
     assert exc.value.status_code == 400
+
+
+# ── SSRF guard on webhook URLs ─────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_connect_discord_rejects_loopback_webhook(db_session, fake_http):
+    """An attacker who can pick the Discord webhook URL must NOT be able to
+    point it at 127.0.0.1 or AWS metadata. These regress the SSRF fix."""
+    from fastapi import HTTPException
+    from routes_integrations import connect_with_api_key, ConnectApiKeyRequest
+
+    user = User(id="u-ssrf-loop", email="loop@x.dev", hashed_password="x")
+    db_session.add(user); await db_session.commit()
+    request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"),
+                              headers={}, url=SimpleNamespace(path="/"))
+
+    for url in (
+        "http://127.0.0.1/api/webhooks/x",
+        "http://localhost/api/webhooks/x",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/api/webhooks/x",
+        "http://192.168.1.1/api/webhooks/x",
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await connect_with_api_key(
+                ConnectApiKeyRequest(
+                    app_id="discord", api_key="",
+                    metadata={"webhook_url": url},
+                ),
+                request, user=user, db=db_session,
+            )
+        assert exc.value.status_code == 400, f"expected 400 for {url}"
+
+
+@pytest.mark.asyncio
+async def test_connect_discord_rejects_non_discord_host(db_session, fake_http):
+    """Even a public host that isn't on the Discord allow-list is rejected.
+    The webhook host must actually be a Discord property."""
+    from fastapi import HTTPException
+    from routes_integrations import connect_with_api_key, ConnectApiKeyRequest
+
+    user = User(id="u-ssrf-host", email="h@x.dev", hashed_password="x")
+    db_session.add(user); await db_session.commit()
+    request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"),
+                              headers={}, url=SimpleNamespace(path="/"))
+
+    with pytest.raises(HTTPException) as exc:
+        await connect_with_api_key(
+            ConnectApiKeyRequest(
+                app_id="discord", api_key="",
+                metadata={"webhook_url": "https://attacker.example/api/webhooks/x"},
+            ),
+            request, user=user, db=db_session,
+        )
+    assert exc.value.status_code == 400
+    assert "discord" in exc.value.detail.lower()
+
+
+@pytest.mark.asyncio
+async def test_connect_discord_rejects_credentials_in_url(db_session, fake_http):
+    """``https://user:pass@discord.com/..`` is a known SSRF / phishing bypass."""
+    from fastapi import HTTPException
+    from routes_integrations import connect_with_api_key, ConnectApiKeyRequest
+
+    user = User(id="u-ssrf-creds", email="c@x.dev", hashed_password="x")
+    db_session.add(user); await db_session.commit()
+    request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"),
+                              headers={}, url=SimpleNamespace(path="/"))
+
+    with pytest.raises(HTTPException) as exc:
+        await connect_with_api_key(
+            ConnectApiKeyRequest(
+                app_id="discord", api_key="",
+                metadata={"webhook_url": "https://x:y@discord.com/api/webhooks/abc"},
+            ),
+            request, user=user, db=db_session,
+        )
+    assert exc.value.status_code == 400
+
+
+# ── Platform sync count regression ─────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_sync_agents_does_not_double_count_new_agents(db_session, fake_http, monkeypatch):
+    """sync_agents previously did ``COUNT(*) + created`` which double-counted
+    every newly-added row because SQLAlchemy autoflushes pending inserts on
+    the next ``execute()``. Verify the connection's discovered_agents matches
+    the actual row count.
+    """
+    from routes_platform_connectors import sync_agents
+    from models import (
+        PlatformConnection, DiscoveredAgent, AuthorizationScope, new_id,
+    )
+    from sqlalchemy import select, func, and_
+
+    user = User(id="u-sync", email="sync@x.dev", hashed_password="x")
+    db_session.add(user)
+
+    conn = PlatformConnection(
+        id="conn-sync-1", user_id=user.id, platform="zapier",
+        status="connected", webhook_url="https://stryda.ai/x",
+        webhook_secret="whsec_xxx", config={},
+    )
+    db_session.add(conn)
+    await db_session.commit()
+
+    # Stub the platform client so we control exactly what comes back.
+    async def fake_discover(platform, token, config):
+        return [
+            {"external_id": "z1", "name": "Zap one", "description": "", "status": "active", "metadata": {}},
+            {"external_id": "z2", "name": "Zap two", "description": "", "status": "active", "metadata": {}},
+            {"external_id": "z3", "name": "Zap three", "description": "", "status": "active", "metadata": {}},
+        ]
+    import platform_clients
+    monkeypatch.setattr(platform_clients, "discover_agents", fake_discover)
+
+    result = await sync_agents(
+        connection_id="conn-sync-1", user=user, db=db_session,
+    )
+    assert result["agents_created"] == 3
+    assert result["agents_updated"] == 0
+    # The headline number must match the real row count, not double it.
+    real_count = (await db_session.execute(
+        select(func.count(DiscoveredAgent.id)).where(
+            DiscoveredAgent.connection_id == "conn-sync-1"
+        )
+    )).scalar() or 0
+    assert real_count == 3
+    assert result["total_agents"] == 3
+    assert result["connection"]["discovered_agents"] == 3

@@ -27,6 +27,11 @@ from models import (
 from auth import get_current_user_or_api_key as get_current_user
 from audit_helpers import audit_log
 from credential_validators import validate_credentials, ValidationResult
+from platform_connection_tokens import (
+    get_access_token,
+    set_access_token,
+    set_refresh_token,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -196,13 +201,13 @@ async def _create_connection(
         user_id=user.id,
         platform=platform,
         status="connected",
-        access_token=body.access_token,
-        refresh_token=body.refresh_token,
         webhook_url=webhook_url,
         webhook_secret=webhook_secret,
         scope_id=scope_id,
         config=merged_config,
     )
+    set_access_token(connection, body.access_token)
+    set_refresh_token(connection, body.refresh_token)
     db.add(connection)
     await db.commit()
     await db.refresh(connection)
@@ -246,11 +251,12 @@ async def _auto_sync_on_connect(conn: PlatformConnection, user: User, db: AsyncS
     """
     from platform_clients import discover_agents as _discover
 
-    if not conn.access_token or conn.platform not in ("zapier", "make", "n8n", "elevenlabs", "gumloop"):
+    token = get_access_token(conn)
+    if not token or conn.platform not in ("zapier", "make", "n8n", "elevenlabs", "gumloop"):
         return {"agents_discovered": 0, "agents_created": 0}
 
     try:
-        discovered = await _discover(conn.platform, conn.access_token, conn.config or {})
+        discovered = await _discover(conn.platform, token, conn.config or {})
     except Exception as e:  # noqa: BLE001 — best-effort
         logger.warning("Auto-sync for %s failed: %s", conn.platform, e)
         return {"agents_discovered": 0, "agents_created": 0, "sync_error": str(e)[:200]}
@@ -425,8 +431,8 @@ async def disconnect_platform(
         raise HTTPException(status_code=404, detail="Connection not found")
 
     conn.status = "disconnected"
-    conn.access_token = None
-    conn.refresh_token = None
+    set_access_token(conn, None)
+    set_refresh_token(conn, None)
     conn.updated_at = datetime.now(timezone.utc)
     await db.commit()
 
@@ -467,7 +473,7 @@ async def sync_agents(
     if conn.status != "connected":
         raise HTTPException(status_code=400, detail="Connection is not active")
 
-    access_token = conn.access_token or ""
+    access_token = get_access_token(conn)
     config = conn.config or {}
 
     # Call the platform's real API to discover agents
@@ -521,13 +527,16 @@ async def sync_agents(
             db.add(new_agent)
             created_count += 1
 
-    # Update connection sync metadata
+    # Update connection sync metadata. SQLAlchemy autoflushes pending
+    # ``db.add`` rows before any subsequent ``execute()``, so the COUNT
+    # below already includes the newly-created agents — adding
+    # ``created_count`` on top of it would double-count.
     total_count = await db.execute(
         select(func.count(DiscoveredAgent.id)).where(
             DiscoveredAgent.connection_id == connection_id
         )
     )
-    agent_count = (total_count.scalar() or 0) + created_count
+    agent_count = total_count.scalar() or 0
 
     conn.last_sync_at = datetime.now(timezone.utc)
     conn.discovered_agents = agent_count
@@ -591,7 +600,7 @@ async def pull_agent_runs(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    access_token = conn.access_token or ""
+    access_token = get_access_token(conn)
     config = conn.config or {}
 
     if not access_token:
