@@ -264,11 +264,14 @@ async def search_memory(
     except Exception as e:
         logger.warning(f"Pinecone search failed, falling back to DB: {e}")
 
-    # Fallback: keyword search in DB
+    # Fallback: keyword search in DB.
+    # Escape LIKE wildcards (% _ \\) so a query like "_" doesn't degrade
+    # to "match anything" — small UX/abuse hardening.
+    safe = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     result = await db.execute(
         select(Memory).where(
             Memory.user_id == user.id,
-            Memory.content.ilike(f"%{query}%"),
+            Memory.content.ilike(f"%{safe}%", escape="\\"),
         ).limit(top_k)
     )
     return {
@@ -347,10 +350,20 @@ async def ai_chat(
 # ══════════════════════════════════════════════
 
 @router.get("/chatbots")
-async def list_chatbots(user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db)):
-    """List all chatbots."""
+async def list_chatbots(
+    user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db),
+    limit: int = 50, offset: int = 0,
+):
+    """List chatbots. Always paginated to bound response size."""
+    if limit < 1 or limit > MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be >= 0")
     total = (await db.execute(select(func.count(Chatbot.id)).where(Chatbot.user_id == user.id))).scalar() or 0
-    result = await db.execute(select(Chatbot).where(Chatbot.user_id == user.id))
+    result = await db.execute(
+        select(Chatbot).where(Chatbot.user_id == user.id)
+        .order_by(Chatbot.id).offset(offset).limit(limit)
+    )
     return {"chatbots": [{
         "id": cb.id, "name": cb.name, "embed_id": cb.embed_id,
         "model": cb.model, "is_active": cb.is_active,
@@ -362,10 +375,20 @@ async def list_chatbots(user: User = Depends(get_api_user), db: AsyncSession = D
 # ══════════════════════════════════════════════
 
 @router.get("/agents")
-async def list_agents(user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db)):
-    """List all agents."""
+async def list_agents(
+    user: User = Depends(get_api_user), db: AsyncSession = Depends(get_db),
+    limit: int = 50, offset: int = 0,
+):
+    """List agents. Always paginated to bound response size."""
+    if limit < 1 or limit > MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit must be between 1 and {MAX_LIMIT}")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be >= 0")
     total = (await db.execute(select(func.count(Agent.id)).where(Agent.user_id == user.id))).scalar() or 0
-    result = await db.execute(select(Agent).where(Agent.user_id == user.id))
+    result = await db.execute(
+        select(Agent).where(Agent.user_id == user.id)
+        .order_by(Agent.id).offset(offset).limit(limit)
+    )
     return {"agents": [{
         "id": ag.id, "name": ag.name, "goal": ag.goal,
         "model": ag.model, "is_active": ag.is_active,

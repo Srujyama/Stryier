@@ -33,11 +33,33 @@ router = APIRouter(prefix="/api/governance/search", tags=["governance-search"])
 GOV_NS = "gov_"
 
 
+VALID_SEARCH_TYPES = {"all", "ledger", "audit", "agent", "policy"}
+
+
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=1000)
-    types: list[str] = Field(default_factory=lambda: ["all"])
+    types: list[str] = Field(default_factory=lambda: ["all"], max_length=8)
     limit: int = Field(default=20, ge=1, le=100)
     days: int = Field(default=90, ge=1, le=365)
+
+    def validated_types(self) -> list[str]:
+        """Return the types list, rejecting any value outside the allowlist.
+
+        Without this an attacker could push arbitrary strings into the
+        Pinecone metadata filter, and we'd burn cost on filters that match
+        nothing (or worse, match a future namespace we add).
+        """
+        if not self.types:
+            return ["all"]
+        out: list[str] = []
+        for t in self.types:
+            if not isinstance(t, str) or t not in VALID_SEARCH_TYPES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid type '{t}'. Must be one of: {sorted(VALID_SEARCH_TYPES)}",
+                )
+            out.append(t)
+        return out
 
 
 # ── Indexing helpers ──
@@ -253,10 +275,13 @@ async def semantic_search(
     """
     idx = get_index()
 
-    # Build filter
+    types = body.validated_types()
+
+    # Build filter — user_id is locked to the authenticated tenant; the
+    # client cannot influence this even if they pass it in `types`.
     filter_dict: dict = {"user_id": {"$eq": user.id}}
-    if "all" not in body.types:
-        filter_dict["type"] = {"$in": body.types}
+    if "all" not in types:
+        filter_dict["type"] = {"$in": types}
 
     # Try Pinecone vector search
     if idx:
@@ -303,10 +328,12 @@ async def _keyword_fallback(body: SearchRequest, user_id: str, db: AsyncSession)
     keywords = query_lower.split()
     results = []
 
+    types = body.validated_types()
+
     since = datetime.now(timezone.utc) - timedelta(days=body.days)
 
     # Search ledger entries
-    if "all" in body.types or "ledger" in body.types:
+    if "all" in types or "ledger" in types:
         entries = (await db.execute(
             select(AccountabilityLedger).where(
                 AccountabilityLedger.user_id == user_id,
@@ -328,7 +355,7 @@ async def _keyword_fallback(body: SearchRequest, user_id: str, db: AsyncSession)
                 })
 
     # Search agents
-    if "all" in body.types or "agent" in body.types:
+    if "all" in types or "agent" in types:
         agents = (await db.execute(
             select(Agent).where(Agent.user_id == user_id)
         )).scalars().all()
@@ -346,7 +373,7 @@ async def _keyword_fallback(body: SearchRequest, user_id: str, db: AsyncSession)
                 })
 
     # Search policies
-    if "all" in body.types or "policy" in body.types:
+    if "all" in types or "policy" in types:
         policies = (await db.execute(
             select(GovernancePolicy).where(GovernancePolicy.user_id == user_id)
         )).scalars().all()
