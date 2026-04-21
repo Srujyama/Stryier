@@ -96,6 +96,28 @@ async def evaluate(
             reason=f"Escalation resume rejected: {reason}",
         )
 
+    # ── Per-user tool grant re-check (defense in depth) ──
+    # The MCP dispatcher already enforces UserToolGrant before calling the
+    # pipeline, but we re-check here so every non-dispatcher entry point
+    # (workflow retrofits, approval-driven replays from background jobs,
+    # future internal callers) is covered by the same gate. A leaked
+    # bypass in one caller can no longer produce an unaudited execution.
+    import tool_grants as _tool_grants
+    grant_mode = await _tool_grants.get_grant_mode(db, user.id, tool_name)
+    if grant_mode == "deny":
+        return PolicyDecision(
+            allow=False,
+            result="denied",
+            reason="Tool is denied for this user by user_tool_grant.",
+            details={"gate": "user_tool_grant", "mode": "deny"},
+        )
+    if grant_mode == "require_approval":
+        # Force escalation — the governance engine below would otherwise
+        # authorize a safe tool without human review. Falling through to
+        # requires_approval flag is not enough because a user-level grant
+        # overrides the tool's own risk classification.
+        requires_approval = True
+
     # Lazy import — governance_engine pulls heavy deps and is only needed on
     # the hot path for authenticated tool calls.
     from governance_engine import evaluate_action
