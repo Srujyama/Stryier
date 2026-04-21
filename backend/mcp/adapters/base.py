@@ -1,16 +1,16 @@
 """Adapter interface.
 
-An ``Adapter`` translates a validated, policy-approved tool call into a real
-side effect (HTTP call, DB write, workflow trigger) and returns a structured
-result. Adapters MUST NOT implement their own policy/audit logic — the
-pipeline is responsible for both so the control plane stays centralized.
+An ``Adapter`` would translate a validated, policy-approved tool call into a
+real side effect and return a structured result. Adapters MUST NOT implement
+their own policy/audit logic — the pipeline is responsible for both so the
+control plane stays centralized.
 
-Two concrete families:
-
-* ``NativeAdapter`` — wraps an entry in ``APP_CATALOG`` + the user's
-  ``Integration`` OAuth token. One instance per provider.
-* ``WorkflowAdapter`` — wraps a ``PlatformConnection`` (Zapier/n8n/Make) and
-  invokes a specific discovered workflow by ID.
+After the 2026-04-20 governance-plane pivot (see
+``docs/session1-contract.md``) Stryda no longer ships any concrete SaaS
+adapters. The ``stryda.check_action`` and ``stryda.record_outcome`` tools
+fully resolve inside their own handlers; the adapter argument they hold is a
+no-op stub. This module stays around as the contract any future internal
+adapter (e.g. governance-side jobs) would implement.
 
 Adapters are async. They raise ``AdapterError`` for predictable failures
 (missing integration, provider 4xx) and let unexpected exceptions bubble so
