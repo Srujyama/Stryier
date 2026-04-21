@@ -83,23 +83,34 @@ def stub_tool():
     mcp_registry._REGISTRY.pop(tool.name, None)
 
 
-def test_registry_contains_namespaced_tools():
+def test_registry_contains_governance_tools_only():
+    # Post governance-plane pivot (docs/session1-contract.md), the registry
+    # holds exactly two tools — no more SaaS middleware adapters.
     names = {t.name for t in mcp_registry.all_tools()}
-    assert "comms.send_slack_message" in names
-    assert "comms.send_email" in names
-    assert "payments.create_refund" in names
-    assert "crm.create_contact" in names
-    assert "workflow.zapier_action" in names
+    assert "stryda.check_action" in names
+    assert "stryda.record_outcome" in names
+    # No lingering middleware entries. If one sneaks back in, this test
+    # fails and forces the PR author to justify the pivot reversal.
+    for legacy in (
+        "comms.send_slack_message",
+        "comms.send_email",
+        "comms.calendar.create_event",
+        "payments.create_refund",
+        "crm.create_contact",
+        "workflow.zapier_action",
+    ):
+        assert legacy not in names, f"legacy middleware tool {legacy} still registered"
     # Every registered tool must be namespaced.
     for n in names:
         assert "." in n, f"{n} is not namespaced"
 
 
-def test_payments_refund_is_flagged_requires_approval():
-    tool = mcp_registry.get("payments.create_refund")
+def test_check_action_is_readonly_governance_decision():
+    tool = mcp_registry.get("stryda.check_action")
     assert tool is not None
-    assert tool.requires_approval is True
-    assert tool.risk == "high"
+    assert tool.category == "governance"
+    assert tool.side_effects == "readonly"
+    assert tool.action_type == "governance_decision"
 
 
 @pytest.mark.asyncio
