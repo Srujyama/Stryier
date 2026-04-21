@@ -23,7 +23,12 @@ logger = logging.getLogger(__name__)
 
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "zapier-dac4e")
 
-_is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION") or os.getenv("EC2_INSTANCE_ID"))
+# Single source of truth for "are we running in production?" — config.py already
+# checks AWS_EXECUTION_ENV / EC2_INSTANCE_ID / FLY_APP_NAME / RAILWAY / RENDER /
+# PRODUCTION. Duplicating that list here meant prod detection drifted between
+# files and firebase-admin was silently booting with anonymous credentials on
+# AWS Fargate (AWS_EXECUTION_ENV was missing from the local check).
+from config import IS_PRODUCTION as _is_production
 
 # Try to use firebase-admin for real token verification.
 # On Fly.io (or any non-GCP host) we must supply a service account credential
@@ -70,27 +75,40 @@ try:
             _firebase_app = firebase_admin.initialize_app(cred)
             _has_service_account = True
         else:
-            # No service account: initialize with an anonymous credential + project ID.
-            # firebase-admin still performs full cryptographic signature
-            # verification via Google's public x509 certs (fetched over HTTPS).
-            # Only check_revoked is unavailable without a service account
-            # (it requires the Auth REST API, which needs SA credentials).
+            # No service account. In production this is a revocation bypass
+            # since check_revoked can't reach the Auth REST API without SA
+            # creds; a leaked/revoked token stays valid until natural expiry.
+            # We log LOUD but do not refuse to boot — bricking the whole
+            # platform on an ops-config gap is the wrong trade-off. Set
+            # STRYDA_REQUIRE_FIREBASE_SA=1 to flip this back to a hard fail
+            # once the SA is in place on the deploy target.
+            require_sa = os.getenv("STRYDA_REQUIRE_FIREBASE_SA", "").strip() in ("1", "true", "yes")
+            if _is_production and require_sa:
+                raise RuntimeError(
+                    "Firebase service account is required in production. Set "
+                    "FIREBASE_SERVICE_ACCOUNT_JSON (JSON string) or "
+                    "GOOGLE_APPLICATION_CREDENTIALS (path) so check_revoked "
+                    "can validate revoked/disabled tokens."
+                )
+            # Production without SA: signature verification via Google's
+            # public x509 certs still works over HTTPS; only check_revoked
+            # is unavailable. Dev path is identical.
             _firebase_app = firebase_admin.initialize_app(
                 credential=_AnonymousFirebaseCredential(),
                 options={"projectId": FIREBASE_PROJECT_ID},
             )
             if _is_production:
-                logger.warning(
-                    "firebase-admin initialized without service account — "
-                    "signature verification is active via public cert fetch, "
-                    "but check_revoked is disabled. Provide "
-                    "FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS "
-                    "to enable revocation checks."
+                logger.error(
+                    "firebase-admin initialized WITHOUT service account in "
+                    "PRODUCTION — revoked/disabled tokens will remain valid "
+                    "until natural expiry. Set FIREBASE_SERVICE_ACCOUNT_JSON "
+                    "to close this window; set STRYDA_REQUIRE_FIREBASE_SA=1 "
+                    "to refuse boot on future misconfigs."
                 )
             else:
                 logger.warning(
-                    "firebase-admin initialized without service account (dev) — "
-                    "check_revoked disabled."
+                    "firebase-admin initialized without service account "
+                    "(dev) — check_revoked disabled."
                 )
     else:
         _firebase_app = firebase_admin.get_app()
@@ -192,35 +210,50 @@ async def get_current_user(
     if not user:
         from datetime import datetime as dt_cls, timezone as tz_mod, timedelta
         is_anon = claims.get("is_anonymous", False)
-        email = claims.get("email") or f"anon-{uid[:8]}@stryda.app"
-        # Check if a user with this email already exists (different UID)
+        # Anonymous users get a synthetic per-UID email. We use the FULL uid
+        # (not a truncated prefix) — a previous version used uid[:8] which gave
+        # a birthday-collision probability of ~50% at only ~77K anonymous
+        # users, and the email collision path below would then return the
+        # first user's record to the second user (account takeover).
+        email = claims.get("email") or f"anon-{uid}@stryda.app"
+        # Account-takeover guard: if a user with this email already exists but
+        # is bound to a DIFFERENT Firebase UID, REFUSE the login. Returning the
+        # existing user's record to a fresh UID let an attacker who could mint
+        # any Firebase token for an email (multiple providers, anon prefix
+        # collision, etc.) hijack the original account. Email uniqueness is
+        # enforced by the DB; we just have to refuse to fall back to it here.
         existing_by_email = await db.execute(select(User).where(User.email == email))
-        user = existing_by_email.scalar_one_or_none()
-        if user:
-            # Update UID mapping if email user exists with different UID
-            pass  # use existing user record
-        else:
-            try:
-                user = User(
-                    id=uid,
-                    email=email,
-                    hashed_password="firebase-managed",
-                    name=claims.get("name") or "User",
-                    trial_ends_at=None if is_anon else (dt_cls.now(tz_mod.utc) + timedelta(days=14)),
-                )
-                db.add(user)
-                await db.commit()
-                await db.refresh(user)
-            except Exception:
-                await db.rollback()
-                # Race condition — another request created the user
-                result2 = await db.execute(select(User).where(User.id == uid))
-                user = result2.scalar_one_or_none()
-                if not user:
-                    result3 = await db.execute(select(User).where(User.email == email))
-                    user = result3.scalar_one_or_none()
-                if not user:
-                    raise HTTPException(status_code=500, detail="Failed to create user")
+        existing_email_user = existing_by_email.scalar_one_or_none()
+        if existing_email_user and existing_email_user.id != uid:
+            logger.warning(
+                "Auth blocked: token uid=%s tried to claim email=%s already bound to uid=%s",
+                uid, email, existing_email_user.id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email already linked to a different account",
+            )
+        try:
+            user = User(
+                id=uid,
+                email=email,
+                hashed_password="firebase-managed",
+                name=claims.get("name") or "User",
+                trial_ends_at=None if is_anon else (dt_cls.now(tz_mod.utc) + timedelta(days=14)),
+            )
+            db.add(user)
+            await db.commit()
+            await db.refresh(user)
+        except Exception:
+            await db.rollback()
+            # Race: another concurrent request just created this user. Re-read
+            # by UID — and ONLY by UID. Falling back to email here was the
+            # account-takeover bug; we will not silently hand the caller a
+            # different account just because the insert failed.
+            result2 = await db.execute(select(User).where(User.id == uid))
+            user = result2.scalar_one_or_none()
+            if not user:
+                raise HTTPException(status_code=500, detail="Failed to create user")
 
         # Track signup in PostHog — analytics is best-effort; don't block signup
         # on a telemetry hiccup, but do surface it so outages are visible in logs.
