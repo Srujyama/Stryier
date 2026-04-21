@@ -182,3 +182,73 @@ def test_malformed_json_is_passed_through_without_crashing():
     except Exception:
         raised = True
     assert raised  # sanity — confirms our test data is actually malformed
+
+
+# ── Engine input-validation regressions (workflow/execution slice) ──
+#
+# These assert the per-node sandboxing rules added when the workflow audit
+# uncovered (a) a CPU bomb in the math node, (b) unbounded loop expansion,
+# and (c) sub-workflow recursion. They live alongside the schema-validation
+# tests because they share the "reject pathological input before it reaches
+# downstream code" theme.
+
+
+def test_math_node_blocks_power_operator_cpu_bomb():
+    """``9**9**9`` matches the digits/operators regex but is a CPU bomb —
+    confirm the node refuses it instead of evaluating."""
+    from engine import _execute_math
+
+    out = _execute_math({"expression": "9**9**9"}, {})
+    assert out["status"] == "error"
+    assert "**" in out["error"] or "//" in out["error"]
+
+
+def test_math_node_rejects_oversized_expression():
+    from engine import _execute_math
+
+    out = _execute_math({"expression": "1+" * 200 + "1"}, {})
+    assert out["status"] == "error"
+
+
+def test_math_node_still_evaluates_legitimate_arithmetic():
+    from engine import _execute_math
+
+    out = _execute_math({"expression": "(2 + 3) * 4"}, {})
+    assert out["status"] == "completed"
+    assert out["result"] == 20
+
+
+def test_loop_node_caps_oversized_input():
+    """Loop node must not materialise more than LOOP_NODE_MAX_ITEMS rows
+    even when an upstream node hands in a huge array."""
+    from engine import LOOP_NODE_MAX_ITEMS, _execute_loop
+
+    big = list(range(LOOP_NODE_MAX_ITEMS + 50))
+    out = _execute_loop(
+        {"loopSource": "items", "loopVariable": "n"},
+        {"items": big},
+    )
+    assert out["status"] == "completed"
+    assert out["items_processed"] == LOOP_NODE_MAX_ITEMS
+    assert out.get("truncated") is True
+
+
+def test_sub_workflow_meta_envelope_round_trips():
+    """The recursion-tracking envelope must survive context round-trips so
+    the depth/visited-set keep accumulating across nested calls."""
+    from engine import _SUB_WF_META_KEY, _sub_workflow_meta
+
+    empty = _sub_workflow_meta({})
+    assert empty == {"depth": 0, "visited": []}
+
+    parent_ctx = {_SUB_WF_META_KEY: {"depth": 2, "visited": ["a", "b"]}}
+    nested = _sub_workflow_meta(parent_ctx)
+    assert nested == {"depth": 2, "visited": ["a", "b"]}
+
+
+def test_sub_workflow_max_depth_constant_is_finite():
+    """A small, single-digit cap is the whole point — guard against someone
+    bumping it to e.g. 1_000_000 in a careless edit."""
+    from engine import SUB_WORKFLOW_MAX_DEPTH
+
+    assert 1 <= SUB_WORKFLOW_MAX_DEPTH <= 16
