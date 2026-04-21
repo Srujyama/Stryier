@@ -1,5 +1,14 @@
 # Stryda MCP Architecture
 
+> **STALE (2026-04-20).** This doc predates the governance-plane pivot and
+> still describes the native/workflow adapters (Slack, Gmail, Stripe,
+> Zapier, n8n, Make) that were deleted when the registry shrank to
+> `stryda.check_action` + `stryda.record_outcome`. Treat
+> **`docs/system-architecture.md`** as the current source of truth for
+> the request lifecycle, the three enforcement layers (MCP / webhook /
+> SDK), attestation, and the ledger. The MCP-transport mechanics below
+> (JSON-RPC framing, bearer auth, SSE fallback) are still accurate.
+
 Single hosted MCP server. One URL for every agent, adapters behind it for
 everything the agent can do, and a centralized pipeline that enforces
 policy + audit before any adapter runs.
