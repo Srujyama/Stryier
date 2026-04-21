@@ -20,7 +20,19 @@ router = APIRouter(prefix="/api/governance/policies", tags=["governance-policies
 
 # ── Pydantic schemas ──
 
-VALID_POLICY_TYPES = {"approval", "cost_limit", "pii_handling", "content_filter", "rate_limit", "timeout"}
+VALID_POLICY_TYPES = {
+    "approval",
+    "cost_limit",
+    "pii_handling",
+    "content_filter",
+    "rate_limit",
+    "timeout",
+    # `compliance` is the type used by every policy pack in routes_policy_packs.py
+    # and is enforced in governance_engine.py. Omitting it here would break round-
+    # tripping any pack-deployed policy through PUT /policies/{id} and would let
+    # those rows silently fail validation if a user reorders or edits them.
+    "compliance",
+}
 VALID_SEVERITIES = {"critical", "high", "medium", "low"}
 VALID_ENFORCEMENT_ACTIONS = {"block", "pause", "alert", "log"}
 VALID_SCOPES = {"all", "workflows", "agents", "chatbots"}
