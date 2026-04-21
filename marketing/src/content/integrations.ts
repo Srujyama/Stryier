@@ -1,118 +1,93 @@
 /**
  * Structured copy for /integrations — what Stryda actually plugs into.
  *
- * Source of truth: backend/mcp/tools/*.py (registered tools), backend/
- * routes_platform_connectors.py (callbacks), backend/routes_byok.py (BYOK).
- * Don't add anything here that doesn't exist in the registry.
+ * Source of truth: backend/mcp/tools/governance.py (registered tools),
+ * backend/routes_platform_connectors.py (callbacks), backend/routes_byok.py
+ * (BYOK). Don't add anything here that doesn't exist in the registry.
  */
 
 export const meta = {
   title: 'Integrations — Stryda',
   description:
-    'One MCP server with namespaced tools. Stryda plugs into MCP-native clients (Claude Desktop, Cursor), no-code orchestrators (Zapier, n8n, Make), and any HTTPS JSON-RPC caller — without bypassing the pipeline.',
+    'One MCP server with two governance tools. Stryda issues authorize / deny / escalate decisions with signed attestations; the host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) still makes the actual provider call.',
 } as const;
 
 export const hero = {
   tag: 'Integrations',
   headline: 'One server.',
-  headlineAccent: 'Namespaced tools.',
+  headlineAccent: 'Two governance tools.',
   sub:
-    'Stryda speaks JSON-RPC 2.0 over HTTP/SSE. Every caller — MCP client, no-code orchestrator, custom HTTPS service — uses the same auth, the same schema, the same idempotency contract.',
+    'Stryda speaks JSON-RPC 2.0 over HTTP/SSE. Every caller — MCP-native client, non-MCP webhook, SDK wrapper — uses the same auth, the same schema, the same idempotency contract, and gets the same signed attestation back.',
 } as const;
 
 export const namespaces = [
   {
-    ns: 'comms.*',
+    ns: 'stryda.check_action',
     glyph: 'pulse',
     tone: 'cyan',
-    title: 'Communications',
+    title: 'Authorize an action',
     summary:
-      'Outbound messaging on the user\'s connected workspace. Slack and Gmail today.',
+      'Ask Stryda whether the agent may do something. Returns allow / deny / escalate plus a signed Ed25519 attestation the host can present as compliance evidence. Does NOT execute the action.',
     tools: [
       {
-        name: 'comms.send_slack_message',
-        side: 'write',
+        name: 'stryda.check_action',
+        side: 'readonly',
         risk: 'low',
         approval: 'policy-gated',
-        d: 'Posts to a channel in the user\'s connected Slack. Requires the channel id and a body.',
-      },
-      {
-        name: 'comms.send_email',
-        side: 'write',
-        risk: 'medium',
-        approval: 'policy-gated',
-        d: 'Sends through the user\'s connected Gmail. To/subject/body; attachments not yet wired.',
+        d: 'Input: tool (the provider-side tool name the host intends to invoke), action_type (canonical policy category, e.g. email.send / slack.send / payments.refund / crm.write), args, optional cost_estimate_usd, optional idempotency_key. Output: decision, policy_id, scope_id, ledger_entry_id, attestation { jwt, jti, signed_at, expires_at, algorithm, kid }, next { action, approval_poll_url }.',
       },
     ],
-    ref: 'backend/mcp/tools/comms.py',
+    ref: 'backend/mcp/tools/governance.py',
   },
   {
-    ns: 'payments.*',
+    ns: 'stryda.record_outcome',
     glyph: 'wallet',
     tone: 'amber',
-    title: 'Payments',
+    title: 'Record the outcome',
     summary:
-      'Money-moving actions. Every tool here is registered requires_approval=True so the pipeline always escalates before the adapter runs.',
+      'Report the result of an action Stryda previously authorized. Ties the outcome (succeeded / failed / skipped) back to the prior check_action attestation so the ledger reflects what actually happened downstream on your host.',
     tools: [
       {
-        name: 'payments.create_refund',
-        side: 'write',
-        risk: 'high',
-        approval: 'always',
-        d: 'Creates a refund on a previously captured charge. Requires charge_id and amount_cents.',
-      },
-    ],
-    ref: 'backend/mcp/tools/payments.py',
-  },
-  {
-    ns: 'crm.*',
-    glyph: 'agent',
-    tone: 'accent',
-    title: 'CRM',
-    summary:
-      'Writes on the user\'s connected CRM. HubSpot is wired today; Salesforce is on the roadmap, not the registry.',
-    tools: [
-      {
-        name: 'crm.create_contact',
+        name: 'stryda.record_outcome',
         side: 'write',
         risk: 'low',
-        approval: 'policy-gated',
-        d: 'Creates a HubSpot contact with email + name. Idempotency keyed on email.',
+        approval: 'always',
+        d: 'Input: attestation_jti, status, optional duration_ms, optional cost_usd, optional provider_ref (Stripe refund id, Gmail message id, etc.), optional error_message. Output: ledger_entry_id, linked boolean.',
       },
     ],
-    ref: 'backend/mcp/tools/crm.py',
+    ref: 'backend/mcp/tools/governance.py',
   },
   {
-    ns: 'workflow.*',
-    glyph: 'flow',
-    tone: 'violet',
-    title: 'Workflow forwarders',
+    ns: 'Three enforcement layers',
+    glyph: 'agent',
+    tone: 'accent',
+    title: 'How callers reach Stryda',
     summary:
-      'Forward into the user\'s no-code orchestrator. Downstream shape is user-defined under a locked-down wrapper that opts into x-pass-through explicitly.',
+      'Pick the layer that matches your host. All three drop onto the same pipeline — validate → policy → approval → audit — and produce the same ledger entry.',
     tools: [
       {
-        name: 'workflow.zapier_action',
-        side: 'write',
-        risk: 'medium',
+        name: 'MCP-native',
+        side: 'readonly',
+        risk: 'low',
         approval: 'policy-gated',
-        d: 'Triggers a registered Zap. Wrapper carries name + payload; downstream is your Zap definition.',
+        d: 'Claude Desktop, Cursor, custom MCP clients. The agent calls stryda.check_action directly over JSON-RPC 2.0 on /api/mcp.',
       },
       {
-        name: 'workflow.n8n_trigger',
-        side: 'write',
-        risk: 'medium',
+        name: 'Non-MCP webhook',
+        side: 'readonly',
+        risk: 'low',
         approval: 'policy-gated',
-        d: 'Calls an n8n webhook trigger. Same wrapper, your downstream.',
+        d: 'Zapier, n8n, Make, Gumloop, ElevenLabs. Add a Stryda check step (HTTPS POST) before the action step; the action only fires on decision=allow.',
       },
       {
-        name: 'workflow.make_scenario',
-        side: 'write',
-        risk: 'medium',
+        name: 'SDK wrapper',
+        side: 'readonly',
+        risk: 'low',
         approval: 'policy-gated',
-        d: 'Runs a Make scenario. Same wrapper, your downstream.',
+        d: 'For server-side code that is not MCP-aware. The Stryda SDK (packages/stryda-sdk-js, packages/stryda-sdk-python) wraps your existing provider-call code with a single governed() call.',
       },
     ],
-    ref: 'backend/mcp/tools/workflow.py',
+    ref: 'docs/mcp-architecture.md',
   },
 ] as const;
 
@@ -121,14 +96,14 @@ export const callerSurfaces = [
     t: 'MCP-native clients',
     glyph: 'agent',
     tone: 'accent',
-    d: 'Claude Desktop, Cursor, custom MCP clients. Register Stryda as one server at /api/mcp; everything else is the protocol.',
+    d: 'Claude Desktop, Cursor, custom MCP clients. Register Stryda as one server at /api/mcp; the agent calls stryda.check_action directly over JSON-RPC.',
     examples: ['Claude Desktop', 'Cursor', 'Zed (via MCP)', 'Custom Python / TS clients'],
   },
   {
-    t: 'No-code orchestrators',
+    t: 'Non-MCP webhook',
     glyph: 'flow',
     tone: 'violet',
-    d: 'Zapier, n8n, Make. The agent step in your workflow calls workflow.zapier_action / workflow.n8n_trigger / workflow.make_scenario — Stryda governs the call, your Zap/n8n/Make handles the downstream shape.',
+    d: 'Zapier, n8n, Make, Gumloop, ElevenLabs. Add a Stryda check step (HTTPS POST) before the action step — the downstream action step only fires on decision=allow. Stryda does not hold provider credentials; your workflow still makes the Zapier/n8n/Make action call itself.',
     examples: ['Zapier', 'n8n', 'Make', 'Gumloop'],
   },
   {
@@ -159,17 +134,16 @@ export const callbackTargets = [
     ref: 'backend/routes_platform_connectors.py',
   },
   {
-    t: 'Connector sync events',
-    d: 'When a connected platform (Slack, HubSpot, Stripe) emits an event Stryda forwards an HMAC-signed copy to your registered URL.',
+    t: 'Record-outcome fan-out',
+    d: 'When your host posts stryda.record_outcome after executing an action, Stryda forwards an HMAC-signed copy of the outcome row to your registered URL for SIEM / data-lake ingest.',
     ref: 'backend/routes_webhooks.py',
   },
 ] as const;
 
 export const onRoadmap = [
-  'Salesforce CRM adapter (registry stub exists)',
-  'Workspace-wide Slack DM (currently channel-only)',
-  'Stripe Connect support for partner platforms',
-  'Native Microsoft Teams adapter',
+  'Native Python SDK verifyAttestation helper (JS ships first)',
+  'JWKS key rotation cadence documentation',
+  'Non-MCP webhook client library (drop-in for Zapier / Make code steps)',
   'Postgres event-sink for ledger fan-out',
 ];
 

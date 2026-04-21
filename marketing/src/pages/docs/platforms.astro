@@ -45,22 +45,34 @@ const toc = [
       Stryda returns an <strong>authorized / escalated / denied</strong> decision in under 100 ms.
       Your automation reads the response and either continues or stops.
     </p>
-    <Callout type="info" title="Pick the path that fits your client">
-      <strong>MCP clients</strong> (Claude Desktop, Cursor, custom Python/TS agents) connect to
-      a single endpoint at <code>/api/mcp</code> and get the full namespaced tool catalog
-      (<code>comms.*</code>, <code>payments.*</code>, <code>crm.*</code>, <code>workflow.*</code>).
+    <Callout type="info" title="Three enforcement layers — pick the one that fits your host">
+      <strong>MCP-native clients</strong> (Claude Desktop, Cursor, custom Python/TS agents)
+      connect to a single endpoint at <code>/api/mcp</code> and call the two governance tools
+      (<code>stryda.check_action</code>, <code>stryda.record_outcome</code>) directly over
+      JSON-RPC.
       <br /><br />
-      <strong>Automation platforms</strong> (Zapier, n8n, Make, Gumloop, ElevenLabs) stay on the
-      webhook path — one POST per consequential step, governance decision back in the response.
+      <strong>Non-MCP webhook</strong> (Zapier, n8n, Make, Gumloop, ElevenLabs) — one POST to
+      the Stryda webhook per consequential step, governance decision back in the response, the
+      platform's existing action step stays as-is.
+      <br /><br />
+      <strong>SDK wrapper</strong> — for server-side code that is not MCP-aware, the Stryda
+      SDKs expose a single <code>governed()</code> call that wraps your existing provider-call
+      code with the check → execute → record loop.
+      <br /><br />
+      Stryda does not hold your provider credentials and does not execute third-party tool
+      calls. The host runs the action; Stryda issues the authorize/deny/escalate decision and
+      signs the attestation.
     </Callout>
   </section>
 
   <section id="mcp-clients">
     <h2>MCP clients</h2>
     <p>
-      One hosted MCP server exposes every tool. A user running Claude Desktop + Cursor + a
-      custom agent connects all three to the same URL and gets the same policy enforcement on
-      every call. No per-SaaS MCP to set up, no pasted platform API keys.
+      One hosted MCP server exposes two governance tools —
+      <code>stryda.check_action</code> and <code>stryda.record_outcome</code>. A user running
+      Claude Desktop + Cursor + a custom agent connects all three to the same URL and gets the
+      same policy enforcement on every call. No per-SaaS MCP to set up, no pasted platform API
+      keys.
     </p>
 
     <h3>Claude Desktop</h3>
@@ -81,8 +93,10 @@ const toc = [
     />
     <p>
       Generate the bearer token in <strong>Settings → MCP Clients</strong>. Claude Desktop
-      discovers the namespaced tool catalog on startup; every tool call runs through the
-      validate → policy → approval → adapter → audit pipeline.
+      discovers the two governance tools on startup; every call to
+      <code>stryda.check_action</code> runs through the validate → policy → approval → audit
+      pipeline. The host (Claude Desktop itself) executes the underlying provider call only
+      after receiving <code>decision: "allow"</code>.
     </p>
 
     <h3>Cursor</h3>
@@ -117,15 +131,22 @@ const toc = [
     "id": 1,
     "method": "tools/call",
     "params": {
-      "name": "comms.send_slack_message",
-      "arguments": { "channel": "#general", "text": "hello from my agent" }
+      "name": "stryda.check_action",
+      "arguments": {
+        "tool": "slack.chat.postMessage",
+        "action_type": "slack.send",
+        "args": { "channel": "#general", "text": "hello from my agent" }
+      }
     }
   }'`}
     />
-    <Callout type="tip" title="Tool namespaces">
-      The catalog is namespaced by surface: <code>comms.*</code>, <code>payments.*</code>,
-      <code>crm.*</code>, <code>workflow.*</code>. Legacy <code>stryda_*</code> tool names have
-      been removed — clients that hardcode the old names get <code>-32601 Tool not found</code>.
+    <Callout type="tip" title="Two governance tools, not a SaaS catalog">
+      The MCP server exposes exactly <code>stryda.check_action</code> and
+      <code>stryda.record_outcome</code>. Legacy middleware tools
+      (<code>comms.*</code>, <code>payments.*</code>, <code>crm.*</code>, <code>workflow.*</code>)
+      have been removed — clients that hardcode the old names get
+      <code>-32601 Tool not found</code>. The host still executes the provider call itself;
+      Stryda only returns the allow / deny / escalate decision and the signed attestation.
     </Callout>
   </section>
 
