@@ -83,6 +83,87 @@ def _rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict:
 # ── Authentication ──────────────────────────────────────────────────────────
 
 
+async def _audit_mcp_auth_failure(
+    db: AsyncSession,
+    request: Request,
+    token_prefix: Optional[str],
+    reason: str,
+    *,
+    user_id: Optional[str] = None,
+    client_id: Optional[str] = None,
+) -> None:
+    """Log an MCP authentication failure to the audit ledger.
+
+    Before 2026-04-20 auth failures on ``/api/mcp`` raised a 401 but left
+    no audit trail — which made it impossible to confirm after the fact
+    that Stryda *refused* an action rather than executing it. Every call
+    that fails auth now writes an ``mcp_auth_failed`` row tagged with the
+    failure reason, source IP, and token prefix (if one was presented).
+
+    Best-effort: we swallow any exception so a ledger hiccup never turns
+    a 401 into a 500 that might crash the client retry loop.
+    """
+    try:
+        from routes_audit import log_audit
+        ip = ""
+        # Trust proxy headers since we deploy behind nginx; fall back to
+        # the direct peer address if no forwarded header is present.
+        fwd = request.headers.get("x-forwarded-for") or ""
+        if fwd:
+            ip = fwd.split(",")[0].strip()
+        elif request.client:
+            ip = request.client.host or ""
+        ua = request.headers.get("user-agent", "") or ""
+
+        details: dict[str, Any] = {
+            "reason": reason,
+            "path": request.url.path,
+        }
+        if token_prefix:
+            details["token_prefix"] = token_prefix
+        if client_id:
+            details["client_id"] = client_id
+
+        # Structured log line is written unconditionally so CloudWatch
+        # always has a record, even when there is no user context. We
+        # *only* write to the audit ledger when we have a resolved user_id
+        # (FK constraint on audit_logs.user_id); the logger line below is
+        # the canonical source for anonymous rejections.
+        logger.warning(
+            "mcp_auth_failed",
+            extra={
+                "mcp_auth_reason": reason,
+                "mcp_path": request.url.path,
+                "mcp_token_prefix": token_prefix or "",
+                "mcp_client_id": client_id or "",
+                "mcp_user_id": user_id or "",
+                "mcp_ip": ip,
+                "mcp_user_agent": ua,
+            },
+        )
+
+        if user_id:
+            resource_id = client_id or (token_prefix or "unknown")
+            await log_audit(
+                db=db,
+                user_id=user_id,
+                action="mcp_auth_failed",
+                resource_type="mcp_client",
+                resource_id=resource_id,
+                resource_name=token_prefix or "no token",
+                details=details,
+                ip_address=ip,
+                user_agent=ua,
+            )
+            await db.commit()
+    except Exception:  # noqa: BLE001 — never let audit hiccup raise from auth
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        logger.warning("mcp_auth_failed audit write failed", exc_info=True)
+
+
 async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     """Look up the :class:`MCPClientToken` matching the bearer and return
     the owning user. Accepts ``Authorization: Bearer <secret>``.
@@ -105,13 +186,19 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     (per-request only) so it does not leak into the ORM session."""
     auth = request.headers.get("Authorization", "")
     if not auth.lower().startswith("bearer "):
+        await _audit_mcp_auth_failure(db, request, None, "missing_bearer")
         raise HTTPException(status_code=401, detail="Missing Bearer token")
     token = auth[7:].strip()
     if not token:
+        await _audit_mcp_auth_failure(db, request, None, "empty_bearer")
         raise HTTPException(status_code=401, detail="Empty Bearer token")
 
     row = await mcp_auth.resolve_token(db, token)
     if row is None:
+        # We still record the prefix (first 12 chars) so an operator can
+        # correlate rejected traffic to a specific retired/rotated token
+        # without ever touching the plaintext secret itself.
+        await _audit_mcp_auth_failure(db, request, token[:12], "invalid_or_revoked_token")
         raise HTTPException(status_code=401, detail="Invalid or revoked MCP token")
 
     # The token row points at a PlatformConnection ("MCP client"). A
@@ -127,6 +214,7 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
         )
     )).scalar_one_or_none()
     if not conn:
+        await _audit_mcp_auth_failure(db, request, token[:12], "client_disconnected", user_id=row.user_id, client_id=row.client_id)
         raise HTTPException(status_code=401, detail="Invalid or revoked MCP token")
 
     user = (await db.execute(

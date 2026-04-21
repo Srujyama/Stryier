@@ -23,7 +23,7 @@ policy + audit before any adapter runs.
 ```
 MCP client (Claude Desktop / Cursor / custom)
    │
-   │  POST /api/mcp  — Streamable HTTP, Bearer: whsec_...
+   │  POST /api/mcp  — Streamable HTTP, Bearer: stryda_...
    ▼
 mcp_server.py       — JSON-RPC 2.0 transport (also /api/mcp/sse for legacy)
    │  _resolve_bearer → resolves user + client_id from PlatformConnection
@@ -136,7 +136,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "stryda": {
       "url": "https://mcp.stryda.ai/api/mcp",
-      "headers": { "Authorization": "Bearer whsec_YOUR_TOKEN" }
+      "headers": { "Authorization": "Bearer stryda_YOUR_TOKEN" }
     }
   }
 }
@@ -151,7 +151,7 @@ Same JSON shape; add under `.cursor/mcp.json` or the Cursor settings UI.
   "mcpServers": {
     "stryda": {
       "url": "https://mcp.stryda.ai/api/mcp",
-      "headers": { "Authorization": "Bearer whsec_YOUR_TOKEN" }
+      "headers": { "Authorization": "Bearer stryda_YOUR_TOKEN" }
     }
   }
 }
@@ -161,7 +161,7 @@ Same JSON shape; add under `.cursor/mcp.json` or the Cursor settings UI.
 
 ```bash
 curl -sS -X POST https://mcp.stryda.ai/api/mcp \
-  -H "Authorization: Bearer whsec_YOUR_TOKEN" \
+  -H "Authorization: Bearer stryda_YOUR_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"comms.send_slack_message","arguments":{"channel":"#general","text":"hello from my agent"}}}'
 ```

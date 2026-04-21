@@ -48,7 +48,6 @@ const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
 const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
 const RunExplorerPage = lazyLoad(() => import('./pages/RunExplorerPage'));
 const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
-const AgentRegistrationPage = lazyLoad(() => import('./pages/AgentRegistrationPage'));
 const DataExplorerPage = lazyLoad(() => import('./pages/DataExplorerPage'));
 const NotFoundPage = lazyLoad(() => import('./pages/NotFoundPage'));
 
@@ -75,7 +74,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 // Where to send an authenticated user who just hit a public route. Priority:
 //   1. A one-shot intent flag (e.g. "start trial from pricing") stored in
 //      sessionStorage before login — consumed once and cleared.
-//   2. Cached decision from the MCP clients check (/onboarding vs /dashboard).
+//   2. Cached decision from the MCP clients check (/register-agent vs /dashboard).
 //   3. Fresh MCP clients probe → cached for the tab.
 function PostLoginRedirect() {
   const [dest, setDest] = useState<string | null>(() => {
@@ -94,7 +93,7 @@ function PostLoginRedirect() {
     authedFetch<{ clients: unknown[] }>('/api/mcp/clients')
       .then((r) => {
         if (cancelled) return;
-        const target = (r.clients || []).length === 0 ? '/onboarding' : '/dashboard';
+        const target = (r.clients || []).length === 0 ? '/register-agent' : '/dashboard';
         sessionStorage.setItem('stryda_post_login_dest', target);
         setDest(target);
       })
@@ -183,12 +182,14 @@ export default function App() {
               <Route path="compliance" element={<CompliancePage />} />
               <Route path="risk" element={<RiskPage />} />
               <Route path="ai-registry" element={<AiRegistryPage />} />
-              <Route path="onboarding" element={<OnboardingPage />} />
-              {/* Legacy path — permanent redirect to the new onboarding. */}
-              <Route path="connections/setup" element={<Navigate to="/onboarding" replace />} />
+              {/* Unified Register Agent flow — formerly /onboarding and /agents/new. */}
+              <Route path="register-agent" element={<OnboardingPage />} />
+              {/* Legacy paths — permanent redirects to the unified flow. */}
+              <Route path="onboarding" element={<Navigate to="/register-agent" replace />} />
+              <Route path="agents/new" element={<Navigate to="/register-agent" replace />} />
+              <Route path="connections/setup" element={<Navigate to="/register-agent" replace />} />
               <Route path="scopes/new" element={<ScopeBuilderPage />} />
               <Route path="scopes/:id/edit" element={<ScopeBuilderPage />} />
-              <Route path="agents/new" element={<AgentRegistrationPage />} />
               <Route path="agents/:id/governance" element={<AgentDetailPage />} />
               <Route path="runs" element={<RunExplorerPage />} />
               <Route path="data-explorer" element={<DataExplorerPage />} />

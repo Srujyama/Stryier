@@ -180,6 +180,11 @@ class CreateAgentRequest(BaseModel):
     scope_id: str | None = Field(default=None, max_length=36)
     budget: BudgetShape | None = None
     escalation: EscalationShape | None = None
+    # Per-tool approval list — e.g. ["comms.send_email",
+    # "payments.create_refund"]. When set, those tools require a human
+    # approval even if require_approval is False. The wizard uses this to
+    # implement its "Sensitive only" approval mode.
+    dangerous_action_approval: list[str] = Field(default_factory=list, max_length=200)
 
     @field_validator("name", "goal", "instructions", "cron_expression")
     @classmethod
@@ -257,6 +262,7 @@ async def create_agent(
         trigger_type=req.trigger_type,
         cron_expression=req.cron_expression,
         guardrails_config=guardrails_config,
+        dangerous_action_approval=req.dangerous_action_approval,
     )
     db.add(agent)
     await db.commit()
@@ -277,7 +283,11 @@ async def create_agent(
             risk_level="unassessed",
             status="active",
             has_guardrails=bool(guardrails_config),
-            has_approval_gates=agent.require_approval,
+            # Registry "has approvals" is true if the agent gates any
+            # tool call — globally or per-tool. Previously only the global
+            # flag counted which under-reported coverage for users who
+            # picked "sensitive only".
+            has_approval_gates=bool(agent.require_approval or agent.dangerous_action_approval),
             has_budget_cap=bool(req.budget),
             linked_system_id=agent.id,
         )
@@ -305,6 +315,13 @@ async def create_agent(
             audit_details["budget"] = req.budget.model_dump()
         if req.escalation:
             audit_details["escalation_email"] = req.escalation.email
+        if req.require_approval:
+            audit_details["approvals"] = "all"
+        elif req.dangerous_action_approval:
+            audit_details["approvals"] = "sensitive"
+            audit_details["sensitive_tools"] = req.dangerous_action_approval
+        else:
+            audit_details["approvals"] = "none"
 
         await log_audit(
             db=db,
@@ -334,6 +351,7 @@ async def create_agent(
         "cron_expression": agent.cron_expression,
         "is_active": agent.is_active,
         "guardrails_config": agent.guardrails_config,
+        "dangerous_action_approval": agent.dangerous_action_approval,
         "created_at": agent.created_at.isoformat(),
         "updated_at": agent.updated_at.isoformat(),
     }

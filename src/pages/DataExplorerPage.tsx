@@ -491,11 +491,8 @@ export default function DataExplorerPage() {
           </p>
           {data.length === 0 && (
             <div className="flex gap-2 justify-center mt-4">
-              <Link to="/agents/new" className="text-xs text-primary hover:underline flex items-center gap-1">
+              <Link to="/register-agent" className="text-xs text-primary hover:underline flex items-center gap-1">
                 <ArrowRight size={10} /> Register an agent
-              </Link>
-              <Link to="/onboarding" className="text-xs text-primary hover:underline flex items-center gap-1">
-                <ArrowRight size={10} /> Connect a platform
               </Link>
             </div>
           )}

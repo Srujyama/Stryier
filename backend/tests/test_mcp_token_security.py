@@ -49,7 +49,7 @@ async def _seed_user_and_client(db) -> tuple[User, PlatformConnection]:
 @pytest.mark.asyncio
 async def test_generate_token_stores_only_hash(db_session):
     new = mcp_auth.generate_token()
-    assert new.plaintext.startswith("whsec_")
+    assert new.plaintext.startswith("stryda_")
     assert len(new.prefix) == 12
     assert new.prefix == new.plaintext[:12]
     # argon2 hashes start with "$argon2id$" — sanity check that we're not

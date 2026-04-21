@@ -276,7 +276,7 @@ export default function AiRegistryPage() {
                         <button onClick={() => setShowRegister(true)} className="px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
                           Register System
                         </button>
-                        <a href="/onboarding" className="px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:text-foreground hover:border-foreground/20 transition-colors">
+                        <a href="/register-agent" className="px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:text-foreground hover:border-foreground/20 transition-colors">
                           Connect Platform
                         </a>
                       </div>

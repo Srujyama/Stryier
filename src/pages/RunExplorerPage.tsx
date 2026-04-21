@@ -808,14 +808,8 @@ export default function RunExplorerPage() {
           {runs.length === 0 && (
             <div className="flex items-center justify-center gap-3 mt-4">
               <button
-                onClick={() => navigate('/onboarding')}
+                onClick={() => navigate('/register-agent')}
                 className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
-              >
-                Connect Platform
-              </button>
-              <button
-                onClick={() => navigate('/agents/new')}
-                className="px-4 py-2 text-sm bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors"
               >
                 Register Agent
               </button>
