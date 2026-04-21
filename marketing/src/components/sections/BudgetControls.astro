@@ -39,11 +39,13 @@ import { budgetControls } from '../../content/landing';
     </div>
 
     <!--
-      Diagram intent: timeline showing two concurrent requests calling
-      payments.create_refund with a $10 cap. Each request hits reserve(); the
-      second one sees SUM(held)+SUM(settled) > cap and rejects. The accepted
-      request runs the adapter, settles, and the third request can now reserve
-      against the freed slot.
+      Diagram intent: timeline showing two concurrent stryda.check_action
+      calls for a payments.refund action type with a $10 cap. Each call
+      hits reserve(); the second one sees SUM(held)+SUM(settled) > cap and
+      returns decision=deny with reason=budget_exceeded. The accepted one
+      returns decision=allow; the host executes the Stripe refund and
+      calls stryda.record_outcome, which settles the reservation and
+      frees the slot.
     -->
   </div>
 </section>
