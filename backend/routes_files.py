@@ -52,10 +52,44 @@ BLOCKED_EXTENSIONS = {".exe", ".bat", ".cmd", ".com", ".msi", ".scr", ".pif", ".
 
 
 def _ensure_user_dir(user_id: str) -> Path:
-    """Create and return the user's storage directory."""
-    user_dir = DATA_DIR / user_id
+    """Create and return the user's storage directory.
+
+    The user_id is taken from the authenticated session, but we still
+    sanity-check it is a plain identifier with no path-separator characters
+    so a hypothetical attacker-controlled value can't escape DATA_DIR.
+    """
+    if not user_id or "/" in user_id or "\\" in user_id or ".." in user_id:
+        raise HTTPException(400, "Invalid user identifier")
+    user_dir = (DATA_DIR / user_id).resolve()
+    base = DATA_DIR.resolve()
+    # Defence in depth: refuse anything that resolves outside DATA_DIR.
+    try:
+        user_dir.relative_to(base)
+    except ValueError:
+        raise HTTPException(400, "Invalid storage path")
     user_dir.mkdir(parents=True, exist_ok=True)
     return user_dir
+
+
+def _safe_storage_path(stored_path: str) -> Path:
+    """Validate that a stored file path lives inside DATA_DIR.
+
+    Defence in depth — ``stored_path`` comes from the DB and is generated
+    server-side at upload time, but if a writer ever forgets the user
+    namespace (or DB rows are tampered with) we still refuse to read or
+    delete files outside the configured storage root.
+    """
+    try:
+        path = Path(stored_path).resolve()
+    except (OSError, ValueError):
+        raise HTTPException(404, "File not found on disk")
+    base = DATA_DIR.resolve()
+    try:
+        path.relative_to(base)
+    except ValueError:
+        logger.error("storage_path %s escapes DATA_DIR %s", stored_path, base)
+        raise HTTPException(404, "File not found on disk")
+    return path
 
 
 # ── Upload ──
@@ -188,9 +222,9 @@ async def get_usage(
         select(func.sum(StoredFile.file_size), func.count(StoredFile.id))
         .where(StoredFile.user_id == user.id)
     )
-    row = result.one()
-    total_bytes = row[0] or 0
-    total_files = row[1] or 0
+    row = result.first()
+    total_bytes = (row[0] if row else 0) or 0
+    total_files = (row[1] if row else 0) or 0
     return {
         "total_bytes": total_bytes,
         "total_files": total_files,
@@ -254,7 +288,9 @@ async def bulk_delete_files(
     for f in files:
         if f.storage_path:
             try:
-                Path(f.storage_path).unlink(missing_ok=True)
+                _safe_storage_path(f.storage_path).unlink(missing_ok=True)
+            except HTTPException:
+                logger.warning("Refusing to delete out-of-root storage_path: %s", f.storage_path)
             except Exception as e:
                 logger.warning("Failed to delete file from disk %s: %s", f.storage_path, e)
         await db.delete(f)
@@ -281,7 +317,7 @@ async def download_file(
 ):
     """Serve the actual file."""
     stored_file = await _get_file(file_id, user.id, db)
-    path = Path(stored_file.storage_path)
+    path = _safe_storage_path(stored_file.storage_path)
     if not path.exists():
         raise HTTPException(404, "File not found on disk")
     return FileResponse(
@@ -340,13 +376,17 @@ async def delete_file(
     db: AsyncSession = Depends(get_db),
 ):
     stored_file = await _get_file(file_id, user.id, db)
-    # Delete from disk (non-fatal — still remove DB record)
-    path = Path(stored_file.storage_path)
-    if path.exists():
-        try:
+    # Delete from disk (non-fatal — still remove DB record). Validate the
+    # path resolves inside DATA_DIR so a tampered row can't trick us into
+    # unlinking something outside our storage root.
+    try:
+        path = _safe_storage_path(stored_file.storage_path)
+        if path.exists():
             path.unlink()
-        except Exception as e:
-            logger.warning("Failed to delete file from disk %s: %s", stored_file.storage_path, e)
+    except HTTPException:
+        logger.warning("Refusing to delete out-of-root storage_path: %s", stored_file.storage_path)
+    except Exception as e:
+        logger.warning("Failed to delete file from disk %s: %s", stored_file.storage_path, e)
     # Delete from DB
     await db.delete(stored_file)
     await db.commit()
@@ -385,7 +425,7 @@ async def get_public_file(
     stored_file = result.scalar_one_or_none()
     if not stored_file:
         raise HTTPException(404, "File not found")
-    path = Path(stored_file.storage_path)
+    path = _safe_storage_path(stored_file.storage_path)
     if not path.exists():
         raise HTTPException(404, "File not found on disk")
     return FileResponse(
