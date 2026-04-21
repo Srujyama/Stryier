@@ -1,9 +1,10 @@
 """Stryda MCP server — JSON-RPC 2.0 over HTTP + SSE.
 
 Implements the Model Context Protocol so Claude Desktop, Cursor, and other
-MCP clients can call Stryda tools. All tools are namespaced
-(``comms.*``, ``payments.*``, ``crm.*``, ``workflow.*``) and dispatched
-through ``backend/mcp/pipeline.run`` so every call goes through the same
+MCP clients can call Stryda tools. After the 2026-04-20 governance-plane
+pivot the catalog is two namespaced governance tools — ``stryda.check_action``
+and ``stryda.record_outcome`` — dispatched through
+``backend/mcp/pipeline.run`` so every call still goes through the same
 validate → policy → approval → adapter → audit path.
 
 Transport
@@ -49,8 +50,9 @@ from models import MCPClientToken, PlatformConnection, User
 
 # Importing ``mcp`` triggers tool registration as a side effect (each module
 # under ``mcp/tools/*`` calls ``registry.register(...)`` at import time).
-# After this import, ``registry.all_tools()`` returns the full namespaced
-# catalog: comms.*, payments.*, crm.*, workflow.*.
+# After this import, ``registry.all_tools()`` returns the namespaced
+# governance catalog: stryda.check_action, stryda.record_outcome.
+from mcp import audit as audit_mod
 from mcp import pipeline as mcp_pipeline
 from mcp import registry as mcp_registry
 from mcp.pipeline import CallContext, ToolCallError
@@ -115,9 +117,20 @@ async def _audit_mcp_auth_failure(
             ip = request.client.host or ""
         ua = request.headers.get("user-agent", "") or ""
 
+        # Capture which auth channels the caller tried — makes it obvious
+        # when a proxy strips Authorization and the caller only used that
+        # header. Never record the value itself; just whether each channel
+        # was populated.
+        headers_tried = {
+            "authorization": bool(request.headers.get("Authorization")),
+            "x_stryda_token": bool(request.headers.get("X-Stryda-Token")),
+            "query_token": bool(request.query_params.get("token")),
+        }
+
         details: dict[str, Any] = {
             "reason": reason,
             "path": request.url.path,
+            "headers_tried": headers_tried,
         }
         if token_prefix:
             details["token_prefix"] = token_prefix
@@ -139,6 +152,13 @@ async def _audit_mcp_auth_failure(
                 "mcp_user_id": user_id or "",
                 "mcp_ip": ip,
                 "mcp_user_agent": ua,
+                # Boolean flags — not the actual token values — so when
+                # users report "Missing Bearer token" we can tell whether
+                # their proxy dropped the header, whether they tried the
+                # wrong header, etc. Key debugging info for integrations.
+                "mcp_tried_authorization": headers_tried["authorization"],
+                "mcp_tried_x_stryda": headers_tried["x_stryda_token"],
+                "mcp_tried_query": headers_tried["query_token"],
             },
         )
 
@@ -184,14 +204,35 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     ``_mcp_client_id`` so downstream helpers can correlate audit rows with
     the specific MCP client that made the call. The attribute is transient
     (per-request only) so it does not leak into the ORM session."""
+    # Bearer extraction has two fallbacks because some host platforms
+    # silently drop or rename the Authorization header:
+    #   1. Standard   — Authorization: Bearer <token>
+    #   2. Alt header — X-Stryda-Token: <token>          (for hosts that
+    #                   reserve Authorization for their own auth layer)
+    #   3. Query arg  — ?token=<token> on the URL        (last-resort for
+    #                   HTTP clients that strip custom headers; safe
+    #                   because the query string is also over TLS and we
+    #                   never log it — see redaction below)
     auth = request.headers.get("Authorization", "")
-    if not auth.lower().startswith("bearer "):
+    token = ""
+    auth_source = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+        auth_source = "header_authorization"
+    else:
+        alt = (request.headers.get("X-Stryda-Token") or "").strip()
+        if alt:
+            token = alt
+            auth_source = "header_x_stryda_token"
+        else:
+            qtoken = (request.query_params.get("token") or "").strip()
+            if qtoken:
+                token = qtoken
+                auth_source = "query_token"
+
+    if not token:
         await _audit_mcp_auth_failure(db, request, None, "missing_bearer")
         raise HTTPException(status_code=401, detail="Missing Bearer token")
-    token = auth[7:].strip()
-    if not token:
-        await _audit_mcp_auth_failure(db, request, None, "empty_bearer")
-        raise HTTPException(status_code=401, detail="Empty Bearer token")
 
     row = await mcp_auth.resolve_token(db, token)
     if row is None:
@@ -333,20 +374,44 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
         if mcp_registry.get(name) is None:
             return _rpc_error(req_id, -32601, f"Tool '{name}' not found")
 
+        # Resolve the MCP client id up front so grant-gate short-circuits
+        # below can still write an audit row tagged with the caller that
+        # attempted the denied action.
+        client_id = _client_id_from_request(user)
+
         # ── Per-user grant gate (S1 — defense in depth) ──
         # Policy.py still evaluates inside the pipeline; this is a first
         # line that hides denied tools and routes require_approval through
         # the action_required response shape without ever touching the
         # adapter. Full escalation-row plumbing for grant-driven approvals
-        # is S3's scope.
+        # is S3's scope. Both short-circuits below MUST write an audit row
+        # before returning — "every tool-invoke path has a corresponding
+        # audit row, full stop." Pipeline re-checks the grant as a second
+        # line of defense.
         mode = await tool_grants.get_grant_mode(db, user.id, name)
         if mode == "deny":
+            await audit_mod.record(db, audit_mod.ToolCallRecord(
+                user_id=user.id, client_id=client_id, tool_name=name,
+                input={}, decision="denied", outcome="error",
+                latency_ms=0, error="user_tool_grant=deny",
+                extra={"gate": "user_tool_grant", "source": "mcp-dispatcher"},
+            ))
+            # -32601 (method not found) matches the fact that a denied tool
+            # is hidden from tools/list — the caller should see the same
+            # shape as an unknown method. -32000 (generic server error) was
+            # misleading: this is a policy outcome, not a server failure.
             return _rpc_error(
-                req_id, -32000,
+                req_id, -32601,
                 f"Tool '{name}' is denied for this user",
                 data={"status": "denied", "reason": "user_tool_grant=deny"},
             )
         if mode == "require_approval":
+            await audit_mod.record(db, audit_mod.ToolCallRecord(
+                user_id=user.id, client_id=client_id, tool_name=name,
+                input={}, decision="escalated", outcome="escalated",
+                latency_ms=0,
+                extra={"gate": "user_tool_grant", "source": "mcp-dispatcher"},
+            ))
             return _rpc_result(req_id, {
                 "content": [{
                     "type": "text",
@@ -367,7 +432,6 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
             })
 
         try:
-            client_id = _client_id_from_request(user)
             ctx = CallContext(
                 user=user,
                 client_id=client_id,

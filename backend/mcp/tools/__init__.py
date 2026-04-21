@@ -1,11 +1,9 @@
 """Tool packages — importing this registers every namespaced tool.
 
-Adding a new tool: create a module here, define handler(s), and call
-``registry.register(ToolDef(...))`` inside it. Then import the module from
-this ``__init__`` so the registration runs at import time.
+Governance plane (2026-04-20): the registry holds exactly two tools,
+``stryda.check_action`` and ``stryda.record_outcome``, both registered
+by the ``governance`` module below. No middleware tools. See
+``docs/session1-contract.md`` for the architectural decision record.
 """
 
-from . import comms  # noqa: F401
-from . import crm  # noqa: F401
-from . import payments  # noqa: F401
-from . import workflow  # noqa: F401
+from . import governance  # noqa: F401 — registers stryda.check_action + stryda.record_outcome
