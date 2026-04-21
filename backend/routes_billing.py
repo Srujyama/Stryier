@@ -747,9 +747,29 @@ async def _handle_subscription_deleted(db: AsyncSession, subscription: dict):
     logger.info(f"Subscription {subscription_id} deleted — user reverted to free plan")
 
 
+async def _existing_invoice(db: AsyncSession, stripe_id: str, status: str | None = None) -> Invoice | None:
+    """Return the Invoice row already written for ``stripe_id`` (with optional ``status``).
+
+    Stripe webhooks are at-least-once: the same event id can arrive multiple
+    times if our handler timed out, our 200 was lost, or Stripe retried for
+    any other reason. Without dedup we'd insert one Invoice row per delivery
+    — that means inflated paid totals on /api/billing/invoices and, for
+    refunds, a phantom negative-amount row that doubles the apparent refund.
+    Keying on ``stripe_invoice_id`` (set to ``invoice.id`` or ``charge.id``)
+    makes every handler safely replayable.
+    """
+    if not stripe_id:
+        return None
+    q = select(Invoice).where(Invoice.stripe_invoice_id == stripe_id)
+    if status is not None:
+        q = q.where(Invoice.status == status)
+    return (await db.execute(q)).scalar_one_or_none()
+
+
 async def _handle_invoice_payment_succeeded(db: AsyncSession, invoice: dict):
     """invoice.payment_succeeded — record successful payment."""
     customer_id = invoice.get("customer", "")
+    stripe_id = invoice.get("id", "")
 
     user_result = await db.execute(
         select(User).where(User.stripe_customer_id == customer_id)
@@ -758,10 +778,16 @@ async def _handle_invoice_payment_succeeded(db: AsyncSession, invoice: dict):
     if not user:
         return
 
+    # Idempotent: if a paid Invoice already exists for this Stripe invoice id,
+    # this is a retry from Stripe — do nothing.
+    if await _existing_invoice(db, stripe_id, status="paid"):
+        logger.info(f"invoice.payment_succeeded duplicate for {stripe_id}; skipping insert")
+        return
+
     inv = Invoice(
         id=new_id(),
         user_id=user.id,
-        stripe_invoice_id=invoice.get("id", ""),
+        stripe_invoice_id=stripe_id,
         amount_cents=invoice.get("amount_due", 0),
         currency=invoice.get("currency", "usd"),
         status="paid",
@@ -777,6 +803,7 @@ async def _handle_invoice_payment_succeeded(db: AsyncSession, invoice: dict):
 async def _handle_invoice_payment_failed(db: AsyncSession, invoice: dict):
     """invoice.payment_failed — record failed payment, mark subscription past_due."""
     customer_id = invoice.get("customer", "")
+    stripe_id = invoice.get("id", "")
 
     user_result = await db.execute(
         select(User).where(User.stripe_customer_id == customer_id)
@@ -785,19 +812,22 @@ async def _handle_invoice_payment_failed(db: AsyncSession, invoice: dict):
     if not user:
         return
 
-    inv = Invoice(
-        id=new_id(),
-        user_id=user.id,
-        stripe_invoice_id=invoice.get("id", ""),
-        amount_cents=invoice.get("amount_due", 0),
-        currency=invoice.get("currency", "usd"),
-        status="failed",
-        description=invoice.get("description", "") or "Payment failed",
-        invoice_url=invoice.get("hosted_invoice_url", ""),
-    )
-    db.add(inv)
+    # Skip duplicate insert on Stripe webhook retry.
+    already = await _existing_invoice(db, stripe_id, status="failed")
+    if not already:
+        inv = Invoice(
+            id=new_id(),
+            user_id=user.id,
+            stripe_invoice_id=stripe_id,
+            amount_cents=invoice.get("amount_due", 0),
+            currency=invoice.get("currency", "usd"),
+            status="failed",
+            description=invoice.get("description", "") or "Payment failed",
+            invoice_url=invoice.get("hosted_invoice_url", ""),
+        )
+        db.add(inv)
 
-    # Mark subscription as past_due
+    # Mark subscription as past_due (idempotent SET).
     if user.stripe_subscription_id:
         sub_result = await db.execute(
             select(Subscription).where(
@@ -809,7 +839,10 @@ async def _handle_invoice_payment_failed(db: AsyncSession, invoice: dict):
             sub.status = "past_due"
 
     await db.commit()
-    logger.info(f"Invoice payment failed: {inv.stripe_invoice_id} for user {user.id}")
+    if already:
+        logger.info(f"invoice.payment_failed duplicate for {stripe_id}; insert skipped")
+    else:
+        logger.info(f"Invoice payment failed: {stripe_id} for user {user.id}")
 
 
 async def _handle_charge_refunded(db: AsyncSession, charge: dict):
@@ -825,7 +858,20 @@ async def _handle_charge_refunded(db: AsyncSession, charge: dict):
     if not user:
         return
 
+    charge_id = charge.get("id", "")
     refund_amount = charge.get("amount_refunded", 0)
+
+    # Idempotent: a duplicate charge.refunded webhook from Stripe must not
+    # double-record the negative-amount refund row (which would make the
+    # apparent refund total grow with each retry) and must not re-enter the
+    # subscription-cancel/audit-log code (which would emit a phantom
+    # ``subscription.refunded`` audit per delivery).
+    if await _existing_invoice(db, charge_id, status="refunded"):
+        logger.info(
+            f"charge.refunded duplicate for {charge_id} (user {user.id}); skipping"
+        )
+        return
+
     logger.info(f"Charge refunded for customer {customer_id} (user {user.id}): ${refund_amount / 100:.2f}")
 
     # Cancel the subscription in our DB (before clearing the ID)
@@ -845,7 +891,7 @@ async def _handle_charge_refunded(db: AsyncSession, charge: dict):
     inv = Invoice(
         id=new_id(),
         user_id=user.id,
-        stripe_invoice_id=charge.get("id", ""),
+        stripe_invoice_id=charge_id,
         amount_cents=-refund_amount,  # Negative = refund
         currency=charge.get("currency", "usd"),
         status="refunded",
@@ -1271,6 +1317,17 @@ async def _handle_gov_charge_refunded(db: AsyncSession, charge: dict):
         return
 
     refund_amount_cents = charge.get("amount_refunded", 0)
+
+    # Idempotent: if this gov sub is already canceled and on free, the
+    # refund webhook has already been processed (or the subscription was
+    # canceled by another path). Skip the redundant Stripe API call and the
+    # duplicate "downgrading to free" log line.
+    if sub.plan == "free" and sub.status == "canceled" and not sub.stripe_subscription_id:
+        logger.info(
+            f"_handle_gov_charge_refunded duplicate for {charge.get('id')}; already downgraded"
+        )
+        return
+
     logger.info(
         f"Governance refund for user {sub.user_id}: "
         f"${refund_amount_cents / 100:.2f} — downgrading to free"
