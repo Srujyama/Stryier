@@ -95,25 +95,35 @@ const modes = [
   <section>
     <h2>Example: Stripe refund</h2>
     <p>
-      The <code>payments.create_refund</code> tool is registered with <code>requires_approval=True</code>.
-      Even if an agent's scope includes <code>payments.*</code>, the pipeline forces an escalation:
+      A policy registered against the <code>payments.refund</code> action type with
+      <code>requires_approval=True</code> forces an escalation, even when the agent's scope
+      would otherwise allow the call. The agent is an MCP client here — it calls
+      <code>stryda.check_action</code>, not Stripe directly. Stryda does not hold the Stripe
+      key; the host will only call Stripe after receiving <code>decision: "allow"</code>.
     </p>
     <CodeBlock
       language="json"
-      title="MCP response for a refund that requires approval"
+      title="stryda.check_action response — escalation"
       code={`{
-  "ok": false,
-  "status": "action_required",
-  "reason": "Tool requires explicit approval.",
+  "ok": true,
+  "decision": "escalate",
+  "reason": "payments.refund requires approval over $500.",
   "escalation_id": "esc_abc123",
-  "tool": "payments.create_refund"
+  "ledger_entry_id": "led_124",
+  "next": {
+    "action": "wait_for_approval",
+    "approval_poll_url": "https://stryda.ai/api/v1/approvals/esc_abc123"
+  }
 }`}
     />
     <p>
       The agent surfaces the escalation ID to the user. An approver visits
-      <code>/approvals</code>, reviews the arguments, and clicks Approve. A follow-up tool call
-      with the same payload finds the approval on file and authorizes; the adapter issues the
-      refund via Stripe; both the policy decision and the outcome are persisted.
+      <code>/approvals</code>, reviews the arguments, and clicks Approve. The agent's SDK
+      polls <code>approval_poll_url</code>, sees the decision flip to "allow", executes the
+      refund on Stripe itself, then calls <code>stryda.record_outcome</code> with the
+      <code>provider_ref</code> (Stripe refund ID) and status. Both the policy decision and
+      the outcome are persisted as matching <code>action_decided</code> and
+      <code>action_recorded</code> rows in the ledger.
     </p>
   </section>
 

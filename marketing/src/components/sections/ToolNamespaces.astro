@@ -6,8 +6,8 @@ import SectionHead from '../ui/SectionHead.astro';
 <section class="tn">
   <SectionHead
     eyebrow="REGISTRY"
-    title="Four namespaces, one server"
-    sub="Every tool the platform exposes hangs off a single namespaced registry. comms.*, payments.*, crm.*, workflow.* — each dispatched through the same pipeline, each schema locked down at boot."
+    title="Two governance tools, three enforcement layers"
+    sub="The MCP server exposes stryda.check_action and stryda.record_outcome — nothing else. The host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) still makes the actual provider call. Callers reach Stryda as MCP-native clients, via a non-MCP webhook step, or through the SDK's governed() wrapper."
   />
 
   <div class="tn-grid">
@@ -45,15 +45,14 @@ import SectionHead from '../ui/SectionHead.astro';
   </div>
 
   <!--
-    Diagram: tool registry fan-out.
-    -------------------------------
-    Single "MCP server" box with four outgoing namespace lanes.
-    Each lane shows its tool list and a matching adapter chip:
-      comms.* → Slack / Gmail adapter
-      payments.* → Stripe adapter (requires_approval chip)
-      crm.* → HubSpot adapter
-      workflow.* → Zapier / n8n / Make forwarder
-    Reference: backend/mcp/registry.py + backend/mcp/tools/*.py.
+    Diagram: governance-plane fan-out.
+    ----------------------------------
+    Single "MCP server" box with two outgoing tool lanes:
+      stryda.check_action → policy engine → attestation JWT
+      stryda.record_outcome → ledger row (linked to prior attestation)
+    Three caller lanes feed it:
+      MCP-native · non-MCP webhook · SDK wrapper
+    Reference: backend/mcp/registry.py + backend/mcp/tools/governance.py.
   -->
 </section>
 

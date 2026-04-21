@@ -42,7 +42,7 @@ export const steps = [
     n: '03',
     t: 'Point your client at /api/mcp',
     d:
-      'Your MCP client (Claude Desktop, Cursor, a custom agent, a Zapier or n8n workflow step) authenticates with Bearer <token> and lists tools from comms.*, payments.*, crm.*, workflow.*.',
+      'Your host (Claude Desktop, Cursor, a custom agent, a Zapier / n8n / Make / Gumloop step, or a server-side SDK wrapper) authenticates with Bearer <token> and calls stryda.check_action before every consequential action. Stryda does not hold your provider credentials; your host still executes the actual tool call after receiving decision=allow.',
     ref: 'backend/mcp_server.py',
   },
   {
@@ -76,14 +76,10 @@ curl https://stryda.ai/api/mcp \\
   "jsonrpc":"2.0", "id":"1",
   "result": {
     "tools": [
-      { "name":"comms.send_slack_message", "side_effects":"write", "risk":"low" },
-      { "name":"comms.send_email",          "side_effects":"write", "risk":"medium" },
-      { "name":"crm.create_contact",        "side_effects":"write", "risk":"low" },
-      { "name":"payments.create_refund",    "side_effects":"write", "risk":"high",
-        "annotations": { "requires_approval": true } },
-      { "name":"workflow.zapier_action",    "side_effects":"write", "risk":"medium" },
-      { "name":"workflow.n8n_trigger",      "side_effects":"write", "risk":"medium" },
-      { "name":"workflow.make_scenario",    "side_effects":"write", "risk":"medium" }
+      { "name":"stryda.check_action",   "category":"governance", "side_effects":"readonly", "risk":"low",
+        "description":"Ask Stryda whether an action is authorized. Returns allow / deny / escalate plus a signed attestation. Does NOT execute the action." },
+      { "name":"stryda.record_outcome", "category":"governance", "side_effects":"write",    "risk":"low",
+        "description":"Report the result of an action Stryda previously authorized, binding status + provider_ref to the prior attestation." }
     ]
   }
 }`,
@@ -95,17 +91,17 @@ curl https://stryda.ai/api/mcp \\
 export const surfaces = [
   {
     t: 'MCP-native clients',
-    d: 'Claude Desktop, Cursor, any MCP client. Stryda is one registered server at /api/mcp.',
+    d: 'Claude Desktop, Cursor, any MCP client. The agent calls stryda.check_action on the one registered server at /api/mcp; it then makes the provider call itself on decision=allow and reports back via stryda.record_outcome.',
   },
   {
-    t: 'No-code orchestrators',
+    t: 'Non-MCP webhook',
     d:
-      'Zapier, n8n, and Make. Use workflow.zapier_action / workflow.n8n_trigger / workflow.make_scenario as the call the agent step makes; the downstream shape is your own.',
+      'Zapier, n8n, Make, Gumloop, ElevenLabs. Add a Stryda check step (HTTPS POST) before any consequential action step. The action step only fires when decision=allow; your workflow still makes the downstream call itself.',
   },
   {
-    t: 'Custom HTTP clients',
+    t: 'SDK wrapper',
     d:
-      'Any service that speaks JSON-RPC 2.0 over HTTPS. The pipeline is agnostic to who is calling — the contract is the bearer, the schema, and the idempotency key.',
+      'Server-side code that is not MCP-aware. The Stryda SDKs (packages/stryda-sdk-js, packages/stryda-sdk-python) expose a single governed() call that wraps your provider-call code with the check → execute → record loop.',
   },
 ] as const;
 

@@ -29,7 +29,7 @@ const pillars = [
   {
     title: 'One MCP control plane',
     tone: 'cyan' as const,
-    desc: 'A single MCP endpoint at /api/mcp exposes every tool, namespaced by surface (comms.*, payments.*, crm.*, workflow.*). One audit trail, one policy language, one approval queue.',
+    desc: 'A single MCP endpoint at /api/mcp exposes two governance tools — stryda.check_action and stryda.record_outcome. The host still executes the provider call; Stryda only issues the allow/deny/escalate decision plus a signed attestation. One audit trail, one policy language, one approval queue.',
   },
 ];
 
@@ -53,13 +53,14 @@ const concepts = [
   ['Workflow', 'A visual automation built from connected nodes. Triggered manually, via API, webhook, or cron.'],
   ['Node', 'A step in a workflow: Trigger, AI Action, AI Decision, Condition, Approval, Output, Webhook, or Delay.'],
   ['Agent', 'An autonomous AI that uses tools through the MCP control plane. ReAct-style execution with configurable scopes and limits.'],
-  ['Scope', 'A bounded set of tools + resource patterns an agent is authorized to use (e.g. comms.slack.send, channels matching #ops-*).'],
-  ['Policy', 'A rule evaluated before every tool call: allow, deny, or require approval. Policies run inside the pipeline on the backend.'],
+  ['Scope', 'A bounded set of action types + resource patterns an agent is authorized to use (e.g. slack.send to channels matching #ops-*, payments.refund capped at $500).'],
+  ['Action type', 'Canonical category evaluated by the policy engine (e.g. email.send, slack.send, calendar.write, payments.refund, crm.write). Distinct from the provider tool name the host actually invokes.'],
+  ['Policy', 'A rule evaluated on every stryda.check_action call: allow, deny, or require approval. Policies run inside the pipeline on the backend.'],
   ['Approval gate', 'A human-in-the-loop checkpoint. Execution pauses until a reviewer approves, rejects, or the timeout expires.'],
-  ['Budget cap', 'A per-run or monthly spending limit. Stryda halts execution when the cap is reached and logs the denial.'],
+  ['Budget cap', 'A per-run or monthly spending limit. Stryda denies check_action calls when the cap is reached and logs the denial.'],
   ['Ledger entry', 'One immutable row in the audit trail. Carries request, decision, policy trace, and the previous row\'s hash.'],
-  ['MCP endpoint', 'A single server at /api/mcp exposing every tool namespaced by surface. Clients connect once; capabilities are discovered.'],
-  ['Adapter', 'The final stage in the pipeline — what actually talks to Slack, Stripe, HubSpot, etc. Adapters never bypass policy.'],
+  ['Attestation', 'A signed (Ed25519) JWT returned from stryda.check_action. The host keeps it as proof of the authorization decision; the SDK verifier helper validates it against the public JWKS.'],
+  ['MCP endpoint', 'A single server at /api/mcp exposing two tools — stryda.check_action and stryda.record_outcome. The host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) still makes the provider call.'],
 ];
 
 const providers = [
