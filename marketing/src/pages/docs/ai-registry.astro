@@ -86,11 +86,13 @@ const riskLevels = [
   <section>
     <h2>Scopes are the contract</h2>
     <p>
-      A scope is the set of tools (by name or namespace) + resource patterns an agent is
-      authorized to use. For example: <code>comms.slack.send</code> limited to channels matching
-      <code>#ops-*</code>. The scope travels with every MCP call as part of the ledger entry —
-      so "what was this agent allowed to do" is never a lookup against live state, it is a
-      permanent record.
+      A scope is the set of action types + resource patterns an agent is authorized to use.
+      For example: <code>slack.send</code> limited to channels matching <code>#ops-*</code>,
+      or <code>payments.refund</code> capped at $500. Stryda does not execute the action — it
+      evaluates the agent's <code>stryda.check_action</code> call against the scope and returns
+      allow / deny / escalate. The scope + decision travel with every call as part of the
+      ledger entry — so "what was this agent allowed to do" is never a lookup against live
+      state, it is a permanent record.
     </p>
   </section>
 
