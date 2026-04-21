@@ -83,6 +83,7 @@ from routes_semantic_search import router as semantic_search_router
 from routes_policy_packs import router as policy_packs_router
 from routes_data_lake import router as data_lake_router
 from routes_integrations import router as integrations_router
+from routes_workflows import router as workflows_router
 from mcp_server import router as mcp_router
 from routes_mcp_clients import (
     router as mcp_clients_router,
@@ -90,7 +91,14 @@ from routes_mcp_clients import (
 )
 # ── [SESSION-4] ──
 from routes_callbacks import router as callbacks_router
+from routes_sdk import router as sdk_router
 # ── [/SESSION-4] ──
+# ── [SESSION-2: signed-attestations] ──
+from routes_attestations import (
+    public_router as attestations_public_router,
+    router as attestations_router,
+)
+# ── [/SESSION-2] ──
 from seed import seed_templates
 
 logger = logging.getLogger(__name__)
@@ -285,6 +293,11 @@ async def lifespan(app: FastAPI):
     from mcp.pipeline import assert_tool_schemas_locked_down
     assert_tool_schemas_locked_down()
 
+    # [SESSION-2] Attestation signing key must exist and not be the dev seed
+    # in production — unsigned governance decisions fail compliance audits.
+    from mcp.attestation_keys import require_attestation_key
+    require_attestation_key()
+
     # Start background tasks
     expiry_task = asyncio.create_task(_approval_expiry_loop())
     cron_task = asyncio.create_task(_cron_scheduler_loop())
@@ -476,17 +489,36 @@ app.include_router(anomaly_router)
 app.include_router(data_lake_router)
 app.include_router(policy_packs_router)
 app.include_router(integrations_router)
+app.include_router(workflows_router)
 app.include_router(mcp_router)
 app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
 # ── [SESSION-4] ──
 app.include_router(callbacks_router)
+app.include_router(sdk_router)
 # ── [/SESSION-4] ──
 
 # ── [SESSION-2: ledger-audit] ─────────────────────────────────────────
 app.include_router(ledger_verify_router)
 app.include_router(ledger_admin_verify_router)
 # ── [/SESSION-2] ──────────────────────────────────────────────────────
+
+# ── [SESSION-2: signed-attestations] ───────────────────────────────────
+app.include_router(attestations_public_router)
+app.include_router(attestations_router)
+# ── [/SESSION-2] ───────────────────────────────────────────────────────
+
+
+# ── Empty-state stubs for frontend-only features ──
+# The React app still renders surfaces (Risk, Workflows, Chatbots…) that the
+# current backend doesn't implement. Returning 200 + empty collections here
+# keeps the Network tab clean on a fresh user and lets the UI render its
+# empty state rather than flashing a toast. These stubs are intentionally
+# unauthenticated-tolerant: they short-circuit before any DB work, so they
+# can't leak data and can't 500.
+@app.get("/api/chatbots")
+async def _stub_list_chatbots(_user=Depends(get_current_user)):
+    return {"chatbots": [], "total": 0}
 
 
 @app.get("/api/health")
