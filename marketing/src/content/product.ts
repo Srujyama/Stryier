@@ -18,7 +18,7 @@ export const hero = {
   headline: 'One pipeline',
   headlineAccent: 'between the agent and the API.',
   sub:
-    'Stryda runs a single MCP server with namespaced tools. Every tools/call goes through validate → idempotency → policy → budget → adapter → audit. There is no second path — that is the guarantee.',
+    'Stryda runs a single MCP server with two governance tools — stryda.check_action and stryda.record_outcome. Every check goes through validate → idempotency → policy → budget → audit. The host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) still makes the actual provider call on decision=allow. There is no second path — that is the guarantee.',
 } as const;
 
 /**
@@ -64,10 +64,10 @@ export const phases = [
   },
   {
     n: '06',
-    t: 'Execute adapter',
+    t: 'Issue decision + attestation',
     d:
-      'Only pipeline.run reaches the adapter — tools never bypass it. Raw args go to the adapter; sensitive fields are redacted only at the audit/ledger boundary so integrations still receive real values.',
-    ref: 'backend/mcp/adapters/* · backend/mcp/pipeline.py',
+      'stryda.check_action returns decision (allow / deny / escalate), policy_id, scope_id, ledger_entry_id, and a signed Ed25519 attestation (jwt + jti + signed_at + expires_at + kid). The host executes the provider call itself on allow — Stryda never holds your provider credentials.',
+    ref: 'backend/mcp/tools/governance.py · backend/mcp/pipeline.py',
   },
   {
     n: '07',
@@ -79,47 +79,39 @@ export const phases = [
 ] as const;
 
 /**
- * Tool namespaces — what the MCP registry actually exposes today. Keep
- * this aligned with backend/mcp/tools/*.py. The `side` field maps to
+ * Governance tools — what the MCP registry actually exposes. Keep aligned
+ * with backend/mcp/tools/governance.py. The `side` field maps to
  * ToolDef.side_effects; `risk` maps to ToolDef.risk.
  */
 export const namespaces = [
   {
-    ns: 'comms.*',
-    summary: 'Outbound messaging on the user\'s connected Slack + Gmail.',
-    tools: [
-      { name: 'comms.send_slack_message', side: 'write', risk: 'low', approval: 'policy-gated' },
-      { name: 'comms.send_email', side: 'write', risk: 'medium', approval: 'policy-gated' },
-    ],
-    ref: 'backend/mcp/tools/comms.py',
-  },
-  {
-    ns: 'payments.*',
+    ns: 'stryda.check_action',
     summary:
-      'Money-moving actions. Every tool in this namespace is registered requires_approval=True, so the pipeline always escalates before the adapter runs.',
+      'Authorize an action. Returns allow / deny / escalate plus a signed Ed25519 attestation the host can present as compliance evidence. Does NOT execute the action — the host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) runs the tool call itself.',
     tools: [
-      { name: 'payments.create_refund', side: 'write', risk: 'high', approval: 'always' },
+      { name: 'stryda.check_action', side: 'readonly', risk: 'low', approval: 'policy-gated' },
     ],
-    ref: 'backend/mcp/tools/payments.py',
+    ref: 'backend/mcp/tools/governance.py',
   },
   {
-    ns: 'crm.*',
-    summary: 'CRM writes on the user\'s connected HubSpot account.',
-    tools: [
-      { name: 'crm.create_contact', side: 'write', risk: 'low', approval: 'policy-gated' },
-    ],
-    ref: 'backend/mcp/tools/crm.py',
-  },
-  {
-    ns: 'workflow.*',
+    ns: 'stryda.record_outcome',
     summary:
-      'Forwarders into no-code orchestrators. The downstream shape is user-defined, so these schemas opt into x-pass-through under a locked-down wrapper.',
+      'Record the result of an action Stryda previously authorized. Ties an execution outcome (succeeded / failed / skipped) back to the prior check_action attestation so the ledger reflects what actually happened downstream.',
     tools: [
-      { name: 'workflow.zapier_action', side: 'write', risk: 'medium', approval: 'policy-gated' },
-      { name: 'workflow.n8n_trigger', side: 'write', risk: 'medium', approval: 'policy-gated' },
-      { name: 'workflow.make_scenario', side: 'write', risk: 'medium', approval: 'policy-gated' },
+      { name: 'stryda.record_outcome', side: 'write', risk: 'low', approval: 'always' },
     ],
-    ref: 'backend/mcp/tools/workflow.py',
+    ref: 'backend/mcp/tools/governance.py',
+  },
+  {
+    ns: 'Three enforcement layers',
+    summary:
+      'Pick the one that matches your host. All three land on the same pipeline and produce the same ledger entry.',
+    tools: [
+      { name: 'MCP-native', side: 'readonly', risk: 'low', approval: 'policy-gated' },
+      { name: 'Non-MCP webhook', side: 'readonly', risk: 'low', approval: 'policy-gated' },
+      { name: 'SDK wrapper', side: 'readonly', risk: 'low', approval: 'policy-gated' },
+    ],
+    ref: 'docs/mcp-architecture.md',
   },
 ] as const;
 
@@ -130,7 +122,7 @@ export const namespaces = [
  * `mcp/pipeline.py::run` actually returns.
  */
 export const codeSample = {
-  caption: 'An idempotent refund, with safe replay',
+  caption: 'Authorizing an idempotent refund, with safe replay',
   language: 'json',
   request: `POST /api/mcp HTTP/1.1
 Authorization: Bearer stryda_live_0f4e8a…
@@ -141,13 +133,16 @@ Content-Type: application/json
   "id": "1",
   "method": "tools/call",
   "params": {
-    "name": "payments.create_refund",
+    "name": "stryda.check_action",
     "arguments": {
-      "charge_id": "ch_3PzQk…",
-      "amount_cents": 84700,
-      "reason": "customer_request"
-    },
-    "_meta": {
+      "tool": "stripe.refunds.create",
+      "action_type": "payments.refund",
+      "args": {
+        "charge_id": "ch_3PzQk…",
+        "amount_cents": 84700,
+        "reason": "customer_request"
+      },
+      "cost_estimate_usd": 847.00,
       "idempotency_key": "refund-support-ticket-7881"
     }
   }
@@ -155,21 +150,39 @@ Content-Type: application/json
   responseOk: `{
   "jsonrpc": "2.0", "id": "1",
   "result": {
-    "ok": false,
-    "status": "action_required",
-    "reason": "payments.create_refund requires approval over $500.",
-    "escalation_id": "esc_01J...",
-    "tool": "payments.create_refund"
+    "structuredContent": {
+      "ok": true,
+      "decision": "escalate",
+      "reason": "payments.refund requires approval over $500.",
+      "escalation_id": "esc_01J...",
+      "ledger_entry_id": "led_124",
+      "attestation": {
+        "jwt": "eyJhbGciOiJFZERTQSIsImtpZCI6...",
+        "jti": "6f8f7c3e-...",
+        "signed_at": "2026-04-19T12:00:00Z",
+        "expires_at": "2026-04-19T13:00:00Z",
+        "algorithm": "EdDSA",
+        "kid": "stryda-2026-04"
+      },
+      "next": {
+        "action": "wait_for_approval",
+        "approval_poll_url": "https://stryda.ai/api/v1/approvals/esc_01J..."
+      }
+    }
   }
 }`,
   responseReplay: `{
   "jsonrpc": "2.0", "id": "1",
   "result": {
-    "ok": true, "status": "success",
-    "tool": "payments.create_refund",
-    "result": { "refund_id": "re_3PzQl…" },
-    "latency_ms": 284,
-    "replayed": true
+    "structuredContent": {
+      "ok": true,
+      "decision": "allow",
+      "reason": "Approval on file from approver_42.",
+      "ledger_entry_id": "led_125",
+      "attestation": { "jti": "7a2f9b01-...", "algorithm": "EdDSA" },
+      "next": { "action": "execute", "approval_poll_url": null },
+      "replayed": true
+    }
   }
 }`,
 } as const;
@@ -205,9 +218,10 @@ export const architecture = [
     ],
   },
   {
-    group: 'Execution',
+    group: 'Decision',
     tiles: [
-      { t: 'Adapter dispatch', d: 'Typed adapters per integration · raw args · AdapterError-aware.', ref: 'backend/mcp/adapters/*' },
+      { t: 'Governance tools', d: 'stryda.check_action + stryda.record_outcome · the only two tools exposed.', ref: 'backend/mcp/tools/governance.py' },
+      { t: 'Signed attestation', d: 'Ed25519 JWT · published JWKS · host keeps it as compliance evidence.', ref: 'backend/mcp/attestation.py' },
       { t: 'Redaction boundary', d: 'Schema-driven · x-sensitive fields + regex pack · audit-side only.', ref: 'backend/redaction.py' },
       { t: 'Signed callbacks', d: 'Registered URLs · HTTPS · SSRF blocklist · HMAC v1 signature.', ref: 'backend/callback_client.py' },
     ],

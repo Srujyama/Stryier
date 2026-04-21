@@ -144,11 +144,11 @@ export const guarantees = [
     glyph: 'lock',
     tone: 'accent',
     summary:
-      'Every tool call lands on one pipeline: validate → policy → approval → budget → adapter → audit. No adapter is reachable except through it.',
+      'Every stryda.check_action call lands on one pipeline: validate → policy → approval → budget → audit. Stryda issues the authorization decision; the host still executes the action.',
     bullets: [
       'Argon2id token hashing — plaintext never stored. A leaked DB dump yields no usable bearer.',
       'Prefix-indexed lookup with rotation and overlap, per-token revocation, server-scoped grants per user.',
-      'Tools namespaced (comms.*, payments.*, crm.*, workflow.*) and dispatched through one registry.',
+      'Two governance tools only — stryda.check_action and stryda.record_outcome. No SaaS credential brokering, no per-provider adapter code, nothing for the MCP server to leak.',
     ],
     code: 'backend/mcp_auth.py · backend/mcp_server.py · backend/mcp/pipeline.py',
   },
@@ -257,9 +257,9 @@ export const approvalFlow = {
   scenarios: [
     {
       label: 'High-value refund',
-      policy: 'payments.create_refund > $500',
+      policy: 'payments.refund > $500',
       result: 'escalated',
-      d: 'Pipeline writes IdempotentExecution(status=pending_approval), records the snapshot, returns action_required with an escalation_id.',
+      d: 'stryda.check_action writes IdempotentExecution(status=pending_approval), records the snapshot, returns decision="escalate" with an escalation_id. The host does not call Stripe yet.',
     },
     {
       label: 'Approver clicks approve',
@@ -300,8 +300,8 @@ export const budgetControls = {
     },
     {
       n: '02',
-      t: 'execute()',
-      d: 'Adapter runs. If it succeeds, you have an actual cost from the provider; if it fails, you have nothing to settle.',
+      t: 'host executes',
+      d: 'The host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) makes the provider call itself on decision=allow. If it succeeds, it reports the actual cost via stryda.record_outcome; if it fails, there is nothing to settle.',
     },
     {
       n: '03',
@@ -380,9 +380,10 @@ export const architectureStory = {
       ],
     },
     {
-      group: 'Execution',
+      group: 'Decision',
       tiles: [
-        { t: 'Adapter dispatch', d: 'Typed adapters per integration, raw args, AdapterError-aware.', ref: 'mcp/adapters/*' },
+        { t: 'Governance tools', d: 'stryda.check_action + stryda.record_outcome. The only two tools exposed.', ref: 'mcp/tools/governance.py' },
+        { t: 'Signed attestation', d: 'Ed25519 JWT · published JWKS · host keeps it as compliance evidence.', ref: 'mcp/attestation.py' },
         { t: 'Redaction boundary', d: 'Schema-driven, x-sensitive fields + regex pack, audit-side only.', ref: 'redaction.py' },
         { t: 'Signed callbacks', d: 'Registered URLs, HTTPS, SSRF blocklist, HMAC v1 signature.', ref: 'callback_client.py' },
       ],
@@ -404,47 +405,39 @@ export const architectureStory = {
  */
 export const integrationsSurface = {
   eyebrow: 'Integrations',
-  title: 'One MCP server. Namespaced tools.',
+  title: 'One MCP server. Two governance tools.',
   sub:
-    'Stryda exposes a single server with four namespaces today. Adding a tool means registering a JSON Schema and an adapter — there is no path to a tool that bypasses the pipeline.',
+    'Stryda exposes a single server with exactly two tools — stryda.check_action and stryda.record_outcome. Stryda does not hold your provider credentials; the host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) still makes the actual tool call. Governance runs through three enforcement layers depending on what the host is.',
   namespaces: [
     {
-      ns: 'comms',
+      ns: 'check',
       glyph: 'pulse',
       tone: 'cyan',
-      title: 'comms.*',
-      d: 'Outbound messaging on connected Slack + Gmail.',
-      tools: ['comms.send_slack_message', 'comms.send_email'],
+      title: 'stryda.check_action',
+      d: 'Ask Stryda whether an action is authorized. Returns allow / deny / escalate plus a signed attestation the host can present as compliance evidence.',
+      tools: ['decision: allow | deny | escalate', 'signed Ed25519 attestation', 'policy + scope id + ledger entry id'],
     },
     {
-      ns: 'payments',
+      ns: 'record',
       glyph: 'wallet',
       tone: 'amber',
-      title: 'payments.*',
-      d: 'Money-moving actions. Every tool here is registered requires_approval=True.',
-      tools: ['payments.create_refund'],
+      title: 'stryda.record_outcome',
+      d: 'Report the result of an action Stryda authorized. Binds status (succeeded / failed / skipped), duration, actual cost, and the provider reference (Stripe refund id, Gmail message id, etc.) to the prior check_action attestation.',
+      tools: ['status: succeeded | failed | skipped', 'provider_ref + duration_ms', 'linked to attestation_jti'],
     },
     {
-      ns: 'crm',
+      ns: 'layers',
       glyph: 'agent',
       tone: 'accent',
-      title: 'crm.*',
-      d: 'Writes on the connected CRM (HubSpot today).',
-      tools: ['crm.create_contact'],
-    },
-    {
-      ns: 'workflow',
-      glyph: 'flow',
-      tone: 'violet',
-      title: 'workflow.*',
-      d: 'Forwarders into no-code orchestrators. Downstream shape is user-defined under a locked-down wrapper.',
-      tools: ['workflow.zapier_action', 'workflow.n8n_trigger', 'workflow.make_scenario'],
+      title: 'Three enforcement layers',
+      d: 'MCP-native (the agent calls check_action directly over JSON-RPC), non-MCP webhook (Zapier / n8n / Make / Gumloop POST to the Stryda webhook before the action step), and SDK wrapper (the governed() call wraps non-MCP server-side code).',
+      tools: ['MCP-native', 'non-MCP webhook', 'SDK wrapper'],
     },
   ],
   clients: [
-    { t: 'MCP clients', d: 'Claude Desktop, Cursor, custom MCP clients via JSON-RPC 2.0 over HTTP/SSE.' },
-    { t: 'No-code orchestrators', d: 'Zapier, n8n, Make use the workflow.* namespace as their tool call.' },
-    { t: 'Custom HTTP', d: 'Any service that speaks JSON-RPC 2.0 over HTTPS — auth is the bearer, contract is the schema.' },
+    { t: 'MCP-native clients', d: 'Claude Desktop, Cursor, custom Python/TS agents call stryda.check_action over JSON-RPC 2.0.' },
+    { t: 'Non-MCP webhook', d: 'Zapier, n8n, Make, Gumloop, ElevenLabs add a Stryda check step before the action step.' },
+    { t: 'SDK wrapper', d: 'Server-side code that is not MCP-aware wraps provider calls with governed() from the Stryda SDK.' },
   ],
 } as const;
 
