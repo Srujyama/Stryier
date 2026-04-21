@@ -171,7 +171,7 @@ const mcpTools = [
       path="/api/mcp"
       description="The MCP JSON-RPC endpoint. Call tools/list to discover the catalog, tools/call to invoke a tool."
       curlExample={`curl -X POST https://stryda.ai/api/mcp \\
-  -H "Authorization: Bearer whsec_xxxxxxxxxxxxxxxx" \\
+  -H "Authorization: Bearer stryda_xxxxxxxxxxxxxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{
     "jsonrpc": "2.0",
@@ -263,7 +263,7 @@ const mcpTools = [
       responseBody={`{
   "client_id": "cli_abc123",
   "kind": "claude_desktop",
-  "bearer": "whsec_xxxxxxxxxxxxxxxx",
+  "bearer": "stryda_xxxxxxxxxxxxxxxx",
   "url": "https://mcp.stryda.ai/api/mcp",
   "created_at": "2026-04-19T12:00:00Z"
 }`}
@@ -274,7 +274,7 @@ const mcpTools = [
       description="Rotate the bearer token. The old token stops working immediately."
       responseBody={`{
   "client_id": "cli_abc123",
-  "bearer": "whsec_yyyyyyyyyyyyyyyy",
+  "bearer": "stryda_yyyyyyyyyyyyyyyy",
   "rotated_at": "2026-04-19T12:30:00Z"
 }`}
     />

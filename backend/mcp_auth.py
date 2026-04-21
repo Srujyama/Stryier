@@ -33,9 +33,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 TOKEN_PREFIX_LEN = 12
-# Token body shape: f"whsec_{32-byte-urlsafe}". Legacy PlatformConnection
-# tokens used the same shape, so existing clients only need their old token
-# replaced — not a format change on the wire.
+# Token body shape: f"stryda_{32-byte-urlsafe}". Previously ``whsec_`` which
+# read as a Stripe-webhook secret and muddied the MCP-is-not-webhooks story
+# (2026-04-20 rename). Existing tokens minted with the old prefix keep
+# working — ``resolve_token`` uses the first 12 chars for indexed lookup,
+# and any plaintext that verifies against the stored argon2 hash is
+# accepted regardless of prefix.
 TOKEN_BODY_LEN = 32
 
 
@@ -62,7 +65,7 @@ def generate_token() -> NewToken:
     """Mint a fresh bearer. The plaintext goes to the user once; we persist
     only ``hash`` and ``prefix``."""
     body = secrets.token_urlsafe(TOKEN_BODY_LEN)
-    plaintext = f"whsec_{body}"
+    plaintext = f"stryda_{body}"
     prefix = plaintext[:TOKEN_PREFIX_LEN]
     return NewToken(plaintext=plaintext, prefix=prefix, hash=_hasher.hash(plaintext))
 

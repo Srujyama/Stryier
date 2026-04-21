@@ -131,7 +131,7 @@ Set on the task definition (`environment` block for non-secrets,
 curl -sS https://mcp.stryda.ai/api/mcp/info | jq .
 
 # 2. Does a bearer-authed tools/list return the namespaced tools?
-TOKEN="whsec_xxx"  # from Onboarding → Generate bearer
+TOKEN="stryda_xxx"  # from Onboarding → Generate bearer
 curl -sS -X POST https://mcp.stryda.ai/api/mcp \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \

@@ -26,9 +26,8 @@ const BREADCRUMB_MAP: Record<string, { label: string; parent?: string }> = {
   '/compliance': { label: 'Compliance', parent: '/dashboard' },
   '/risk': { label: 'Risk', parent: '/dashboard' },
   '/ai-registry': { label: 'AI Registry', parent: '/dashboard' },
-  '/onboarding': { label: 'Platforms', parent: '/dashboard' },
+  '/register-agent': { label: 'Register Agent', parent: '/ai-registry' },
   '/scopes/new': { label: 'New Scope', parent: '/dashboard' },
-  '/agents/new': { label: 'Register Agent', parent: '/ai-registry' },
   '/runs': { label: 'Run Explorer', parent: '/dashboard' },
   '/data-explorer': { label: 'Data Explorer', parent: '/dashboard' },
 };

@@ -65,8 +65,7 @@ const sections: SectionDef[] = [
     key: 'connect',
     label: 'Connect',
     items: [
-      { to: '/onboarding', icon: Sparkles, label: 'Onboarding' },
-      { to: '/agents/new', icon: Globe, label: 'Register Agent' },
+      { to: '/register-agent', icon: Sparkles, label: 'Register Agent' },
     ],
   },
   {
