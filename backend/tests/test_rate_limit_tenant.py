@@ -278,6 +278,48 @@ async def test_rate_limit_decision_raise_if_blocked_emits_retry_after():
     assert exc.value.headers["X-RateLimit-Scope"] == "client"
 
 
+def test_xff_spoofing_does_not_bypass_global_ip_cap():
+    """Untrusted clients can't bypass the per-IP cap by rotating X-Forwarded-For.
+
+    Regression: ``_client_ip`` previously honoured XFF unconditionally. A
+    direct attacker on the public internet (peer IP outside the trusted
+    proxy CIDRs) could rotate XFF on every request and never hit the cap.
+    Now we only honour XFF when the immediate peer is a trusted proxy.
+    """
+    from rate_limit import _client_ip
+
+    class _Hdrs(dict):
+        def get(self, k, default=""):
+            return super().get(k.lower(), default)
+
+    class _Req:
+        def __init__(self, peer: str, xff: str | None = None):
+            self.headers = _Hdrs()
+            if xff is not None:
+                self.headers[ "x-forwarded-for"] = xff
+
+            class _C:
+                host = peer
+
+            self.client = _C()
+
+    # Untrusted public peer with a spoofed XFF — must use the peer.
+    r1 = _Req("203.0.113.42", xff="1.2.3.4")
+    assert _client_ip(r1) == "203.0.113.42"
+
+    # Same untrusted peer rotating XFF — still keys on the peer.
+    r2 = _Req("203.0.113.42", xff="9.9.9.9, 8.8.8.8")
+    assert _client_ip(r2) == "203.0.113.42"
+
+    # Trusted proxy (loopback) — XFF first hop is honoured.
+    r3 = _Req("127.0.0.1", xff="198.51.100.7, 10.0.0.1")
+    assert _client_ip(r3) == "198.51.100.7"
+
+    # Trusted proxy with no XFF — falls back to the peer.
+    r4 = _Req("10.0.0.5")
+    assert _client_ip(r4) == "10.0.0.5"
+
+
 async def test_concurrency_cap_concurrent_acquires():
     """N concurrent acquirers against a cap of K → exactly K succeed.
 
