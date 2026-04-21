@@ -145,17 +145,32 @@ def test_validate_config_passes_in_dev(monkeypatch):
 
 def test_validate_config_raises_in_prod_without_required(monkeypatch):
     import pytest
-    # We can't reload config with PRODUCTION set AND missing JWT/ENCRYPTION
-    # (those raise at import). But once loaded, switching IS_PRODUCTION and
-    # calling validate_config should catch missing ANTHROPIC_API_KEY.
+    # Hard-fail on missing required env vars in prod is opt-in via
+    # STRYDA_REQUIRE_PROD_ENV=1 (commit 4659c4d). Without the flag we
+    # loud-log and keep booting. This test asserts the flagged path still
+    # raises.
+    monkeypatch.setenv("STRYDA_REQUIRE_PROD_ENV", "1")
     cfg = _reload_config(monkeypatch, env={
         "JWT_SECRET": "x", "ENCRYPTION_KEY": "y",
+        "STRYDA_REQUIRE_PROD_ENV": "1",
     })
-    # Manually flip to prod state and simulate missing key
     cfg.IS_PRODUCTION = True
     cfg._REQUIRED_IN_PROD = {"ANTHROPIC_API_KEY": "", "JWT_SECRET": "x", "ENCRYPTION_KEY": "y"}
     with pytest.raises(RuntimeError, match="Missing required environment variables"):
         cfg.validate_config()
+
+
+def test_validate_config_does_not_raise_in_prod_without_require_flag(monkeypatch, caplog):
+    """Default prod posture — loud log but don't crash. See commit 4659c4d."""
+    import logging
+    cfg = _reload_config(monkeypatch, env={
+        "JWT_SECRET": "x", "ENCRYPTION_KEY": "y",
+    })
+    cfg.IS_PRODUCTION = True
+    cfg._REQUIRED_IN_PROD = {"ANTHROPIC_API_KEY": "", "JWT_SECRET": "x", "ENCRYPTION_KEY": "y"}
+    with caplog.at_level(logging.ERROR, logger="config"):
+        cfg.validate_config()  # should not raise
+    assert any("Missing env vars" in r.message for r in caplog.records)
 
 
 def test_validate_config_logs_warnings_in_dev(monkeypatch, caplog):
