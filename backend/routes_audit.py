@@ -118,6 +118,14 @@ VALID_RESOURCE_TYPES = {
     # "mcp_tool". Keeping the filter whitelist in sync means the audit UI
     # can narrow to MCP rows without silently rejecting the query.
     "mcp_tool",
+    # Governance-plane decisions / outcomes (stryda.check_action /
+    # stryda.record_outcome) write resource_type "mcp_action" via
+    # backend/mcp/tools/governance.py. Without this entry the audit UI
+    # would 400 when filtering for governance rows.
+    "mcp_action",
+    # MCP transport auth failures get logged with resource_type
+    # "mcp_client" by mcp_server._audit_mcp_auth_failure.
+    "mcp_client",
 }
 VALID_ACTIONS = {
     "created", "updated", "deleted", "executed", "approved", "rejected",
@@ -128,6 +136,13 @@ VALID_ACTIONS = {
     # MCP action strings follow "mcp_tool_call:{decision}" where decision is
     # one of authorized / escalated / denied (see mcp/audit.py::record).
     "mcp_tool_call:authorized", "mcp_tool_call:escalated", "mcp_tool_call:denied",
+    # Governance plane (post 2026-04-20 pivot) emits these via
+    # backend/mcp/tools/governance.py. action_decided is the
+    # stryda.check_action authorize/deny/escalate record; action_recorded
+    # is the stryda.record_outcome execution result.
+    "action_decided", "action_recorded",
+    # Auth-layer failures from mcp_server._audit_mcp_auth_failure.
+    "mcp_auth_failed",
 }
 
 
@@ -1373,11 +1388,27 @@ async def generate_report(
 @reports_router.get("/verify/{report_id}")
 async def verify_report(
     report_id: str,
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
-    """Public endpoint to verify a report exists and return its metadata."""
+    """Verify a report exists for the calling tenant and return its metadata.
+
+    Tenant isolation: this used to be unauthenticated and returned the
+    report for any matching id, leaking total_actions / total_cost /
+    governance_score / date ranges of other tenants' reports to anyone
+    who could guess (or scrape) a report id. The route now requires auth
+    and filters by user_id; external auditors verifying a report should
+    use the SHA-256 in the X-Integrity-Hash response header at generation
+    time, not this lookup.
+    """
+    if not _ID_RE.match((report_id or "").strip()):
+        raise HTTPException(status_code=400, detail="Invalid report_id")
+
     result = await db.execute(
-        select(AuditReport).where(AuditReport.id == report_id)
+        select(AuditReport).where(
+            AuditReport.id == report_id,
+            AuditReport.user_id == user.id,
+        )
     )
     report = result.scalar_one_or_none()
 
@@ -1469,8 +1500,15 @@ async def governance_dashboard(
     )
     total_violations = violations_result.scalar() or 0
 
+    # Tenant isolation: Approval has no user_id of its own — it hangs off
+    # WorkflowRun -> Workflow.user_id. Without the join the count leaked
+    # pending approvals across every tenant on the platform.
     pending_approvals_result = await db.execute(
-        select(func.count(Approval.id)).where(Approval.status == "pending")
+        select(func.count(Approval.id))
+        .select_from(Approval)
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(Approval.status == "pending", Workflow.user_id == user.id)
     )
     pending_approvals = pending_approvals_result.scalar() or 0
 
@@ -1542,7 +1580,8 @@ async def governance_dashboard(
     )
     risk_distribution = {"critical": 0, "high": 0, "medium": 0, "low": 0}
     for level, count in risk_dist_result.all():
-        risk_distribution[level] = count
+        if level in risk_distribution:
+            risk_distribution[level] = count
 
     governance_score = _compute_governance_score(
         active_policies=active_policies,
@@ -1587,10 +1626,17 @@ async def governance_score_detail(
     active_policies = active_policies_result.scalar() or 0
     policy_coverage = min(100, round((active_policies / max(total_systems, 1)) * 100, 1))
 
+    # Tenant isolation: Approval has no user_id; join through
+    # WorkflowRun -> Workflow.user_id. Without the filter we'd compute
+    # responsiveness from other tenants' approvals.
     decided_result = await db.execute(
-        select(Approval).where(
+        select(Approval)
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(
             Approval.status.in_(["approved", "rejected"]),
             Approval.decided_at.isnot(None),
+            Workflow.user_id == user.id,
         ).order_by(desc(Approval.decided_at)).limit(50)
     )
     decided = decided_result.scalars().all()
@@ -1701,11 +1747,19 @@ async def governance_timeline(
             "timestamp": v.created_at.isoformat() if v.created_at else None,
         })
 
+    # Tenant isolation: same reasoning as governance_score_detail —
+    # Approval rows have no user_id; the timeline must filter through the
+    # workflow chain so other tenants' approvals don't appear in this
+    # tenant's governance event log.
     approvals_result = await db.execute(
-        select(Approval).where(
+        select(Approval)
+        .join(WorkflowRun, Approval.run_id == WorkflowRun.id)
+        .join(Workflow, WorkflowRun.workflow_id == Workflow.id)
+        .where(
             Approval.status.in_(["approved", "rejected"]),
             Approval.decided_at.isnot(None),
             Approval.decided_at >= cutoff,
+            Workflow.user_id == user.id,
         ).order_by(desc(Approval.decided_at)).limit(50)
     )
     for a in approvals_result.scalars().all():
