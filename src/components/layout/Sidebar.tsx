@@ -43,7 +43,7 @@ const sections: SectionDef[] = [
     items: [
       { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
       { to: '/ai-registry', icon: Layers, label: 'AI Registry' },
-      { to: '/scopes/new', icon: Shield, label: 'Scopes' },
+      { to: '/scopes', icon: Shield, label: 'Scopes' },
       { to: '/policies', icon: ScrollText, label: 'Policies' },
       { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
       { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
