@@ -3,7 +3,7 @@ import json
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Agent, AgentRun, AgentActionLog, AgentApproval, AISystemRegistry, new_id
@@ -50,7 +50,9 @@ Return ONLY valid JSON."""
     result = await call_ai(system_prompt=system_prompt, user_message=f"Create an agent for: {description}", model="claude-sonnet-4-20250514", max_tokens=1000, user_api_key=user_api_key)
 
     # Parse JSON from response — be defensive against malformed fences.
-    text = result["text"].strip()
+    text = (result.get("text") or "").strip()
+    if not text:
+        raise HTTPException(502, "AI returned empty response; try again.")
     if "```json" in text:
         parts = text.split("```json", 1)
         text = parts[1].split("```", 1)[0].strip() if len(parts) > 1 else text
@@ -441,12 +443,39 @@ async def decide_approval(
         raise HTTPException(status_code=400, detail=f"Approval already {approval.status}")
 
     from datetime import datetime, timezone
-    approval.status = "approved" if action == "approve" else "rejected"
-    approval.decided_by = user.email or user.id
-    approval.decided_at = datetime.now(timezone.utc)
+    new_status = "approved" if action == "approve" else "rejected"
+    decided_by = user.email or user.id
+    decided_at = datetime.now(timezone.utc)
+
+    # Atomic compare-and-swap: only one concurrent request transitions the
+    # row away from ``pending``. The loser sees rowcount=0 and a 409 — that
+    # prevents two parallel approve clicks from both kicking off downstream
+    # side effects (e.g. ``run.status = failed`` flipping back and forth).
+    cas_result = await db.execute(
+        update(AgentApproval)
+        .where(
+            AgentApproval.id == approval_id,
+            AgentApproval.user_id == user.id,
+            AgentApproval.status == "pending",
+        )
+        .values(status=new_status, decided_by=decided_by, decided_at=decided_at)
+    )
+    if cas_result.rowcount == 0:
+        await db.rollback()
+        # Re-fetch to surface the actual finalized state in the error.
+        fresh = await db.execute(
+            select(AgentApproval).where(AgentApproval.id == approval_id)
+        )
+        fresh_row = fresh.scalar_one_or_none()
+        current = fresh_row.status if fresh_row else "unknown"
+        raise HTTPException(
+            status_code=409,
+            detail=f"Approval was already {current} (concurrent decision)",
+        )
+    await db.refresh(approval)
 
     # If rejected, mark the run as failed
-    if action == "reject":
+    if new_status == "rejected":
         run_result = await db.execute(
             select(AgentRun).where(AgentRun.id == approval.run_id)
         )
