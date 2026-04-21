@@ -119,15 +119,23 @@ def validate_config() -> None:
     missing_required = [k for k, v in _REQUIRED_IN_PROD.items() if not v]
     missing_recommended = [k for k, v in _RECOMMENDED_IN_PROD.items() if not v]
 
-    if IS_PRODUCTION and missing_required:
+    # Production hard-fail is opt-in via STRYDA_REQUIRE_PROD_ENV=1. Without
+    # the flag we loud-log and keep booting — launch-week experience was
+    # that raising here bricked the platform whenever ops hadn't added a
+    # new required var yet. Flip the flag once EC2 env is fully provisioned.
+    require_strict = os.getenv("STRYDA_REQUIRE_PROD_ENV", "").strip() in ("1", "true", "yes")
+    if IS_PRODUCTION and missing_required and require_strict:
         raise RuntimeError(
             "Missing required environment variables in production: "
             + ", ".join(missing_required)
         )
 
     if missing_required:
-        logger.warning(
-            "Missing env vars (dev mode — would fail in production): %s",
+        log_fn = logger.error if IS_PRODUCTION else logger.warning
+        log_fn(
+            "Missing env vars (%s mode): %s — set them to remove this message; "
+            "set STRYDA_REQUIRE_PROD_ENV=1 to refuse boot on future misconfigs.",
+            "production" if IS_PRODUCTION else "dev",
             ", ".join(missing_required),
         )
     if missing_recommended:
