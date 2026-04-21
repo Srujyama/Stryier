@@ -6,9 +6,11 @@ API key flow: User enters their API key, stored encrypted.
 """
 
 import os
+import ipaddress
 import logging
+import socket
 from datetime import datetime, timezone, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select, delete, func
@@ -30,6 +32,88 @@ MAX_API_KEY_LENGTH = 500
 MAX_REDIRECT_URI_LENGTH = 2000
 MAX_METADATA_KEYS = 20
 MAX_SEARCH_LENGTH = 200
+MAX_WEBHOOK_URL_LENGTH = 2048
+
+# Per-app allow-list of valid webhook hosts. ``None`` means "any public host"
+# (still SSRF-checked). Apps absent here use the public-host check only.
+_WEBHOOK_HOST_ALLOWLIST: dict[str, set[str]] = {
+    "discord": {"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"},
+}
+
+# Mirror of callback_client._PRIVATE_NETWORKS — kept in sync so the api-key
+# webhook path applies the same SSRF defenses as the outbound callback worker.
+_BLOCKED_NETWORKS = [
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("169.254.0.0/16"),     # AWS metadata + link-local
+    ipaddress.ip_network("100.64.0.0/10"),      # Carrier-grade NAT
+    ipaddress.ip_network("0.0.0.0/8"),          # Source-only / unspecified
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("::/128"),
+]
+_BLOCKED_HOSTS = {"localhost", "ip6-localhost", "ip6-loopback", "broadcasthost"}
+
+
+def _ip_is_private(addr: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    return any(ip in net for net in _BLOCKED_NETWORKS) or ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
+
+
+def _validate_webhook_url(app_id: str, url: str) -> None:
+    """Reject webhook URLs that point at private/loopback/link-local IPs or
+    a host outside the per-app allow-list. Raises HTTPException(400) on
+    failure.
+
+    Runs at *registration* time only — execution time uses the stored URL,
+    so there is no DNS-rebind concern (the URL itself is locked in). The IP
+    resolution here is best-effort: if DNS fails we fall back to rejecting
+    the URL so an unresolvable host can't slip through.
+    """
+    if len(url) > MAX_WEBHOOK_URL_LENGTH:
+        raise HTTPException(status_code=400, detail=f"webhook_url must be {MAX_WEBHOOK_URL_LENGTH} characters or fewer")
+
+    parsed = urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        raise HTTPException(status_code=400, detail="webhook_url must start with http:// or https://")
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise HTTPException(status_code=400, detail="webhook_url must include a hostname")
+    if parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail="webhook_url must not embed credentials")
+    if host in _BLOCKED_HOSTS:
+        raise HTTPException(status_code=400, detail=f"webhook_url host '{host}' is not allowed")
+
+    allowed_hosts = _WEBHOOK_HOST_ALLOWLIST.get(app_id)
+    if allowed_hosts is not None and host not in allowed_hosts:
+        raise HTTPException(
+            status_code=400,
+            detail=f"webhook_url host '{host}' is not a known {app_id} webhook host",
+        )
+
+    # IP literal — check directly. Hostname — resolve.
+    try:
+        ipaddress.ip_address(host)
+        candidates = [host]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except socket.gaierror:
+            raise HTTPException(status_code=400, detail=f"webhook_url host '{host}' could not be resolved")
+        candidates = sorted({info[4][0] for info in infos if info and info[4]})
+    for addr in candidates:
+        if _ip_is_private(addr):
+            raise HTTPException(
+                status_code=400,
+                detail=f"webhook_url host '{host}' resolves to a private/loopback IP",
+            )
 
 
 # ── Catalog ──
@@ -121,7 +205,7 @@ async def list_connections(
             "id": c.id, "provider": c.provider,
             "status": "expired" if is_expired else c.status,
             "scopes": c.scopes, "metadata": c.provider_metadata,
-            "connected_at": c.connected_at.isoformat(),
+            "connected_at": c.connected_at.isoformat() if c.connected_at else None,
             "token_expires_at": c.token_expires_at.isoformat() if c.token_expires_at else None,
             "is_expired": bool(is_expired),
             "expires_soon": bool(expires_soon),
@@ -190,8 +274,14 @@ async def connect_with_api_key(
         webhook_url = stored_metadata.get("webhook_url", "").strip()
         if not webhook_url:
             raise HTTPException(status_code=400, detail="metadata.webhook_url is required for webhook integrations")
-        if not (webhook_url.startswith("http://") or webhook_url.startswith("https://")):
-            raise HTTPException(status_code=400, detail="webhook_url must start with http:// or https://")
+        # SSRF guard: reject private/loopback IPs and any host outside the
+        # per-app allow-list (e.g. Discord webhooks must be on discord.com).
+        # Without this an attacker could store http://169.254.169.254/ as a
+        # "Discord webhook" and have the engine POST to AWS metadata.
+        _validate_webhook_url(req.app_id, webhook_url)
+        # Persist the normalized URL so later substitution can't sneak in
+        # whitespace shenanigans.
+        stored_metadata["webhook_url"] = webhook_url
     elif app_def.auth_type == "api_key":
         if not req.api_key.strip():
             raise HTTPException(status_code=400, detail="api_key is required")
@@ -309,7 +399,18 @@ async def connect_oauth_callback(
         )
 
     if token_resp.status_code != 200:
-        raise HTTPException(status_code=400, detail=f"Authorization failed: {token_resp.text[:300]}")
+        # Log the full provider response for debugging but only surface a
+        # short, sanitized hint to the client — provider error bodies have
+        # historically echoed back parts of the request (including the
+        # client_secret on misconfigured providers).
+        logger.warning(
+            "OAuth token exchange failed for %s: status=%s body=%s",
+            req.app_id, token_resp.status_code, token_resp.text[:500],
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"{app_def.name} rejected the authorization code (status {token_resp.status_code}). Try reconnecting.",
+        )
 
     token_data = token_resp.json()
     access_token = token_data.get("access_token", "")
@@ -319,7 +420,12 @@ async def connect_oauth_callback(
     if not access_token:
         raise HTTPException(status_code=400, detail="No access token received")
 
-    token_expires_at = datetime.now(timezone.utc) + timedelta(seconds=int(expires_in)) if expires_in else None
+    token_expires_at = None
+    if expires_in:
+        try:
+            token_expires_at = datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))
+        except (TypeError, ValueError):
+            token_expires_at = None
 
     # Upsert connection
     result = await db.execute(
@@ -384,7 +490,11 @@ async def refresh_oauth_token(integration: Integration, app_def, db: AsyncSessio
             )
 
         if token_resp.status_code != 200:
-            logger.error(f"Token refresh failed for {integration.provider}: {token_resp.text[:300]}")
+            # Body kept short and only in logs — never returned to the client.
+            logger.error(
+                "Token refresh failed for %s: status=%s body=%s",
+                integration.provider, token_resp.status_code, token_resp.text[:300],
+            )
             integration.status = "expired"
             await db.commit()
             return False
