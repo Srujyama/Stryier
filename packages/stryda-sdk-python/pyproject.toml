@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stryda-sdk"
+version = "0.1.0"
+description = "Governance wrapper for AI agents — check_action → execute → record_outcome against a Stryda control plane."
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.26",
+]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.optional-dependencies]
+# Offline JWT/JWKS attestation verification. Not needed to call the control
+# plane — only when you want to verify stored attestations without hitting
+# the /api/attestations/verify endpoint.
+verify = [
+  "cryptography>=42",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stryda_sdk"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md", "pyproject.toml"]

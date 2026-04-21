@@ -1,5 +1,14 @@
 # Stryda MCP — AWS Deployment
 
+> **PARTIALLY STALE (2026-04-20).** The deployment mechanics (ECS Fargate,
+> ALB, ECR, `buildspec.yml`, secrets, rollback) are still accurate. The
+> tool-name examples in the smoke-test section reference the pre-pivot
+> adapter tools (`comms.send_slack_message`, `payments.create_refund`,
+> `workflow.zapier_action`) which no longer exist — after the governance
+> pivot the registry is just `stryda.check_action` and
+> `stryda.record_outcome`. See `docs/system-architecture.md` for the
+> current architecture.
+
 The hosted MCP server runs on **ECS Fargate** behind an ALB fronted by
 `mcp.stryda.ai`. ECR already hosts the image (wired by `buildspec.yml`), so
 the deployment path is: build → push → register new task definition → roll
