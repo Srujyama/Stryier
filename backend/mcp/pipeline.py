@@ -325,17 +325,34 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             )
 
     # ── 4. Policy ──
-    decision = await policy_mod.evaluate(
-        user=ctx.user,
-        tool_name=tool.name,
-        action_type=tool.action_type,
-        args=args,
-        db=ctx.db,
-        requires_approval=tool.requires_approval,
-        source=ctx.source,
-        client_id=ctx.client_id,
-        resuming_from_escalation=resuming_escalation_id,
-    )
+    # Meta-governance tools (category="governance" — the stryda.check_action /
+    # stryda.record_outcome pair) are NOT subject to per-user scope rules.
+    # The whole point of check_action is to EVALUATE a user-supplied
+    # action_type against the scope; running policy on the tool's own
+    # action_type (governance_decision/governance_record) would either
+    # require every scope to whitelist those, or would deny every call
+    # before the inner handler ever ran. Short-circuit to authorized so
+    # the handler can do its own policy check on the user's real
+    # action_type (the `action_type` argument, not the tool's own one).
+    if tool.category == "governance":
+        from .policy import PolicyDecision
+        decision = PolicyDecision(
+            allow=True,
+            result="authorized",
+            reason="governance meta-tool — scope-check delegated to inner handler",
+        )
+    else:
+        decision = await policy_mod.evaluate(
+            user=ctx.user,
+            tool_name=tool.name,
+            action_type=tool.action_type,
+            args=args,
+            db=ctx.db,
+            requires_approval=tool.requires_approval,
+            source=ctx.source,
+            client_id=ctx.client_id,
+            resuming_from_escalation=resuming_escalation_id,
+        )
 
     if decision.result == "denied":
         latency_ms = int((time.monotonic() - started) * 1000)
