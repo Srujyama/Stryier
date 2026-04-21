@@ -235,14 +235,25 @@ def reset_cache() -> None:
 def require_attestation_key() -> None:
     """Boot-time check: in production, the dev seed must not be used.
 
-    Call this from ``main.lifespan`` after env resolution. Developers
-    running locally never hit the raise — only containers that forgot
-    to mount the real signing key crash-loop."""
+    Hard-fail is opt-in via ``STRYDA_REQUIRE_PROD_ENV=1`` (same flag the
+    config.validate_config check uses). Without the flag we loud-log but
+    keep booting — crash-looping the container because ops hasn't
+    provisioned the signing key yet brings the whole platform down, which
+    is a worse failure mode than temporarily unsigned attestations. Flip
+    the flag once the key is mounted."""
     from config import IS_PRODUCTION
 
     key = active_key()
     if IS_PRODUCTION and key.kid.startswith("dev-"):
-        raise RuntimeError(
-            "STRYDA_ATTESTATION_PRIVATE_KEY_PEM must be set in production — "
-            "refusing to sign governance attestations with a local dev seed."
+        require_strict = os.environ.get("STRYDA_REQUIRE_PROD_ENV", "").strip() in ("1", "true", "yes")
+        if require_strict:
+            raise RuntimeError(
+                "STRYDA_ATTESTATION_PRIVATE_KEY_PEM must be set in production — "
+                "refusing to sign governance attestations with a local dev seed."
+            )
+        logger.error(
+            "STRYDA_ATTESTATION_PRIVATE_KEY_PEM unset in PRODUCTION — "
+            "signing with dev seed. Attestations will not verify against "
+            "a rotated JWKS. Set the env var + STRYDA_REQUIRE_PROD_ENV=1 "
+            "to lock this down."
         )
