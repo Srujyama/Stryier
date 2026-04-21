@@ -27,6 +27,8 @@ bypass it. That guarantee is what lets us claim centralized governance.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -40,6 +42,7 @@ from models import Escalation, User
 import idempotency as idem
 import budget_service
 
+from . import attestations as attestations_mod
 from . import audit as audit_mod
 from . import policy as policy_mod
 from . import registry as registry_mod
@@ -165,6 +168,77 @@ def _is_locked_down(schema: dict) -> bool:
     return True
 
 
+# ── Attestation helper ──────────────────────────────────────────────────────
+
+
+def _input_fingerprint(args: dict) -> str:
+    """SHA-256 of the *redacted* audit args.
+
+    Used as the ``input_hash`` claim inside every attestation so an external
+    auditor can check that a specific attestation references a specific
+    stored audit row without exposing raw payloads.
+    """
+    try:
+        canonical = json.dumps(args, sort_keys=True, separators=(",", ":"), default=str)
+    except Exception:  # noqa: BLE001 — never let a stringification bug break a call
+        canonical = str(args)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _issue_attestation_safe(
+    *,
+    user_id: str,
+    tool_name: str,
+    action_type: str,
+    decision: str,
+    input_hash: str,
+    policy_reason: str = "",
+    ledger_entry_id: Optional[str] = None,
+    escalation_id: Optional[str] = None,
+    client_id: str = "",
+) -> Optional[attestations_mod.Attestation]:
+    """Issue an attestation; never let signing failure break the tool call.
+
+    Signing is CPU-only (Ed25519) with no external deps so it should not
+    fail in practice; guarding anyway keeps governance pathways additive
+    — a compliance feature should never take down an already-authorized
+    execution."""
+    try:
+        return attestations_mod.issue_attestation(
+            user_id=user_id,
+            tool_name=tool_name,
+            action_type=action_type,
+            decision=decision,
+            input_hash=input_hash,
+            policy_reason=policy_reason,
+            ledger_entry_id=ledger_entry_id,
+            escalation_id=escalation_id,
+            client_id=client_id,
+        )
+    except Exception:  # noqa: BLE001 — log and continue
+        logger.exception("Failed to issue attestation for %s", tool_name)
+        return None
+
+
+def _attestation_extras(att: Optional[attestations_mod.Attestation]) -> dict:
+    if att is None:
+        return {}
+    return {"attestation_hash": att.hash_sha256, "attestation_kid": att.kid, "attestation_jti": att.jti}
+
+
+def _decorate_with_attestation(payload: dict, att: Optional[attestations_mod.Attestation]) -> dict:
+    if att is None:
+        return payload
+    payload["attestation"] = {
+        "jwt": att.jwt,
+        "kid": att.kid,
+        "jti": att.jti,
+        "hash_sha256": att.hash_sha256,
+        "jwks_url": "/api/.well-known/jwks.json",
+    }
+    return payload
+
+
 # ── Pipeline entry point ────────────────────────────────────────────────────
 
 
@@ -192,6 +266,10 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     # boundary so PII never lands in storage. Don't move this call into the
     # adapter path; adapters need real values to make the API call.
     audit_args = redact_payload(args, tool.input_schema)
+
+    # Fingerprint the redacted input so the attestation can bind a
+    # decision to a specific audit row without exposing raw payloads.
+    input_fp = _input_fingerprint(audit_args)
 
     # ── 2. Idempotency gate (write-side tools only) ──
     # Read-only tools are free to run without a key — there is nothing to
@@ -261,11 +339,25 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
 
     if decision.result == "denied":
         latency_ms = int((time.monotonic() - started) * 1000)
+        att = _issue_attestation_safe(
+            user_id=ctx.user.id,
+            tool_name=tool.name,
+            action_type=tool.action_type,
+            decision="denied",
+            input_hash=input_fp,
+            policy_reason=decision.reason or "",
+            ledger_entry_id=decision.ledger_entry_id,
+            client_id=ctx.client_id,
+        )
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
             input=audit_args, decision="denied", outcome="error",
             latency_ms=latency_ms, error=decision.reason,
-            extra={"action_type": tool.action_type, "risk": tool.risk},
+            extra={
+                "action_type": tool.action_type,
+                "risk": tool.risk,
+                **_attestation_extras(att),
+            },
         ))
         payload = {
             "ok": False,
@@ -273,6 +365,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             "reason": decision.reason or "Policy denied this action.",
             "tool": tool.name,
         }
+        _decorate_with_attestation(payload, att)
         if claim is not None:
             await idem.mark_failed(ctx.db, claim.row, payload)
         await ctx.db.commit()
@@ -298,6 +391,17 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         }
         await _attach_execution_state(ctx.db, decision.escalation_id, spec)
 
+        att = _issue_attestation_safe(
+            user_id=ctx.user.id,
+            tool_name=tool.name,
+            action_type=tool.action_type,
+            decision="escalated",
+            input_hash=input_fp,
+            policy_reason=decision.reason or "",
+            ledger_entry_id=decision.ledger_entry_id,
+            escalation_id=decision.escalation_id,
+            client_id=ctx.client_id,
+        )
         payload = {
             "ok": False,
             "status": "action_required",
@@ -305,6 +409,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             "escalation_id": decision.escalation_id,
             "tool": tool.name,
         }
+        _decorate_with_attestation(payload, att)
         if claim is not None:
             await idem.park_for_approval(
                 ctx.db,
@@ -320,6 +425,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
                 "escalation_id": decision.escalation_id,
                 "action_type": tool.action_type,
                 "risk": tool.risk,
+                **_attestation_extras(att),
             },
         ))
         await ctx.db.commit()
@@ -351,6 +457,16 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             )
         except budget_service.BudgetExceeded as e:
             latency_ms = int((time.monotonic() - started) * 1000)
+            att = _issue_attestation_safe(
+                user_id=ctx.user.id,
+                tool_name=tool.name,
+                action_type=tool.action_type,
+                decision="denied",
+                input_hash=input_fp,
+                policy_reason=f"budget_exceeded: {e.reason}"[:500],
+                ledger_entry_id=decision.ledger_entry_id,
+                client_id=ctx.client_id,
+            )
             payload = {
                 "ok": False,
                 "status": "denied",
@@ -359,6 +475,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
                 "scope": e.scope,
                 "action": e.action,
             }
+            _decorate_with_attestation(payload, att)
             if claim is not None:
                 await idem.mark_failed(ctx.db, claim.row, payload)
             await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
@@ -372,6 +489,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
                     "would_be_spend": e.amount,
                     "action_type": tool.action_type,
                     "risk": tool.risk,
+                    **_attestation_extras(att),
                 },
             ))
             await ctx.db.commit()
@@ -386,6 +504,16 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             # Adapter failed — free the hold so a retry (same key) can
             # claim fresh cap instead of double-counting the estimate.
             await _safe_release(ctx.db, reservation.id)
+        att = _issue_attestation_safe(
+            user_id=ctx.user.id,
+            tool_name=tool.name,
+            action_type=tool.action_type,
+            decision="authorized",
+            input_hash=input_fp,
+            policy_reason=f"adapter_error: {e.code}",
+            ledger_entry_id=decision.ledger_entry_id,
+            client_id=ctx.client_id,
+        )
         payload = {
             "ok": False,
             "status": "error",
@@ -393,13 +521,18 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             "code": e.code,
             "tool": tool.name,
         }
+        _decorate_with_attestation(payload, att)
         if claim is not None:
             await idem.mark_failed(ctx.db, claim.row, payload)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
             input=audit_args, decision="authorized", outcome="error",
             latency_ms=latency_ms, error=str(e),
-            extra={"adapter_code": e.code, "action_type": tool.action_type},
+            extra={
+                "adapter_code": e.code,
+                "action_type": tool.action_type,
+                **_attestation_extras(att),
+            },
         ))
         await ctx.db.commit()
         return payload
@@ -408,19 +541,33 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         logger.exception("MCP tool %s raised", tool.name)
         if reservation is not None:
             await _safe_release(ctx.db, reservation.id)
+        att = _issue_attestation_safe(
+            user_id=ctx.user.id,
+            tool_name=tool.name,
+            action_type=tool.action_type,
+            decision="authorized",
+            input_hash=input_fp,
+            policy_reason="adapter_exception",
+            ledger_entry_id=decision.ledger_entry_id,
+            client_id=ctx.client_id,
+        )
         payload = {
             "ok": False,
             "status": "error",
             "reason": f"Tool execution failed: {e}",
             "tool": tool.name,
         }
+        _decorate_with_attestation(payload, att)
         if claim is not None:
             await idem.mark_failed(ctx.db, claim.row, payload)
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
             input=audit_args, decision="authorized", outcome="error",
             latency_ms=latency_ms, error=str(e),
-            extra={"action_type": tool.action_type},
+            extra={
+                "action_type": tool.action_type,
+                **_attestation_extras(att),
+            },
         ))
         await ctx.db.commit()
         raise ToolCallError(-32000, f"Tool execution failed: {e}")
@@ -436,11 +583,26 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     if reservation is not None:
         await _safe_settle(ctx.db, reservation.id, cost)
 
+    att = _issue_attestation_safe(
+        user_id=ctx.user.id,
+        tool_name=tool.name,
+        action_type=tool.action_type,
+        decision="authorized",
+        input_hash=input_fp,
+        policy_reason=decision.reason or "",
+        ledger_entry_id=decision.ledger_entry_id,
+        client_id=ctx.client_id,
+    )
+
     await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
         user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
         input=audit_args, decision="authorized", outcome="success",
         latency_ms=latency_ms, provider_ref=provider_ref, cost_usd=cost,
-        extra={"action_type": tool.action_type, "risk": tool.risk},
+        extra={
+            "action_type": tool.action_type,
+            "risk": tool.risk,
+            **_attestation_extras(att),
+        },
     ))
 
     final_payload = {
@@ -450,6 +612,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         "result": clean,
         "latency_ms": latency_ms,
     }
+    _decorate_with_attestation(final_payload, att)
     if claim is not None:
         await idem.mark_succeeded(ctx.db, claim.row, final_payload)
     await ctx.db.commit()
