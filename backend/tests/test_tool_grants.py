@@ -16,13 +16,14 @@ real adapter runs and no HTTP traffic leaves the process.
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
 import tool_grants
 from mcp import registry as mcp_registry
 from mcp.adapters.base import Adapter, AdapterResult
 from mcp.registry import ToolDef
 from mcp_server import _dispatch, _tool_definitions_for_user
-from models import PlatformConnection, User, new_id
+from models import AuditLog, PlatformConnection, User, new_id
 
 
 class _StubAdapter:
@@ -198,3 +199,102 @@ async def test_bulk_get_grant_modes_covers_missing_tools(db_session, stub_tool):
     assert modes[tool.name] == "require_approval"
     # A tool with no grant row falls through to the "allow" default.
     assert modes["other.tool"] == "allow"
+
+
+@pytest.mark.asyncio
+async def test_deny_short_circuit_writes_audit_row(db_session, stub_tool):
+    """Session 3 regression: a grant-denied tools/call must leave an audit
+    trail. Before the fix the dispatcher early-returned with ``-32000`` and
+    wrote nothing, so deny decisions were invisible to compliance review.
+
+    Covers:
+    * tool-invoke audit row lands in ``audit_logs`` with ``decision=denied``
+    * JSON-RPC error uses ``-32601`` (method not found), not ``-32000``
+      (generic server error)
+    * Adapter is never called
+    """
+    tool, adapter = stub_tool
+    user = await _seed_user(db_session)
+
+    await tool_grants.set_grant(db_session, user.id, tool.name, "deny", granted_by=user.id)
+    await db_session.commit()
+
+    req = {
+        "jsonrpc": "2.0",
+        "id": 42,
+        "method": "tools/call",
+        "params": {"name": tool.name, "arguments": {"text": "hi"}},
+    }
+    resp = await _dispatch(req, user, db_session)
+
+    # Error code is -32601 (method not found) — matches the fact that deny
+    # also hides the tool from tools/list, so callers should see a single
+    # coherent "this tool does not exist for you" shape on both surfaces.
+    assert "error" in resp, resp
+    assert resp["error"]["code"] == -32601, (
+        f"Expected -32601 (method not found), got {resp['error']['code']}"
+    )
+
+    # Adapter must never have run — denial lives entirely in the dispatcher.
+    assert adapter.call_count == 0
+
+    # Audit row for this exact (user, tool, decision=denied) MUST exist.
+    rows = (await db_session.execute(
+        select(AuditLog).where(AuditLog.user_id == user.id)
+    )).scalars().all()
+    matching = [
+        r for r in rows
+        if r.resource_type == "mcp_tool"
+        and r.resource_id == tool.name
+        and r.action == "mcp_tool_call:denied"
+    ]
+    assert len(matching) == 1, (
+        f"Expected exactly one mcp_tool_call:denied audit row for {tool.name!r}, "
+        f"got {len(matching)}. All rows: {[(r.action, r.resource_id) for r in rows]}"
+    )
+    row = matching[0]
+    assert row.details.get("decision") == "denied"
+    assert row.details.get("outcome") == "error"
+    assert row.details.get("gate") == "user_tool_grant"
+    assert row.details.get("error") == "user_tool_grant=deny"
+
+
+@pytest.mark.asyncio
+async def test_require_approval_short_circuit_writes_audit_row(db_session, stub_tool):
+    """Companion to the deny-audit test: the dispatcher's
+    require_approval short-circuit must also record an audit row so
+    compliance can see *every* tool-invoke attempt, approved or not."""
+    tool, adapter = stub_tool
+    user = await _seed_user(db_session)
+
+    await tool_grants.set_grant(
+        db_session, user.id, tool.name, "require_approval", granted_by=user.id
+    )
+    await db_session.commit()
+
+    req = {
+        "jsonrpc": "2.0",
+        "id": 43,
+        "method": "tools/call",
+        "params": {"name": tool.name, "arguments": {"text": "hi"}},
+    }
+    resp = await _dispatch(req, user, db_session)
+
+    assert "result" in resp, resp
+    assert resp["result"]["structuredContent"]["status"] == "action_required"
+    assert adapter.call_count == 0
+
+    rows = (await db_session.execute(
+        select(AuditLog).where(AuditLog.user_id == user.id)
+    )).scalars().all()
+    matching = [
+        r for r in rows
+        if r.resource_type == "mcp_tool"
+        and r.resource_id == tool.name
+        and r.action == "mcp_tool_call:escalated"
+    ]
+    assert len(matching) == 1, (
+        f"Expected exactly one mcp_tool_call:escalated audit row, "
+        f"got {len(matching)}."
+    )
+    assert matching[0].details.get("gate") == "user_tool_grant"
