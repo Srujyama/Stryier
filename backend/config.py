@@ -55,6 +55,12 @@ ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
 if not ENCRYPTION_KEY and IS_PRODUCTION:
     raise RuntimeError("ENCRYPTION_KEY environment variable must be set in production")
 
+# HMAC secret for signed webhook ingest (Zapier/Make/n8n callers). When unset,
+# /api/governance/webhook/ingest cannot verify X-Stryda-Signature. Imported by
+# backend/routes_webhook_governance.py; the companion-commit drift that added
+# the import without this export crash-looped the prod container.
+STRYDA_WEBHOOK_SECRET = os.getenv("STRYDA_WEBHOOK_SECRET", "")
+
 # SMTP for notifications (optional)
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
