@@ -3,15 +3,62 @@
 Provides production-ready HTML email functions for the governance layer.
 All emails use Stryda dark-theme branding (zinc/emerald) and dispatch
 via the shared ``send_email_resend`` transport.
+
+Security: every caller-supplied string (agent name, action type, decided-by,
+notes, framework name, deadlines, …) is **untrusted**. Agent names and
+action descriptions come from user-defined config and from MCP clients,
+both of which can carry HTML, ``<script>`` payloads, and CRLF sequences.
+We pass every interpolated value through :func:`_h` (HTML-escape) for the
+HTML body and :func:`_subject_safe` (CRLF-strip + length cap) for the
+``Subject`` header so a malicious agent name cannot inject markup into a
+reviewer's inbox or split the SMTP envelope.
 """
 
 import logging
+import re
 from datetime import datetime, timezone
+from html import escape as _html_escape
 from typing import Optional
 
 from email_service import send_email_resend
 
 logger = logging.getLogger(__name__)
+
+
+# ── Untrusted-input sanitisers ────────────────────────────────────────────
+
+
+def _h(value: object) -> str:
+    """HTML-escape an arbitrary value for safe inclusion in the email body.
+
+    ``quote=True`` covers single quotes too — the HTML uses single-quoted
+    style attributes (``font-family:'Helvetica Neue'``) but never wraps an
+    attribute *value* in single quotes, so this is belt-and-braces against
+    a future template tweak.
+    """
+    if value is None:
+        return ""
+    return _html_escape(str(value), quote=True)
+
+
+_CRLF_RE = re.compile(r"[\r\n  ]+")
+
+
+def _subject_safe(value: object, *, max_len: int = 240) -> str:
+    """Strip CRLF / unicode line separators from email Subject components.
+
+    SMTP/IMAP header injection works by smuggling ``\\r\\n`` into a header
+    value and then writing additional headers (``Bcc:``, ``Content-Type:``,
+    a forged ``From:``, etc.). Resend's API sanitises in some cases but we
+    must not depend on that — strip at the point of use and cap length so
+    a 1MB ``agent_name`` doesn't end up as the subject line either.
+    """
+    if value is None:
+        return ""
+    cleaned = _CRLF_RE.sub(" ", str(value)).strip()
+    if len(cleaned) > max_len:
+        cleaned = cleaned[: max_len - 1] + "…"
+    return cleaned
 
 # ---------------------------------------------------------------------------
 # Branding / shared template parts
@@ -160,26 +207,35 @@ async def send_escalation_email(
 
     Returns the result dict from ``send_email_resend``.
     """
-    subject = f"[Action Required] {agent_name} needs approval — {action_type}"
+    safe_agent = _h(agent_name)
+    safe_action = _h(action_type)
+    safe_summary = _h(action_summary)
+    safe_esc_id = _h(escalation_id)
+    safe_approve = _h(approve_url)
+    safe_reject = _h(reject_url)
+
+    subject = _subject_safe(
+        f"[Action Required] {agent_name} needs approval — {action_type}"
+    )
 
     body = (
         _heading("Escalation — Human Approval Required")
         + _paragraph(
-            f"Agent <strong style='color:#e4e4e7;'>{agent_name}</strong> attempted an "
+            f"Agent <strong style='color:#e4e4e7;'>{safe_agent}</strong> attempted an "
             f"action that requires your review before it can proceed."
         )
         + _detail_table(
             [
-                ("Agent", agent_name),
-                ("Action Type", action_type),
-                ("Summary", action_summary),
-                ("Escalation ID", f"<code style='color:#10b981;'>{escalation_id}</code>"),
+                ("Agent", safe_agent),
+                ("Action Type", safe_action),
+                ("Summary", safe_summary),
+                ("Escalation ID", f"<code style='color:#10b981;'>{safe_esc_id}</code>"),
                 ("Status", _badge("Pending Review", "#f59e0b")),
             ]
         )
         + '<div style="margin:28px 0;">'
-        + _button("Approve", approve_url, "#10b981")
-        + _button("Reject", reject_url, "#ef4444")
+        + _button("Approve", safe_approve, "#10b981")
+        + _button("Reject", safe_reject, "#ef4444")
         + "</div>"
         + _paragraph(
             "This escalation will expire in 24 hours. If no action is taken "
@@ -238,22 +294,27 @@ async def send_escalation_resolved_email(
     color = "#10b981" if is_approved else "#ef4444"
     label = "Approved" if is_approved else "Rejected"
 
-    subject = f"[{label}] {agent_name} — {action_type}"
+    safe_agent = _h(agent_name)
+    safe_action = _h(action_type)
+    safe_decided_by = _h(decided_by)
+    safe_notes = _h(notes) if notes else None
+
+    subject = _subject_safe(f"[{label}] {agent_name} — {action_type}")
 
     body = (
         _heading(f"Escalation {label}")
         + _paragraph(
-            f"The escalation for agent <strong style='color:#e4e4e7;'>{agent_name}</strong> "
+            f"The escalation for agent <strong style='color:#e4e4e7;'>{safe_agent}</strong> "
             f"has been <strong style='color:{color};'>{decision_lower}</strong>."
         )
         + _detail_table(
             [
-                ("Agent", agent_name),
-                ("Action Type", action_type),
+                ("Agent", safe_agent),
+                ("Action Type", safe_action),
                 ("Decision", _badge(label, color)),
-                ("Decided By", decided_by),
+                ("Decided By", safe_decided_by),
             ]
-            + ([("Notes", notes)] if notes else [])
+            + ([("Notes", safe_notes)] if safe_notes else [])
         )
     )
     html = _wrap_html("Escalation Update", body)
@@ -306,7 +367,12 @@ async def send_cost_alert_email(
     severity = "Exceeded" if exceeded else "Warning"
     color = "#ef4444" if exceeded else "#f59e0b"
 
-    subject = f"[Cost {severity}] {agent_name} — {cap_type} cap at {utilization_pct:.0f}%"
+    safe_agent = _h(agent_name)
+    safe_cap = _h(cap_type.replace("_", " ").title())
+
+    subject = _subject_safe(
+        f"[Cost {severity}] {agent_name} — {cap_type} cap at {utilization_pct:.0f}%"
+    )
 
     bar_width = min(utilization_pct, 100)
     progress_bar = (
@@ -317,18 +383,18 @@ async def send_cost_alert_email(
     )
 
     body = (
-        _heading(f"Cost {severity} — {cap_type.replace('_', ' ').title()} Cap")
+        _heading(f"Cost {severity} — {_h(cap_type.replace('_', ' ').title())} Cap")
         + _paragraph(
-            f"Agent <strong style='color:#e4e4e7;'>{agent_name}</strong> has "
+            f"Agent <strong style='color:#e4e4e7;'>{safe_agent}</strong> has "
             f"{'exceeded' if exceeded else 'reached'} "
             f"<strong style='color:{color};'>{utilization_pct:.1f}%</strong> "
-            f"of its {cap_type.replace('_', ' ')} cost cap."
+            f"of its {_h(cap_type.replace('_', ' '))} cost cap."
         )
         + progress_bar
         + _detail_table(
             [
-                ("Agent", agent_name),
-                ("Cap Type", cap_type.replace("_", " ").title()),
+                ("Agent", safe_agent),
+                ("Cap Type", safe_cap),
                 ("Current Spend", f"${current_spend:,.2f}"),
                 ("Cap Limit", f"${cap_limit:,.2f}"),
                 ("Utilization", _badge(f"{utilization_pct:.1f}%", color)),
@@ -402,7 +468,7 @@ async def send_daily_digest_email(
     cost = stats.get("total_cost_usd", 0.0)
     top_agents: list[dict] = stats.get("top_agents", [])
 
-    subject = f"Daily Governance Digest — {date_str}"
+    subject = _subject_safe(f"Daily Governance Digest — {date_str}")
 
     # Stats grid (2x2)
     stats_grid = (
@@ -435,13 +501,13 @@ async def send_daily_digest_email(
             rows += (
                 "<tr>"
                 f'<td style="padding:8px 12px; color:#e4e4e7; font-size:13px; '
-                f'border-bottom:1px solid #27272a;">{agent_info.get("name", "Unknown")}</td>'
+                f'border-bottom:1px solid #27272a;">{_h(agent_info.get("name", "Unknown"))}</td>'
                 f'<td style="padding:8px 12px; color:#a1a1aa; font-size:13px; '
                 f'border-bottom:1px solid #27272a; text-align:right;">'
-                f'{agent_info.get("actions", 0):,}</td>'
+                f'{int(agent_info.get("actions", 0) or 0):,}</td>'
                 f'<td style="padding:8px 12px; color:#a1a1aa; font-size:13px; '
                 f'border-bottom:1px solid #27272a; text-align:right;">'
-                f'${agent_info.get("cost_usd", 0):,.2f}</td>'
+                f'${float(agent_info.get("cost_usd", 0) or 0):,.2f}</td>'
                 "</tr>"
             )
         top_agents_html = (
@@ -466,7 +532,7 @@ async def send_daily_digest_email(
         )
 
     body = (
-        _heading(f"Daily Governance Digest — {date_str}")
+        _heading(f"Daily Governance Digest — {_h(date_str)}")
         + _paragraph("Here is a summary of all AI agent activity for the day.")
         + stats_grid
         + top_agents_html
@@ -549,7 +615,7 @@ async def send_weekly_report_email(
     prev_actions = weekly_stats.get("prev_week_actions", 0)
     prev_cost = weekly_stats.get("prev_week_cost_usd", 0.0)
 
-    subject = f"Weekly Governance Report — {week_start} to {week_end}"
+    subject = _subject_safe(f"Weekly Governance Report — {week_start} to {week_end}")
 
     # Trend calculations
     def _trend(current: float, previous: float) -> str:
@@ -600,7 +666,7 @@ async def send_weekly_report_email(
     top_denied: list[dict] = weekly_stats.get("top_denied_actions", [])
     if top_denied:
         rows = "".join(
-            _kv_row(d.get("action_type", "Unknown"), f'{d.get("count", 0):,} denials')
+            _kv_row(_h(d.get("action_type", "Unknown")), f'{int(d.get("count", 0) or 0):,} denials')
             for d in top_denied[:5]
         )
         denied_section = (
@@ -618,7 +684,7 @@ async def send_weekly_report_email(
     top_esc: list[dict] = weekly_stats.get("top_escalated_agents", [])
     if top_esc:
         rows = "".join(
-            _kv_row(a.get("name", "Unknown"), f'{a.get("escalations", 0):,} escalations')
+            _kv_row(_h(a.get("name", "Unknown")), f'{int(a.get("escalations", 0) or 0):,} escalations')
             for a in top_esc[:5]
         )
         escalated_section = (
@@ -633,7 +699,7 @@ async def send_weekly_report_email(
 
     body = (
         _heading(f"Weekly Governance Report")
-        + _paragraph(f"{week_start} &mdash; {week_end}")
+        + _paragraph(f"{_h(week_start)} &mdash; {_h(week_end)}")
         + stats_grid
         + '<h3 style="color:#e4e4e7; font-size:16px; font-weight:600; '
         'margin:24px 0 12px 0;">Trends</h3>'
@@ -714,7 +780,9 @@ async def send_compliance_deadline_email(
             f"{days_remaining} days remaining" if days_remaining is not None else "Date pending"
         )
 
-    subject = f"[{urgency_label}] {framework_name} compliance deadline — {deadline}"
+    subject = _subject_safe(
+        f"[{urgency_label}] {framework_name} compliance deadline — {deadline}"
+    )
 
     bar_width = min(completion_pct, 100)
     bar_color = "#10b981" if completion_pct >= 80 else "#f59e0b" if completion_pct >= 50 else "#ef4444"
@@ -730,15 +798,15 @@ async def send_compliance_deadline_email(
     body = (
         _heading(f"Compliance Deadline Reminder")
         + _paragraph(
-            f"The <strong style='color:#e4e4e7;'>{framework_name}</strong> compliance "
+            f"The <strong style='color:#e4e4e7;'>{_h(framework_name)}</strong> compliance "
             f"deadline is approaching."
         )
         + _detail_table(
             [
-                ("Framework", framework_name),
-                ("Deadline", deadline),
-                ("Time Remaining", _badge(urgency_text, urgency_color)),
-                ("Status", _badge(urgency_label, urgency_color)),
+                ("Framework", _h(framework_name)),
+                ("Deadline", _h(deadline)),
+                ("Time Remaining", _badge(_h(urgency_text), urgency_color)),
+                ("Status", _badge(_h(urgency_label), urgency_color)),
             ]
         )
         + '<h3 style="color:#e4e4e7; font-size:16px; font-weight:600; '

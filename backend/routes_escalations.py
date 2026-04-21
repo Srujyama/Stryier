@@ -11,15 +11,22 @@ from typing import Optional  # noqa: F401 — used by _replay_escalation return 
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
-from sqlalchemy import select, func, and_, desc
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func, and_, desc, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from callback_client import CallbackUrlError, validate_callback_url
 from database import get_db
 from models import User, Escalation, AccountabilityLedger, new_id
 from auth import get_current_user_or_api_key as get_current_user
 
 logger = logging.getLogger(__name__)
+
+
+# Hard cap on free-form decision notes. Escalation context_data is
+# attacker-influenced (it carries the original tool call args), so the
+# notes column must not be a vector for unbounded payloads either.
+MAX_DECISION_NOTES_LENGTH = 5000
 
 
 async def _send_escalation_callback(
@@ -31,10 +38,26 @@ async def _send_escalation_callback(
 
     Checks escalation.action_detail for a 'callback_url' key.
     Logs success/failure to the audit trail (logger).
+
+    SSRF defense: the callback URL is validated through
+    :func:`callback_client.validate_callback_url` before issuing the request.
+    The escalation row's ``action_detail`` is sourced from the original tool
+    call (caller-controlled), so an unvalidated POST would let an attacker
+    redirect the decision payload to ``http://169.254.169.254`` /
+    ``http://localhost:8108/...`` and exfiltrate internal endpoints.
     """
     action_detail = escalation.action_detail or {}
     callback_url = action_detail.get("callback_url")
     if not callback_url:
+        return
+
+    try:
+        callback_url = validate_callback_url(callback_url)
+    except CallbackUrlError as exc:
+        logger.warning(
+            "Escalation callback URL rejected (SSRF guard): escalation=%s reason=%s",
+            escalation.id, exc,
+        )
         return
 
     payload = {
@@ -64,7 +87,7 @@ router = APIRouter(prefix="/api/governance/escalations", tags=["governance-escal
 
 
 class EscalationDecision(BaseModel):
-    notes: str = ""
+    notes: str = Field(default="", max_length=MAX_DECISION_NOTES_LENGTH)
 
 
 # ── Helpers ──
@@ -295,10 +318,22 @@ async def approve_escalation(
             detail=f"Escalation is already {escalation.status}, cannot approve",
         )
 
+    if not user.email:
+        # Defensive — User.email is unique+not-null at the schema level, but
+        # we surface a clean 400 instead of letting None compare-equal to
+        # another None and slip the duplicate-approver check.
+        raise HTTPException(
+            status_code=400,
+            detail="Approver account is missing an email address",
+        )
+
     required = escalation.required_approvals or 1
+    prior_status = escalation.status
     chain = list(escalation.approval_chain or [])
 
-    # Prevent the same person from approving twice
+    # Prevent the same person from approving twice (in-memory check; the
+    # atomic UPDATE below is what stops two concurrent requests from BOTH
+    # being recorded as the n-th approver).
     already_approved_emails = {entry.get("email") for entry in chain}
     if user.email in already_approved_emails:
         raise HTTPException(
@@ -312,25 +347,81 @@ async def approve_escalation(
         "decided_at": datetime.now(timezone.utc).isoformat(),
         "notes": body.notes,
     })
-    escalation.approval_chain = chain
-    escalation.current_approvals = len(chain)
+    new_count = len(chain)
 
-    if len(chain) < required:
-        # Partially approved — still waiting for more approvers. No replay yet.
-        escalation.status = "partially_approved"
+    if new_count < required:
+        # ── Partially approved — atomic CAS so two concurrent partial
+        # approvals from different approvers don't both write the same
+        # current_approvals value (which would let two distinct approvers
+        # both end up as the "n-1th" approver and skip the final flip).
+        cas_result = await db.execute(
+            update(Escalation)
+            .where(
+                Escalation.id == escalation_id,
+                Escalation.user_id == user.id,
+                Escalation.status == prior_status,
+                Escalation.current_approvals == new_count - 1,
+            )
+            .values(
+                approval_chain=chain,
+                current_approvals=new_count,
+                status="partially_approved",
+            )
+        )
         await db.commit()
+        if cas_result.rowcount == 0:
+            # Someone else's approval landed first — the row is now in a
+            # different state. Re-read and return 409 so the client retries.
+            await db.refresh(escalation)
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Concurrent approval was recorded first; refresh the "
+                    "escalation and try again if more approvers are needed."
+                ),
+            )
 
+        await db.refresh(escalation)
         logger.info(
             "Escalation partially approved: %s (%d/%d) by %s",
-            escalation_id, len(chain), required, user.email,
+            escalation_id, new_count, required, user.email,
         )
         return {"escalation": _escalation_to_dict(escalation)}
 
     # ── Final approval — flip + replay ──
-    escalation.status = "approved"
-    escalation.decided_by = user.email  # last approver
-    escalation.decided_at = datetime.now(timezone.utc)
-    escalation.decision_notes = body.notes
+    # Atomic compare-and-swap on (status, current_approvals): only one
+    # caller wins the transition to ``approved``. The loser sees rowcount=0
+    # and we surface a 409 instead of triggering a second replay (which the
+    # pipeline would dedupe via idempotency, but better to fail closed at
+    # the route level so the audit log only records one winning approver).
+    decision_time = datetime.now(timezone.utc)
+    cas_result = await db.execute(
+        update(Escalation)
+        .where(
+            Escalation.id == escalation_id,
+            Escalation.user_id == user.id,
+            Escalation.status == prior_status,
+            Escalation.current_approvals == new_count - 1,
+        )
+        .values(
+            approval_chain=chain,
+            current_approvals=new_count,
+            status="approved",
+            decided_by=user.email,
+            decided_at=decision_time,
+            decision_notes=body.notes,
+        )
+    )
+    if cas_result.rowcount == 0:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Concurrent approval was recorded first; the escalation is already resolved.",
+        )
+
+    # Refresh into the ORM so downstream helpers (callback, _replay) see
+    # the committed values rather than stale in-memory fields.
+    await db.refresh(escalation)
 
     # Update the related ledger entry
     if escalation.ledger_entry_id:
@@ -444,10 +535,38 @@ async def reject_escalation(
             detail=f"Escalation is already {escalation.status}, cannot reject",
         )
 
-    escalation.status = "rejected"
-    escalation.decided_by = user.email
-    escalation.decided_at = datetime.now(timezone.utc)
-    escalation.decision_notes = body.notes
+    if not user.email:
+        raise HTTPException(
+            status_code=400,
+            detail="Approver account is missing an email address",
+        )
+
+    prior_status = escalation.status
+    decision_time = datetime.now(timezone.utc)
+
+    # Atomic CAS so a concurrent approve→reject race resolves to a single
+    # outcome. The loser gets a 409 instead of overwriting a finalized row.
+    cas_result = await db.execute(
+        update(Escalation)
+        .where(
+            Escalation.id == escalation_id,
+            Escalation.user_id == user.id,
+            Escalation.status == prior_status,
+        )
+        .values(
+            status="rejected",
+            decided_by=user.email,
+            decided_at=decision_time,
+            decision_notes=body.notes,
+        )
+    )
+    if cas_result.rowcount == 0:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Concurrent decision was recorded first; the escalation is already resolved.",
+        )
+    await db.refresh(escalation)
 
     # Update the related ledger entry
     if escalation.ledger_entry_id:
@@ -484,6 +603,38 @@ async def reject_escalation(
         }
 
     await db.commit()
+
+    # Operational audit row for the human denial — the ledger already has
+    # the original escalated decision, but the rejection itself needs its
+    # own AuditLog entry so the /audit UI and exports can render "who
+    # said no, when, and why".
+    try:
+        from mcp import audit as audit_mod
+
+        spec = escalation.execution_state or {}
+        tool_name = str(spec.get("tool_name") or escalation.action_type or "unknown")
+        client_id = str(spec.get("client_id") or "")
+        safe_spec = _safe_execution_spec(spec) if isinstance(spec, dict) else {}
+        await audit_mod.record(
+            db=None,
+            rec=audit_mod.ToolCallRecord(
+                user_id=user.id,
+                client_id=client_id,
+                tool_name=tool_name,
+                input=safe_spec.get("args") or {},
+                decision="denied_by_human",
+                outcome="rejected",
+                latency_ms=0,
+                error=f"rejected by {user.email}",
+                extra={
+                    "escalation_id": escalation.id,
+                    "reviewer": user.email,
+                    "reason": body.notes or "",
+                },
+            ),
+        )
+    except Exception:  # noqa: BLE001 — audit is best-effort, never break the request
+        logger.exception("Failed to record rejection audit row for escalation %s", escalation.id)
 
     logger.info(
         "Escalation rejected: %s (agent=%s, action=%s) by %s",
