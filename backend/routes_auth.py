@@ -80,9 +80,24 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
         await db.commit()
         return {"status": "updated", "uid": uid}
 
-    # Create new user
-    email = req.email or f"anon-{uid[:8]}@stryda.app"
+    # Create new user. Use the full uid (not uid[:8]) for the synthetic anon
+    # email — a 8-char prefix collides with ~50% probability around 77K anon
+    # users (birthday paradox), and DB email uniqueness would then 500 the
+    # second user's signup. Full uid is collision-safe.
+    email = req.email or f"anon-{uid}@stryda.app"
     name = req.name or "User"
+
+    # Reject if email is already bound to a different UID. The DB unique index
+    # on email enforces this physically, but checking here gives a clean 409
+    # rather than a 500 stack trace from IntegrityError.
+    if email:
+        existing_email_user = (await db.execute(
+            select(User).where(User.email == email)
+        )).scalar_one_or_none()
+        if existing_email_user and existing_email_user.id != uid:
+            raise HTTPException(
+                status_code=409, detail="Email already linked to a different account",
+            )
 
     user = User(id=uid, email=email, hashed_password="firebase", name=name)
     db.add(user)
@@ -360,7 +375,18 @@ async def test_provider_key(
     if not key_record:
         raise HTTPException(status_code=404, detail="No key saved for this provider")
 
-    api_key = decrypt_value(key_record.encrypted_key)
+    # Decrypt may fail if the ENCRYPTION_KEY was rotated or the ciphertext
+    # was corrupted. Without this guard the route returned a raw 500 with a
+    # cryptography.fernet.InvalidToken stack trace — not exploitable but a
+    # user-facing usability bug that masks the real problem.
+    try:
+        api_key = decrypt_value(key_record.encrypted_key)
+    except Exception:
+        logger.warning(
+            "decrypt_value failed for provider_key id=%s user=%s — key cannot be tested",
+            key_record.id, user.id,
+        )
+        return {"valid": False, "error": "Stored key could not be decrypted; please re-enter it."}
     is_valid = False
     error_msg = ""
 
