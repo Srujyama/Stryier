@@ -20,10 +20,13 @@ import { meta, hero, cta } from '../content/integrations';
 
   <CalloutBanner tone="info" title="There is no platform-specific MCP server.">
     <p>
-      We resisted the temptation to ship one MCP server per SaaS. Every adapter
-      hangs off the same <code>/api/mcp</code> through the same pipeline. Adding
-      an integration means registering a JSON Schema and an adapter — there is
-      no shortcut that bypasses validation, idempotency, budget, or audit.
+      We resisted the temptation to ship one MCP server per SaaS. Stryda is a
+      pure governance plane — two tools on <code>/api/mcp</code>
+      (<code>stryda.check_action</code>, <code>stryda.record_outcome</code>),
+      and your host still makes the provider call itself. Adding an integration
+      means teaching your host to call <code>check_action</code> before the
+      action fires — there is no shortcut that bypasses validation,
+      idempotency, budget, or audit.
     </p>
   </CalloutBanner>
 

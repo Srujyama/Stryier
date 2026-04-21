@@ -56,13 +56,8 @@ const run = await res.json();
 console.log(\`Run \${run.run_id} is \${run.status}\`);`;
 
 const mcpTools = [
-  ['comms.send_slack_message', 'Post a message to a Slack channel or DM.'],
-  ['comms.send_email', 'Send an email via the connected Gmail account.'],
-  ['crm.create_contact', 'Create a HubSpot contact.'],
-  ['payments.create_refund', 'Issue a Stripe refund. Always requires human approval.'],
-  ['workflow.zapier_action', 'Trigger a Zap on a connected Zapier account.'],
-  ['workflow.n8n_trigger', 'Trigger an n8n workflow.'],
-  ['workflow.make_scenario', 'Run a Make scenario.'],
+  ['stryda.check_action', 'Ask Stryda whether an action is authorized. Returns allow / deny / escalate plus a signed attestation the agent can present as compliance evidence. Does NOT execute the action — the host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) executes after receiving "allow".'],
+  ['stryda.record_outcome', 'Report the result of an action Stryda previously authorized. Ties an execution outcome (succeeded / failed / skipped) back to the prior check_action attestation so the audit ledger reflects what actually happened downstream.'],
 ];
 ---
 
@@ -154,11 +149,34 @@ const mcpTools = [
   <section id="mcp">
     <h2>MCP control plane</h2>
     <p>
-      A single MCP server at <code>/api/mcp</code> exposes every tool, namespaced by surface.
-      Every <code>tools/call</code> goes through the same pipeline — validate → policy →
-      approval → adapter → audit — with no bypass. Clients connect with a bearer token
-      generated under <strong>Settings → MCP Clients</strong>.
+      A single MCP server at <code>/api/mcp</code> exposes exactly two governance tools —
+      <code>stryda.check_action</code> and <code>stryda.record_outcome</code>. Stryda does not
+      hold your provider credentials and does not execute third-party tool calls. The host
+      (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) asks Stryda
+      <em>"may my agent do X?"</em>, receives an allow / deny / escalate decision plus a signed
+      attestation, and — on "allow" — executes the action itself and reports back via
+      <code>stryda.record_outcome</code>.
     </p>
+    <p>
+      Every <code>tools/call</code> goes through the same pipeline — validate → policy →
+      approval → audit — with no bypass. Clients connect with a bearer token generated under
+      <strong>Settings → MCP Clients</strong>.
+    </p>
+    <p>
+      Three enforcement layers are supported, per host capability:
+    </p>
+    <ul>
+      <li><strong>MCP-native</strong> — the agent is itself an MCP client (Claude Desktop,
+        Cursor, a custom agent). It calls <code>stryda.check_action</code> directly over the
+        JSON-RPC transport documented below.</li>
+      <li><strong>Non-MCP webhook</strong> — no-code orchestrators (Zapier, n8n, Make, Gumloop)
+        add a Stryda <em>check</em> step before the action step. The step posts the same payload
+        over plain HTTPS; the downstream step only fires when the decision is "allow".</li>
+      <li><strong>SDK wrapper</strong> — for code paths that are not MCP-aware, the Stryda SDKs
+        (<code>packages/stryda-sdk-js</code>, <code>packages/stryda-sdk-python</code>) expose a
+        single <code>governed()</code> call that wraps your existing provider-call code with the
+        check → execute → record loop.</li>
+    </ul>
 
     <h3>Transport</h3>
     <p>
@@ -178,8 +196,12 @@ const mcpTools = [
     "id": 1,
     "method": "tools/call",
     "params": {
-      "name": "comms.send_slack_message",
-      "arguments": { "channel": "#general", "text": "hello" }
+      "name": "stryda.check_action",
+      "arguments": {
+        "tool": "slack.chat.postMessage",
+        "action_type": "slack.send",
+        "args": { "channel": "#general", "text": "hello" }
+      }
     }
   }'`}
       requestBody={`{
@@ -187,35 +209,59 @@ const mcpTools = [
   "id": 1,
   "method": "tools/call",
   "params": {
-    "name": "comms.send_slack_message",
-    "arguments": { "channel": "#general", "text": "hello" }
+    "name": "stryda.check_action",
+    "arguments": {
+      "tool": "slack.chat.postMessage",
+      "action_type": "slack.send",
+      "args": { "channel": "#general", "text": "hello" }
+    }
   }
 }`}
       responseBody={`{
   "jsonrpc": "2.0",
   "id": 1,
   "result": {
-    "content": [
-      { "type": "text", "text": "{\\"ok\\":true,\\"ts\\":\\"1718212...\\",\\"_cost_usd\\":0}" }
-    ]
+    "structuredContent": {
+      "ok": true,
+      "decision": "allow",
+      "reason": "Action matches scope slack-ops.",
+      "policy_id": "pol_abc",
+      "scope_id": "scope_slack_ops",
+      "escalation_id": null,
+      "ledger_entry_id": "led_123",
+      "attestation": {
+        "jwt": "eyJhbGciOiJFZERTQSIsImtpZCI6...",
+        "jti": "6f8f7c3e-...",
+        "signed_at": "2026-04-19T12:00:00Z",
+        "expires_at": "2026-04-19T13:00:00Z",
+        "algorithm": "EdDSA",
+        "kid": "stryda-2026-04"
+      },
+      "next": { "action": "execute", "approval_poll_url": null }
+    }
   }
 }`}
     />
 
     <p>
-      When a tool is gated (for example <code>payments.create_refund</code>, which registers
-      with <code>requires_approval=True</code>), the pipeline forces an escalation regardless
-      of scope:
+      If the action hits a gated scope or a policy with <code>requires_approval=True</code>
+      (for example, a refund over $500 or any <code>payments.refund</code> action type), the
+      same <code>tools/call</code> returns <code>decision: "escalate"</code> and the host must
+      not execute until the approval clears:
     </p>
     <CodeBlock
       language="json"
       title="Escalation response (approval required)"
       code={`{
-  "ok": false,
-  "status": "action_required",
-  "reason": "Tool requires explicit approval.",
+  "ok": true,
+  "decision": "escalate",
+  "reason": "payments.refund requires approval over $500.",
   "escalation_id": "esc_abc123",
-  "tool": "payments.create_refund"
+  "ledger_entry_id": "led_124",
+  "next": {
+    "action": "wait_for_approval",
+    "approval_poll_url": "https://stryda.ai/api/v1/approvals/esc_abc123"
+  }
 }`}
     />
 
@@ -233,19 +279,18 @@ const mcpTools = [
       responseBody={`{
   "tools": [
     {
-      "name": "comms.send_slack_message",
-      "namespace": "comms",
-      "description": "Post a message to a Slack channel or DM.",
-      "input_schema": { "type": "object", "properties": { "channel": { "type": "string" }, "text": { "type": "string" } }, "required": ["channel", "text"] },
-      "requires_approval": false,
+      "name": "stryda.check_action",
+      "category": "governance",
+      "description": "Ask Stryda whether an action is authorized. Returns allow/deny/escalate plus a signed attestation.",
+      "side_effects": "readonly",
       "risk": "low"
     },
     {
-      "name": "payments.create_refund",
-      "namespace": "payments",
-      "description": "Issue a Stripe refund.",
-      "requires_approval": true,
-      "risk": "high"
+      "name": "stryda.record_outcome",
+      "category": "governance",
+      "description": "Report the result of an action Stryda previously authorized.",
+      "side_effects": "write",
+      "risk": "low"
     }
   ]
 }`}
@@ -553,7 +598,7 @@ const mcpTools = [
     { "node_id": "output", "status": "completed", "cost": 0 }
   ],
   "mcp_calls": [
-    { "tool": "comms.send_slack_message", "decision": "authorized", "cost": 0, "latency_ms": 184 }
+    { "tool": "slack.chat.postMessage", "action_type": "slack.send", "decision": "allow", "attestation_jti": "6f8f7c3e-...", "latency_ms": 184 }
   ],
   "output": { "summary": "Customer reported login issue...", "priority": "high" },
   "started_at": "2026-01-15T12:00:00Z",
