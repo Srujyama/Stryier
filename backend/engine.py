@@ -21,6 +21,25 @@ from execution_policy import enforce_rate_limit, apply_retry_policy, apply_timeo
 logger = logging.getLogger(__name__)
 
 
+# Node types that produce an AccountabilityLedger entry when they complete.
+# Every type that performs external IO or spends money is included so the
+# compliance export pipeline sees workflow activity alongside MCP +
+# agent tool calls. Pure-compute node types (condition, math, formatter,
+# merge, split, json_parse, text_template, set_variable, lookup_table,
+# code, delay, output, trigger, loop, filter, switch) are excluded — they
+# have no external effect and would just be ledger noise.
+_LEDGER_TRACKED_NODE_TYPES = frozenset({
+    "ai_action", "ai_decision", "ai_transform",
+    "ai_summarize", "ai_classify", "ai_extract",
+    "ai_sentiment", "ai_generate_image",
+    "email_send", "slack", "discord",
+    "google_sheets",
+    "webhook", "http_request",
+    "pdf", "pdf_generate", "generate_pdf",
+    "sub_workflow",
+})
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Error Categorization
 # ─────────────────────────────────────────────────────────────────────────────
@@ -414,6 +433,47 @@ async def _walk_nodes(
             node_results[node_id] = {"status": "completed", "result": node_result}
             accumulated_context[node_id] = node_result
 
+            # Per-node AccountabilityLedger write for consequential nodes.
+            # Every action-producing node (email send, Slack post, webhook,
+            # google_sheets write, AI call, etc.) gets a ledger row so
+            # compliance export sees workflow activity alongside MCP +
+            # agent tool calls. Pure-compute nodes (condition, math,
+            # formatter, ...) are skipped — they have no external effect
+            # and would just be ledger noise.
+            if node_type in _LEDGER_TRACKED_NODE_TYPES:
+                try:
+                    from governance_engine import evaluate_action as _ledger_write
+
+                    cost = 0.0
+                    if isinstance(node_result, dict):
+                        cost = float(
+                            node_result.get("cost_usd")
+                            or node_result.get("cost")
+                            or 0.0
+                        )
+                    await _ledger_write(
+                        agent_id=workflow.id,
+                        action_type=f"workflow.{node_type}",
+                        action_detail={
+                            "node_id": node_id,
+                            "node_label": node_data.get("label", ""),
+                            "workflow_id": workflow.id,
+                            "workflow_name": workflow.name,
+                            "run_id": run.id,
+                        },
+                        cost_estimate=cost,
+                        user_id=workflow.user_id,
+                        db=db,
+                        model=node_data.get("model", "") or "",
+                        source_platform="workflow_engine",
+                        run_id=run.id,
+                    )
+                except Exception:  # noqa: BLE001 — ledger is best-effort post-success
+                    logger.exception(
+                        "Ledger write failed for node %s in run %s (non-blocking)",
+                        node_id, run.id,
+                    )
+
             # Persist state after every node (crash recovery)
             import json as _json
             try:
@@ -445,6 +505,38 @@ async def _walk_nodes(
             }
             run.completed_at = datetime.now(timezone.utc)
             await db.commit()
+
+            # Ledger row for the failure so compliance sees the attempted
+            # consequential action even when execution blew up. Pure-
+            # compute node failures are still skipped as ledger noise.
+            if node_type in _LEDGER_TRACKED_NODE_TYPES:
+                try:
+                    from governance_engine import evaluate_action as _ledger_write
+
+                    await _ledger_write(
+                        agent_id=workflow.id,
+                        action_type=f"workflow.{node_type}",
+                        action_detail={
+                            "node_id": node_id,
+                            "node_label": node_data.get("label", ""),
+                            "workflow_id": workflow.id,
+                            "workflow_name": workflow.name,
+                            "run_id": run.id,
+                            "error": sanitized_msg,
+                            "error_category": error_category,
+                        },
+                        cost_estimate=0.0,
+                        user_id=workflow.user_id,
+                        db=db,
+                        model=node_data.get("model", "") or "",
+                        source_platform="workflow_engine",
+                        run_id=run.id,
+                    )
+                except Exception:  # noqa: BLE001 — never let ledger block failure handling
+                    logger.exception(
+                        "Failure-path ledger write failed for node %s (non-blocking)",
+                        node_id,
+                    )
 
             # Send failure notification
             await _notify_run_event(workflow, run, "run_failed", db)
@@ -1392,7 +1484,14 @@ async def _execute_pdf(data: dict, context: dict, workflow: "Workflow", db: "Asy
 
 
 async def _execute_webhook(data: dict, context: dict) -> dict:
-    """Execute a webhook/HTTP call."""
+    """Execute a webhook/HTTP call.
+
+    Hardened against SSRF: any URL whose host resolves to a private,
+    loopback, link-local, or CGN range (e.g. ``169.254.169.254`` for
+    AWS instance metadata, ``localhost``, RFC1918) is rejected before
+    any request is dispatched. Re-uses the validator that already
+    guards the callback registration path.
+    """
     import httpx
 
     url = data.get("url", "")
@@ -1408,6 +1507,44 @@ async def _execute_webhook(data: dict, context: dict) -> dict:
 
     if not url:
         return {"error": "No webhook URL configured", "status": "failed"}
+
+    # ── SSRF guard ──
+    # The callback validator requires HTTPS — too strict for general webhooks
+    # that frequently target staging hosts on plain HTTP — so we run a
+    # lightweight private-IP check here that allows http(s) but blocks
+    # internal targets.
+    try:
+        from urllib.parse import urlparse
+        from callback_client import _is_private_ip, _resolve_host, _BLOCKED_HOST_LITERALS
+
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https"):
+            return {"webhook_url": url, "status": "error",
+                    "error": "Webhook URL must use http(s)://"}
+        host = (parsed.hostname or "").lower()
+        if not host:
+            return {"webhook_url": url, "status": "error",
+                    "error": "Webhook URL must include a hostname"}
+        if host in _BLOCKED_HOST_LITERALS:
+            return {"webhook_url": url, "status": "error",
+                    "error": f"Webhook host '{host}' is not allowed"}
+        if parsed.username or parsed.password:
+            return {"webhook_url": url, "status": "error",
+                    "error": "Webhook URL must not include credentials"}
+        addrs = _resolve_host(host)
+        if not addrs:
+            return {"webhook_url": url, "status": "error",
+                    "error": f"Webhook host '{host}' could not be resolved"}
+        bad = [a for a in addrs if _is_private_ip(a)]
+        if bad:
+            return {"webhook_url": url, "status": "error",
+                    "error": f"Webhook host '{host}' resolves to a private IP: {bad[0]}"}
+    except Exception as e:
+        # A failure of the SSRF check itself should fail closed — never
+        # silently fall through to making the request.
+        logger.warning("Webhook SSRF check failed for %s: %s", url, e)
+        return {"webhook_url": url, "status": "error",
+                "error": "Webhook URL validation failed"}
 
     try:
         async with httpx.AsyncClient(timeout=timeout_seconds) as client:
@@ -1535,7 +1672,7 @@ async def _execute_email(data: dict, context: dict, workflow: Workflow, db: Asyn
                     server.login(SMTP_USER, SMTP_PASSWORD)
                 server.send_message(msg)
 
-        await asyncio.get_event_loop().run_in_executor(None, _send)
+        await asyncio.get_running_loop().run_in_executor(None, _send)
 
         return {"status": "sent", "to": to_addr, "subject": subject, "via": "smtp"}
     except Exception as e:
@@ -1853,8 +1990,19 @@ process.stdout.write(JSON.stringify(__output));
         return {"status": "error", "error": f"JS execution failed: {type(e).__name__}: {str(e)}"}
 
 
+#: Maximum number of items a loop node will materialise into a result list.
+#: A workflow that pipes an attacker-controlled array (e.g. webhook payload)
+#: into a loop could otherwise allocate unbounded memory; capping forces the
+#: workflow author to chunk legitimate large jobs through pagination instead.
+LOOP_NODE_MAX_ITEMS = 1000
+
+
 def _execute_loop(data: dict, context: dict) -> dict:
-    """Iterate over an array from context and collect results."""
+    """Iterate over an array from context and collect results.
+
+    Capped at :data:`LOOP_NODE_MAX_ITEMS` items to prevent runaway memory
+    allocation when an upstream node hands in an oversized array.
+    """
     source = data.get("loopSource", "")
     variable_name = data.get("loopVariable", "item")
 
@@ -1872,6 +2020,11 @@ def _execute_loop(data: dict, context: dict) -> dict:
     if not isinstance(items, (list, tuple)):
         items = [items]
 
+    truncated = False
+    if len(items) > LOOP_NODE_MAX_ITEMS:
+        items = list(items)[:LOOP_NODE_MAX_ITEMS]
+        truncated = True
+
     results = []
     for i, item in enumerate(items):
         results.append({
@@ -1880,12 +2033,16 @@ def _execute_loop(data: dict, context: dict) -> dict:
             "item": item,
         })
 
-    return {
+    out = {
         "status": "completed",
         "items_processed": len(results),
         "results": results,
         "items": items,
     }
+    if truncated:
+        out["truncated"] = True
+        out["max_items"] = LOOP_NODE_MAX_ITEMS
+    return out
 
 
 def _execute_filter(data: dict, context: dict) -> dict:
@@ -2025,16 +2182,29 @@ def _execute_text_template(data: dict, context: dict) -> dict:
 
 
 def _execute_math(data: dict, context: dict) -> dict:
-    """Execute a math expression."""
+    """Execute a math expression.
+
+    Hardened against:
+    * length blow-ups (cap 200 chars)
+    * exponentiation (``**`` is a CPU bomb: ``9**9**9`` melts the worker
+      while still matching the digits-and-operators regex)
+    """
     expression = _substitute_variables(data.get("expression", "0"), context)
 
     # Safe math evaluation
     import re
+    if len(expression) > 200:
+        return {"status": "error", "error": "Math expression too long (>200 chars)"}
     if not re.match(r'^[\d\s\+\-\*/\.\(\)%]+$', expression):
         return {"status": "error", "error": "Invalid math expression — only numbers and operators allowed"}
+    # Reject the Python power operator outright. Same goes for ``//`` floor-div
+    # and ``%%`` which are unlikely to be intentional in user-supplied math but
+    # would still match the regex.
+    if "**" in expression or "//" in expression:
+        return {"status": "error", "error": "Math expression cannot use '**' or '//'"}
 
     try:
-        result = eval(expression, {"__builtins__": {}}, {})
+        result = eval(expression, {"__builtins__": {}}, {})  # noqa: S307 — sandboxed
         return {"status": "completed", "result": result, "expression": expression}
     except Exception as e:
         return {"status": "error", "error": f"Math eval failed: {str(e)}"}
@@ -2165,8 +2335,36 @@ def _execute_lookup_table(data: dict, context: dict) -> dict:
     return {"text": default, "matched": False, "input": input_value}
 
 
+# Hard cap on sub-workflow recursion. A workflow that ends up calling itself
+# (directly or via A→B→A) would otherwise infinite-loop until the worker dies
+# or the database fills with WorkflowRun rows. We track depth + the visited
+# workflow IDs through the sub-run's ``input_data`` envelope so the chain is
+# observable and the limit survives across the recursive ``execute_workflow``
+# call below.
+SUB_WORKFLOW_MAX_DEPTH = 5
+_SUB_WF_META_KEY = "__stryda_sub_workflow_meta__"
+
+
+def _sub_workflow_meta(context: dict) -> dict:
+    """Pull the recursion-tracking envelope out of an execution context.
+
+    Returns a fresh dict (depth=0, visited=[]) when the parent didn't carry
+    one — i.e. this is the top-level invocation."""
+    raw = context.get(_SUB_WF_META_KEY) if isinstance(context, dict) else None
+    if not isinstance(raw, dict):
+        return {"depth": 0, "visited": []}
+    depth = int(raw.get("depth") or 0)
+    visited = list(raw.get("visited") or [])
+    return {"depth": depth, "visited": visited}
+
+
 async def _execute_sub_workflow(data: dict, context: dict, workflow: "Workflow", db: "AsyncSession") -> dict:
-    """Execute another workflow as a sub-workflow."""
+    """Execute another workflow as a sub-workflow.
+
+    Guarded against infinite recursion and self-reference. The depth counter
+    and visited-set ride along on the sub-run's ``input_data`` so the limit
+    is enforced across the recursive ``execute_workflow`` call.
+    """
     from models import Workflow as WfModel, WorkflowRun
     from sqlalchemy import select
 
@@ -2174,7 +2372,26 @@ async def _execute_sub_workflow(data: dict, context: dict, workflow: "Workflow",
     if not target_id:
         return {"status": "error", "error": "No sub-workflow ID specified"}
 
-    # Find the target workflow (must belong to same user)
+    # ── Recursion / cycle guard ──
+    meta = _sub_workflow_meta(context)
+    if meta["depth"] >= SUB_WORKFLOW_MAX_DEPTH:
+        return {
+            "status": "error",
+            "error": (
+                f"Sub-workflow depth limit reached ({SUB_WORKFLOW_MAX_DEPTH}). "
+                "Refusing to recurse further."
+            ),
+            "sub_workflow_id": target_id,
+        }
+    if target_id == workflow.id or target_id in meta["visited"]:
+        return {
+            "status": "error",
+            "error": f"Sub-workflow cycle detected: '{target_id}' is already on the call stack.",
+            "sub_workflow_id": target_id,
+            "call_chain": meta["visited"] + [workflow.id],
+        }
+
+    # Find the target workflow (must belong to same user — tenant scoping).
     result = await db.execute(
         select(WfModel).where(WfModel.id == target_id, WfModel.user_id == workflow.user_id)
     )
@@ -2182,11 +2399,20 @@ async def _execute_sub_workflow(data: dict, context: dict, workflow: "Workflow",
     if not target_wf:
         return {"status": "error", "error": f"Sub-workflow '{target_id}' not found"}
 
-    # Create a run for the sub-workflow
+    # Build the input_data envelope so the child run inherits the recursion
+    # state. Strip our internal marker out of ``context`` before forwarding so
+    # user-visible variables are unchanged.
+    child_context = {k: v for k, v in context.items() if k != _SUB_WF_META_KEY}
+    child_input = dict(child_context)
+    child_input[_SUB_WF_META_KEY] = {
+        "depth": meta["depth"] + 1,
+        "visited": meta["visited"] + [workflow.id],
+    }
+
     sub_run = WorkflowRun(
         workflow_id=target_wf.id,
         status="running",
-        input_data=context,
+        input_data=child_input,
         node_results={},
         triggered_by="sub_workflow",
     )
@@ -2204,6 +2430,7 @@ async def _execute_sub_workflow(data: dict, context: dict, workflow: "Workflow",
         "sub_run_id": sub_run.id,
         "output": sub_run.output_data,
         "cost": sub_run.total_cost,
+        "depth": meta["depth"] + 1,
     }
 
 
