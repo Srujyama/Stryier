@@ -18,10 +18,18 @@ two is a regression — see the audit-boundary comment in ``pipeline.run``.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 from typing import Any
 
 __all__ = ["redact_payload", "redact_value", "REDACTION_PATTERNS"]
+
+# Minimum length of a base64-looking blob we'll bother decoding to look for
+# embedded secrets. Below this the false-positive rate on short tokens is
+# too high to be worth the work.
+_MIN_BASE64_PROBE_LEN = 24
+_BASE64_RE = re.compile(r"^[A-Za-z0-9+/_=-]+$")
 
 
 # ── Fallback regex pack ─────────────────────────────────────────────────────
@@ -50,10 +58,72 @@ REDACTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def _looks_like_base64(value: str) -> bool:
+    """Heuristic: looks long enough and uses only base64 alphabet chars."""
+    if len(value) < _MIN_BASE64_PROBE_LEN:
+        return False
+    # Strip surrounding whitespace; reject if it has internal whitespace.
+    stripped = value.strip()
+    if len(stripped) < _MIN_BASE64_PROBE_LEN:
+        return False
+    return bool(_BASE64_RE.match(stripped))
+
+
+def _try_decode_base64(value: str) -> str | None:
+    """Best-effort base64 decode. Returns the decoded UTF-8 string if it
+    decodes cleanly and produces mostly-printable text, else None."""
+    s = value.strip()
+    # Pad to a multiple of 4 — many encoders strip padding.
+    pad = (-len(s)) % 4
+    candidate = s + ("=" * pad)
+    for decoder in (base64.urlsafe_b64decode, base64.b64decode):
+        try:
+            raw = decoder(candidate)
+        except (binascii.Error, ValueError):
+            continue
+        try:
+            decoded = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        # Require mostly-printable to avoid scrubbing random binary blobs.
+        printable = sum(1 for c in decoded if c.isprintable() or c in "\t\n\r")
+        if printable / max(len(decoded), 1) < 0.85:
+            continue
+        return decoded
+    return None
+
+
 def _redact_string(value: str) -> str:
-    """Apply the fallback regex pack to a single string."""
+    """Apply the fallback regex pack to a single string.
+
+    Also peeks at base64-looking blobs and replaces the *whole* blob if the
+    decoded payload contains a known secret shape — base64-encoding a
+    Stripe key or JWT must not slip past the audit boundary.
+    """
     for kind, pattern in REDACTION_PATTERNS:
         value = pattern.sub(f"[REDACTED:{kind}]", value)
+
+    # Second pass: catch base64-wrapped secrets. We replace any base64-looking
+    # token whose decoded form trips the same pattern pack. Done after the
+    # first pass so we don't double-tag already-redacted markers.
+    def _maybe_redact_b64(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if not _looks_like_base64(token):
+            return token
+        decoded = _try_decode_base64(token)
+        if decoded is None:
+            return token
+        for kind, pattern in REDACTION_PATTERNS:
+            if pattern.search(decoded):
+                return f"[REDACTED:base64_{kind}]"
+        return token
+
+    # Token shape: long contiguous run of base64 alphabet chars.
+    value = re.sub(
+        r"[A-Za-z0-9+/_=-]{%d,}" % _MIN_BASE64_PROBE_LEN,
+        _maybe_redact_b64,
+        value,
+    )
     return value
 
 
@@ -84,10 +154,34 @@ def _walk(
     if isinstance(value, list):
         items_schema = (schema or {}).get("items")
         items_schema = items_schema if isinstance(items_schema, dict) else None
+        # If the array's items schema marks the element as sensitive,
+        # short-circuit each element. Without this an x-sensitive flag on
+        # ``items`` was silently ignored.
+        if items_schema and items_schema.get("x-sensitive") is True:
+            kind = items_schema.get("x-sensitive-kind") or "sensitive"
+            return [f"[REDACTED:{kind}]" for _ in value]
         return [_walk(v, schema=items_schema, path=path + (str(i),)) for i, v in enumerate(value)]
+
+    # Tuples and sets aren't strict JSON, but adapter results sometimes hand
+    # them through. Walk them like lists and return a list — the audit copy
+    # is JSON-bound anyway.
+    if isinstance(value, (tuple, set, frozenset)):
+        return [_walk(v, schema=None, path=path + (str(i),)) for i, v in enumerate(value)]
 
     if isinstance(value, str):
         return _redact_string(value)
+
+    # Bytes (and bytearray) frequently carry secrets — base64-decode-friendly
+    # token blobs, raw API responses, etc. Decode best-effort and run the
+    # string redactor over the result so they don't bypass the regex pack.
+    if isinstance(value, (bytes, bytearray)):
+        try:
+            decoded = bytes(value).decode("utf-8")
+        except UnicodeDecodeError:
+            # Non-UTF-8 binary — drop the body, keep a placeholder shape so
+            # downstream consumers don't crash on an unexpected type.
+            return f"[REDACTED:bytes:{len(value)}b]"
+        return _redact_string(decoded)
 
     return value
 
