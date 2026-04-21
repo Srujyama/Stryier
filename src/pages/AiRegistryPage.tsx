@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Layers, Search, Plus, Shield, AlertTriangle, Bot, GitBranch,
   MessageSquare, Check, X, Loader2, Trash2,
@@ -129,11 +130,14 @@ function RegisterModal({ onClose, onCreated }: { onClose: () => void; onCreated:
 
 export default function AiRegistryPage() {
   usePageTitle('AI Registry');
+  const navigate = useNavigate();
   const [systems, setSystems] = useState<AISystem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [riskFilter, setRiskFilter] = useState<string>('all');
+  // Kept as a harmless no-op so the unused RegisterModal path stays out of
+  // the critical flow. Agents auto-register via /register-agent.
   const [showRegister, setShowRegister] = useState(false);
 
   const fetchSystems = useCallback(async () => {
@@ -193,9 +197,9 @@ export default function AiRegistryPage() {
             <p className="text-sm text-muted-foreground">Catalog, classify, and track all AI systems in your organization</p>
           </div>
         </div>
-        <Button className="gap-2" onClick={() => setShowRegister(true)}>
+        <Button className="gap-2" onClick={() => navigate('/register-agent')}>
           <Plus className="h-4 w-4" />
-          Register System
+          Register Agent
         </Button>
       </div>
 
@@ -273,12 +277,9 @@ export default function AiRegistryPage() {
                     </p>
                     {systems.length === 0 && (
                       <div className="flex items-center justify-center gap-2 mt-4">
-                        <button onClick={() => setShowRegister(true)} className="px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
-                          Register System
+                        <button onClick={() => navigate('/register-agent')} className="px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                          Register Agent
                         </button>
-                        <a href="/register-agent" className="px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:text-foreground hover:border-foreground/20 transition-colors">
-                          Connect Platform
-                        </a>
                       </div>
                     )}
                   </td>

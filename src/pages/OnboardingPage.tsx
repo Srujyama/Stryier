@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bot, Check, ChevronRight, Copy, Loader2, Mail, MessageSquare,
-  CreditCard, Users, Shield, Terminal, Plus, Trash2, RefreshCw, ArrowLeft,
-  Sparkles, Zap, Blocks, Cpu, Wand2, Mic2, AlertTriangle, Play,
+  Bot, Check, ChevronRight, Copy, Loader2, Shield, Terminal, Plus, Trash2, RefreshCw, ArrowLeft,
+  Sparkles, Blocks, Cpu, Wand2, Mic2, AlertTriangle, Play, Power, FileText, ShieldCheck,
 } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
@@ -12,15 +11,14 @@ import { cn } from '../lib/utils';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 
-// Unified "Register Agent" flow. Formerly two separate pages — Onboarding
-// (MCP-first) and /agents/new (webhook-URL wizard). As of 2026-04-20 the
-// webhook path is dead and this is the single surface for connecting any
-// agent to Stryda.
+// Unified "Register Agent" flow. As of 2026-04-20 the webhook path is dead
+// and this is the single surface for connecting any agent to Stryda.
 //
-// Three linear steps:
+// Four linear steps:
 //   1. Register agent  (pick host, mint MCP bearer, paste host-specific snippet, smoke-test)
-//   2. Connect tools   (OAuth the integrations the agent can reach)
-//   3. Set rules       (preview tool policies; edit in /policies)
+//   2. Define scopes   (pick or create the authorization scope for this agent)
+//   3. Set policies    (activate/deactivate the seeded governance policies)
+//   4. Done            (governance-coverage summary)
 
 // Host = *where the agent actually runs*. We mint an MCP bearer token and
 // render a paste-in snippet tailored to each host's HTTP-node shape.
@@ -60,16 +58,6 @@ interface McpClient {
   token_prefix?: string;
 }
 
-interface McpToolPreview {
-  name: string;
-  description: string;
-  category: string;
-  risk: 'low' | 'medium' | 'high';
-  action_type: string;
-  requires_approval: boolean;
-  tags: string[];
-}
-
 interface ClientConfig {
   client: McpClient;
   token_prefix: string;
@@ -89,10 +77,29 @@ interface FreshToken {
   prefix: string;
 }
 
-interface IntegrationRow {
+interface ScopeRule {
+  action_type: string;
+  permission: 'auto_approve' | 'require_approval' | 'deny';
+  cost_limit?: number;
+}
+
+interface Scope {
   id: string;
-  provider: string;
+  name: string;
+  description: string;
+  is_default: boolean;
+  rules: ScopeRule[];
+}
+
+interface Policy {
+  id: string;
+  name: string;
+  description: string;
+  policy_type: string;
+  severity: string;
   status: string;
+  enforcement_action: string;
+  scope: string;
 }
 
 type SmokeTestState =
@@ -106,15 +113,16 @@ type SmokeTestState =
 // for the human labels.
 type ApprovalMode = 'none' | 'sensitive' | 'all';
 
-// Tool names flagged as "sensitive" when the user picks "sensitive only".
-// Must match the canonical names in backend/mcp/registry.py — if these
-// drift the backend silently ignores the entry, so keep them exact.
-const SENSITIVE_TOOLS = [
-  'comms.send_email',
-  'comms.send_slack_message',
-  'comms.calendar.create_event',
-  'payments.create_refund',
-  'crm.create_contact',
+// Action types flagged as "sensitive" when the user picks "sensitive only".
+// These are governance action_type strings — not MCP tool names — because
+// the backend policy engine keys off action_type, and the same action type
+// can be triggered by multiple tools or webhooks.
+const SENSITIVE_ACTION_TYPES = [
+  'email_send',
+  'slack_post',
+  'calendar_write',
+  'payment_refund',
+  'crm_write',
 ];
 
 function approvalsPayload(mode: ApprovalMode): {
@@ -125,7 +133,7 @@ function approvalsPayload(mode: ApprovalMode): {
     return { require_approval: true, dangerous_action_approval: [] };
   }
   if (mode === 'sensitive') {
-    return { require_approval: false, dangerous_action_approval: SENSITIVE_TOOLS };
+    return { require_approval: false, dangerous_action_approval: SENSITIVE_ACTION_TYPES };
   }
   return { require_approval: false, dangerous_action_approval: [] };
 }
@@ -171,14 +179,7 @@ const HOST_OPTIONS: HostSpec[] = [
   { id: 'custom', name: 'Custom MCP client', desc: 'Any agent speaking Streamable HTTP MCP.', icon: <Sparkles size={22} /> },
 ];
 
-const TOOL_PROVIDERS = [
-  { id: 'slack',   name: 'Slack',   desc: 'Post messages to channels',          icon: <MessageSquare size={22} /> },
-  { id: 'gmail',   name: 'Gmail',   desc: 'Send emails from your account',       icon: <Mail size={22} /> },
-  { id: 'stripe',  name: 'Stripe',  desc: 'Issue refunds (approval required)',  icon: <CreditCard size={22} /> },
-  { id: 'hubspot', name: 'HubSpot', desc: 'Create contacts',                     icon: <Users size={22} /> },
-];
-
-type Step = 'agent' | 'tools' | 'rules' | 'done';
+type Step = 'agent' | 'scopes' | 'policies' | 'done';
 
 // ── Token swap helpers ──
 // Config snippets come from the backend with a <YOUR_MCP_TOKEN> placeholder.
@@ -215,35 +216,36 @@ export default function OnboardingPage() {
   const [dailyCap, setDailyCap] = useState<number>(10.0);
   const [monthlyCap, setMonthlyCap] = useState<number>(100.0);
 
-  // Step 2 state
-  const [integrations, setIntegrations] = useState<IntegrationRow[]>([]);
-  const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
+  // Step 2 state (Scopes)
+  const [scopes, setScopes] = useState<Scope[]>([]);
+  const [selectedScopeId, setSelectedScopeId] = useState<string | null>(null);
+  const [scopesLoading, setScopesLoading] = useState(true);
+  const [newScopeName, setNewScopeName] = useState('');
+  const [creatingScope, setCreatingScope] = useState(false);
 
-  // Step 3 state
-  const [tools, setTools] = useState<McpToolPreview[]>([]);
-
-  const connectedByProvider = useMemo(() => {
-    const s = new Set<string>();
-    integrations.forEach((i) => { if (i.status === 'connected') s.add(i.provider); });
-    return s;
-  }, [integrations]);
+  // Step 3 state (Policies)
+  const [policies, setPolicies] = useState<Policy[]>([]);
+  const [policiesLoading, setPoliciesLoading] = useState(true);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // ── Load existing state on mount ──
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       authedFetch<{ clients: McpClient[] }>('/api/mcp/clients').catch(() => ({ clients: [] as McpClient[] })),
-      authedFetch<{ integrations?: IntegrationRow[]; connected?: IntegrationRow[] }>('/api/integrations').catch(
-        () => ({ integrations: [] as IntegrationRow[] }),
-      ),
-      authedFetch<{ tools: McpToolPreview[] }>('/api/mcp/tools').catch(() => ({ tools: [] as McpToolPreview[] })),
-    ]).then(([cs, ig, ts]) => {
+      authedFetch<{ scopes: Scope[] }>('/api/governance/scopes').catch(() => ({ scopes: [] as Scope[] })),
+      authedFetch<Policy[] | { policies: Policy[] }>('/api/governance/policies').catch(() => ([] as Policy[])),
+    ]).then(([cs, sc, pol]) => {
       if (cancelled) return;
       setClients(cs.clients || []);
-      const igAny = ig as { integrations?: IntegrationRow[]; connected?: IntegrationRow[] };
-      const rows = igAny.integrations || igAny.connected || [];
-      setIntegrations(rows);
-      setTools(ts.tools || []);
+      const scopeList = sc.scopes || [];
+      setScopes(scopeList);
+      const defaultScope = scopeList.find((s) => s.is_default) || scopeList[0];
+      if (defaultScope) setSelectedScopeId(defaultScope.id);
+      setScopesLoading(false);
+      const polList = Array.isArray(pol) ? pol : (pol as { policies: Policy[] })?.policies ?? [];
+      setPolicies(polList);
+      setPoliciesLoading(false);
     });
     return () => { cancelled = true; };
   }, []);
@@ -263,9 +265,6 @@ export default function OnboardingPage() {
       const hostLabel = HOST_OPTIONS.find(a => a.id === agentKind)?.name ?? agentKind;
       const approvalFields = approvalsPayload(approvalMode);
 
-      // 1. Create the governed Agent row. Backend CreateAgentRequest
-      // packs the wizard config into Agent.guardrails_config + maps
-      // per-run cap to max_cost_per_run for the pipeline.
       await authedFetch('/api/agents', {
         method: 'POST',
         body: JSON.stringify({
@@ -277,16 +276,11 @@ export default function OnboardingPage() {
             monthly: monthlyCap,
             alert_at_80: true,
           },
-          // Escalation email defaults to empty; user can add later from
-          // Settings. Skipping here keeps the first-run fast.
           ...approvalFields,
           max_cost_per_run: perRunCap,
         }),
       });
 
-      // 2. Mint an MCP client token for the host platform. Named so the
-      // Registered agents list reads "Lead Qualifier (Gumloop)" not a
-      // blind UUID.
       const created = await authedFetch<McpClient>('/api/mcp/clients', {
         method: 'POST',
         body: JSON.stringify({
@@ -408,31 +402,82 @@ export default function OnboardingPage() {
     }
   }, [activeConfig, freshToken]);
 
-  // ── Step 2 handlers ──
-  const handleConnectTool = useCallback(async (provider: string) => {
-    setConnectingProvider(provider);
+  // ── Step 2 handlers (Scopes) ──
+  const handleCreateScope = useCallback(async () => {
+    const name = newScopeName.trim();
+    if (!name) return;
+    setCreatingScope(true);
     try {
-      const resp = await authedFetch<{ authorize_url?: string; redirect?: string }>(
-        `/api/integrations/${provider}/connect`,
-        { method: 'POST' },
-      );
-      if (resp.authorize_url || resp.redirect) {
-        window.location.href = (resp.authorize_url || resp.redirect) as string;
-        return;
-      }
-      toast({ title: 'Opening integration', description: 'Complete the connection from the Integrations page.' });
-      navigate(`/settings?tab=integrations&provider=${provider}`);
+      const resp = await authedFetch<{ scope: Scope }>('/api/governance/scopes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          description: `Created during onboarding for ${agentName.trim() || 'new agent'}.`,
+          is_default: scopes.length === 0,
+          rules: [
+            { action_type: '*_read', permission: 'auto_approve' },
+            { action_type: '*_write', permission: 'require_approval' },
+            { action_type: '*_send', permission: 'require_approval' },
+            { action_type: 'delete_*', permission: 'deny' },
+          ],
+        }),
+      });
+      const created = resp.scope;
+      setScopes((prev) => [created, ...prev]);
+      setSelectedScopeId(created.id);
+      setNewScopeName('');
+      toast({ title: 'Scope created', description: created.name, variant: 'success' });
     } catch (err) {
       toast({
-        title: 'Connect failed',
-        description: err instanceof Error ? err.message : `Open the Integrations tab to connect ${provider}.`,
+        title: 'Could not create scope',
+        description: err instanceof Error ? err.message : 'Try again',
         variant: 'destructive',
       });
-      navigate(`/settings?tab=integrations&provider=${provider}`);
     } finally {
-      setConnectingProvider(null);
+      setCreatingScope(false);
     }
-  }, [navigate]);
+  }, [newScopeName, agentName, scopes.length]);
+
+  // ── Step 3 handlers (Policies) ──
+  const handleTogglePolicy = useCallback(async (policy: Policy) => {
+    const newStatus = policy.status === 'active' ? 'disabled' : 'active';
+    setTogglingId(policy.id);
+    try {
+      await authedFetch(`/api/governance/policies/${policy.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: newStatus }),
+      });
+      setPolicies((prev) => prev.map((p) => (p.id === policy.id ? { ...p, status: newStatus } : p)));
+      toast({
+        title: newStatus === 'active' ? 'Policy activated' : 'Policy deactivated',
+        description: policy.name,
+        variant: newStatus === 'active' ? 'success' : 'default',
+      });
+    } catch (err) {
+      toast({
+        title: 'Could not update policy',
+        description: err instanceof Error ? err.message : 'Try again',
+        variant: 'destructive',
+      });
+    } finally {
+      setTogglingId(null);
+    }
+  }, []);
+
+  const selectedScope = useMemo(
+    () => scopes.find((s) => s.id === selectedScopeId) ?? null,
+    [scopes, selectedScopeId],
+  );
+
+  const activeScopes = useMemo(
+    () => (selectedScope ? [selectedScope] : scopes.filter((s) => s.is_default)),
+    [selectedScope, scopes],
+  );
+
+  const activePolicies = useMemo(
+    () => policies.filter((p) => p.status === 'active'),
+    [policies],
+  );
 
   // ── Render helpers ──
   const StepPill = ({ label, active, done }: { label: string; active: boolean; done: boolean }) => (
@@ -451,16 +496,16 @@ export default function OnboardingPage() {
         <header className="mb-6">
           <h1 className="text-2xl font-semibold mb-1">Register Agent</h1>
           <p className="text-sm text-muted-foreground">
-            Give any AI agent governed access to your tools — in three steps.
+            Give any AI agent a governed identity — scope, policies, and audit in three steps.
           </p>
         </header>
 
-        <div className="flex items-center gap-2 mb-8">
-          <StepPill label="1. Register agent" active={step === 'agent'} done={step === 'tools' || step === 'rules' || step === 'done'} />
+        <div className="flex items-center gap-2 mb-8 flex-wrap">
+          <StepPill label="1. Register agent" active={step === 'agent'} done={step === 'scopes' || step === 'policies' || step === 'done'} />
           <ChevronRight size={14} className="text-muted-foreground" />
-          <StepPill label="2. Connect tools" active={step === 'tools'} done={step === 'rules' || step === 'done'} />
+          <StepPill label="2. Define scopes" active={step === 'scopes'} done={step === 'policies' || step === 'done'} />
           <ChevronRight size={14} className="text-muted-foreground" />
-          <StepPill label="3. Set rules" active={step === 'rules'} done={step === 'done'} />
+          <StepPill label="3. Set policies" active={step === 'policies'} done={step === 'done'} />
         </div>
 
         {step === 'agent' && (
@@ -470,7 +515,7 @@ export default function OnboardingPage() {
                 <CardTitle>Where does your agent run?</CardTitle>
                 <CardDescription>
                   Stryda runs a single hosted MCP server. Your agent connects once with a bearer token
-                  and can call every tool you authorize below. Every call is governed.
+                  and every call it makes is checked against a scope and policies you define.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -591,18 +636,17 @@ export default function OnboardingPage() {
                     copied={copied}
                   />
 
-                  {/* Native-node warning — the whole point of routing through
-                      Stryda is lost if the user's flow still calls Google /
-                      Slack / etc directly. Only shown for HTTP-node hosts
-                      because Claude/Cursor don't have native integrations
-                      that bypass this. */}
+                  {/* Governance-plane warning — the whole point of routing
+                      through Stryda's check_action is lost if the flow skips
+                      it on some branches. Only shown for HTTP-node hosts
+                      because Claude/Cursor call MCP natively. */}
                   {agentKind !== 'claude_desktop' && agentKind !== 'cursor' && (
-                    <NativeNodeWarning host={agentKind} />
+                    <GovernancePlaneWarning host={agentKind} />
                   )}
 
                   <div className="flex items-center justify-end pt-2">
-                    <Button onClick={() => setStep('tools')}>
-                      Next: connect tools<ChevronRight size={14} className="ml-2" />
+                    <Button onClick={() => setStep('scopes')}>
+                      Next: define scopes<ChevronRight size={14} className="ml-2" />
                     </Button>
                   </div>
                 </CardContent>
@@ -662,109 +706,199 @@ export default function OnboardingPage() {
                 </p>
                 <p className="text-amber-600 dark:text-amber-400">
                   This path is for retrofits only. Stryda can't enforce policies on actions that never
-                  reach the MCP server — prefer the MCP flow above whenever possible.
+                  reach the governance plane — prefer the MCP flow above whenever possible.
                 </p>
               </div>
             </details>
           </div>
         )}
 
-        {step === 'tools' && (
+        {step === 'scopes' && (
           <Card>
             <CardHeader>
-              <CardTitle>Connect your tools</CardTitle>
+              <CardTitle>Define the scope for this agent</CardTitle>
               <CardDescription>
-                Grant Stryda OAuth access to the tools your agent should be able to use. Every call
-                still runs through your policies — these are just the adapters.
+                A scope is the set of action types this agent is allowed to take — read/write/send
+                rules, cost caps, and deny-lists. Every governance check is evaluated against the
+                selected scope.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {TOOL_PROVIDERS.map((p) => {
-                  const connected = connectedByProvider.has(p.id);
-                  return (
-                    <div key={p.id} className="flex items-center justify-between border border-border rounded-lg p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-md bg-muted/40">{p.icon}</div>
-                        <div>
-                          <div className="text-sm font-medium">{p.name}</div>
-                          <div className="text-xs text-muted-foreground">{p.desc}</div>
-                        </div>
+              {scopesLoading ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground text-sm">
+                  <Loader2 size={14} className="animate-spin mr-2" />Loading scopes…
+                </div>
+              ) : (
+                <>
+                  {scopes.length > 0 && (
+                    <div className="space-y-2 mb-4">
+                      <label className="text-xs font-medium text-muted-foreground">Pick an existing scope</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {scopes.map((s) => {
+                          const isSelected = selectedScopeId === s.id;
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setSelectedScopeId(s.id)}
+                              className={cn(
+                                'text-left border rounded-lg p-3 transition',
+                                isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground/40',
+                              )}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <Shield size={14} className={isSelected ? 'text-primary shrink-0' : 'text-muted-foreground shrink-0'} />
+                                  <span className="text-sm font-medium truncate">{s.name}</span>
+                                </div>
+                                {s.is_default && (
+                                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                                    default
+                                  </span>
+                                )}
+                              </div>
+                              {s.description && (
+                                <p className="text-[11px] text-muted-foreground leading-snug">{s.description}</p>
+                              )}
+                              <p className="text-[10px] text-muted-foreground mt-1">
+                                {s.rules.length} rule{s.rules.length === 1 ? '' : 's'}
+                              </p>
+                            </button>
+                          );
+                        })}
                       </div>
-                      {connected ? (
-                        <span className="text-xs text-green-600 font-medium flex items-center gap-1">
-                          <Check size={12} />Connected
-                        </span>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled={connectingProvider === p.id}
-                          onClick={() => handleConnectTool(p.id)}
-                        >
-                          {connectingProvider === p.id ? <Loader2 size={12} className="animate-spin mr-2" /> : null}
-                          Connect
-                        </Button>
-                      )}
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+
+                  <div className="rounded-lg border border-dashed border-border bg-muted/10 p-3 space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">Or create a new scope</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={newScopeName}
+                        onChange={(e) => setNewScopeName(e.target.value)}
+                        placeholder="e.g. Support agent scope"
+                        className="flex-1 px-3 py-2 bg-background border border-border rounded-md text-sm"
+                      />
+                      <Button onClick={handleCreateScope} disabled={creatingScope || !newScopeName.trim()}>
+                        {creatingScope ? <Loader2 size={14} className="animate-spin mr-2" /> : <Plus size={14} className="mr-2" />}
+                        Create scope
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Seeded with reads auto-approved, writes + sends requiring approval, and deletes denied.
+                      Customize it any time from Scopes.
+                    </p>
+                  </div>
+
+                  {selectedScope && selectedScope.rules.length > 0 && (
+                    <div className="mt-4 rounded-lg border border-border bg-background p-3">
+                      <p className="text-xs font-medium text-muted-foreground mb-2">Rules in "{selectedScope.name}"</p>
+                      <div className="space-y-1.5">
+                        {selectedScope.rules.map((r, i) => (
+                          <div key={`${r.action_type}-${i}`} className="flex items-center justify-between text-xs">
+                            <code className="font-mono text-foreground">{r.action_type}</code>
+                            <span className={cn(
+                              'text-[10px] font-medium px-2 py-0.5 rounded-full',
+                              r.permission === 'auto_approve' && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+                              r.permission === 'require_approval' && 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
+                              r.permission === 'deny' && 'bg-red-500/10 text-red-700 dark:text-red-400',
+                            )}>
+                              {r.permission.replace('_', ' ')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
 
               <div className="flex items-center justify-between mt-6">
                 <Button variant="ghost" onClick={() => setStep('agent')}>
                   <ArrowLeft size={14} className="mr-2" />Back
                 </Button>
-                <Button onClick={() => setStep('rules')}>
-                  Next: set rules<ChevronRight size={14} className="ml-2" />
+                <Button onClick={() => setStep('policies')} disabled={!selectedScopeId && scopes.length > 0}>
+                  Next: set policies<ChevronRight size={14} className="ml-2" />
                 </Button>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {step === 'rules' && (
+        {step === 'policies' && (
           <Card>
             <CardHeader>
-              <CardTitle>Set your rules</CardTitle>
+              <CardTitle>Activate your policies</CardTitle>
               <CardDescription>
-                Every tool call is evaluated against your authorization scope before it runs. This is
-                what Stryda will enforce — edit the defaults any time from Policies.
+                Policies run on top of scopes — global rules that apply to every governed action.
+                Stryda seeds a starter set in draft. Activate the ones you want enforced; leave the
+                rest disabled.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="divide-y divide-border">
-                {tools.map((t) => (
-                  <div key={t.name} className="py-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-mono">{t.name}</div>
-                        <div className="text-xs text-muted-foreground">{t.description}</div>
+              {policiesLoading ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground text-sm">
+                  <Loader2 size={14} className="animate-spin mr-2" />Loading policies…
+                </div>
+              ) : policies.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <FileText size={20} className="text-muted-foreground/60 mb-2" />
+                  <p className="text-sm text-muted-foreground">No policies seeded yet.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => navigate('/policies')}>
+                    Open Policies
+                  </Button>
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {policies.map((p) => {
+                    const isActive = p.status === 'active';
+                    const isToggling = togglingId === p.id;
+                    return (
+                      <div key={p.id} className="py-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium">{p.name}</span>
+                            <span className={cn(
+                              'text-[10px] font-medium px-1.5 py-0.5 rounded-full border',
+                              isActive
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
+                                : 'bg-muted text-muted-foreground border-border',
+                            )}>
+                              {isActive ? 'active' : p.status}
+                            </span>
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-muted/60 text-muted-foreground uppercase tracking-wider">
+                              {p.policy_type.replace('_', ' ')}
+                            </span>
+                          </div>
+                          {p.description && (
+                            <p className="text-xs text-muted-foreground mt-1">{p.description}</p>
+                          )}
+                          <p className="text-[11px] text-muted-foreground mt-1">
+                            Enforcement: <span className="font-medium text-foreground">{p.enforcement_action}</span>
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={isActive ? 'outline' : 'default'}
+                          disabled={isToggling}
+                          onClick={() => handleTogglePolicy(p)}
+                        >
+                          {isToggling ? <Loader2 size={12} className="animate-spin mr-1" /> : <Power size={12} className="mr-1" />}
+                          {isActive ? 'Deactivate' : 'Activate'}
+                        </Button>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className={cn(
-                          'text-[10px] font-medium px-2 py-0.5 rounded-full',
-                          t.risk === 'low' && 'bg-green-50 text-green-700',
-                          t.risk === 'medium' && 'bg-amber-50 text-amber-700',
-                          t.risk === 'high' && 'bg-red-50 text-red-700',
-                        )}>{t.risk} risk</span>
-                        {t.requires_approval && (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 flex items-center gap-1">
-                            <Shield size={10} />approval required
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="flex items-center justify-between mt-6">
-                <Button variant="ghost" onClick={() => setStep('tools')}>
+                <Button variant="ghost" onClick={() => setStep('scopes')}>
                   <ArrowLeft size={14} className="mr-2" />Back
                 </Button>
                 <div className="flex gap-2">
                   <Button variant="outline" onClick={() => navigate('/policies')}>
-                    Customize rules
+                    Customize policies
                   </Button>
                   <Button onClick={() => setStep('done')}>
                     Finish<Check size={14} className="ml-2" />
@@ -780,12 +914,12 @@ export default function OnboardingPage() {
             <Card>
               <CardHeader>
                 <CardTitle>You're set up</CardTitle>
-                <CardDescription>Your agent now has governed access through the Stryda MCP server.</CardDescription>
+                <CardDescription>Your agent now has a governed identity on Stryda.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">
-                  Open your dashboard to watch tool calls in real time. Every call — authorized, escalated,
-                  or denied — shows up in the audit log.
+                  Open your dashboard to watch governance checks in real time. Every action —
+                  authorized, escalated, or denied — is recorded in the accountability ledger.
                 </p>
                 <div className="flex gap-2">
                   <Button onClick={() => navigate('/dashboard')}>Go to dashboard</Button>
@@ -795,7 +929,11 @@ export default function OnboardingPage() {
             </Card>
 
             <div className="mt-4">
-              <CoverageCard host={agentKind} />
+              <CoverageCard
+                host={agentKind}
+                activeScopes={activeScopes}
+                activePolicies={activePolicies}
+              />
             </div>
           </>
         )}
@@ -884,7 +1022,7 @@ function SmokeTestBanner({
 /* ════════════════════════════════════════════════════════════════════════
    Host-aware paste-in snippet. Rendering a curl for Claude Desktop makes
    no sense; rendering a Claude Desktop JSON block for Gumloop is useless.
-   Each host gets a tailored block.
+   Each HTTP-node host gets the check_action pattern tailored to its UI.
    ════════════════════════════════════════════════════════════════════════ */
 
 interface HostSnippetProps {
@@ -916,16 +1054,41 @@ function HostSnippet({ host, serverUrl, token, configSnippets, onCopy, copied }:
     );
   }
 
-  // HTTP-node-style hosts all share the same wire shape: POST + bearer.
-  // Only the UI wrapper differs; we render the node fields the user will
-  // actually type into.
+  // HTTP-node-style hosts all speak the same governance-plane wire format:
+  // POST /api/governance/webhook/ingest with { agent_id, action_type,
+  // action_detail, cost_estimate }. Response is authorized|escalated|denied.
+  // This snippet shows the check_action pattern with a real call example.
+  //
+  // The host-specific steps differ only in *where* you paste these fields
+  // in that platform's UI — the wire contract is identical.
+  const checkActionUrl = serverUrl.replace(/\/mcp\/?$/, '') + '/api/governance/check';
+  // Fall back to webhook ingest endpoint if we can't derive a clean check URL.
+  const endpoint = checkActionUrl.includes('/api/governance/check')
+    ? serverUrl.replace(/\/mcp.*$/, '') + '/api/governance/webhook/ingest'
+    : serverUrl;
+
   const genericSteps = GENERIC_HTTP_STEPS[host as Exclude<AgentKind, 'claude_desktop' | 'cursor'>];
   const fieldsSnippet =
+    `# 1. Before the action runs, call Stryda to check it\n` +
     `Method: POST\n` +
-    `URL: ${serverUrl}\n` +
+    `URL: ${endpoint}\n` +
     `Header: Authorization: Bearer ${token}\n` +
     `Header: Content-Type: application/json\n` +
-    `Body: {"jsonrpc":"2.0","id":1,"method":"tools/list"}`;
+    `Body:\n` +
+    `{\n` +
+    `  "agent_id": "<your agent id>",\n` +
+    `  "action_type": "email_send",\n` +
+    `  "action_detail": {\n` +
+    `    "to": "lead@example.com",\n` +
+    `    "subject": "Follow-up",\n` +
+    `    "body": "Hi there…"\n` +
+    `  },\n` +
+    `  "cost_estimate": 0.02\n` +
+    `}\n\n` +
+    `# 2. Stryda responds with one of:\n` +
+    `#   { "result": "authorized", ... }  → proceed with the action\n` +
+    `#   { "result": "escalated", ... }   → wait for human approval\n` +
+    `#   { "result": "denied", ... }      → do not run the action`;
   return (
     <div className="space-y-2">
       <p className="text-xs font-medium text-muted-foreground">
@@ -935,7 +1098,8 @@ function HostSnippet({ host, serverUrl, token, configSnippets, onCopy, copied }:
         {genericSteps.map((s, i) => <li key={i}>{s}</li>)}
       </ol>
       <SnippetBlock
-        title="Node fields"
+        title="check_action call"
+        subtitle="Call this before every governed action. Only run the action if the response is authorized."
         body={fieldsSnippet}
         copyLabel="Snippet"
         onCopy={onCopy}
@@ -983,34 +1147,40 @@ const GENERIC_HTTP_STEPS: Record<
   string[]
 > = {
   zapier: [
-    'Add a "Webhooks by Zapier" → "Custom Request" action.',
+    'Add a "Webhooks by Zapier" → "Custom Request" action before the step that performs the action.',
     'Fill the fields below. In the Headers section, create one row per header.',
     'Leave Payload Type = JSON, Unflatten = no.',
+    'Add a Filter step right after: only continue if result equals "authorized".',
+    'If Zapier rejects the Authorization header, swap to header name "X-Stryda-Token" with just the token value (no "Bearer " prefix). Zapier strips Authorization on some accounts.',
   ],
   n8n: [
-    'Add an "HTTP Request" node.',
+    'Add an "HTTP Request" node before the node that performs the action.',
     'Set Method, URL, and Body. Under "Authentication" pick "Header Auth".',
     'Create a Header Auth credential with Name = Authorization, Value = the Bearer line below.',
+    'Add an IF node after: branch on {{ $json.result === "authorized" }} before running the action.',
   ],
   make: [
-    'Add the "HTTP — Make a Request" module.',
+    'Add the "HTTP — Make a Request" module before the action module.',
     'Fill the fields below. Add each Header row one at a time.',
-    'Parse Response = Yes so downstream modules can read the JSON.',
+    'Parse Response = Yes so downstream modules can read result.',
+    'Add a Router with a filter: only continue on the path where result = "authorized".',
   ],
   gumloop: [
-    'Add an "HTTP Request" node to your flow.',
+    'Add an "HTTP Request" node right before the governed action.',
     'Paste the URL and method. Under Headers, create a row per header line.',
     'Body type = JSON, paste the body below.',
+    'Add a Condition node: proceed only when response.result equals "authorized".',
   ],
   elevenlabs: [
     'In the Conversational AI agent settings, open the "Tools" panel.',
-    'Add a "Custom Tool" pointing at the URL below.',
+    'Add a "Custom Tool" named check_action pointing at the URL below.',
     'In the Headers section set Authorization: Bearer <token>.',
+    'Wrap every sensitive tool call so it only runs when check_action returns authorized.',
   ],
   custom: [
     'Point your MCP client at the server URL using Streamable HTTP transport.',
-    'Send the bearer on every request: Authorization: Bearer <token>.',
-    'Start with a tools/list call to confirm the server is reachable.',
+    'Before any governed action, POST to the check_action endpoint with the body below.',
+    'Branch on the response: run the action only when result is "authorized".',
   ],
 };
 
@@ -1032,17 +1202,17 @@ function ApprovalsCard({
     {
       id: 'none',
       title: 'None',
-      desc: 'Agent acts autonomously. All tool calls run without a human in the loop.',
+      desc: 'Agent acts autonomously. All action types are decided by scopes + policies only.',
     },
     {
       id: 'sensitive',
       title: 'Sensitive only',
-      desc: 'Email, Slack, calendar writes, payments, and contacts require a human approval.',
+      desc: 'Email, Slack, calendar writes, refunds, and CRM writes require a human approval.',
     },
     {
       id: 'all',
       title: 'All actions',
-      desc: 'Every single tool call waits for a human to approve before running.',
+      desc: 'Every governed action waits for a human to approve before running.',
     },
   ];
   return (
@@ -1118,58 +1288,203 @@ function BudgetInput({
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   Governance-coverage card. Tells the user which destinations are governed
-   through Stryda (i.e. the MCP tools that exist today) and which actions
-   they should NOT do through a native Zapier/Gumloop/Make node if they
-   want to stay under governance.
+   Governance-coverage card. Tells the user which action types are governed
+   for this agent (derived from the scope + active policies), so they see
+   exactly what's being enforced — not a list of proxied tools.
    ════════════════════════════════════════════════════════════════════════ */
 
-// Keep this in lockstep with backend/mcp/tools/*. Each row is a real
-// registered MCP tool and a human action label for the "do this, not that"
-// card. When you add a new tool on the backend, add a row here too.
-const GOVERNED_TOOLS: Array<{ tool: string; action: string; native_node: string }> = [
-  { tool: 'comms.send_email',           action: 'Send email (Gmail)',      native_node: 'Gmail / Send Email node' },
-  { tool: 'comms.send_slack_message',   action: 'Post Slack message',      native_node: 'Slack / Post Message node' },
-  { tool: 'comms.calendar.create_event',action: 'Create Google Calendar event', native_node: 'Google Calendar / Create Event node' },
-  { tool: 'payments.create_refund',     action: 'Issue Stripe refund',     native_node: 'Stripe / Create Refund node' },
-  { tool: 'crm.create_contact',         action: 'Create HubSpot contact',  native_node: 'HubSpot / Create Contact node' },
-];
+// Human labels for action_type strings we seed across scopes and policies.
+// When an unknown action_type shows up we fall back to the raw identifier.
+const ACTION_TYPE_LABELS: Record<string, string> = {
+  '*_read': 'All read actions',
+  '*_write': 'All write actions',
+  '*_send': 'All outbound sends',
+  'crm_read': 'CRM reads',
+  'crm_write': 'CRM writes',
+  'email_read': 'Email reads',
+  'email_send': 'Email sends',
+  'slack_post': 'Slack posts',
+  'calendar_write': 'Calendar writes',
+  'payment_refund': 'Payment refunds',
+  'api_call': 'Outbound API calls',
+  'delete_*': 'Delete actions',
+  '*': 'All actions',
+};
 
-function CoverageCard({ host }: { host: AgentKind }) {
+function actionTypeLabel(at: string): string {
+  return ACTION_TYPE_LABELS[at] ?? at;
+}
+
+function permissionLabel(perm: ScopeRule['permission']): { label: string; tone: string } {
+  switch (perm) {
+    case 'auto_approve': return { label: 'auto-approved', tone: 'text-emerald-600 dark:text-emerald-400' };
+    case 'require_approval': return { label: 'needs approval', tone: 'text-amber-600 dark:text-amber-400' };
+    case 'deny': return { label: 'denied', tone: 'text-red-600 dark:text-red-400' };
+  }
+}
+
+function CoverageCard({
+  host,
+  activeScopes,
+  activePolicies,
+}: {
+  host: AgentKind;
+  activeScopes: Scope[];
+  activePolicies: Policy[];
+}) {
+  const navigate = useNavigate();
   const isHttpHost = host !== 'claude_desktop' && host !== 'cursor';
+
+  // Flatten every rule across the selected scope(s) so the user sees the
+  // full set of action types this agent is governed against.
+  const governedActions = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: Array<{ action_type: string; permission: ScopeRule['permission'] }> = [];
+    for (const s of activeScopes) {
+      for (const r of s.rules) {
+        if (seen.has(r.action_type)) continue;
+        seen.add(r.action_type);
+        rows.push({ action_type: r.action_type, permission: r.permission });
+      }
+    }
+    return rows;
+  }, [activeScopes]);
+
   return (
     <Card className="border-emerald-500/30 bg-emerald-500/5">
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
-          <Shield size={16} className="text-emerald-600 dark:text-emerald-400" />
+          <ShieldCheck size={16} className="text-emerald-600 dark:text-emerald-400" />
           Governance coverage
         </CardTitle>
         <CardDescription>
-          Stryda only governs actions that go through the MCP server. Use these tool names instead of
-          native nodes so every call is audited and policy-checked.
+          What's actually enforced for this agent — action types from your scope, plus the
+          policies you activated. Every call the agent makes is checked against these.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-2">
-        <div className="divide-y divide-border/60">
-          {GOVERNED_TOOLS.map((t) => (
-            <div key={t.tool} className="flex items-center justify-between py-2 gap-3">
-              <div>
-                <div className="text-sm font-medium">{t.action}</div>
-                <div className="text-[11px] text-muted-foreground">
-                  Call <code className="font-mono text-foreground">{t.tool}</code>{' '}
-                  {isHttpHost && (
-                    <>— not the <span className="text-amber-600 dark:text-amber-400">{t.native_node}</span></>
-                  )}
-                </div>
-              </div>
-              <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+      <CardContent className="space-y-4">
+        {/* Governed action types */}
+        <div>
+          <p className="text-xs font-semibold text-foreground mb-2 uppercase tracking-wider">
+            Governed action types
+          </p>
+          {governedActions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No scope rules yet. The agent falls back to deny-by-default.
+            </p>
+          ) : (
+            <div className="divide-y divide-border/60">
+              {governedActions.map((a) => {
+                const pm = permissionLabel(a.permission);
+                return (
+                  <div key={a.action_type} className="flex items-center justify-between py-1.5 gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium">{actionTypeLabel(a.action_type)}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        <code className="font-mono">{a.action_type}</code>
+                      </div>
+                    </div>
+                    <span className={cn('text-[11px] font-medium shrink-0', pm.tone)}>
+                      {pm.label}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          )}
         </div>
+
+        {/* Active scopes */}
+        <div className="pt-2 border-t border-border/60">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-foreground uppercase tracking-wider">
+              Active scopes
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/scopes')}
+              className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-0.5"
+            >
+              Manage <ChevronRight size={10} />
+            </button>
+          </div>
+          {activeScopes.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No scope assigned.</p>
+          ) : (
+            <div className="space-y-1">
+              {activeScopes.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => navigate(`/scopes/${s.id}/edit`)}
+                  className="w-full flex items-center gap-2 text-xs text-left rounded-md px-2 py-1 -mx-2 hover:bg-accent/40 transition-colors"
+                >
+                  <Shield size={12} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="font-medium">{s.name}</span>
+                  {s.is_default && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                      default
+                    </span>
+                  )}
+                  <span className="text-muted-foreground">· {s.rules.length} rule{s.rules.length === 1 ? '' : 's'}</span>
+                  <ChevronRight size={10} className="ml-auto text-muted-foreground/50" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Active policies */}
+        <div className="pt-2 border-t border-border/60">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-foreground uppercase tracking-wider">
+              Active policies
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/policies')}
+              className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-0.5"
+            >
+              Manage <ChevronRight size={10} />
+            </button>
+          </div>
+          {activePolicies.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No policies activated.{' '}
+              <button
+                type="button"
+                onClick={() => navigate('/policies')}
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                Open the Policies page
+              </button>{' '}
+              to turn on the seeded set.
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {activePolicies.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => navigate('/policies')}
+                  className="w-full flex items-center gap-2 text-xs text-left rounded-md px-2 py-1 -mx-2 hover:bg-accent/40 transition-colors"
+                >
+                  <ShieldCheck size={12} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="font-medium">{p.name}</span>
+                  <span className="text-muted-foreground">
+                    · {p.policy_type.replace('_', ' ')} · {p.enforcement_action}
+                  </span>
+                  <ChevronRight size={10} className="ml-auto text-muted-foreground/50" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         {isHttpHost && (
           <p className="text-[11px] text-muted-foreground pt-2 border-t border-border/60">
-            If a flow needs an action Stryda doesn't cover yet, it will fall back to the native node —
-            which Stryda can't see. We're adding adapters; check the docs or ping support.
+            Stryda only governs actions that hit check_action before running. Any flow branch that
+            skips the check is outside the governance plane — keep every sensitive action gated.
           </p>
         )}
       </CardContent>
@@ -1178,13 +1493,12 @@ function CoverageCard({ host }: { host: AgentKind }) {
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   Inline native-node warning shown on the registration card. The point is
-   to hit the user with this message before they leave the page, because
-   the moment they drag a native Google Calendar node into their Gumloop
-   flow the governance story collapses.
+   Inline governance-plane warning shown on the registration card. Hits the
+   user with the core guardrail before they leave the page: every sensitive
+   action has to call check_action first, or it's invisible to Stryda.
    ════════════════════════════════════════════════════════════════════════ */
 
-function NativeNodeWarning({ host }: { host: AgentKind }) {
+function GovernancePlaneWarning({ host }: { host: AgentKind }) {
   const hostName = HOST_OPTIONS.find(h => h.id === host)?.name ?? host;
   return (
     <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
@@ -1192,16 +1506,17 @@ function NativeNodeWarning({ host }: { host: AgentKind }) {
         <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p className="font-medium text-amber-800 dark:text-amber-300">
-            Don't mix Stryda tools with {hostName}'s native nodes
+            Gate every sensitive action through check_action
           </p>
           <p className="text-muted-foreground">
-            Stryda only governs calls that route through the MCP server above. A native "Send Gmail"
-            or "Create Calendar Event" node inside {hostName} calls Google directly — Stryda never
-            sees it, and your policies don't apply.
+            Stryda only governs actions that call check_action before running. A bare "Send Gmail"
+            or "Create Calendar Event" node inside {hostName} hits Google directly — Stryda never
+            sees it, and your scope + policies don't apply.
           </p>
           <p className="text-muted-foreground">
-            For every destination you care about, replace the native node with an HTTP Request to the
-            MCP server using the matching <code className="font-mono">comms.*</code> / <code className="font-mono">payments.*</code> / <code className="font-mono">crm.*</code> tool.
+            For every governed action, add a check_action call first (with the right{' '}
+            <code className="font-mono">action_type</code>) and only proceed when the result is{' '}
+            <code className="font-mono">authorized</code>.
           </p>
         </div>
       </div>
