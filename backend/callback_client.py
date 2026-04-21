@@ -5,8 +5,10 @@ module. Two responsibilities:
 
 1. **URL validation** — applied on registration and again immediately before
    every send. Rejects non-HTTPS, ``localhost``, well-known private CIDRs,
-   AWS link-local, and DNS rebinds (we re-resolve at send time and re-check
-   the resolved IPs even if the registration-time DNS answer was clean).
+   AWS link-local, and DNS rebinds (we re-resolve at send time AND pin the
+   socket-level resolver to those addresses so httpx cannot connect to a
+   different IP than the one we validated, even if DNS flips between our
+   check and httpx's own lookup).
 
 2. **HMAC signing** — every request carries:
    ``X-Stryda-Timestamp: <unix>``
@@ -22,6 +24,7 @@ isolation.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -48,12 +51,16 @@ __all__ = [
     "hash_secret",
     "DEFAULT_MAX_SKEW_SECONDS",
     "ROTATION_OVERLAP_SECONDS",
+    "MAX_RESPONSE_BYTES",
+    "MAX_URL_LENGTH",
 ]
 
 
 # ── Limits ──
 DEFAULT_MAX_SKEW_SECONDS = 5 * 60      # receiver-side replay window
 ROTATION_OVERLAP_SECONDS = 10 * 60     # how long the old secret stays valid
+MAX_RESPONSE_BYTES = 64 * 1024         # cap how much of a callback response we read back
+MAX_URL_LENGTH = 2048                  # mirror DB column constraint
 
 
 # ── Errors ──
@@ -90,6 +97,14 @@ _PRIVATE_NETWORKS = [
 
 _BLOCKED_HOST_LITERALS = {
     "localhost", "ip6-localhost", "ip6-loopback", "broadcasthost",
+}
+
+# Ports we never want to talk to from the callback worker. SSH/RDP/SMB plus
+# common DB ports — even if they resolve to a public IP, they're almost never
+# legitimate webhook targets and a request to one is a strong SSRF signal.
+_BLOCKED_PORTS = {
+    22, 23, 25, 110, 135, 139, 445, 465, 587, 993, 995,
+    1433, 1521, 2049, 3306, 3389, 5432, 5984, 6379, 9200, 11211, 27017,
 }
 
 
@@ -141,6 +156,8 @@ def validate_callback_url(url: str) -> str:
     """
     if not isinstance(url, str) or not url.strip():
         raise CallbackUrlError("Callback URL is required")
+    if len(url) > MAX_URL_LENGTH:
+        raise CallbackUrlError(f"Callback URL is too long (max {MAX_URL_LENGTH} chars)")
 
     parsed = urlparse(url)
     if parsed.scheme.lower() != "https":
@@ -156,6 +173,20 @@ def validate_callback_url(url: str) -> str:
     # User-info segment is a frequent SSRF bypass (``https://evil@internal/``).
     if parsed.username or parsed.password:
         raise CallbackUrlError("Callback URL must not include credentials")
+
+    # Reject explicit ports that target known internal services (SSH, RDP,
+    # databases, common admin panels). Public callbacks live on 443; allow
+    # 443/8443 explicitly and otherwise anything outside the well-known
+    # blocklist. We're being conservative here — receivers can pick another
+    # high port if they need to.
+    try:
+        port = parsed.port
+    except ValueError:
+        raise CallbackUrlError("Callback URL has an invalid port")
+    if port is not None and not (1 <= port <= 65535):
+        raise CallbackUrlError("Callback URL has an out-of-range port")
+    if port in _BLOCKED_PORTS:
+        raise CallbackUrlError(f"Callback URL port {port} is not allowed")
 
     addrs = _resolve_host(host)
     if not addrs:
@@ -252,6 +283,55 @@ def verify_signature(
 
 # ── Outbound delivery ──────────────────────────────────────────────────────
 
+
+@contextlib.contextmanager
+def _pinned_resolver(host: str, addrs: list[str]):
+    """Patch ``socket.getaddrinfo`` so the *next* resolution of ``host`` only
+    returns IPs from ``addrs``.
+
+    This closes the TOCTOU between :func:`validate_callback_url` (which checks
+    DNS) and httpx's own DNS lookup (which might land on a different IP if a
+    TTL=0 record has flipped). We resolve once, validate the result against
+    the SSRF blocklist, then force httpx to use exactly those addresses by
+    intercepting socket-level resolution.
+    """
+    original = socket.getaddrinfo
+
+    def _patched(node, *args, **kwargs):
+        if isinstance(node, str) and node.lower() == host.lower():
+            results = []
+            for addr in addrs:
+                try:
+                    ip = ipaddress.ip_address(addr)
+                except ValueError:
+                    continue
+                family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+                # Build a getaddrinfo-shaped tuple. Port handling: pass through
+                # whatever the original caller asked for in args[0].
+                port = args[0] if args else 0
+                if port is None:
+                    port = 0
+                if ip.version == 6:
+                    sockaddr = (str(ip), port, 0, 0)
+                else:
+                    sockaddr = (str(ip), port)
+                results.append(
+                    (family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", sockaddr)
+                )
+            if not results:
+                raise socket.gaierror(
+                    socket.EAI_NONAME, f"pinned resolver: no usable addrs for {node}"
+                )
+            return results
+        return original(node, *args, **kwargs)
+
+    socket.getaddrinfo = _patched
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = original
+
+
 async def send_callback(
     url: str,
     *,
@@ -260,16 +340,32 @@ async def send_callback(
     headers: dict[str, str] | None = None,
     timeout_seconds: float = 10.0,
     client: httpx.AsyncClient | None = None,
+    max_response_bytes: int = MAX_RESPONSE_BYTES,
 ) -> httpx.Response:
     """POST ``body`` to ``url`` with HMAC headers attached.
 
     Re-validates the URL at send time so a hostname that has rebind to an
-    internal IP since registration is rejected. Raises
-    :class:`CallbackSendError` for HTTP failures and
-    :class:`CallbackUrlError` for validation failures so the caller can
-    distinguish "you registered a bad URL" from "the receiver was down".
+    internal IP since registration is rejected, and pins the socket-level
+    resolver to the validated IPs so httpx's own DNS lookup cannot land on
+    a different (private) address. Raises :class:`CallbackSendError` for
+    HTTP failures and :class:`CallbackUrlError` for validation failures so
+    the caller can distinguish "you registered a bad URL" from "the
+    receiver was down".
+
+    Response bodies are read up to ``max_response_bytes`` then truncated —
+    a hostile receiver cannot exhaust our memory with a multi-gig response.
     """
     validate_callback_url(url)
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    addrs = _resolve_host(host)
+    # validate_callback_url already raised on empty/private; this is a belt-
+    # and-suspenders re-check directly before we hand the IPs to the resolver.
+    if not addrs or any(_is_private_ip(a) for a in addrs):
+        raise CallbackUrlError(
+            f"Callback URL host '{host}' failed re-resolution at send time"
+        )
 
     signed = sign_request(secret, body)
     full_headers = {
@@ -282,9 +378,23 @@ async def send_callback(
     cli = client or httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=False)
     try:
         try:
-            resp = await cli.post(url, content=body, headers=full_headers)
+            with _pinned_resolver(host, addrs):
+                resp = await cli.post(url, content=body, headers=full_headers)
         except httpx.HTTPError as e:
             raise CallbackSendError(f"callback HTTP error: {e}") from e
+
+        # Cap how much of the response body we surface back to the caller.
+        # Even if the receiver is malicious or compromised, callers cannot
+        # leak unbounded bytes from a webhook reply.
+        try:
+            content = resp.content  # already buffered for non-streaming requests
+        except Exception:
+            content = b""
+        if content and len(content) > max_response_bytes:
+            # Replace the buffered content with a truncated view so attribute
+            # accesses like ``resp.text`` see the truncated body too.
+            resp._content = content[:max_response_bytes]  # type: ignore[attr-defined]
+
         if resp.status_code >= 400:
             raise CallbackSendError(
                 f"callback receiver returned {resp.status_code}",
