@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from auth import get_current_user_or_api_key as get_current_user
 from models import User, AgentDataLake
+from redaction import redact_payload
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,13 @@ async def list_data_lake(
     date_to: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    raw: bool = Query(
+        False,
+        description=(
+            "If True, return un-redacted payloads (PII may be present). "
+            "Default is False so the data-lake view is safe to share."
+        ),
+    ),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -62,10 +70,11 @@ async def list_data_lake(
     entries = result.scalars().all()
 
     return {
-        "items": [_entry_to_dict(e) for e in entries],
+        "items": [_entry_to_dict(e, redact=not raw) for e in entries],
         "total": total,
         "limit": limit,
         "offset": offset,
+        "redacted": not raw,
     }
 
 
@@ -130,6 +139,13 @@ async def data_lake_stats(
 @router.get("/{entry_id}")
 async def get_data_lake_entry(
     entry_id: str,
+    raw: bool = Query(
+        False,
+        description=(
+            "If True, return un-redacted payload (PII may be present). "
+            "Default is False so the entry view is safe to share."
+        ),
+    ),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -141,10 +157,25 @@ async def get_data_lake_entry(
     )).scalar_one_or_none()
     if not entry:
         raise HTTPException(status_code=404, detail="Entry not found")
-    return _entry_to_dict(entry)
+    return _entry_to_dict(entry, redact=not raw)
 
 
-def _entry_to_dict(e: AgentDataLake) -> dict:
+def _maybe_redact(value: dict, *, redact: bool) -> dict:
+    """Run the schema-less PII regex pack over a payload when redact=True.
+
+    The data lake captures arbitrary platform payloads (Zapier, Make, n8n,
+    ElevenLabs, …) that frequently contain customer email/phone/PAN. Returning
+    those raw to a logged-in API consumer is a PII leak even when the consumer
+    is the resource owner — they may be sharing the response in a screenshot,
+    proxying it to an LLM, etc. Default to redacted; expose `?raw=true` for
+    operators that explicitly need the unredacted bytes.
+    """
+    if not redact:
+        return value or {}
+    return redact_payload(value or {})
+
+
+def _entry_to_dict(e: AgentDataLake, *, redact: bool = True) -> dict:
     return {
         "id": e.id,
         "agent_id": e.agent_id,
@@ -161,9 +192,9 @@ def _entry_to_dict(e: AgentDataLake) -> dict:
         "step_number": e.step_number,
         "step_name": e.step_name,
         "action_type": e.action_type,
-        "input_data": e.input_data or {},
-        "output_data": e.output_data or {},
-        "error_data": e.error_data or {},
+        "input_data": _maybe_redact(e.input_data, redact=redact),
+        "output_data": _maybe_redact(e.output_data, redact=redact),
+        "error_data": _maybe_redact(e.error_data, redact=redact),
         "cost_usd": e.cost_usd,
         "tokens_in": e.tokens_in,
         "tokens_out": e.tokens_out,
@@ -172,8 +203,9 @@ def _entry_to_dict(e: AgentDataLake) -> dict:
         "governance_reason": e.governance_reason,
         "ledger_entry_id": e.ledger_entry_id,
         "scope_id": e.scope_id,
-        "raw_payload": e.raw_payload or {},
+        "raw_payload": _maybe_redact(e.raw_payload, redact=redact),
         "metadata": e.metadata_ or {},
         "data_hash": e.data_hash,
         "created_at": e.created_at.isoformat() if e.created_at else None,
+        "redacted": redact,
     }
