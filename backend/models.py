@@ -1636,8 +1636,14 @@ class PlatformConnection(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n, gumloop, elevenlabs
     status: Mapped[str] = mapped_column(String(20), default="connected")  # connected, disconnected, error
-    access_token: Mapped[str | None] = mapped_column(String(500), nullable=True)  # encrypted OAuth token
-    refresh_token: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Fernet-encrypted at rest. NEVER read directly — go through
+    # platform_connection_tokens.get_access_token / set_access_token so
+    # decrypt happens and legacy plaintext rows stay backward-compatible.
+    # Column names are historical (kept to avoid a schema migration);
+    # contents are ciphertext. Size is ~1.33x plaintext + ~100 bytes of
+    # Fernet overhead, so 1000 comfortably covers keys up to ~650 chars.
+    access_token: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    refresh_token: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # unique webhook URL
     webhook_secret: Mapped[str | None] = mapped_column(String(100), nullable=True)  # HMAC secret
     discovered_agents: Mapped[int] = mapped_column(Integer, default=0)
