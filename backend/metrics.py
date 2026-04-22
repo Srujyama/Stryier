@@ -103,6 +103,20 @@ active_users = Gauge(
     **_registry_kw,
 )
 
+# Audit retry-queue depth — refreshed on every /metrics scrape. A value
+# above ~100 for more than a few minutes is a signal that DB writes are
+# failing faster than the reconciler drains them.
+audit_retry_queue_depth = Gauge(
+    "stryda_audit_retry_queue_depth",
+    "Rows queued in the MCP audit retry file (pending DB replay).",
+    **_registry_kw,
+)
+audit_retry_queue_bytes = Gauge(
+    "stryda_audit_retry_queue_bytes",
+    "On-disk size of the MCP audit retry file.",
+    **_registry_kw,
+)
+
 
 # ── Path templating ──
 # Collapse anything that looks like an ID segment down to ``:id`` so Prometheus
@@ -188,6 +202,15 @@ class MetricsMiddleware(BaseHTTPMiddleware):
 
 
 async def metrics_endpoint() -> Response:
+    # Refresh file-backed gauges right before serialisation so a Prometheus
+    # scrape always reflects the current queue state instead of a cached
+    # value from the last tool call.
+    try:
+        from mcp.audit import retry_queue_depth, retry_queue_bytes
+        audit_retry_queue_depth.set(float(retry_queue_depth()))
+        audit_retry_queue_bytes.set(float(retry_queue_bytes()))
+    except Exception:
+        logger.debug("audit-queue gauge refresh failed", exc_info=True)
     payload = generate_latest(REGISTRY) if _HAS_PROMETHEUS else generate_latest()
     return Response(payload, media_type=CONTENT_TYPE_LATEST)
 

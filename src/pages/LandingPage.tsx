@@ -44,7 +44,7 @@ const GUARANTEES = [
     bullets: [
       'Argon2id bearer hashing — a DB dump yields no usable credential.',
       'Prefix-indexed lookup with rotation + per-user tool grants (allow / require_approval / deny).',
-      'Namespaced tools: comms.*, payments.*, crm.*, workflow.* — one registry.',
+      'Two tools, one contract: stryda.check_action (authorize) + stryda.record_outcome (attest).',
     ],
     code: 'backend/mcp_auth.py · backend/mcp_server.py · backend/mcp/pipeline.py',
   },

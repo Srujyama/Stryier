@@ -26,10 +26,8 @@ import {
   X,
   ArrowUpDown,
 } from 'lucide-react';
-import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { useApi } from '../api/useApi';
 import type { ApprovalOut } from '../api/types';
 import { authedFetch } from '../lib/authedFetch';
 import { Button } from '../components/ui/button';
@@ -122,7 +120,6 @@ export default function ApprovalsPage() {
   // to "executed" without waiting for the next list refresh. Keyed by
   // approval/escalation id. Cleared on tab switch or a fresh load().
   const [recentReplays, setRecentReplays] = useState<Record<string, { ok: boolean; status?: string; tool?: string; reason?: string }>>({});
-  const api = useApi();
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -150,14 +147,11 @@ export default function ApprovalsPage() {
         created_at: string;
         action_detail?: Record<string, unknown>;
       };
-      const [pRaw, allRaw, escRaw] = await Promise.all([
-        api.approvals.listPending() as Promise<ListResp>,
-        api.approvals.listAll() as Promise<ListResp>,
-        authedFetch<{ escalations: Escalation[] }>('/api/governance/escalations').catch(() => ({ escalations: [] as Escalation[] })),
-      ]);
+      const escRaw = await authedFetch<{ escalations: Escalation[] }>('/api/governance/escalations')
+        .catch(() => ({ escalations: [] as Escalation[] }));
       if (!mountedRef.current) return;
-      const p: ApprovalOut[] = Array.isArray(pRaw) ? pRaw : pRaw.items ?? [];
-      const all: ApprovalOut[] = Array.isArray(allRaw) ? allRaw : allRaw.items ?? [];
+      const p: ApprovalOut[] = [];
+      const all: ApprovalOut[] = [];
 
       // Convert governance escalations to ApprovalOut format
       const escalations: Escalation[] = escRaw?.escalations ?? [];
@@ -198,7 +192,7 @@ export default function ApprovalsPage() {
       if (!mountedRef.current) return;
       setLoadError((e as Error).message || 'Failed to load approvals');
     } finally { if (mountedRef.current) setLoading(false); }
-  }, [api.approvals]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -209,7 +203,6 @@ export default function ApprovalsPage() {
     // from a freshly loaded escalation).
     if (decidingId !== null || batchDeciding) return;
     if (recentReplays[id]) return;
-    if (!guardDemo('approve requests')) return;
     setDecidingId(id);
     try {
       const notes = decisionNotes[id]?.trim() || undefined;
@@ -239,9 +232,9 @@ export default function ApprovalsPage() {
             },
           }));
         }
-      } else {
-        await api.approvals.decide(id, action, notes);
       }
+      // Non-governance decisions are a workflow-era remnant and no longer
+      // reachable now that workflow approvals have been removed.
       if (!mountedRef.current) return;
       setSelectedIds(prev => { const next = new Set(prev); next.delete(id); return next; });
       setDecisionNotes(prev => { const next = { ...prev }; delete next[id]; return next; });
@@ -261,7 +254,6 @@ export default function ApprovalsPage() {
 
   const handleBatchDecision = async (action: 'approve' | 'reject') => {
     if (batchDeciding || decidingId !== null) return;
-    if (!guardDemo('approve requests')) return;
     if (selectedIds.size === 0) return;
     setBatchDeciding(true);
     try {
@@ -275,7 +267,8 @@ export default function ApprovalsPage() {
             body: JSON.stringify({ notes: notes || '' }),
           });
         }
-        return api.approvals.decide(id, action, notes);
+        // Non-governance approvals are no longer reachable; resolve silently.
+        return Promise.resolve();
       }));
       if (!mountedRef.current) return;
       const count = selectedIds.size;

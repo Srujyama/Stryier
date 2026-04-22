@@ -60,21 +60,23 @@ an aspiration.
 ```
 backend/
   mcp_server.py                # transport: Streamable HTTP + SSE, bearer auth, RPC dispatch
+  mcp_auth.py                  # Argon2id bearer tokens, prefix-indexed lookup
   mcp/
     __init__.py                # triggers tool registration
-    registry.py                # ToolDef dataclass, register(), definitions()
-    pipeline.py                # run(name, args, CallContext)
+    registry.py                # ToolDef dataclass, register(), all_tools()
+    pipeline.py                # run(name, args, CallContext) — THE enforcement core
     policy.py                  # thin wrapper over governance_engine.evaluate_action
-    audit.py                   # ToolCallRecord + persistence into AuditLog
+    audit.py                   # ToolCallRecord + durable audit (dedicated session
+                               #   + file-backed retry queue)
+    attestations.py            # Ed25519 JWT issuer + verifier
+    attestation_keys.py        # key management + rotation (active + previous)
     adapters/
-      base.py                  # Adapter protocol, AdapterError, AdapterResult
-      native.py                # slack / gmail / stripe / hubspot adapters
-      workflow.py              # zapier / n8n / make workflow-trigger adapters
+      base.py                  # Adapter protocol (currently: _NoopAdapter only —
+                               #   governance tools don't delegate to adapters)
     tools/
-      comms.py                 # comms.send_slack_message, comms.send_email
-      crm.py                   # crm.create_contact
-      payments.py              # payments.create_refund (requires_approval=True)
-      workflow.py              # workflow.zapier_action, workflow.n8n_trigger, workflow.make_scenario
+      governance.py            # stryda.check_action + stryda.record_outcome —
+                               #   the entire tool surface. Stryda decides and
+                               #   records; agents execute on their own hosts.
 
   routes_mcp_clients.py        # /api/mcp/clients — register / rotate / revoke / config
                                  # /api/mcp/tools  — public catalog preview for onboarding UI
