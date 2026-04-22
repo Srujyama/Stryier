@@ -389,3 +389,106 @@ requires rewriting those read paths and lands in a follow-up.
   endpoint + Prometheus gauge, and wire the existing
   `backend/scripts/reconcile_audit.py` into a documented op.
 - Require `STRYDA_REQUIRE_PROD_ENV=1` in `infra/ecs-task-definition.json`.
+
+---
+
+## Phase 5 — Backend hardening  (2026-04-21)
+
+### Added
+
+- **`backend/worker.py`** — dedicated entrypoint (`python -m worker`)
+  for background loops. Holds a **Postgres advisory lock** (or a
+  SQLite-mode file lock) so N replicas can be deployed without
+  double-firing ticks. Runs three loops:
+  1. escalation expiry (flip pending `Escalation` rows with
+     `expires_at < now` to `expired`)
+  2. token expiry warnings (unchanged)
+  3. audit retry drain — replays `backend/data/audit_retry.jsonl` via
+     the existing `backend/scripts/reconcile_audit.py` every 120s.
+  Invariants run on worker boot: `assert_tool_schemas_locked_down`
+  and `require_attestation_key` — so the worker tier enforces the
+  same contract as the API.
+
+- **`scripts/reconcile_audit.py::drain_once`** — thin async wrapper
+  over `reconcile()` so the worker loop and the admin endpoint can
+  both call a single canonical drainer.
+
+- **`backend/routes_admin.py`** — two new admin endpoints:
+  - `GET /api/admin/audit-queue` — depth + on-disk bytes + file path.
+  - `POST /api/admin/audit-queue/drain` — manual one-shot drain
+    (idempotent; same function the worker runs).
+
+- **`backend/metrics.py`** — two new Prometheus gauges:
+  - `stryda_audit_retry_queue_depth` — # envelopes waiting to be
+    replayed into the DB.
+  - `stryda_audit_retry_queue_bytes` — on-disk queue size.
+  Both are refreshed on every `/metrics` scrape via
+  `mcp.audit.retry_queue_depth()` / `retry_queue_bytes()`.
+
+- **`backend/mcp/audit.py`** — `retry_queue_depth()` and
+  `retry_queue_bytes()` public helpers that read the queue file
+  under the same lock the append path uses.
+
+### Changed
+
+- **`backend/main.py`** — API process no longer starts the
+  escalation-expiry or token-expiry loops by default. In production
+  the worker tier owns them. For dev convenience, setting
+  `STRYDA_RUN_BACKGROUND_LOOPS=1` revives the in-process loops so
+  `uvicorn main:app` alone still exercises everything.
+
+- **`infra/ecs-task-definition.json`** — added two environment
+  variables:
+  - `STRYDA_REQUIRE_PROD_ENV=1` — enforces `config.validate_config()`
+    boot-time checks (no silent fall-through when `JWT_SECRET` /
+    `ENCRYPTION_KEY` missing).
+  - `STRYDA_ROLE=api` — reserved for the API task; a sibling worker
+    task will set `STRYDA_ROLE=worker`.
+
+### Verification
+
+- `python -c "import main"` → boots; background loops OFF unless
+  `STRYDA_RUN_BACKGROUND_LOOPS=1`.
+- `python -c "import worker"` → imports clean; loops defined.
+- `GET /metrics` output now includes `stryda_audit_retry_queue_depth`
+  and `stryda_audit_retry_queue_bytes`.
+- `assert_tool_schemas_locked_down()` → PASS in both tiers.
+- Registered tools: `stryda.check_action`, `stryda.record_outcome`.
+
+### Deploy notes
+
+A second ECS service (`stryda-worker`) using the same image and a
+different container command is the intended pattern. The image does
+not need to change — `python -m worker` is already available. The
+task definition for the worker service is a clone of
+`ecs-task-definition.json` with:
+
+```json
+"environment": [
+  { "name": "STRYDA_ROLE", "value": "worker" },
+  { "name": "STRYDA_REQUIRE_PROD_ENV", "value": "1" }
+],
+"command": ["python", "-m", "worker"]
+```
+
+### Feature-gating centralisation (deferred)
+
+`backend/feature_gates.py` already exposes the right primitives
+(`check_feature`, `require_addon`, `check_semantic_search`,
+`check_audit_access`, `check_memory_limit`). Sweeping the 30+
+inlined `user.plan == "enterprise"` / `sub.features.get(...)` call
+sites across routers to use these helpers is mechanical and lands
+after Postgres cutover so we don't thrash the same files twice.
+
+### What Phase 6 targets
+
+- Split mega-pages (`CostControlPage` 2.2k LOC, `AuditPage` 74KB,
+  `SettingsPage` 65KB, `MemoryPage` 66KB) into per-tab modules with
+  local error boundaries.
+- Introduce TanStack Query as the shared data layer; migrate
+  `useState + useEffect + authedFetch` pages over.
+- Remove remaining `useApi()` consumers of `firestoreApi.ts` in
+  `SettingsPage`, `BillingPage`, `MemoryPage`, `CostControlPage`,
+  `RiskPage`, `RunExplorerPage`, then delete `firestoreApi.ts`.
+- Update product copy: remove "workflow", "chatbot", "agent-runtime"
+  language from surfaces that survive.

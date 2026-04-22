@@ -953,3 +953,40 @@ async def admin_global_search(
         })
 
     return {"results": results[:limit], "query": q}
+
+
+# ── MCP audit retry queue (admin read + drain) ─────────────────────────
+
+@router.get("/audit-queue")
+async def audit_queue_status(user: User = Depends(get_current_user)):
+    """Report the depth + on-disk size of the MCP audit retry queue.
+
+    Useful for incident response — if DB writes are failing, the queue
+    grows. Operators pair this with the ``stryda_audit_retry_queue_depth``
+    Prometheus gauge.
+    """
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    from mcp.audit import retry_queue_depth, retry_queue_bytes, RETRY_QUEUE_PATH
+    return {
+        "depth": retry_queue_depth(),
+        "bytes": retry_queue_bytes(),
+        "path": str(RETRY_QUEUE_PATH),
+    }
+
+
+@router.post("/audit-queue/drain")
+async def audit_queue_drain(user: User = Depends(get_current_user)):
+    """Manually drain the audit retry queue once. Idempotent.
+
+    The worker drains periodically on its own; this is for operators who
+    want to verify recovery after fixing a DB outage.
+    """
+    if not getattr(user, "is_admin", False):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    try:
+        from scripts.reconcile_audit import drain_once
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"drainer unavailable: {e}")
+    drained = await drain_once()
+    return {"drained": int(drained or 0)}

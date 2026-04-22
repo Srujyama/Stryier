@@ -198,22 +198,30 @@ async def lifespan(app: FastAPI):
     from mcp.attestation_keys import require_attestation_key
     require_attestation_key()
 
-    # Start background tasks. Phase 5 will extract these into a dedicated
-    # worker service; today they live in-process and every API replica would
-    # double-fire them, so in production we run a single replica.
-    expiry_task = asyncio.create_task(_escalation_expiry_loop())
-    token_warning_task = asyncio.create_task(_token_expiry_warning_loop())
-    logger.info("Started background tasks (escalation expiry + token expiry warnings)")
+    # Background loops are owned by the worker tier (backend/worker.py).
+    # When ``STRYDA_ROLE=worker`` is deployed as a separate container, the
+    # API process must NOT run these — that would double-fire ticks.
+    #
+    # For dev convenience, setting ``STRYDA_RUN_BACKGROUND_LOOPS=1`` brings
+    # them back in-process so a single ``uvicorn main:app`` still exercises
+    # escalation expiry without needing to run the worker separately.
+    run_background_loops = os.getenv("STRYDA_RUN_BACKGROUND_LOOPS") == "1"
+    tasks: list[asyncio.Task] = []
+    if run_background_loops:
+        tasks.append(asyncio.create_task(_escalation_expiry_loop()))
+        tasks.append(asyncio.create_task(_token_expiry_warning_loop()))
+        logger.info("API tier started background tasks (dev mode)")
 
     yield
 
-    for task in [expiry_task, token_warning_task]:
+    for task in tasks:
         task.cancel()
         try:
             await task
         except asyncio.CancelledError:
             pass
-    logger.info("Stopped background tasks")
+    if tasks:
+        logger.info("Stopped in-process background tasks")
 
 
 # /docs is reserved for the Astro docs site on docs.stryda.ai, and
