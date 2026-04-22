@@ -11,7 +11,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Search, ShieldCheck, AlertOctagon, Download } from 'lucide-react';
-import { authedFetch } from '../lib/authedFetch';
+import { auth } from '../lib/firebase';
 import { governance, qk, type LedgerEntry } from '../api/governance';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -54,12 +54,7 @@ export default function AuditPage() {
   const total = data?.total ?? entries.length;
 
   const verify = useMutation({
-    mutationFn: async () => {
-      return authedFetch<{ ok: boolean; checked: number; broken: number; detail?: string }>(
-        '/api/ledger/verify',
-        { method: 'POST' },
-      );
-    },
+    mutationFn: () => governance.verifyLedger(),
     onSuccess: (r) => {
       if (r.ok) {
         toast({ title: 'Chain verified', description: `${r.checked} rows, 0 broken`, variant: 'success' });
@@ -101,12 +96,33 @@ export default function AuditPage() {
                 {verify.isPending ? <AlertOctagon size={14} className="animate-pulse" /> : <ShieldCheck size={14} />}
                 {verify.isPending ? 'Verifying…' : 'Verify chain'}
               </button>
-              <a
-                href="/api/ledger/export"
+              <button
+                onClick={async () => {
+                  try {
+                    const token = await auth.currentUser?.getIdToken();
+                    const base = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+                    const res = await fetch(`${base}/api/governance/ledger/export?format=csv`, {
+                      method: 'POST',
+                      headers: token ? { Authorization: `Bearer ${token}` } : {},
+                    });
+                    if (!res.ok) throw new Error(`Export failed: ${res.status}`);
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'ledger_export.csv';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                  } catch (e) {
+                    toast({ title: 'Export failed', description: (e as Error).message, variant: 'destructive' });
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
               >
                 <Download size={14} /> Export
-              </a>
+              </button>
             </div>
           }
         />

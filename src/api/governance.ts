@@ -113,29 +113,32 @@ export const governance = {
     authedFetch<DashboardSummary>('/api/governance/dashboard'),
 
   // ── Ledger / audit ────────────────────────────────────────────────────────
-  listLedgerEntries: (params: {
+  // Backend: GET /api/governance/ledger/live?limit=N → {entries:[...]}
+  // No server-side pagination or filters — AuditPage filters client-side.
+  listLedgerEntries: async (params: {
     limit?: number;
-    offset?: number;
-    user_id?: string;
     action_type?: string;
   } = {}): Promise<{ entries: LedgerEntry[]; total: number }> => {
     const qs = new URLSearchParams();
     if (params.limit != null) qs.set('limit', String(params.limit));
-    if (params.offset != null) qs.set('offset', String(params.offset));
-    if (params.user_id) qs.set('user_id', params.user_id);
-    if (params.action_type) qs.set('action_type', params.action_type);
     const suffix = qs.toString() ? `?${qs}` : '';
-    return authedFetch<{ entries: LedgerEntry[]; total: number }>(
-      `/api/ledger/entries${suffix}`,
+    const r = await authedFetch<{ entries: LedgerEntry[] }>(
+      `/api/governance/ledger/live${suffix}`,
     );
+    let entries = r.entries ?? [];
+    if (params.action_type) {
+      entries = entries.filter((e) => e.action_type === params.action_type);
+    }
+    return { entries, total: entries.length };
   },
 
+  // Backend: GET /api/ledger/verify (chain verify for current user).
   verifyLedger: (): Promise<{
     ok: boolean;
     checked: number;
     broken: number;
     detail?: string;
-  }> => authedFetch('/api/ledger/verify', { method: 'POST' }),
+  }> => authedFetch('/api/ledger/verify'),
 
   // ── AI Registry ───────────────────────────────────────────────────────────
   listRegistryEntries: async (): Promise<AiRegistryEntry[]> => {
