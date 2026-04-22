@@ -33,18 +33,15 @@ export function useKeyboardShortcuts() {
 
         const routes: Record<string, string> = {
           d: '/dashboard',
+          i: '/ai-registry',
+          s: '/scopes',
           p: '/policies',
           a: '/approvals',
-          c: '/costs',
-          r: '/runs',
           l: '/audit',
-          m: '/memory',
-          s: '/settings',
-          i: '/ai-registry',
           o: '/compliance',
           k: '/risk',
-          e: '/data-explorer',
           n: '/register-agent',
+          b: '/billing',
         };
 
         if (routes[key]) {

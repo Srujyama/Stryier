@@ -10,22 +10,22 @@
  */
 
 export const hero = {
-  tag: 'Governance + execution control plane for AI agents',
+  tag: 'MCP-native control plane · two tools · one pipeline',
   headline: 'Every AI action,',
   headlineAccent: 'authorized and auditable.',
   sub:
-    'Stryda is the control plane that sits between your AI agents and the tools they call — schema-validating arguments, reserving budget under concurrency, redacting secrets at the audit boundary, and writing a tamper-evident record of every decision the runtime makes.',
-  primaryCta: { label: 'Start onboarding', href: '/onboarding' },
+    'Your agents call stryda.check_action to ask permission and stryda.record_outcome to report the result. Stryda decides, signs the decision with Ed25519, and hash-chains every row in a per-user ledger. Every call flows through one code path — there is no bypass.',
+  primaryCta: { label: 'Start for free', href: '/signup' },
   secondaryCta: { label: 'Read the architecture', href: '/architecture' },
   // Stats reflect guarantees that are actually implemented, not marketing
   // numbers. The backing code is cited per stat.
   stats: [
     // ledger_verify.py — per-user previous_hash chain, SHA-256, genesis = "0"*64.
     { n: 'Hash-chained', l: 'tamper-evident ledger', ref: 'ledger_verify.py' },
+    // mcp/attestations.py — EdDSA JWT issuer + JWKS at /api/.well-known/jwks.json.
+    { n: 'Ed25519-signed', l: 'offline-verifiable attestations', ref: 'mcp/attestations.py' },
     // idempotency.py + mcp/pipeline.py — idempotency key required on write tools.
     { n: 'Single-execution', l: 'guarantees under race', ref: 'idempotency.py' },
-    // callback_client.py — HTTPS-only, DNS re-resolved at send time, HMAC v1 signatures.
-    { n: 'HMAC-signed', l: 'SSRF-defended callbacks', ref: 'callback_client.py' },
     // budget_service.py — reserve / settle / release with BEGIN IMMEDIATE.
     { n: 'Reserve→settle', l: 'concurrency-safe budget', ref: 'budget_service.py' },
   ],

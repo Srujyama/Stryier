@@ -43,17 +43,15 @@ function lazyLoad(factory: () => Promise<{ default: React.ComponentType<Record<s
   );
 }
 
-// Lazy loaded — split into separate chunks
+// Lazy loaded — split into separate chunks.
+// The public landing (/, /features, /pricing, /how-it-works) is served by
+// the Astro marketing build under /marketing — NOT by this React SPA.
+// Only auth pages, the /verify certificate viewer, and protected app
+// routes live here.
 const AuthPage = lazyLoad(() => import('./components/auth/AuthPage'));
-const LandingPage = lazyLoad(() => import('./pages/LandingPage'));
-const FeaturesPage = lazyLoad(() => import('./pages/landing/FeaturesPage'));
-const HowItWorksPage = lazyLoad(() => import('./pages/landing/HowItWorksPage'));
-const PricingPage = lazyLoad(() => import('./pages/landing/PricingPage'));
-// ── Active pages ──
+
 const DashboardPage = lazyLoad(() => import('./pages/DashboardPage'));
 const ApprovalsPage = lazyLoad(() => import('./pages/ApprovalsPage'));
-const CostControlPage = lazyLoad(() => import('./pages/CostControlPage'));
-const MemoryPage = lazyLoad(() => import('./pages/MemoryPage'));
 const SettingsPage = lazyLoad(() => import('./pages/SettingsPage'));
 const AuditPage = lazyLoad(() => import('./pages/AuditPage'));
 const BillingPage = lazyLoad(() => import('./pages/BillingPage'));
@@ -65,9 +63,7 @@ const OnboardingPage = lazyLoad(() => import('./pages/OnboardingPage'));
 const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
 const ScopesPage = lazyLoad(() => import('./pages/ScopesPage'));
 const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
-const RunExplorerPage = lazyLoad(() => import('./pages/RunExplorerPage'));
 const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
-const DataExplorerPage = lazyLoad(() => import('./pages/DataExplorerPage'));
 const NotFoundPage = lazyLoad(() => import('./pages/NotFoundPage'));
 
 function Spinner() {
@@ -179,11 +175,9 @@ export default function App() {
       <AppInit>
         <Suspense fallback={<Spinner />}>
           <Routes>
-            {/* Public landing pages */}
-            <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
-            <Route path="/features" element={<PublicRoute><FeaturesPage /></PublicRoute>} />
-            <Route path="/how-it-works" element={<PublicRoute><HowItWorksPage /></PublicRoute>} />
-            <Route path="/pricing" element={<PublicRoute><PricingPage /></PublicRoute>} />
+            {/* Public auth + certificate viewer. The public landing, /features,
+                /pricing, etc. are served by the Astro marketing build — not
+                by this SPA. */}
             <Route path="/login" element={<PublicRoute><AuthPage variant="signin" /></PublicRoute>} />
             <Route path="/signup" element={<PublicRoute><AuthPage variant="signup" /></PublicRoute>} />
             <Route path="/verify" element={<VerifyPage />} />
@@ -193,8 +187,6 @@ export default function App() {
             <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="approvals" element={<ApprovalsPage />} />
-              <Route path="costs" element={<CostControlPage />} />
-              <Route path="memory" element={<MemoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="audit" element={<AuditPage />} />
               <Route path="billing" element={<BillingPage />} />
@@ -202,9 +194,8 @@ export default function App() {
               <Route path="compliance" element={<CompliancePage />} />
               <Route path="risk" element={<RiskPage />} />
               <Route path="ai-registry" element={<AiRegistryPage />} />
-              {/* Unified Register Agent flow — formerly /onboarding and /agents/new. */}
               <Route path="register-agent" element={<OnboardingPage />} />
-              {/* Legacy paths — permanent redirects to the unified flow. */}
+              {/* Legacy paths — permanent redirects. */}
               <Route path="onboarding" element={<Navigate to="/register-agent" replace />} />
               <Route path="agents/new" element={<Navigate to="/register-agent" replace />} />
               <Route path="connections/setup" element={<Navigate to="/register-agent" replace />} />
@@ -212,8 +203,6 @@ export default function App() {
               <Route path="scopes/new" element={<ScopeBuilderPage />} />
               <Route path="scopes/:id/edit" element={<ScopeBuilderPage />} />
               <Route path="agents/:id/governance" element={<AgentDetailPage />} />
-              <Route path="runs" element={<RunExplorerPage />} />
-              <Route path="data-explorer" element={<DataExplorerPage />} />
             </Route>
 
             {/* Legacy /docs/* on stryda.ai — redirect to docs.stryda.ai. */}
