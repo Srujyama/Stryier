@@ -579,3 +579,117 @@ module, and the canonical query-key registry.
 - Retire `deploy-aws.sh` (legacy EC2 path).
 - Fix stale file-map claims in `docs/mcp-architecture.md`.
 - Rewrite `README.md` for MCP-native positioning.
+
+---
+
+## Phase 7 — Final product alignment  (2026-04-21)
+
+### Renamed
+
+- `package.json`: `"name": "zapier"` → `"stryda"`.
+
+### Removed
+
+- Unused frontend deps: `@xyflow/react`, `@dagrejs/dagre`,
+  `@types/dagre`. Dropped the `@xyflow/react/dist/style.css` import
+  from `src/index.css`.
+- Legacy Firestore config: `firebase.json`, `.firebaserc`,
+  `firestore.rules`, `firestore.indexes.json`. Firestore was never
+  deployed — Firebase is used only as an ID-token issuer, and that
+  still works through the client SDK.
+- Legacy EC2 deploy script: `deploy-aws.sh`. ECS Fargate
+  (`infra/ecs-task-definition.json`) is the sole deployment path.
+- Obsolete test: `backend/tests/test_cron_idempotence.py` (cron
+  scheduler was removed in Phase 2; croniter is no longer imported
+  by any production code).
+
+### Docs
+
+- `docs/mcp-architecture.md` — fixed the stale "File map" section
+  that claimed `adapters/native.py`, `adapters/workflow.py`,
+  `tools/comms.py`, `tools/payments.py`, `tools/crm.py`,
+  `tools/workflow.py` existed. None of those files are in the
+  tree; the real surface is `adapters/base.py` + `tools/governance.py`.
+- `README.md` — replaced the stock Vite React template README with
+  a real product README: architecture at a glance, the two-tool
+  contract, ingress paths, repo layout, local dev, hard contracts.
+
+### Final verification
+
+- `npx tsc -p tsconfig.app.json --noEmit` → 0 errors.
+- `npx vite build` → ✓ built in 3.46s. `index-*.js` is 408KB
+  (128KB gzip) — identical to Phase 6 (@xyflow removal doesn't
+  change the compressed main chunk because the CSS import was the
+  only consumer and it was already excluded from the TS build).
+- `python -c "import main; import worker"` → both tiers boot.
+- `assert_tool_schemas_locked_down()` → PASS.
+- Registered MCP tools (unchanged across all 7 phases):
+  `stryda.check_action`, `stryda.record_outcome`.
+
+---
+
+## Cumulative summary after Phase 7
+
+### Invariants that hold
+
+- **Single enforcement path.** `mcp/pipeline.run` is the only caller
+  of `adapter.execute()`. Every HTTP ingress
+  (`/api/mcp`, `/api/governance/webhook/ingest`,
+  `/api/v1/check-action`, `/api/v1/record-outcome`) routes through
+  it. `governance_engine.evaluate_action` has exactly one production
+  caller: `backend/mcp/policy.py`.
+- **Schema lockdown.** Every registered MCP tool input schema has
+  `additionalProperties: false`. Verified on every boot.
+- **Durable audit.** `mcp/audit.record()` uses a dedicated
+  AsyncSession so caller rollback cannot erase; failures spill to a
+  bounded JSONL queue; the worker drains it every 120s; Prometheus
+  gauges expose queue depth + bytes.
+- **Hash-chained ledger.** Every decision writes an
+  `AccountabilityLedger` row with `previous_hash` + `integrity_hash`.
+- **Ed25519 attestations** on every `check_action` response, with
+  JWKS at `/api/.well-known/jwks.json`. Dev seed refused in
+  production via `require_attestation_key()`.
+- **Argon2id bearer tokens** for MCP clients, prefix-indexed lookup,
+  never stored plaintext.
+- **Single onboarding surface.** `/register-agent` — all legacy
+  routes redirect there.
+- **Alembic-managed schema.** Boot `ALTER TABLE` loop is gone; all
+  evolution lives in `backend/alembic/versions/`.
+- **Worker tier.** Background loops (escalation expiry, token
+  warning, audit-retry drain) run in a separate process under a
+  Postgres advisory lock, so API replicas scale horizontally.
+- **Production env validation.** `STRYDA_REQUIRE_PROD_ENV=1` is set
+  in the ECS task definition, so missing secrets fail the boot
+  instead of silently degrading.
+
+### LOC + surface removed across all phases
+
+| Area | LOC |
+|---|---|
+| Frontend dead pages (21 files) | ~22,000 |
+| `src/components/workflow/` (8 files) | ~2,905 |
+| Demo scaffolding | ~1,200 |
+| `backend/engine.py` + `backend/agent_engine.py` | 3,726 |
+| 5 deleted legacy routers | ~2,400 |
+| `backend/seed.py`, obsolete tests | ~1,000 |
+| `backend/database.py` ALTER-TABLE block | ~320 |
+| `backend/main.py` cron + approval loops | ~120 |
+| `IntegrationSnippets.tsx`, cron tests, legacy config | ~300 |
+| **Total removed from source** | **~34,000 LOC** |
+
+### What's next (out of scope for this rebuild window)
+
+- Mega-page splits (`CostControlPage`, `AuditPage`, `SettingsPage`,
+  `MemoryPage`) into per-tab modules.
+- Migrate the 6 remaining `useApi()` consumers off `firestoreApi.ts`
+  onto `governance.*` + `useQuery`, then delete `firestoreApi.ts`.
+- Drop the ghost-schema ORM models whose tables stayed empty after
+  Phase 2 (Workflow / Agent / Chatbot / Table / Form / AuditReport /
+  NotificationChannel / NotificationRule / Deployment / Booking)
+  once dashboard/budget/registry read paths are reworked to exclude
+  them.
+- Full `alembic revision --autogenerate` baseline against Postgres
+  to capture the complete DDL (the current baseline is a no-op anchor).
+- Partitioning `accountability_ledger` by month + S3 Glacier archive
+  for rows past the retention window.
+- Per-feature `ErrorBoundary` wrappers inside `AppLayout`.
