@@ -227,3 +227,67 @@ Cumulative LOC removed across Phases 1–2: **~33,300**.
 - `Workflow` and `WorkflowRun` rows in the existing `stryda.db` dev DB are now orphaned (no code reads them). They remain until Phase 4 schema cleanup. Not a runtime hazard — just dead schema.
 - `routes_escalations.py` resume-after-approval logic replays via `mcp/pipeline.run` using `idempotency.mark_resuming`; unaffected by `engine.py` deletion (confirmed by grep — no `execute_workflow` references remain).
 - No customer-facing API was touched beyond removing legacy `/api/v1/workflows/*`, `/api/v1/agents/*`, `/api/workflows`, `/api/agents` routes. If any external Zap is still hitting those, it will now 404 — that is the intent, per "clarity over backward compatibility".
+
+---
+
+## Phase 3 — Unify ingestion through the MCP pipeline  (2026-04-21)
+
+### Problem
+
+Three HTTP routes were calling `governance_engine.evaluate_action` directly,
+bypassing `mcp/pipeline.run` — which undermines the "every decision flows
+through one path" guarantee:
+
+1. `POST /api/governance/webhook/ingest` (`routes_webhook_governance.py`)
+2. `POST /api/v1/check-action` (`routes_sdk.py`)
+3. `POST /api/v1/record-outcome` (`routes_sdk.py`)
+
+All three had to translate into `stryda.check_action` / `stryda.record_outcome`
+tool calls.
+
+### Edits
+
+- **`backend/routes_webhook_governance.py`** — rewrote the `ingest_action`
+  handler to synthesise a `stryda.check_action` tool call and run it
+  through `mcp_pipeline.run`. HMAC signature verification, per-user
+  rate limits, the local 5-minute idempotency reply cache, and the
+  platform detection header logic are all preserved. Removed the
+  `from governance_engine import evaluate_action` import. Updated
+  module docstring to explain the routing invariant.
+
+- **`backend/routes_sdk.py`** — rewrote `check_action` and
+  `record_outcome` to go through `mcp_pipeline.run` for
+  `stryda.check_action` / `stryda.record_outcome`. The SDK response shape
+  is preserved (the JS SDK at `packages/stryda-sdk-js/` still works
+  unchanged). `record_outcome` still returns a separate outer attestation
+  for offline verification, but the canonical ledger/audit writes now
+  come from the pipeline.
+
+### Invariant now holding
+
+```
+$ grep -rn "governance_engine.evaluate_action\|from governance_engine import evaluate_action" \
+    backend/ --include="*.py" | grep -v __pycache__ | grep -v venv \
+    | grep -v "mcp/policy.py" | grep -v "governance_engine.py"
+→ only docstring mentions remain
+```
+
+`backend/mcp/policy.py` is the single production caller of
+`governance_engine.evaluate_action`. Every HTTP route that wants a
+governance decision now has to go through the pipeline.
+
+### Verification
+
+- `python -c "import main; from mcp.pipeline import assert_tool_schemas_locked_down; assert_tool_schemas_locked_down()"` → PASS.
+- `grep -rn "adapter\.execute\b" backend/ --include="*.py"` outside pipeline → only test harnesses + the defensive raise in `_NoopAdapter`. No production callers.
+- `tsc -p tsconfig.app.json --noEmit` → 0 errors.
+- Registered tools unchanged: `stryda.check_action`, `stryda.record_outcome`.
+
+### What Phase 4 targets
+
+- Move off SQLite + boot-time ALTER TABLE.
+- Introduce Alembic migrations.
+- Drop the legacy schema (`Workflow`, `WorkflowRun`, `Template`, `Approval`,
+  `WebhookEndpoint`, `Chatbot*`, `Form*`, `Table*`, `Agent` legacy cols)
+  from `models.py`.
+- Partition `AccountabilityLedger` monthly in Postgres.
