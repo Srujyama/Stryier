@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 /* ═══════════════════════════════════════════════════════════════
-   Stryda Design System
-   
-   Light mode: Warm stone palette. Cream backgrounds, espresso text.
-   Dark mode:  Deep warm charcoal. Not cold gray — warm black.
-   
-   Inspired by: editorial print design, luxury fashion houses.
-   Rule: typography and whitespace do the work. Color is an accent.
+   Stryda Design System — Governance Control Plane
+
+   Dark-first. Terminal / instrument aesthetic. Mono-for-structure.
+   Serif page titles. Color restraint: neutrals + decision status
+   (allow green, deny red, escalate amber).
+
+   Rule: every surface reflects what the backend actually does.
    ═══════════════════════════════════════════════════════════════ */
 
 @theme {
@@ -371,4 +371,277 @@ html { scroll-behavior: smooth; }
 .landing-root ::selection {
   background: var(--lp-selection-bg);
   color: var(--lp-selection-color);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Governance Control-Plane Primitives
+   Used by every app page post-UI-rebuild.
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-mono: 'JetBrains Mono', 'DM Mono', ui-monospace, SFMono-Regular,
+               Menlo, Monaco, Consolas, monospace;
+
+  /* Decision colors — single source of truth. */
+  --decision-allow: #059669;
+  --decision-allow-bg: rgba(5, 150, 105, 0.08);
+  --decision-allow-border: rgba(5, 150, 105, 0.25);
+  --decision-deny: #DC2626;
+  --decision-deny-bg: rgba(220, 38, 38, 0.08);
+  --decision-deny-border: rgba(220, 38, 38, 0.25);
+  --decision-escalate: #D97706;
+  --decision-escalate-bg: rgba(217, 119, 6, 0.08);
+  --decision-escalate-border: rgba(217, 119, 6, 0.25);
+  --decision-neutral: #6B7280;
+  --decision-neutral-bg: rgba(107, 114, 128, 0.08);
+  --decision-neutral-border: rgba(107, 114, 128, 0.25);
+}
+
+.dark {
+  --decision-allow: #34D399;
+  --decision-allow-bg: rgba(52, 211, 153, 0.12);
+  --decision-allow-border: rgba(52, 211, 153, 0.3);
+  --decision-deny: #F87171;
+  --decision-deny-bg: rgba(248, 113, 113, 0.12);
+  --decision-deny-border: rgba(248, 113, 113, 0.3);
+  --decision-escalate: #FBBF24;
+  --decision-escalate-bg: rgba(251, 191, 36, 0.12);
+  --decision-escalate-border: rgba(251, 191, 36, 0.3);
+  --decision-neutral: #9CA3AF;
+  --decision-neutral-bg: rgba(156, 163, 175, 0.12);
+  --decision-neutral-border: rgba(156, 163, 175, 0.3);
+}
+
+/* Page title — serif, heavy tracking-in. Paired with a mono eyebrow. */
+.page-title {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  font-size: 2.25rem;
+}
+@media (min-width: 768px) {
+  .page-title { font-size: 2.75rem; }
+}
+
+.page-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+  font-weight: 500;
+}
+
+.page-subtitle {
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  max-width: 60ch;
+}
+
+/* Decision pill — used everywhere a check_action result is rendered. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  font-weight: 500;
+  border: 1px solid transparent;
+  text-transform: lowercase;
+}
+.pill-allow {
+  color: var(--decision-allow);
+  background: var(--decision-allow-bg);
+  border-color: var(--decision-allow-border);
+}
+.pill-deny {
+  color: var(--decision-deny);
+  background: var(--decision-deny-bg);
+  border-color: var(--decision-deny-border);
+}
+.pill-escalate {
+  color: var(--decision-escalate);
+  background: var(--decision-escalate-bg);
+  border-color: var(--decision-escalate-border);
+}
+.pill-neutral {
+  color: var(--decision-neutral);
+  background: var(--decision-neutral-bg);
+  border-color: var(--decision-neutral-border);
+}
+
+/* Mono chip — for JTIs, hashes, tool names, action types */
+.chip-mono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 4px;
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+  border: 1px solid var(--color-border);
+  font-weight: 400;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* Panel — governance-grade card. No shadow, border only. */
+.panel {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.panel-header {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.panel-body {
+  padding: 1.25rem;
+}
+.panel-muted {
+  background: var(--color-muted);
+}
+
+/* Data table — dense, mono numeric columns. */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.data-table thead th {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+  text-align: left;
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-muted);
+}
+.data-table tbody td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+.data-table tbody tr:last-child td { border-bottom: 0; }
+.data-table tbody tr:hover td { background: var(--color-muted); }
+.data-table .num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Keyboard hint */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  padding: 0 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+  background: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  line-height: 1.25rem;
+}
+
+/* Live pulse — next to "live" indicator on decision feed */
+@keyframes livePulse {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.4); opacity: 0.4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--decision-allow);
+  display: inline-block;
+  position: relative;
+}
+.live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--decision-allow);
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+
+/* Section label — used above groups of stats */
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+  font-weight: 500;
+  margin-bottom: 0.75rem;
+}
+
+/* Stat — big number + label */
+.stat-value {
+  font-family: var(--font-serif);
+  font-size: 2.25rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+  font-weight: 500;
+  margin-top: 0.375rem;
+}
+.stat-delta {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--color-muted-foreground);
+  margin-top: 0.25rem;
+}
+.stat-delta.up { color: var(--decision-allow); }
+.stat-delta.down { color: var(--decision-deny); }
+
+/* Code block — JSON payloads, attestation claims */
+.code-block {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  padding: 0.875rem 1rem;
+  background: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: auto;
+  color: var(--color-foreground);
+  white-space: pre;
+}
+
+/* Copy button overlay */
+.copy-overlay {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
 }

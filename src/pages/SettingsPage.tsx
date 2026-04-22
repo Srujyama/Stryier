@@ -919,8 +919,11 @@ export default function SettingsPage() {
 
       {/* Header */}
       <div className="mb-10">
-        <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your account, API keys, team, and security</p>
+        <div className="page-eyebrow mb-2">Account</div>
+        <h1 className="page-title">Settings</h1>
+        <p className="page-subtitle mt-3">
+          Profile, API keys, team members, and security. Changes take effect immediately.
+        </p>
       </div>
 
       {/* Tabs */}

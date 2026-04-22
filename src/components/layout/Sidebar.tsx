@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, GitBranch, Shield, DollarSign, BookTemplate,
-  LogOut, ExternalLink, Database, Settings, ChevronsLeft, ChevronsRight,
-  MoreHorizontal, HelpCircle, Sun, Moon, MessageSquare, Table2, FileText, ClipboardList, CreditCard, ArrowLeftRight,
-  Users, BookOpen, BarChart3, Mail, Calendar, Store, Globe, ChevronDown,
-  ShieldCheck, AlertTriangle, FileSearch, Activity, Layers, ScrollText, Search, Sparkles,
+  LayoutDashboard, Shield, Boxes, ChevronsLeft, ChevronsRight,
+  LogOut, Settings, MoreHorizontal, HelpCircle, Sun, Moon,
+  ClipboardList, CreditCard, BookOpen, Users, Zap,
+  ShieldCheck, AlertTriangle, ScrollText, Search, Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { LogoIcon } from '../common/Logo';
@@ -38,42 +38,38 @@ interface SectionDef {
 
 const sections: SectionDef[] = [
   {
+    key: 'overview',
+    label: 'Overview',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    ],
+  },
+  {
     key: 'govern',
     label: 'Govern',
     items: [
-      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-      { to: '/ai-registry', icon: Layers, label: 'AI Registry' },
+      { to: '/ai-registry', icon: Boxes, label: 'Agents' },
       { to: '/scopes', icon: Shield, label: 'Scopes' },
       { to: '/policies', icon: ScrollText, label: 'Policies' },
       { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
+    ],
+  },
+  {
+    key: 'observe',
+    label: 'Observe',
+    items: [
+      { to: '/audit', icon: BookOpen, label: 'Decisions' },
       { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
       { to: '/risk', icon: AlertTriangle, label: 'Risk' },
-    ],
-  },
-  {
-    key: 'data',
-    label: 'Data',
-    items: [
-      { to: '/runs', icon: Activity, label: 'Run Explorer' },
-      { to: '/audit', icon: BookOpen, label: 'Audit Ledger' },
-      { to: '/data-explorer', icon: Database, label: 'Data Explorer' },
-      { to: '/costs', icon: DollarSign, label: 'Costs' },
-      { to: '/memory', icon: FileSearch, label: 'Memory' },
-    ],
-  },
-  {
-    key: 'connect',
-    label: 'Connect',
-    items: [
-      { to: '/register-agent', icon: Sparkles, label: 'Register Agent' },
     ],
   },
   {
     key: 'settings',
     label: 'Settings',
     items: [
-      { to: '/settings', icon: Settings, label: 'Settings' },
+      { to: '/register-agent', icon: Sparkles, label: 'MCP clients' },
       { to: '/billing', icon: CreditCard, label: 'Billing' },
+      { to: '/settings', icon: Settings, label: 'Account' },
     ],
   },
 ];
@@ -307,7 +303,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}>
           <LogoIcon size={collapsed ? 22 : 24} />
           {!collapsed && (
-            <p className="text-sm font-semibold text-foreground truncate tracking-tight">Stryda</p>
+            <p className="text-[15px] font-medium text-foreground truncate tracking-tight" style={{ fontFamily: 'var(--font-serif)' }}>Stryda</p>
           )}
         </div>
 
