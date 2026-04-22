@@ -1,26 +1,15 @@
 ---
 import Logo from './Logo.astro';
 
-const platformGroup = [
-  { href: '/product', label: 'Product overview', d: 'Anatomy of one tool call.' },
-  { href: '/architecture', label: 'Architecture', d: 'How the control plane is wired.' },
-  { href: '/security', label: 'Security', d: 'Posture, primitives, and threat map.' },
-  { href: '/governance', label: 'Governance', d: 'The hash-chained audit ledger.' },
-  { href: '/integrations', label: 'Integrations', d: 'MCP clients and tool namespaces.' },
-];
-const companyGroup = [
-  { href: '/principles', label: 'Principles', d: 'How we decide what ships.' },
-  { href: '/trust', label: 'Trust', d: 'What we store, what we redact, what we promise.' },
-  { href: '/agencies', label: 'For agencies', d: 'Multi-client governance posture.' },
-];
+// Simplified nav — only pages that exist post-cleanup.
 const directLinks = [
+  { href: '/architecture', label: 'Architecture' },
+  { href: '/integrations', label: 'Integrations' },
   { href: '/pricing', label: 'Pricing' },
   { href: 'https://docs.stryda.ai', label: 'Docs' },
 ];
 
 const path = Astro.url.pathname;
-const platformActive = platformGroup.some((l) => l.href === path) || path === '/architecture';
-const companyActive = companyGroup.some((l) => l.href === path);
 ---
 
 <nav class="nav" aria-label="Main navigation">
@@ -32,48 +21,6 @@ const companyActive = companyGroup.some((l) => l.href === path);
     </a>
 
     <div class="nav-links">
-      <details class:list={['nav-mega', { 'nav-link-active': platformActive }]}>
-        <summary class="nav-link">
-          Platform
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-          </svg>
-        </summary>
-        <div class="nav-mega-panel">
-          <ul class="nav-mega-list">
-            {platformGroup.map((l) => (
-              <li>
-                <a href={l.href} class="nav-mega-link">
-                  <span class="nav-mega-t">{l.label}</span>
-                  <span class="nav-mega-d">{l.d}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </details>
-
-      <details class:list={['nav-mega', { 'nav-link-active': companyActive }]}>
-        <summary class="nav-link">
-          Company
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-          </svg>
-        </summary>
-        <div class="nav-mega-panel nav-mega-panel-narrow">
-          <ul class="nav-mega-list">
-            {companyGroup.map((l) => (
-              <li>
-                <a href={l.href} class="nav-mega-link">
-                  <span class="nav-mega-t">{l.label}</span>
-                  <span class="nav-mega-d">{l.d}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </details>
-
       {directLinks.map((l) => (
         <a
           href={l.href}
@@ -86,8 +33,8 @@ const companyActive = companyGroup.some((l) => l.href === path);
     </div>
 
     <div class="nav-cta">
-      <a href="/login" class="nav-signin">Sign In</a>
-      <a href="/onboarding" class="nav-signup">Start free</a>
+      <a href="/login" class="nav-signin">Sign in</a>
+      <a href="/signup" class="nav-signup">Start free</a>
     </div>
 
     <button class="nav-burger" aria-label="Open menu" aria-expanded="false" data-nav-burger>
@@ -96,20 +43,11 @@ const companyActive = companyGroup.some((l) => l.href === path);
   </div>
 
   <div class="nav-mobile" data-nav-mobile hidden>
-    <p class="nav-mobile-h">Platform</p>
-    {platformGroup.map((l) => (
-      <a href={l.href} class="nav-mobile-link">{l.label}</a>
-    ))}
-    <p class="nav-mobile-h">Company</p>
-    {companyGroup.map((l) => (
-      <a href={l.href} class="nav-mobile-link">{l.label}</a>
-    ))}
-    <p class="nav-mobile-h">More</p>
     {directLinks.map((l) => (
       <a href={l.href} class="nav-mobile-link">{l.label}</a>
     ))}
     <a href="/login" class="nav-mobile-link">Sign in</a>
-    <a href="/onboarding" class="nav-mobile-cta">Start free</a>
+    <a href="/signup" class="nav-mobile-cta">Start free</a>
   </div>
 </nav>
 <div class="nav-spacer"></div>

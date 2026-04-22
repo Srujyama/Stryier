@@ -27,10 +27,6 @@ const BREADCRUMB_MAP: Record<string, { label: string; parent?: string }> = {
   '/register-agent': { label: 'MCP clients' },
   '/settings': { label: 'Account' },
   '/billing': { label: 'Billing' },
-  '/costs': { label: 'Costs' },
-  '/memory': { label: 'Memory' },
-  '/runs': { label: 'Runs' },
-  '/data-explorer': { label: 'Data' },
 };
 
 function Breadcrumbs() {

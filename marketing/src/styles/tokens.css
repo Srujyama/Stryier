@@ -54,17 +54,18 @@
   --lp-cyan-soft: rgba(6, 182, 212, 0.08);
   --lp-cyan-border: rgba(6, 182, 212, 0.3);
 
-  --lp-amber: #d97706;        /* warn / escalation */
-  --lp-amber-soft: rgba(217, 119, 6, 0.07);
-  --lp-amber-border: rgba(217, 119, 6, 0.3);
+  /* Decision colors — kept in sync with src/index.css in the app. */
+  --lp-amber: #d97706;        /* escalate */
+  --lp-amber-soft: rgba(217, 119, 6, 0.08);
+  --lp-amber-border: rgba(217, 119, 6, 0.25);
 
-  --lp-rose: #e11d48;         /* deny / failure */
-  --lp-rose-soft: rgba(225, 29, 72, 0.07);
-  --lp-rose-border: rgba(225, 29, 72, 0.3);
+  --lp-rose: #dc2626;         /* deny */
+  --lp-rose-soft: rgba(220, 38, 38, 0.08);
+  --lp-rose-border: rgba(220, 38, 38, 0.25);
 
-  --lp-ok: #22c55e;
-  --lp-ok-soft: rgba(34, 197, 94, 0.08);
-  --lp-ok-border: rgba(34, 197, 94, 0.3);
+  --lp-ok: #059669;           /* allow */
+  --lp-ok-soft: rgba(5, 150, 105, 0.08);
+  --lp-ok-border: rgba(5, 150, 105, 0.25);
 
   --lp-warn: #d97706;
   --lp-err: #dc2626;
