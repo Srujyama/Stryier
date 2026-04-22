@@ -16,7 +16,6 @@ import { authedFetch } from '../lib/authedFetch';
 import { useApi } from '../api/useApi';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { guardDemo } from '../lib/demoGuard';
 
 /* ── Types ── */
 
@@ -156,7 +155,6 @@ export default function RiskPage() {
 
   const submitAssessment = useCallback(async () => {
     if (!assessSystemId || assessing) return;
-    if (!guardDemo('run risk assessment')) return;
     setAssessing(true);
     try {
       await authedFetch(`/api/governance/risk/assess/${assessType}/${assessSystemId}`, {

@@ -29,7 +29,6 @@ import {
   ChevronRight,
   ArrowUpDown,
 } from 'lucide-react';
-import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
@@ -203,7 +202,6 @@ export default function MemoryPage() {
   /* ── Handlers ─────────────────────────────────────────────── */
 
   const handleAdd = async () => {
-    if (!guardDemo('create memories')) return;
     if (!newContent.trim()) { setAddError('Memory content cannot be empty'); return; }
     setAdding(true);
     setAddError(null);
@@ -230,7 +228,6 @@ export default function MemoryPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!guardDemo('delete memories')) return;
     const prev = [...memories];
     setMemories(m => m.filter(x => x.id !== id));
     setConfirmDeleteId(null);
@@ -246,7 +243,6 @@ export default function MemoryPage() {
   };
 
   const handleBulkDelete = async () => {
-    if (!guardDemo('delete memories')) return;
     if (selectedIds.size === 0) return;
     const count = selectedIds.size;
     const prev = [...memories];

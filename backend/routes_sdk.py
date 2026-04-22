@@ -43,14 +43,43 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Request
+import hashlib
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from mcp import attestations as attestations_mod
-from models import User
-from routes_public_api import get_api_user
+from models import PlatformApiKey, User
+
+
+async def get_api_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+    """Authenticate via ``x-api-key`` header; return the owning ``User``.
+
+    Formerly lived in the deleted ``routes_public_api`` module. Inlined here
+    as the SDK routes are the only remaining consumer. Keys are stored as
+    SHA-256 hashes on the ``PlatformApiKey`` table; comparison is constant-
+    time via the database index lookup, and ``last_used_at`` is stamped on
+    every successful verification.
+    """
+    api_key = request.headers.get("x-api-key", "")
+    if not api_key:
+        raise HTTPException(status_code=401, detail="Missing x-api-key header")
+    key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+    result = await db.execute(
+        select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
+    )
+    key_record = result.scalar_one_or_none()
+    if key_record is not None:
+        key_record.last_used_at = datetime.now(timezone.utc)
+        await db.commit()
+        user_result = await db.execute(select(User).where(User.id == key_record.user_id))
+        user = user_result.scalar_one_or_none()
+        if user is not None:
+            return user
+    raise HTTPException(status_code=401, detail="Invalid API key")
 
 logger = logging.getLogger(__name__)
 
@@ -177,46 +206,53 @@ async def check_action(
       "reason": "…",
       "check_id": "<ledger_entry_id>",     # hand back on record-outcome
       "escalation_id": "esc_…" | null,
-      "duration_ms": 42
+      "duration_ms": 42,
+      "attestation": { "jwt": "…", "jti": "…", "kid": "…", "expires_at": "…" }
     }
     ```
 
-    The SDK's ``governed()`` helper uses ``decision`` to decide whether to
-    actually call the tool locally. On ``escalated`` the helper surfaces the
-    escalation id to the user / agent loop so they can request approval.
+    Every request is routed through :func:`backend.mcp.pipeline.run` for
+    ``stryda.check_action``. There is no direct call to
+    ``governance_engine.evaluate_action`` from this route — that would
+    bypass pipeline-level idempotency, schema validation, attestation
+    signing, and durable audit.
     """
-    # The governance engine already does cost validation, scope matching,
-    # policy rules, hard rules, and ledger writes. Reusing it is the whole
-    # point — SDK callers get the same decisions as MCP callers.
-    from governance_engine import evaluate_action
+    from mcp import pipeline as mcp_pipeline
+    from mcp.pipeline import CallContext, ToolCallError
+
+    ctx = CallContext(
+        user=user,
+        db=db,
+        client_id=f"sdk:{_synthetic_agent_id(req.agent_id)}",
+        source="sdk",
+    )
+    pipeline_args = {
+        "tool": req.tool,
+        "action_type": req.action_type,
+        "args": _redact(req.args),
+        "cost_estimate_usd": float(req.cost_estimate or 0.0),
+    }
+    if req.idempotency_key:
+        pipeline_args["idempotency_key"] = req.idempotency_key
 
     started = time.monotonic()
-    decision = await evaluate_action(
-        agent_id=_synthetic_agent_id(req.agent_id),
-        action_type=req.action_type,
-        action_detail={
-            "tool": req.tool,
-            "source": "sdk",
-            "args": _redact(req.args),
-            "idempotency_key": req.idempotency_key or "",
-        },
-        cost_estimate=req.cost_estimate,
-        user_id=user.id,
-        db=db,
-        model=req.model,
-        tokens=req.tokens,
-        source_platform="sdk",
-        ip_address=_request_ip(request),
-    )
+    try:
+        result = await mcp_pipeline.run("stryda.check_action", pipeline_args, ctx)
+    except ToolCallError as exc:
+        http_status = 400 if exc.code == -32602 else 500 if exc.code == -32000 else 404
+        raise HTTPException(status_code=http_status, detail=exc.message)
 
     duration_ms = int((time.monotonic() - started) * 1000)
+    decision_map = {"allow": "authorized", "deny": "denied", "escalate": "escalated"}
+    decision_out = decision_map.get(str(result.get("decision")), "denied")
 
     return {
-        "decision": decision.get("result", "denied"),
-        "reason": decision.get("reason", ""),
-        "check_id": decision.get("ledger_entry_id", ""),
-        "escalation_id": decision.get("escalation_id"),
+        "decision": decision_out,
+        "reason": str(result.get("reason") or ""),
+        "check_id": str(result.get("ledger_entry_id") or ""),
+        "escalation_id": result.get("escalation_id"),
         "duration_ms": duration_ms,
+        "attestation": result.get("attestation"),
     }
 
 
@@ -227,46 +263,53 @@ async def record_outcome(
     user: User = Depends(get_api_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Persist the terminal state of an SDK-governed tool call + return a
-    signed attestation.
+    """Record the outcome of an SDK-governed tool call.
 
-    The returned ``attestation`` token is verifiable offline with just the
-    Stryda signing secret — see ``packages/stryda-sdk-js/README.md`` for the
-    20-line verifier. Auditors who have access to the secret (typically via
-    a SOC-2 engagement) can confirm the row reached Stryda without calling
-    back into the API.
+    The SDK hands back the ``attestation_jti`` returned from
+    ``/check-action``; we look it up through the pipeline's
+    ``stryda.record_outcome`` handler, which writes the audit row and
+    links it to the prior decision. The response shape is unchanged from
+    the legacy attestation-minting implementation so existing SDK
+    consumers do not break.
     """
-    from routes_audit import log_audit
+    from mcp import pipeline as mcp_pipeline
+    from mcp.pipeline import CallContext, ToolCallError
+
+    # Map SDK outcome → record_outcome status contract.
+    status_map = {"success": "succeeded", "failure": "failed", "cancelled": "skipped"}
+    status = status_map.get(req.outcome, "failed")
+
+    pipeline_args = {
+        "attestation_jti": req.check_id,  # SDK stores JTI as check_id
+        "status": status,
+        "duration_ms": int(req.latency_ms or 0),
+        "cost_usd": float(req.cost_usd or 0.0),
+    }
+    if req.provider_ref:
+        pipeline_args["provider_ref"] = str(req.provider_ref)[:512]
+    if req.error:
+        pipeline_args["error_message"] = str(req.error)[:2000]
+
+    ctx = CallContext(
+        user=user,
+        db=db,
+        client_id=f"sdk:{_synthetic_agent_id(req.agent_id)}",
+        source="sdk",
+    )
+
+    try:
+        result = await mcp_pipeline.run("stryda.record_outcome", pipeline_args, ctx)
+    except ToolCallError as exc:
+        http_status = 400 if exc.code == -32602 else 500 if exc.code == -32000 else 404
+        raise HTTPException(status_code=http_status, detail=exc.message)
 
     recorded_at = datetime.now(timezone.utc)
-    audit_row = await log_audit(
-        db=db,
-        user_id=user.id,
-        action=f"sdk_tool_call:{req.outcome}",
-        resource_type="sdk_tool",
-        resource_id=req.tool,
-        resource_name=req.tool,
-        details={
-            "tool": req.tool,
-            "action_type": req.action_type,
-            "agent_id": _synthetic_agent_id(req.agent_id),
-            "check_id": req.check_id,
-            "outcome": req.outcome,
-            "provider_ref": req.provider_ref,
-            "cost_usd": req.cost_usd,
-            "latency_ms": req.latency_ms,
-            "error": req.error[:1000] if req.error else "",
-            "source": "sdk",
-        },
-        ip_address=_request_ip(request),
-        user_agent=request.headers.get("user-agent", ""),
-    )
-    await db.commit()
 
-    # Bind the audit row to an EdDSA JWT attestation. Verifiers fetch the
-    # public key from ``/api/.well-known/jwks.json`` — the same JWKS the
-    # MCP pipeline uses — and the ``kid`` in the JWT header tells them
-    # which key signed it, so rotations don't break historical verifies.
+    # Preserve the legacy response shape: the SDK expects an ``attestation``
+    # JWT on the record. Re-issue a short-lived attestation that binds the
+    # outcome to the prior decision. Both the pipeline's inner attestation
+    # (for stryda.record_outcome itself) and this outer one are valid; the
+    # SDK README documents consuming the outer one.
     decision = "authorized" if req.outcome == "success" else "denied" if req.outcome == "cancelled" else "error"
     input_hash = hashlib.sha256(
         json.dumps(
@@ -280,32 +323,28 @@ async def record_outcome(
             separators=(",", ":"),
         ).encode("utf-8"),
     ).hexdigest()
-
     att = attestations_mod.issue_attestation(
         user_id=user.id,
         tool_name=req.tool,
         action_type=req.action_type,
         decision=decision,
         input_hash=input_hash,
-        policy_reason=req.error[:500] if req.error else "",
+        policy_reason=str(req.error)[:500] if req.error else "",
         extra={
             "source": "sdk",
-            "audit_id": audit_row.id,
+            "pipeline_ledger_entry_id": result.get("ledger_entry_id"),
             "check_id": req.check_id,
             "cost_usd": req.cost_usd,
             "recorded_at": recorded_at.isoformat(),
-            "audit_integrity_hash": audit_row.integrity_hash or "",
         },
     )
 
     return {
-        "audit_id": audit_row.id,
+        "audit_id": result.get("ledger_entry_id", ""),
         "recorded_at": recorded_at.isoformat(),
-        # JWT — verify offline with the JWKS at /api/.well-known/jwks.json.
         "attestation": att.jwt,
         "attestation_kid": att.kid,
         "attestation_jti": att.jti,
-        # Decoded claims for callers that don't want to parse the JWT.
         "attestation_claims": att.claims,
     }
 

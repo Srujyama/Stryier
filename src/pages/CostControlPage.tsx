@@ -29,7 +29,6 @@ import {
   FileText,
   Award,
 } from 'lucide-react';
-import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { authedFetch as apiFetch } from '../lib/authedFetch';
@@ -328,7 +327,7 @@ function BudgetAlertsSection({ config, spend, onAddAlert }: { config: BudgetConf
             <Bell size={14} className="text-muted-foreground" aria-hidden="true" />
             <h3 className="text-sm font-semibold">Budget Alerts</h3>
           </div>
-          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { if (!guardDemo('configure alerts')) return; onAddAlert?.(); }} aria-label="Add budget alert">
+          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { onAddAlert?.(); }} aria-label="Add budget alert">
             <Bell size={11} aria-hidden="true" /> Add Alert
           </Button>
         </div>
@@ -577,7 +576,7 @@ function WorkflowBudgetsTable({
                             variant="ghost"
                             size="sm"
                             className="h-7 w-7 p-0 opacity-60 group-hover:opacity-100 transition-opacity"
-                            onClick={() => { if (!guardDemo('edit workflow budget')) return; startEdit(w); }}
+                            onClick={() => { startEdit(w); }}
                             aria-label={`Edit budget for ${w.workflow_name}`}
                           >
                             <Settings size={13} aria-hidden="true" />
@@ -653,7 +652,7 @@ function WorkflowBudgetsTable({
                               size="sm"
                               className="h-8 text-xs text-muted-foreground hover:text-foreground"
                               disabled={saving === w.workflow_id}
-                              onClick={async () => { if (!guardDemo('revert workflow budget')) return; await onRevert(w.workflow_id); setEditingId(null); }}
+                              onClick={async () => { await onRevert(w.workflow_id); setEditingId(null); }}
                               title="Delete this workflow's override and fall back to the account default"
                             >
                               Revert to default
@@ -796,7 +795,7 @@ function PerRunBudgetsTable({
                             variant="ghost"
                             size="sm"
                             className="h-7 w-7 p-0 opacity-60 group-hover:opacity-100 transition-opacity"
-                            onClick={() => { if (!guardDemo('edit per-task budget')) return; startEdit(r); }}
+                            onClick={() => { startEdit(r); }}
                             aria-label={`Edit per-run budget for ${r.workflow_name}`}
                           >
                             <Settings size={13} aria-hidden="true" />
@@ -867,7 +866,7 @@ function PerRunBudgetsTable({
                               size="sm"
                               className="h-8 text-xs text-muted-foreground hover:text-foreground"
                               disabled={saving === r.workflow_id}
-                              onClick={async () => { if (!guardDemo('revert per-task budget')) return; await onRevert(r.workflow_id); setEditingId(null); }}
+                              onClick={async () => { await onRevert(r.workflow_id); setEditingId(null); }}
                             >
                               Remove per-run cap
                             </Button>
@@ -1198,7 +1197,7 @@ function AnalyticsUpsell() {
               <li className="flex items-center gap-2"><Target size={14} className="text-primary shrink-0" aria-hidden="true" /> Workflow ROI tracking</li>
               <li className="flex items-center gap-2"><Download size={14} className="text-primary shrink-0" aria-hidden="true" /> CSV/JSON data exports</li>
             </ul>
-            <Button className="w-full" onClick={() => { if (!guardDemo('upgrade plan')) return; }}>
+            <Button className="w-full" onClick={() => { }}>
               <Lock size={14} aria-hidden="true" /> Upgrade to Unlock
             </Button>
             <p className="text-[10px] text-muted-foreground mt-3">Also included with Governance and Compliance plans</p>
@@ -1272,7 +1271,6 @@ export default function CostControlPage() {
 
   const saveBudget = async () => {
     if (saving) return;
-    if (!guardDemo('update budget settings')) return;
     if (isNaN(newBudget) || newBudget < 0) { setSaveError('Budget must be a valid non-negative number'); return; }
     if (isNaN(newThreshold) || newThreshold < 0 || newThreshold > 100) { setSaveError('Threshold must be between 0 and 100'); return; }
     setSaving(true);
@@ -1307,7 +1305,6 @@ export default function CostControlPage() {
     workflowId: string,
     patch: { amount: number; alert_threshold_pct: number; enforcement_action: EnforcementAction },
   ) => {
-    if (!guardDemo('update workflow budget')) return;
     setSavingWorkflowId(workflowId);
     setWorkflowBudgetError(null);
     try {
@@ -1333,7 +1330,6 @@ export default function CostControlPage() {
   }, [api]);
 
   const revertWorkflowBudget = useCallback(async (workflowId: string) => {
-    if (!guardDemo('revert workflow budget')) return;
     setSavingWorkflowId(workflowId);
     setWorkflowBudgetError(null);
     try {
@@ -1364,7 +1360,6 @@ export default function CostControlPage() {
     workflowId: string,
     patch: { amount: number; alert_threshold_pct: number; enforcement_action: EnforcementAction },
   ) => {
-    if (!guardDemo('update per-task budget')) return;
     setSavingRunBudgetId(workflowId);
     setRunBudgetError(null);
     try {
@@ -1388,7 +1383,6 @@ export default function CostControlPage() {
   }, [api]);
 
   const revertRunBudget = useCallback(async (workflowId: string) => {
-    if (!guardDemo('remove per-task budget')) return;
     setSavingRunBudgetId(workflowId);
     setRunBudgetError(null);
     try {
@@ -1413,7 +1407,6 @@ export default function CostControlPage() {
 
   const handleExport = async () => {
     if (exporting) return;
-    if (!guardDemo('export cost data')) return;
     setExporting(true);
     setExportError(null);
     try {
@@ -1652,7 +1645,7 @@ export default function CostControlPage() {
         <Button
           variant="outline"
           className="justify-start gap-2 h-auto py-3 transition-colors"
-          onClick={() => { if (!guardDemo('configure alerts')) return; setShowAlertDialog(true); }}
+          onClick={() => { setShowAlertDialog(true); }}
         >
           <Bell size={14} className="text-amber-500" aria-hidden="true" />
           <div className="text-left">
@@ -1666,7 +1659,6 @@ export default function CostControlPage() {
           disabled={pausing}
           onClick={async () => {
             if (!pauseConfirm) { setPauseConfirm(true); setTimeout(() => setPauseConfirm(false), 5000); return; }
-            if (!guardDemo('pause workflows')) return;
             setPausing(true);
             try {
               await apiFetch('/api/budget/pause', { method: 'POST' });
@@ -2085,7 +2077,6 @@ export default function CostControlPage() {
                 className="flex-1"
                 disabled={alertSaving || alertThresholdInput < 10 || alertThresholdInput > 100}
                 onClick={async () => {
-                  if (!guardDemo('configure alerts')) return;
                   setAlertSaving(true);
                   try {
                     await api.budget.update({ alert_threshold_pct: alertThresholdInput, global_monthly_budget: config?.global_monthly_budget ?? 100 });

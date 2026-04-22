@@ -145,6 +145,18 @@ async def reconcile(path: Path, *, dry_run: bool = False) -> dict:
     }
 
 
+async def drain_once() -> int:
+    """Thin wrapper over :func:`reconcile` for in-process callers.
+
+    Used by the worker's periodic drain loop and by
+    ``/api/admin/audit-queue/drain``. Returns the number of rows
+    replayed on this pass.
+    """
+    from mcp.audit import RETRY_QUEUE_PATH
+    summary = await reconcile(Path(RETRY_QUEUE_PATH))
+    return int(summary.get("replayed", 0))
+
+
 def _cli() -> int:
     parser = argparse.ArgumentParser(description="Replay the MCP audit retry queue.")
     parser.add_argument("--path", default=str(RETRY_QUEUE_PATH))

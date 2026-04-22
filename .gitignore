@@ -40,3 +40,9 @@ backend/tests/.loadreport.json
 .env.local
 backend/.env
 .claude/worktrees/
+
+# Ignore all nested pycache
+**/__pycache__/
+*.pyc
+*.pyo
+

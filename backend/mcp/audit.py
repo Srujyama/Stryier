@@ -87,6 +87,34 @@ def _append_retry(payload: dict) -> None:
             logger.error("Failed to append MCP audit retry payload: %s", e)
 
 
+def retry_queue_depth() -> int:
+    """Return the number of pending envelopes in the retry queue.
+
+    Zero when the queue file doesn't exist (fresh deploy / healthy
+    system). Used by the Prometheus gauge exported at ``/metrics`` and
+    the admin endpoint at ``/api/admin/audit-queue``.
+    """
+    try:
+        with _RETRY_QUEUE_LOCK:
+            if not RETRY_QUEUE_PATH.exists():
+                return 0
+            with RETRY_QUEUE_PATH.open("rb") as fh:
+                return sum(1 for _ in fh)
+    except Exception:  # noqa: BLE001 — best-effort observability
+        return -1
+
+
+def retry_queue_bytes() -> int:
+    """Return the on-disk size of the retry queue in bytes."""
+    try:
+        with _RETRY_QUEUE_LOCK:
+            if not RETRY_QUEUE_PATH.exists():
+                return 0
+            return RETRY_QUEUE_PATH.stat().st_size
+    except Exception:  # noqa: BLE001
+        return -1
+
+
 # ── Public API ───────────────────────────────────────────────────────
 
 

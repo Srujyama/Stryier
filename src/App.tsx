@@ -1,8 +1,26 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './stores/authStore';
 import { authedFetch } from './lib/authedFetch';
 import ErrorBoundary from './components/common/ErrorBoundary';
+
+// Single shared QueryClient for the whole app. Defaults picked for the
+// governance surface: 10s staleTime so dashboards feel live without
+// hammering the backend; 5m gcTime so a short nav flick doesn't refetch
+// everything; retry:1 because authedFetch already retries on network
+// errors + 401.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+    mutations: { retry: 0 },
+  },
+});
 
 const DOCS_HOST = 'docs.stryda.ai';
 
@@ -155,6 +173,7 @@ function DocsDomainRedirect() {
 export default function App() {
   return (
     <ErrorBoundary>
+    <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       <ScrollToTop />
       <AppInit>
@@ -206,6 +225,7 @@ export default function App() {
         </Suspense>
       </AppInit>
     </BrowserRouter>
+    </QueryClientProvider>
     </ErrorBoundary>
   );
 }
