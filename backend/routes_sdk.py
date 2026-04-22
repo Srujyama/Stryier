@@ -43,14 +43,43 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Request
+import hashlib
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from mcp import attestations as attestations_mod
-from models import User
-from routes_public_api import get_api_user
+from models import PlatformApiKey, User
+
+
+async def get_api_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+    """Authenticate via ``x-api-key`` header; return the owning ``User``.
+
+    Formerly lived in the deleted ``routes_public_api`` module. Inlined here
+    as the SDK routes are the only remaining consumer. Keys are stored as
+    SHA-256 hashes on the ``PlatformApiKey`` table; comparison is constant-
+    time via the database index lookup, and ``last_used_at`` is stamped on
+    every successful verification.
+    """
+    api_key = request.headers.get("x-api-key", "")
+    if not api_key:
+        raise HTTPException(status_code=401, detail="Missing x-api-key header")
+    key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+    result = await db.execute(
+        select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
+    )
+    key_record = result.scalar_one_or_none()
+    if key_record is not None:
+        key_record.last_used_at = datetime.now(timezone.utc)
+        await db.commit()
+        user_result = await db.execute(select(User).where(User.id == key_record.user_id))
+        user = user_result.scalar_one_or_none()
+        if user is not None:
+            return user
+    raise HTTPException(status_code=401, detail="Invalid API key")
 
 logger = logging.getLogger(__name__)
 

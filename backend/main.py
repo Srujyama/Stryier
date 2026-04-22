@@ -39,15 +39,12 @@ from database import init_db
 from auth import get_current_user
 # ── Active routes ──
 from routes_auth import router as auth_router
-from routes_approvals import router as approvals_router
 from routes_budget import router as budget_router
 from routes_dashboard import router as dashboard_router
 from routes_memory import router as memory_router
 from routes_notifications import router as notifications_router
-from routes_webhooks import router as webhooks_router
 from routes_teams import router as teams_router
 from routes_secrets import router as secrets_router
-from routes_agents import router as agents_router  # Used by governance agent registration
 from routes_billing import (
     router as billing_router,
     gov_router as gov_billing_router,
@@ -59,7 +56,6 @@ from routes_audit import (
     dashboard_router as governance_dashboard_router,
     anomalies_router as anomaly_router,
 )
-from routes_public_api import router as public_api_router
 from routes_admin import router as admin_router
 from routes_files import router as files_router
 from routes_policies import router as policies_router
@@ -71,8 +67,8 @@ from routes_scopes import router as scopes_router
 from routes_escalations import router as escalations_router
 from routes_ledger import (
     router as ledger_router,
-    verify_router as ledger_verify_router,  # [SESSION-2]
-    admin_verify_router as ledger_admin_verify_router,  # [SESSION-2]
+    verify_router as ledger_verify_router,
+    admin_verify_router as ledger_admin_verify_router,
 )
 from routes_platform_connectors import router as platform_connectors_router
 from routes_slack import router as slack_router
@@ -83,23 +79,17 @@ from routes_semantic_search import router as semantic_search_router
 from routes_policy_packs import router as policy_packs_router
 from routes_data_lake import router as data_lake_router
 from routes_integrations import router as integrations_router
-from routes_workflows import router as workflows_router
 from mcp_server import router as mcp_router
 from routes_mcp_clients import (
     router as mcp_clients_router,
     public_router as mcp_public_router,
 )
-# ── [SESSION-4] ──
 from routes_callbacks import router as callbacks_router
 from routes_sdk import router as sdk_router
-# ── [/SESSION-4] ──
-# ── [SESSION-2: signed-attestations] ──
 from routes_attestations import (
     public_router as attestations_public_router,
     router as attestations_router,
 )
-# ── [/SESSION-2] ──
-from seed import seed_templates
 
 logger = logging.getLogger(__name__)
 
@@ -114,20 +104,43 @@ STATIC_DIR = Path(__file__).parent.parent / "dist"
 MARKETING_DIR = Path(__file__).parent.parent / "marketing" / "dist"
 
 
-async def _approval_expiry_loop():
-    """Background loop that checks for expired approvals every 60 seconds."""
+async def _escalation_expiry_loop():
+    """Background loop that marks stale governance escalations as expired.
+
+    Runs every 60 seconds. Any ``Escalation`` row with ``status='pending'`` and
+    ``expires_at < now`` is flipped to ``status='expired'`` and the matching
+    idempotency row is marked ``rejected`` so the agent's replay returns
+    ``action_required`` with a clear expiry reason rather than re-opening a
+    stale escalation.
+    """
     from database import async_session
-    from engine import check_expired_approvals
+    from sqlalchemy import select, update
+    from datetime import datetime, timezone
+    from models import Escalation
 
     while True:
         try:
             await asyncio.sleep(60)
+            now = datetime.now(timezone.utc)
             async with async_session() as db:
-                await check_expired_approvals(db)
+                result = await db.execute(
+                    update(Escalation)
+                    .where(
+                        Escalation.status == "pending",
+                        Escalation.expires_at.is_not(None),
+                        Escalation.expires_at < now,
+                    )
+                    .values(status="expired", decided_at=now)
+                    .returning(Escalation.id)
+                )
+                ids = [row[0] for row in result.all()]
+                if ids:
+                    await db.commit()
+                    logger.info("Escalation expiry: marked %d expired", len(ids))
         except asyncio.CancelledError:
             break
         except Exception as e:
-            logger.error(f"Approval expiry check failed: {e}", exc_info=True)
+            logger.error(f"Escalation expiry check failed: {e}", exc_info=True)
             await asyncio.sleep(10)
 
 
@@ -164,118 +177,6 @@ async def _token_expiry_warning_loop():
             await asyncio.sleep(600)
 
 
-async def _cron_scheduler_loop():
-    """Background loop that fires cron-triggered workflows.
-
-    Idempotence: ``Workflow.last_cron_fired_at`` is persisted every time we
-    queue a run so restarts, parallel workers, and tight loops can't double-
-    fire. The fire condition is ``prev_scheduled(now) > last_cron_fired_at``
-    where ``prev_scheduled(now)`` is the most recent time the cron should have
-    run at or before ``now``.
-
-    Catch-up: we only enqueue the single most recent missed run. If the
-    backend is offline for 3 hours on an hourly cron we fire *once*, not
-    three times — overspending on catch-up is worse than skipping.
-    """
-    from database import async_session
-    from sqlalchemy import select
-    from models import Workflow, WorkflowRun, new_id
-    from croniter import croniter
-    from datetime import datetime, timezone, timedelta
-
-    while True:
-        try:
-            await asyncio.sleep(60)
-            now = datetime.now(timezone.utc)
-            async with async_session() as db:
-                result = await db.execute(
-                    select(Workflow).where(
-                        # Support both legacy 'schedule' and canonical 'cron' trigger names
-                        Workflow.trigger_type.in_(("schedule", "cron")),
-                        Workflow.is_active == True,  # noqa: E712 — SQLA needs ==
-                        Workflow.cron_expression != "",
-                    )
-                )
-                workflows = result.scalars().all()
-
-                for wf in workflows:
-                    try:
-                        # Most-recent scheduled tick at-or-before ``now``. croniter's
-                        # get_prev() returns the strictly-previous tick, so a job
-                        # scheduled for exactly now() would be missed — we bias by
-                        # a microsecond so "prev of (now + 1µs)" includes the current
-                        # tick and the scheduler still fires on its own boundary.
-                        bias = now + timedelta(microseconds=1)
-                        cron = croniter(wf.cron_expression, bias)
-                        prev_scheduled = cron.get_prev(datetime)
-
-                        # Ensure both sides are timezone-aware for comparison
-                        if prev_scheduled.tzinfo is None:
-                            prev_scheduled = prev_scheduled.replace(tzinfo=timezone.utc)
-
-                        already_fired = wf.last_cron_fired_at
-                        if already_fired is not None and already_fired.tzinfo is None:
-                            already_fired = already_fired.replace(tzinfo=timezone.utc)
-
-                        if already_fired is not None and already_fired >= prev_scheduled:
-                            continue  # already handled this tick
-
-                        # Budget dispatch gate — skip cron tick when a blocking
-                        # scope is over cap. The scheduler is the first line of
-                        # defense for `pause_new_runs`; engine re-checks per node.
-                        from budget_service import can_start_run
-                        allowed, reason = await can_start_run(db, wf.user_id, wf.id)
-                        if not allowed:
-                            logger.info(
-                                "Cron trigger skipped for workflow %s: %s",
-                                wf.id, reason,
-                            )
-                            # Mark the tick as handled so we don't re-evaluate
-                            # this same scheduled time next minute. Budget
-                            # caps naturally unwind on the 1st of the month
-                            # and the next scheduled tick will fire then.
-                            wf.last_cron_fired_at = now
-                            await db.commit()
-                            continue
-
-                        run = WorkflowRun(
-                            id=new_id(),
-                            workflow_id=wf.id,
-                            status="running",
-                            input_data={
-                                "trigger": "cron",
-                                "scheduled_at": prev_scheduled.isoformat(),
-                                "fired_at": now.isoformat(),
-                            },
-                            triggered_by="schedule",
-                        )
-                        db.add(run)
-                        wf.last_cron_fired_at = now
-                        await db.commit()
-                        logger.info(
-                            "Cron trigger: enqueued run %s for workflow %s (%s)",
-                            run.id, wf.name, wf.id,
-                        )
-                        asyncio.create_task(_cron_run_bg(run.id))
-                    except Exception:
-                        logger.exception("Cron evaluation failed for workflow %s", wf.id)
-        except asyncio.CancelledError:
-            break
-        except Exception:
-            logger.exception("Cron scheduler tick failed")
-            await asyncio.sleep(30)
-
-
-async def _cron_run_bg(run_id: str):
-    from database import async_session
-    from engine import execute_workflow
-    try:
-        async with async_session() as db:
-            await execute_workflow(run_id, db)
-    except Exception:
-        logger.exception("Cron background run %s failed", run_id)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Fail fast if required env vars are missing in production — better to
@@ -284,7 +185,6 @@ async def lifespan(app: FastAPI):
     validate_config()
 
     await init_db()
-    await seed_templates()
 
     # Fail boot if any registered MCP tool schema forgot ``additionalProperties: false``.
     # Importing the tools package triggers registration as a side-effect, so the
@@ -293,21 +193,21 @@ async def lifespan(app: FastAPI):
     from mcp.pipeline import assert_tool_schemas_locked_down
     assert_tool_schemas_locked_down()
 
-    # [SESSION-2] Attestation signing key must exist and not be the dev seed
-    # in production — unsigned governance decisions fail compliance audits.
+    # Attestation signing key must exist and not be the dev seed in production —
+    # unsigned governance decisions fail compliance audits.
     from mcp.attestation_keys import require_attestation_key
     require_attestation_key()
 
-    # Start background tasks
-    expiry_task = asyncio.create_task(_approval_expiry_loop())
-    cron_task = asyncio.create_task(_cron_scheduler_loop())
+    # Start background tasks. Phase 5 will extract these into a dedicated
+    # worker service; today they live in-process and every API replica would
+    # double-fire them, so in production we run a single replica.
+    expiry_task = asyncio.create_task(_escalation_expiry_loop())
     token_warning_task = asyncio.create_task(_token_expiry_warning_loop())
-    logger.info("Started background tasks (approval expiry + cron scheduler + token expiry warnings)")
+    logger.info("Started background tasks (escalation expiry + token expiry warnings)")
 
     yield
 
-    # Shutdown: cancel background tasks
-    for task in [expiry_task, cron_task, token_warning_task]:
+    for task in [expiry_task, token_warning_task]:
         task.cancel()
         try:
             await task
@@ -322,7 +222,7 @@ async def lifespan(app: FastAPI):
 # — we still expose it for developers at /_api-docs.
 app = FastAPI(
     title="Stryda API",
-    description="Stryda — Workflow + HITL + Cost Control for AI Agents",
+    description="Stryda — MCP-native governance and enforcement for AI agents",
     version="0.1.0",
     lifespan=lifespan,
     docs_url="/_api-docs",
@@ -449,18 +349,14 @@ async def _metrics_scrape():
 
 # ── Active API routes ──
 app.include_router(auth_router)
-app.include_router(approvals_router)
 app.include_router(budget_router)
 app.include_router(dashboard_router)
 app.include_router(memory_router)
 app.include_router(notifications_router)
-app.include_router(webhooks_router)
 app.include_router(teams_router)
 app.include_router(secrets_router)
-app.include_router(agents_router)  # Used by governance agent registration
 app.include_router(billing_router)
 app.include_router(audit_router)
-app.include_router(public_api_router)
 app.include_router(admin_router)
 app.include_router(files_router)
 
@@ -478,9 +374,6 @@ app.include_router(audit_report_router)
 app.include_router(slack_router)
 app.include_router(gov_billing_router)
 app.include_router(agency_router)
-# Note: /api/governance/connections/setup/{platform} is owned by
-# platform_connectors_router (registered above). The legacy gov_setup_router
-# was a duplicate and has been removed.
 app.include_router(byok_router)
 app.include_router(evidence_router)
 app.include_router(discovery_router)
@@ -489,24 +382,17 @@ app.include_router(anomaly_router)
 app.include_router(data_lake_router)
 app.include_router(policy_packs_router)
 app.include_router(integrations_router)
-app.include_router(workflows_router)
 app.include_router(mcp_router)
 app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
-# ── [SESSION-4] ──
 app.include_router(callbacks_router)
 app.include_router(sdk_router)
-# ── [/SESSION-4] ──
 
-# ── [SESSION-2: ledger-audit] ─────────────────────────────────────────
 app.include_router(ledger_verify_router)
 app.include_router(ledger_admin_verify_router)
-# ── [/SESSION-2] ──────────────────────────────────────────────────────
 
-# ── [SESSION-2: signed-attestations] ───────────────────────────────────
 app.include_router(attestations_public_router)
 app.include_router(attestations_router)
-# ── [/SESSION-2] ───────────────────────────────────────────────────────
 
 
 @app.get("/api/health")

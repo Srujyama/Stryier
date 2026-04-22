@@ -142,3 +142,88 @@ asyncio loops in the API process.
    lifespan — it exists only to fire workflow crons.
 5. Confirm `governance_engine.evaluate_action` has no remaining external
    callers outside `mcp/policy.py` after the legacy runtimes are gone.
+
+---
+
+## Phase 2 — Kill legacy execution paths  (2026-04-21)
+
+**Branch:** `phase-1-dead-surface` (continuing)
+
+### Files deleted
+
+Backend runtime:
+- `backend/engine.py` (2,724 LOC — workflow executor)
+- `backend/agent_engine.py` (1,002 LOC — ReAct agent loop)
+
+Backend routes (unmounted from `main.py` and deleted):
+- `backend/routes_workflows.py`
+- `backend/routes_agents.py`
+- `backend/routes_public_api.py`
+- `backend/routes_webhooks.py` (Phase 3 will replace with MCP inbox)
+- `backend/routes_approvals.py` (workflow-era approvals; governance uses `routes_escalations.py`)
+
+Backend misc:
+- `backend/seed.py` (workflow-template seeder)
+- `backend/test_templates.py` (legacy template tests)
+
+Tests (obsolete):
+- `backend/tests/test_approval_idempotence.py`
+- `backend/tests/test_schema_validation.py` (tested `engine._execute_math`, `_execute_loop`, sub-workflow)
+- `backend/tests/test_integration_execution.py` (workflow integration node tests)
+- `tests/test_pydantic_models.py` (tested `routes_agents` schemas)
+- `tests/test_routes/test_public_api.py` (workflow public-API tests)
+
+### Edits
+
+- `backend/main.py`:
+  - Removed 5 router imports and their `include_router` calls.
+  - Removed `_cron_scheduler_loop` and `_cron_run_bg` (62 LOC) — no more workflows to fire.
+  - Rewrote `_approval_expiry_loop` as `_escalation_expiry_loop` — flips pending `Escalation` rows with `expires_at < now` to `expired` (40 LOC).
+  - Removed `seed_templates` import + call from lifespan.
+  - Updated FastAPI description: "Workflow + HITL + Cost Control for AI Agents" → "MCP-native governance and enforcement for AI agents".
+- `backend/routes_sdk.py`:
+  - Inlined `get_api_user` (SHA-256 keyed `PlatformApiKey` lookup) from the deleted `routes_public_api.py`.
+- `src/pages/ApprovalsPage.tsx`:
+  - Stripped `api.approvals.listPending/listAll/decide` calls. Page now shows only MCP escalations from `/api/governance/escalations`. Removed `useApi` import.
+
+### LOC removed (estimate)
+
+| Area | LOC |
+|---|---|
+| `engine.py`, `agent_engine.py` | 3,726 |
+| 5 removed route files | ~2,400 |
+| `seed.py`, `test_templates.py` | ~200 |
+| Obsolete tests | ~800 |
+| `main.py` cron + approval-loop scaffolding | ~120 |
+| **Total LOC removed in Phase 2** | **~7,246** |
+
+Cumulative LOC removed across Phases 1–2: **~33,300**.
+
+### Verification
+
+- `python -c "import main"` → boots; `routes: 245`.
+- `mcp.pipeline.assert_tool_schemas_locked_down()` → PASS.
+- `grep -rn "from (engine|agent_engine|routes_(workflows|agents|public_api|webhooks|approvals)|seed)\b"` → 0 matches outside `conftest` (which references `database.engine`, unrelated).
+- `tsc -p tsconfig.app.json --noEmit` → 0 errors.
+- Registered MCP tools unchanged: `stryda.check_action`, `stryda.record_outcome`.
+
+### Remaining legacy systems after Phase 2
+
+| Concern | Phase |
+|---|---|
+| `/hooks/{slug}` ingest replaced; no MCP webhook inbox yet | Phase 3 |
+| `Workflow`, `WorkflowRun`, `WorkflowApprovalChain`, `Approval`, `Template`, `WebhookEndpoint`, `PlatformApiKey`, `Chatbot*`, `Form*`, `Table*`, `Agent` (legacy) rows still in `models.py` | Phase 4 |
+| SQLite + hand-rolled ALTER TABLE | Phase 4 |
+| Background loops in API process | Phase 5 |
+| Inlined feature-gates | Phase 5 |
+| `firestoreApi.ts` 91KB (still imported by 6 active pages; ApprovalsPage no longer uses it) | Phase 6 |
+| Mega-page splits | Phase 6 |
+| Shared data-fetching layer | Phase 6 |
+| Firestore config never deployed | Phase 7 |
+| Unused deps (`@xyflow/react`, `@dagrejs/dagre`, `croniter`) | Phase 7 |
+
+### Risks
+
+- `Workflow` and `WorkflowRun` rows in the existing `stryda.db` dev DB are now orphaned (no code reads them). They remain until Phase 4 schema cleanup. Not a runtime hazard — just dead schema.
+- `routes_escalations.py` resume-after-approval logic replays via `mcp/pipeline.run` using `idempotency.mark_resuming`; unaffected by `engine.py` deletion (confirmed by grep — no `execute_workflow` references remain).
+- No customer-facing API was touched beyond removing legacy `/api/v1/workflows/*`, `/api/v1/agents/*`, `/api/workflows`, `/api/agents` routes. If any external Zap is still hitting those, it will now 404 — that is the intent, per "clarity over backward compatibility".
