@@ -7,7 +7,6 @@ import {
   Shield, Monitor, MapPin, Clock, Globe, Bell, Camera,
   Smartphone, Laptop, LogOut, History, Lock, Info,
 } from 'lucide-react';
-import { guardDemo } from '../lib/demoGuard';
 import { useAuthStore } from '../stores/authStore';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
@@ -238,7 +237,6 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleInvite = async () => {
-    if (!guardDemo('send team invites')) return;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!inviteEmail.trim() || !emailRegex.test(inviteEmail.trim())) {
       showToast('error', 'Please enter a valid email address');
@@ -371,13 +369,11 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
   const [revokingAll, setRevokingAll] = useState(false);
 
   const handleToggle2FA = () => {
-    if (!guardDemo('toggle 2FA')) return;
     setTwoFactorEnabled(!twoFactorEnabled);
     showToast('success', twoFactorEnabled ? 'Two-factor authentication disabled' : 'Two-factor authentication enabled');
   };
 
   const handleRevokeSession = async (id: string) => {
-    if (!guardDemo('revoke sessions')) return;
     setRevokingId(id);
     await new Promise(r => setTimeout(r, 500));
     setSessions(prev => prev.filter(s => s.id !== id));
@@ -386,7 +382,6 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
   };
 
   const handleRevokeAllOthers = async () => {
-    if (!guardDemo('revoke sessions')) return;
     setRevokingAll(true);
     await new Promise(r => setTimeout(r, 800));
     setSessions(prev => prev.filter(s => s.isCurrent));
@@ -395,7 +390,6 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
   };
 
   const handleSaveTimeout = () => {
-    if (!guardDemo('update session timeout')) return;
     showToast('success', `Session timeout set to ${sessionTimeout} minutes`);
   };
 
@@ -612,7 +606,6 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCreate = async () => {
-    if (!guardDemo('create platform API keys')) return;
     setCreating(true);
     try {
       const key = await api.platformKeys.create(newKeyName || 'Default');
@@ -625,7 +618,6 @@ function PlatformApiKeysSection({ api, showToast }: { api: ReturnType<typeof use
   };
 
   const handleRevoke = async (id: string) => {
-    if (!guardDemo('revoke platform API keys')) return;
     try {
       await api.platformKeys.revoke(id);
       setKeys(prev => prev.filter(k => k.id !== id));
@@ -803,7 +795,6 @@ export default function SettingsPage() {
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   const handleProfileSave = async () => {
-    if (!guardDemo('update settings')) return;
     if (profileSaving) return;
     const trimmedName = profileName.trim();
     if (!trimmedName) { showToast('error', 'Display name cannot be empty'); return; }
@@ -818,7 +809,6 @@ export default function SettingsPage() {
   };
 
   const handlePasswordChange = async () => {
-    if (!guardDemo('update settings')) return;
     if (passwordSaving) return;
     if (!newPassword || newPassword.length < 8) { showToast('error', 'Password must be at least 8 characters'); return; }
     if (newPassword !== confirmPassword) { showToast('error', 'Passwords do not match'); return; }
@@ -839,7 +829,6 @@ export default function SettingsPage() {
   const [keySaving, setKeySaving] = useState<string | null>(null);
 
   const handleKeySave = async (provider: 'anthropic' | 'openai' | 'google') => {
-    if (!guardDemo('save API keys')) return;
     if (keySaving) return;
     const isTesting = provider === 'anthropic' ? anthropicTesting : provider === 'openai' ? openaiTesting : googleTesting;
     if (isTesting) return;
@@ -886,7 +875,6 @@ export default function SettingsPage() {
   };
 
   const handleDeleteAccount = async () => {
-    if (!guardDemo('delete account')) return;
     if (confirmDelete !== 'delete my account') return;
     if (deletingAccount) return;
     setDeletingAccount(true);

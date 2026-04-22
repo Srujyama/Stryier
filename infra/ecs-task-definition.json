@@ -22,7 +22,9 @@
         { "name": "PORT", "value": "8080" },
         { "name": "PRODUCTION", "value": "1" },
         { "name": "WEB_WORKERS", "value": "2" },
-        { "name": "MCP_PUBLIC_URL", "value": "https://mcp.stryda.ai/api/mcp" }
+        { "name": "MCP_PUBLIC_URL", "value": "https://mcp.stryda.ai/api/mcp" },
+        { "name": "STRYDA_REQUIRE_PROD_ENV", "value": "1" },
+        { "name": "STRYDA_ROLE", "value": "api" }
       ],
       "secrets": [
         { "name": "JWT_SECRET",          "valueFrom": "arn:aws:secretsmanager:us-east-1:744574782424:secret:stryda/JWT_SECRET" },

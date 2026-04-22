@@ -40,7 +40,7 @@ const FEATURES = [
   },
   {
     icon: DollarSign, title: 'Cost governance',
-    desc: 'Reserve-then-settle accounting on every adapter call. Three budget scopes — per-run, per-workflow, per-account — evaluated most-specific-first. Concurrent calls cannot over-spend a cap.',
+    desc: 'Reserve-then-settle accounting on every tool call. Three budget scopes — per-run, per-agent, per-account — evaluated most-specific-first. Concurrent calls cannot over-spend a cap.',
     bullets: [
       'BudgetReservation rows hold estimated cost before the adapter runs and settle the actual cost after.',
       'SELECT + INSERT serialised under BEGIN IMMEDIATE and a per-user asyncio.Lock; 10 concurrent $1.20 refunds against a $10 cap yield exactly 8 successes.',

@@ -118,7 +118,7 @@ export default function NewUserOnboarding() {
             </div>
 
             <p className="text-xs text-muted-foreground mb-2 leading-relaxed">
-              Stryda uses AI models from Anthropic, OpenAI, or Google to power your workflows, agents, and chatbots. You bring your own key — we never see your data.
+              Stryda uses AI models from Anthropic, OpenAI, or Google to evaluate governance decisions. You bring your own key — we never see your data.
             </p>
             <p className="text-[11px] text-muted-foreground/70 mb-4">
               On a paid plan? You can skip this — the platform key covers you.

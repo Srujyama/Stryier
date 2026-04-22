@@ -1,7 +1,13 @@
-"""Webhook Ingestion Endpoint — public-facing webhook for external tools.
+"""MCP Inbox — public ingestion that routes through the governance pipeline.
 
-External tools (Zapier, Make, n8n, Gumloop, ElevenLabs) call POST /api/governance/webhook/ingest
-to evaluate agent actions against authorization scopes before execution.
+External tools (Zapier, Make, n8n, Gumloop, ElevenLabs) that cannot use the
+bearer-token MCP transport call ``POST /api/governance/webhook/ingest``.
+Every request is translated into a ``stryda.check_action`` tool call and
+executed through :func:`backend.mcp.pipeline.run` — the same enforcement
+path every Claude Desktop / Cursor agent uses. No code path ever calls
+``governance_engine.evaluate_action`` directly from here: that would
+bypass the pipeline's schema validation, idempotency, budget, attestation,
+and audit guarantees.
 """
 
 import hashlib
@@ -20,8 +26,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, Agent, PlatformApiKey, AccountabilityLedger, AuthorizationScope, new_id
 from auth import get_current_user_or_api_key, verify_api_key
-from governance_engine import evaluate_action
 from rate_limit import check_tenant_rate
+
+from mcp import pipeline as mcp_pipeline
+from mcp.pipeline import CallContext, ToolCallError
 # Single source of truth — config.validate_config() refuses to boot in prod
 # when STRYDA_WEBHOOK_SECRET is unset, so by the time a request arrives here
 # we're guaranteed either a real secret or a dev environment.
@@ -260,10 +268,15 @@ async def ingest_action(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Ingest an agent action for governance evaluation.
+    """Ingest an agent action and route it through the MCP pipeline.
 
-    This is the primary endpoint that external tools call before executing
-    any agent action. Returns AUTHORIZED, ESCALATED, or DENIED.
+    This endpoint is the HTTP/JSON face of ``stryda.check_action``. After
+    HMAC + auth + rate-limit checks it synthesises a ``tools/call`` for
+    ``stryda.check_action`` and runs it through ``mcp.pipeline.run``. The
+    pipeline itself handles schema validation, idempotency, policy
+    evaluation, budget reservation, Ed25519 attestation issuance, and
+    durable audit — this endpoint must never call ``evaluate_action``
+    directly because that would bypass those guarantees.
     """
     # Reject oversized request bodies before reading them in. FastAPI does not
     # cap body size by default and an attacker can stream gigabytes if we ask
@@ -278,7 +291,6 @@ async def ingest_action(
             detail=f"Request body too large (max {MAX_INGEST_BODY_BYTES} bytes)",
         )
 
-    # HMAC signature and timestamp verification (mandatory in prod).
     body_bytes = await request.body()
     if len(body_bytes) > MAX_INGEST_BODY_BYTES:
         raise HTTPException(
@@ -287,61 +299,73 @@ async def ingest_action(
         )
     await _verify_webhook_signature(request, body_bytes)
 
-    # Authenticate FIRST so rate limits — and the idempotency cache — can be
-    # keyed on a real user identity. The previous ordering rate-limited by
-    # agent_id from the request body, which an unauthenticated attacker
-    # could trivially rotate to bypass; and the idempotency cache was keyed
-    # on the raw idempotency_key alone, allowing a cross-tenant cache poison
-    # where tenant A's request body resurfaced as tenant B's response.
     user = await _authenticate_webhook(request, db)
 
-    # Idempotency check — scoped to (user_id, key) so two tenants cannot
-    # collide on the same key value.
+    # Best-effort in-process reply cache — pipeline idempotency is authoritative
+    # and DB-backed; this just avoids a round-trip when the same key replays
+    # within 5 minutes from the same tenant.
     cached = _check_idempotency(user.id, body.idempotency_key)
     if cached is not None:
         return cached
 
-    # Per-user / per-tenant rate limit (Redis-backed when available, in-proc
-    # fallback otherwise). This catches volume attacks that spoof distinct
-    # agent_ids under one API key — the agent-level limiter below still acts
-    # as a finer-grained cap once the user bucket is available.
     check_tenant_rate(user_id=user.id, client_id=None).raise_if_blocked()
 
-    # Rate limiting per agent (legacy in-memory cap — kept so a single agent
-    # under a high-throughput user can't starve that user's other agents).
     if not _check_rate_limit(body.agent_id):
         raise HTTPException(
             status_code=429,
-            detail=f"Rate limit exceeded for agent {body.agent_id}. Max {RATE_LIMIT_MAX} requests per {RATE_LIMIT_WINDOW}s.",
+            detail=(
+                f"Rate limit exceeded for agent {body.agent_id}. Max "
+                f"{RATE_LIMIT_MAX} requests per {RATE_LIMIT_WINDOW}s."
+            ),
         )
 
     source_platform = _detect_platform(request)
-    ip_address = request.client.host if request.client else ""
 
-    result = await evaluate_action(
-        agent_id=body.agent_id,
-        action_type=body.action_type,
-        action_detail=body.action_detail,
-        cost_estimate=body.cost_estimate,
-        user_id=user.id,
+    # Synthesise the MCP call. ``agent_id`` and ``model``/``tokens`` are kept
+    # under ``args`` so the governance engine can read them via existing
+    # policy conditions; they do not widen the ``stryda.check_action`` schema.
+    pipeline_args = {
+        "tool": body.action_type,
+        "action_type": body.action_type,
+        "args": {
+            "agent_id": body.agent_id,
+            "model": body.model or None,
+            "tokens": body.tokens or None,
+            "source_platform": source_platform,
+            **(body.action_detail or {}),
+        },
+        "cost_estimate_usd": float(body.cost_estimate or 0.0),
+    }
+    if body.idempotency_key:
+        pipeline_args["idempotency_key"] = body.idempotency_key
+
+    ctx = CallContext(
+        user=user,
         db=db,
-        model=body.model,
-        tokens=body.tokens,
-        source_platform=source_platform,
-        ip_address=ip_address,
+        client_id=f"webhook:{source_platform}",
+        source="webhook",
     )
 
+    try:
+        result = await mcp_pipeline.run("stryda.check_action", pipeline_args, ctx)
+    except ToolCallError as exc:
+        # -32602 = schema validation; -32601 = tool not found; -32000 = server.
+        http_status = 400 if exc.code == -32602 else 500 if exc.code == -32000 else 404
+        raise HTTPException(status_code=http_status, detail=exc.message)
+
+    # Map the pipeline's structured response back onto the legacy webhook
+    # envelope so existing integrations keep working unchanged.
+    decision_map = {"allow": "authorized", "deny": "denied", "escalate": "escalated"}
+    engine_result = decision_map.get(str(result.get("decision")), str(result.get("decision") or ""))
     response = WebhookIngestResponse(
-        result=result["result"],
-        reason=result["reason"],
-        ledger_entry_id=result["ledger_entry_id"],
+        result=engine_result,
+        reason=str(result.get("reason") or ""),
+        ledger_entry_id=str(result.get("ledger_entry_id") or ""),
         escalation_id=result.get("escalation_id"),
-        duration_ms=result.get("duration_ms", 0),
+        duration_ms=int(result.get("duration_ms") or 0),
     )
 
-    # Cache result for idempotency (scoped to user)
     _store_idempotency(user.id, body.idempotency_key, response.model_dump())
-
     return response
 
 

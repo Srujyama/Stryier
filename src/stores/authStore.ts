@@ -119,19 +119,10 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ user: appUser, firebaseUser: fbUser, initializing: false, loading: false });
         log('onAuthStateChanged', 'State set:', { user: appUser.uid, initializing: false, loading: false });
 
-        // Guest users get demo data seeded; real users get a clean profile.
-        // Lazy-import firestoreApi so Firestore SDK stays out of the initial bundle
-        // until a user is actually authenticated.
-        if (fbUser.isAnonymous) {
-          // Seed demo data in background — non-blocking, with short timeout
-          // The UI works immediately from demoData.ts local imports
-          Promise.race([
-            import('../api/firestoreApi').then(m => m.seedDemoDataIfNeeded()),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Seed timeout')), 5000)),
-          ])
-            .then(() => log('seed', 'Demo data seeded for guest', fbUser.uid))
-            .catch(e => log('seed', 'Seed skipped (non-fatal):', e));
-        } else {
+        // Ensure backend User row exists for every authenticated account.
+        // Lazy-imported so the Firestore SDK stays out of the initial bundle
+        // until auth completes.
+        if (!fbUser.isAnonymous) {
           import('../api/firestoreApi')
             .then(m => m.createUserProfile())
             .then(() => log('profile', 'User profile ensured for', fbUser.uid))
