@@ -19,24 +19,18 @@ interface CommandItem {
 }
 
 const COMMANDS: CommandItem[] = [
-  { id: 'dashboard', label: 'Dashboard', description: 'Governance overview', icon: LayoutDashboard, path: '/dashboard', section: 'Govern', keywords: ['home', 'overview', 'score'] },
-  { id: 'registry', label: 'AI Registry', description: 'Agent discovery & compliance', icon: Layers, path: '/ai-registry', section: 'Govern', keywords: ['agents', 'discover'] },
-  { id: 'scopes', label: 'Scopes', description: 'Define governance boundaries', icon: Shield, path: '/scopes/new', section: 'Govern', keywords: ['scope', 'boundary'] },
-  { id: 'policies', label: 'Policies', description: 'Governance rules', icon: ScrollText, path: '/policies', section: 'Govern', keywords: ['rules', 'gate', 'limit'] },
-  { id: 'escalations', label: 'Escalations', description: 'Approval queue', icon: ClipboardList, path: '/approvals', section: 'Govern', keywords: ['approve', 'review', 'pending'] },
-  { id: 'compliance', label: 'Compliance', description: 'Framework tracking', icon: ShieldCheck, path: '/compliance', section: 'Govern', keywords: ['framework', 'regulation', 'eu', 'soc2'] },
-  { id: 'risk', label: 'Risk', description: 'Risk assessment', icon: AlertTriangle, path: '/risk', section: 'Govern', keywords: ['assess', 'score'] },
-  { id: 'runs', label: 'Run Explorer', description: 'Agent execution history', icon: Activity, path: '/runs', section: 'Data', keywords: ['executions', 'history'] },
-  { id: 'audit', label: 'Audit Ledger', description: 'Full action history', icon: BookOpen, path: '/audit', section: 'Data', keywords: ['log', 'ledger', 'trail'] },
-  { id: 'data', label: 'Data Explorer', description: 'Multi-source browser', icon: Database, path: '/data-explorer', section: 'Data', keywords: ['explore', 'query'] },
-  { id: 'costs', label: 'Costs', description: 'Budget & spend analytics', icon: DollarSign, path: '/costs', section: 'Data', keywords: ['budget', 'spend', 'money'] },
-  { id: 'memory', label: 'Memory', description: 'Knowledge base', icon: FileSearch, path: '/memory', section: 'Data', keywords: ['knowledge', 'search'] },
-  { id: 'register', label: 'Register Agent', description: 'Connect an AI agent to Stryda', icon: Globe, path: '/register-agent', section: 'Connect', keywords: ['add', 'new', 'agent', 'zapier', 'n8n', 'make', 'gumloop', 'claude', 'cursor', 'mcp', 'connect', 'platform', 'onboarding'] },
-  { id: 'settings', label: 'Settings', description: 'User & workspace', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },
-  { id: 'billing', label: 'Billing', description: 'Plans & billing', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
+  { id: 'dashboard', label: 'Dashboard', description: 'Governance overview', icon: LayoutDashboard, path: '/dashboard', section: 'Overview', keywords: ['home', 'overview', 'score'] },
+  { id: 'registry', label: 'Agents', description: 'AI system registry', icon: Layers, path: '/ai-registry', section: 'Govern', keywords: ['agents', 'registry', 'ai'] },
+  { id: 'scopes', label: 'Scopes', description: 'What agents are allowed to do', icon: Shield, path: '/scopes', section: 'Govern', keywords: ['scope', 'rules', 'boundary'] },
+  { id: 'policies', label: 'Policies', description: 'Enforcement rules', icon: ScrollText, path: '/policies', section: 'Govern', keywords: ['rules', 'gate', 'limit'] },
+  { id: 'escalations', label: 'Escalations', description: 'Human-in-the-loop queue', icon: ClipboardList, path: '/approvals', section: 'Govern', keywords: ['approve', 'review', 'pending'] },
+  { id: 'audit', label: 'Decisions', description: 'Hash-chained decision log', icon: BookOpen, path: '/audit', section: 'Observe', keywords: ['log', 'ledger', 'trail', 'audit'] },
+  { id: 'compliance', label: 'Compliance', description: 'Framework tracking', icon: ShieldCheck, path: '/compliance', section: 'Observe', keywords: ['framework', 'regulation', 'eu', 'soc2'] },
+  { id: 'risk', label: 'Risk', description: 'Per-agent risk scoring', icon: AlertTriangle, path: '/risk', section: 'Observe', keywords: ['assess', 'score'] },
+  { id: 'register', label: 'MCP clients', description: 'Register an agent, mint a token', icon: Globe, path: '/register-agent', section: 'Settings', keywords: ['add', 'new', 'agent', 'zapier', 'n8n', 'make', 'gumloop', 'claude', 'cursor', 'mcp', 'token'] },
+  { id: 'billing', label: 'Billing', description: 'Subscription & usage', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
+  { id: 'settings', label: 'Account', description: 'Profile, API keys, team', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },
   { id: 'docs', label: 'Documentation', description: 'Getting started & guides', icon: Database, path: 'https://docs.stryda.ai', section: 'Help', keywords: ['help', 'guide', 'docs', 'tutorial'] },
-  { id: 'docs-api', label: 'API Reference', description: 'REST API documentation', icon: Globe, path: 'https://docs.stryda.ai/api', section: 'Help', keywords: ['api', 'rest', 'endpoint'] },
-  { id: 'docs-platforms', label: 'Platform Guides', description: 'Zapier, n8n, Make setup', icon: Plug, path: 'https://docs.stryda.ai/platforms', section: 'Help', keywords: ['zapier', 'n8n', 'make', 'setup'] },
 ];
 
 export default function CommandPalette() {

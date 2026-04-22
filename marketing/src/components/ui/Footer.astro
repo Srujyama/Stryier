@@ -5,29 +5,19 @@ const sections = [
   {
     title: 'Platform',
     links: [
-      { label: 'Product', href: '/product' },
       { label: 'Architecture', href: '/architecture' },
-      { label: 'Security', href: '/security' },
-      { label: 'Governance', href: '/governance' },
       { label: 'Integrations', href: '/integrations' },
-    ],
-  },
-  {
-    title: 'Use cases',
-    links: [
-      { label: 'For agencies', href: '/agencies' },
-      { label: 'How it works', href: '/how-it-works' },
-      { label: 'Features', href: '/features' },
       { label: 'Onboarding', href: '/onboarding' },
-    ],
-  },
-  {
-    title: 'Company',
-    links: [
-      { label: 'Principles', href: '/principles' },
-      { label: 'Trust', href: '/trust' },
       { label: 'Pricing', href: '/pricing' },
       { label: 'Docs', href: 'https://docs.stryda.ai', external: true },
+    ],
+  },
+  {
+    title: 'App',
+    links: [
+      { label: 'Sign in', href: '/login' },
+      { label: 'Start free', href: '/signup' },
+      { label: 'Register an agent', href: '/register-agent' },
     ],
   },
   {
@@ -67,14 +57,13 @@ const year = new Date().getFullYear();
           <span class="footer-wordmark">Stryda</span>
         </a>
         <p class="footer-desc">
-          The governance and execution control plane for AI agents. Validate every
-          tool call, reserve budget under concurrency, redact secrets at the audit
-          boundary, and write a tamper-evident record nobody — including us — can
-          edit silently.
+          The MCP-native governance control plane. Two tools:
+          <code>stryda.check_action</code> and <code>stryda.record_outcome</code>.
+          One pipeline. Every decision signed and hash-chained.
         </p>
         <div class="footer-cta-row">
-          <a href="/onboarding" class="btn-p">
-            Start onboarding
+          <a href="/signup" class="btn-p">
+            Start free
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
