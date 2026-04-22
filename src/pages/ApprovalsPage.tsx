@@ -26,7 +26,6 @@ import {
   X,
   ArrowUpDown,
 } from 'lucide-react';
-import { guardDemo } from '../lib/demoGuard';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
@@ -209,7 +208,6 @@ export default function ApprovalsPage() {
     // from a freshly loaded escalation).
     if (decidingId !== null || batchDeciding) return;
     if (recentReplays[id]) return;
-    if (!guardDemo('approve requests')) return;
     setDecidingId(id);
     try {
       const notes = decisionNotes[id]?.trim() || undefined;
@@ -261,7 +259,6 @@ export default function ApprovalsPage() {
 
   const handleBatchDecision = async (action: 'approve' | 'reject') => {
     if (batchDeciding || decidingId !== null) return;
-    if (!guardDemo('approve requests')) return;
     if (selectedIds.size === 0) return;
     setBatchDeciding(true);
     try {

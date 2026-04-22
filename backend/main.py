@@ -509,18 +509,6 @@ app.include_router(attestations_router)
 # ── [/SESSION-2] ───────────────────────────────────────────────────────
 
 
-# ── Empty-state stubs for frontend-only features ──
-# The React app still renders surfaces (Risk, Workflows, Chatbots…) that the
-# current backend doesn't implement. Returning 200 + empty collections here
-# keeps the Network tab clean on a fresh user and lets the UI render its
-# empty state rather than flashing a toast. These stubs are intentionally
-# unauthenticated-tolerant: they short-circuit before any DB work, so they
-# can't leak data and can't 500.
-@app.get("/api/chatbots")
-async def _stub_list_chatbots(_user=Depends(get_current_user)):
-    return {"chatbots": [], "total": 0}
-
-
 @app.get("/api/health")
 async def health():
     from database import async_session
