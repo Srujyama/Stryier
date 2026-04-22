@@ -29,6 +29,9 @@ backend/*.pyc
 backend/venv/
 backend/.venv/
 backend/*.db
+# SQLite WAL + shared-memory files — transient, regenerated on every DB open.
+*.db-shm
+*.db-wal
 # [SESSION-2] Runtime audit retry queue — rebuilt on demand, never committed.
 backend/data/
 
@@ -39,7 +42,9 @@ backend/tests/.loadreport.json
 .env
 .env.local
 backend/.env
-.claude/worktrees/
+# Claude Code agent scratch (worktrees, settings, per-session state).
+# Anywhere in the tree — marketing/.claude/, backend/.claude/, etc.
+**/.claude/
 
 # Ignore all nested pycache
 **/__pycache__/
