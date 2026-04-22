@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build, push, and roll a new ECS/Fargate revision of the Stryda MCP service.
+# Build, push, and roll a new ECS/Fargate revision of the Stryda service.
 #
-# Assumes:
+# Defaults match the live us-east-1 deployment:
 #   * ECR repo            : 744574782424.dkr.ecr.us-east-1.amazonaws.com/stryda
-#   * ECS cluster         : stryda-cluster
-#   * ECS service         : stryda-mcp
-#   * Task-def family     : stryda-mcp  (template in ./ecs-task-definition.json)
+#   * ECS cluster         : stryda
+#   * ECS service         : stryda-web
+#   * Task-def family     : stryda  (template in ./ecs-task-definition.json)
 #   * AWS CLI v2 configured with credentials that can push ECR + update ECS.
 #
 # Override with env vars. Does NOT run destructive ops — worst case prints
@@ -16,10 +16,9 @@ set -euo pipefail
 AWS_REGION="${AWS_REGION:-us-east-1}"
 ACCOUNT_ID="${ACCOUNT_ID:-744574782424}"
 ECR_REPO="${ECR_REPO:-stryda}"
-CLUSTER="${CLUSTER:-stryda-cluster}"
-SERVICE="${SERVICE:-stryda-mcp}"
-TASK_FAMILY="${TASK_FAMILY:-stryda-mcp}"
-TASK_DEF_FILE="${TASK_DEF_FILE:-$(dirname "$0")/ecs-task-definition.json}"
+CLUSTER="${CLUSTER:-stryda}"
+SERVICE="${SERVICE:-stryda-web}"
+TASK_FAMILY="${TASK_FAMILY:-stryda}"
 
 GIT_SHA=$(git rev-parse --short HEAD 2>/dev/null || echo "manual")
 IMAGE_URI="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPO}"
@@ -36,15 +35,36 @@ echo "==> Pushing image"
 docker push "$IMAGE_TAG"
 docker push "${IMAGE_URI}:latest"
 
-echo "==> Registering new task definition revision"
-# Replace :latest with the immutable SHA tag so this revision is reproducible.
-TMP_TASK_DEF=$(mktemp)
-sed "s|${ECR_REPO}:latest|${ECR_REPO}:${GIT_SHA}|g" "$TASK_DEF_FILE" > "$TMP_TASK_DEF"
+echo "==> Registering new task definition revision (based on live)"
+# Pull the currently-running task def, strip read-only fields, swap the
+# container image to the immutable SHA tag, register the new revision.
+# This avoids drift between ./ecs-task-definition.json and what's actually
+# in production (CPU, memory, env vars, log config, etc).
+TMP_LIVE=$(mktemp)
+TMP_NEW=$(mktemp)
+aws ecs describe-task-definition \
+  --region "$AWS_REGION" \
+  --task-definition "$TASK_FAMILY" \
+  --query 'taskDefinition' > "$TMP_LIVE"
+
+python3 - "$TMP_LIVE" "$TMP_NEW" "${IMAGE_URI}:${GIT_SHA}" <<'PY'
+import json, sys
+src, dst, new_image = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(src) as f:
+    td = json.load(f)
+for k in ('taskDefinitionArn', 'revision', 'status', 'requiresAttributes',
+          'compatibilities', 'registeredAt', 'registeredBy', 'deregisteredAt'):
+    td.pop(k, None)
+for c in td.get('containerDefinitions', []):
+    c['image'] = new_image
+with open(dst, 'w') as f:
+    json.dump(td, f)
+PY
 
 REGISTER_OUT=$(aws ecs register-task-definition \
   --region "$AWS_REGION" \
-  --cli-input-json "file://${TMP_TASK_DEF}")
-rm -f "$TMP_TASK_DEF"
+  --cli-input-json "file://${TMP_NEW}")
+rm -f "$TMP_LIVE" "$TMP_NEW"
 
 TASK_DEF_ARN=$(printf '%s' "$REGISTER_OUT" | python3 -c "import json,sys;print(json.load(sys.stdin)['taskDefinition']['taskDefinitionArn'])")
 echo "    registered: $TASK_DEF_ARN"
