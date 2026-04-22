@@ -396,16 +396,12 @@ export default function BillingPage() {
       )}
 
       {/* Page header */}
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-1">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-            <CreditCard size={20} className="text-primary" aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Billing</h1>
-            <p className="text-sm text-muted-foreground">Manage your subscription, add-ons, and usage</p>
-          </div>
-        </div>
+      <div className="mb-10">
+        <div className="page-eyebrow mb-2">Settings</div>
+        <h1 className="page-title">Billing</h1>
+        <p className="page-subtitle mt-3">
+          Subscription, add-ons, and usage. Upgrades take effect immediately; downgrades at the end of the current period.
+        </p>
       </div>
 
       {/* Fetch error banner */}

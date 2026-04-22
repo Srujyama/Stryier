@@ -109,12 +109,17 @@ export default function LandingPage() {
       <LandingNav />
 
       <section className="h">
-        <R><p className="h-tag">Governance + execution control plane for AI agents</p></R>
+        <R><p className="h-tag">MCP-native control plane · two tools · one pipeline</p></R>
         <R d={40}>
           <h1 className="h-t">Every AI action,<br/><span className="h-g">authorized and auditable.</span></h1>
         </R>
         <R d={80}>
-          <p className="h-s">Stryda sits between your AI agents and the tools they call — enforcing policy, reserving budget, redacting secrets, and writing a tamper-evident record of every decision.</p>
+          <p className="h-s">
+            Your agents call <code>stryda.check_action</code> to ask permission and
+            <code> stryda.record_outcome</code> to report the result. Stryda decides,
+            signs, and hash-chains every row. Every call flows through one code path;
+            there is no bypass.
+          </p>
         </R>
         <R d={100}>
           <div className="h-stats">
