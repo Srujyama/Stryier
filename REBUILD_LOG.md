@@ -492,3 +492,90 @@ after Postgres cutover so we don't thrash the same files twice.
   `RiskPage`, `RunExplorerPage`, then delete `firestoreApi.ts`.
 - Update product copy: remove "workflow", "chatbot", "agent-runtime"
   language from surfaces that survive.
+
+---
+
+## Phase 6 — Frontend data-layer foundation + copy cleanup  (2026-04-21)
+
+### Scope restriction
+
+A full mega-page split (CostControl 2.2k LOC, Audit 74KB, Settings
+65KB, Memory 66KB → per-tab modules) is multi-hour mechanical work and
+lands in a follow-up. Phase 6 delivered the *foundation* those splits
+will rely on: a shared TanStack Query provider, a typed governance API
+module, and the canonical query-key registry.
+
+### Added
+
+- **`@tanstack/react-query@5.99.2`** installed via pnpm.
+- **`src/App.tsx`** wrapped with `QueryClientProvider`. Single shared
+  `QueryClient` with dashboard-friendly defaults (10s staleTime,
+  5min gcTime, no refetch on window focus, retry:1 — authedFetch
+  already retries on network + 401).
+- **`src/api/governance.ts`** — canonical typed API module.
+  - `governance.listEscalations()` / `decideEscalation()` —
+    governance approval flow.
+  - `governance.dashboardSummary()` — governance dashboard counts.
+  - `governance.listLedgerEntries()` / `verifyLedger()` —
+    hash-chained audit ledger.
+  - `governance.listRegistryEntries()` / `registerSystem()` —
+    AI Registry.
+  - `governance.listMcpClients()` — MCP client catalog.
+  - `governance.auditQueueStatus()` / `drainAuditQueue()` —
+    Phase-5 admin surface.
+  - `qk` query-key registry (`qk.escalations`, `qk.dashboardSummary`,
+    `qk.ledger(params)`, `qk.registry`, `qk.mcpClients`,
+    `qk.auditQueue`). Centralised so cache invalidation after a
+    mutation hits the right key without grepping string arrays.
+
+### Removed
+
+- **`src/components/common/IntegrationSnippets.tsx`** — dead
+  `WorkflowDeployPanel` + `ChatbotDeployPanel` snippets with
+  zero external importers. Embedded `/api/v1/workflows/*` curl
+  examples that no longer exist.
+
+### Changed
+
+- **`src/pages/LandingPage.tsx`** — replaced
+  "Namespaced tools: comms.*, payments.*, crm.*, workflow.*"
+  (which do not exist — docs drift caught by the audit) with the
+  real contract: "Two tools, one contract: stryda.check_action +
+  stryda.record_outcome."
+- **`src/pages/landing/FeaturesPage.tsx`** — "per-workflow" budget
+  scope → "per-agent" (Workflow scopes are still legal in the
+  Budget model but the user-facing concept is agents).
+- **`src/pages/landing/HowItWorksPage.tsx`** — "agent, workflow,
+  chatbot, or external service" → "agent or external service" in
+  AI Registry copy.
+
+### Verification
+
+- `npx tsc -p tsconfig.app.json --noEmit` → 0 errors.
+- `npx vite build` → ✓ built in 3.56s, no warnings beyond the
+  existing @rolldown plugin-timings note. `index-*.js` chunk is
+  408KB (128KB gzip). `firestoreApi-*.js` chunk is still 47KB —
+  tree-shaken from the 91KB source; lives until the remaining 6
+  consumers are migrated off in the follow-up.
+
+### Deferred (follow-up for a future session)
+
+- Mega-page splits: `CostControlPage`, `AuditPage`, `SettingsPage`,
+  `MemoryPage` into per-tab modules.
+- Migrate `SettingsPage`, `BillingPage`, `MemoryPage`,
+  `CostControlPage`, `RiskPage`, `RunExplorerPage` off `useApi()` /
+  `firestoreApi.ts` and onto `governance.*` + `useQuery`.
+- Delete `firestoreApi.ts` after all migrations land.
+- Per-feature `ErrorBoundary` wrappers inside the shell.
+
+### What Phase 7 targets
+
+- Rename `"name": "zapier"` → `"stryda"` in `package.json`.
+- Remove unused deps: `@xyflow/react`, `@dagrejs/dagre`, `croniter`
+  (server-side), `qrcode.react` if not used.
+- Delete `firebase.json`, `.firebaserc`, `firestore.rules`,
+  `firestore.indexes.json` (Firestore never deployed; Firebase Auth
+  still used directly from the SDK).
+- Retire `deploy-aws.sh` (legacy EC2 path).
+- Fix stale file-map claims in `docs/mcp-architecture.md`.
+- Rewrite `README.md` for MCP-native positioning.
