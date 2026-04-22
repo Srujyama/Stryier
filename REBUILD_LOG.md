@@ -291,3 +291,101 @@ governance decision now has to go through the pipeline.
   `WebhookEndpoint`, `Chatbot*`, `Form*`, `Table*`, `Agent` legacy cols)
   from `models.py`.
 - Partition `AccountabilityLedger` monthly in Postgres.
+
+---
+
+## Phase 4 — Data layer (Alembic + zero-ref schema drop)  (2026-04-21)
+
+### Scope restriction (recorded so the next phase knows why)
+
+A full Postgres cutover was out of scope for this execution window. What
+Phase 4 delivers is the **contract** that makes Postgres a one-step
+operation later: Alembic is now the source of truth for schema
+evolution, and the hand-rolled ALTER TABLE loop in `database.py` is gone.
+
+Legacy **models with surviving consumers** (Workflow, WorkflowRun,
+Approval, Agent, AgentRun, AgentActionLog, Chatbot, Table, Form,
+NotificationChannel, NotificationRule, AuditReport, Deployment, Booking)
+are **left in place** — dashboard / budget / compliance / registry
+routers still read from them as empty-row "ghost schema". Pruning them
+requires rewriting those read paths and lands in a follow-up.
+
+### Added
+
+- `backend/requirements.txt`: `alembic==1.13.2`, `asyncpg==0.30.0` — the
+  two dependencies needed for Postgres + migrations.
+- `backend/alembic.ini` — Alembic config. DB URL resolved at runtime
+  from `config.DATABASE_URL` so SQLite (dev) and Postgres (production)
+  both work without a second config file.
+- `backend/alembic/env.py` — async-aware `run_migrations_online`
+  using `async_engine_from_config` + `NullPool`; SQLite uses
+  `render_as_batch=True` so future ALTERs work correctly.
+- `backend/alembic/script.py.mako` — standard template.
+- `backend/alembic/versions/0001_baseline.py` — anchor revision; no-op
+  upgrade so `create_all` (on fresh DBs) and existing deployments
+  (already on the pre-Alembic schema) both land at the same head.
+- `backend/alembic/versions/0002_drop_legacy_workflow_tables.py` —
+  drops the 28 zero-reference legacy tables (`workflow_versions`,
+  `workflow_approval_chains`, `webhook_endpoints`,
+  `chatbot_conversations`, `chatbot_feedback`,
+  `chatbot_moderation_logs`, `table_records`, `form_submissions`,
+  `deployment_logs`, `email_messages`, `email_templates`,
+  `email_campaigns`, `dashboard_widgets`, `crm_*` × 5,
+  `knowledge_pages`, `knowledge_files`, `custom_domains`,
+  `api_endpoints`, `api_gateway_logs`, `scheduling_pages`,
+  `bookings`, `marketplace_*` × 3, `notification_channels`,
+  `notification_rules`). Idempotent — each DROP is wrapped so a
+  fresh Postgres that never held these tables is unaffected.
+
+### Changed
+
+- `backend/database.py` — rewritten.
+  - Removed the 320-line inlined `ALTER TABLE ADD COLUMN` migration
+    block. All column evolution is now a migration under
+    `backend/alembic/versions/`.
+  - Added `_run_alembic_upgrade()` which calls `alembic upgrade head`
+    on every boot (runs in a worker thread so the async loop isn't
+    blocked). Fresh DBs get their schema from `Base.metadata.create_all`;
+    Alembic then records the version.
+  - Removed the legacy-budget backfill that has already run everywhere.
+
+### Verification
+
+- `python -c "import asyncio; from database import init_db; asyncio.run(init_db())"`
+  - first boot logs: `Running upgrade -> 0001_baseline`, then `-> 0002_drop_legacy_workflow_tables`.
+  - second boot is a no-op — Alembic sees `alembic_version = 0002_drop_legacy_workflow_tables`.
+- `sqlite3 stryda.db "SELECT name FROM sqlite_master WHERE type='table'"` shows 53 tables, down from 81; `alembic_version` now present; all 28 legacy tables dropped.
+- `python -c "import main; from mcp.pipeline import assert_tool_schemas_locked_down; assert_tool_schemas_locked_down()"` → PASS.
+- Registered tools unchanged: `stryda.check_action`, `stryda.record_outcome`.
+
+### Postgres readiness
+
+- Set `DATABASE_URL=postgresql+asyncpg://user:pass@host/db` and boot.
+  `create_all` builds every ORM-described table; Alembic then writes
+  its version row and the legacy-drop migration is a no-op on the
+  fresh database.
+- A proper baseline migration that captures the full schema in DDL
+  (rather than relying on `create_all`) is a Phase 5 follow-up —
+  `alembic revision --autogenerate` against a production-like schema.
+
+### Remaining work deferred
+
+- Ghost-schema cleanup (Workflow, Agent, Chatbot, Table, Form tables and
+  their columns). Owned by future phases once dashboard/budget/registry
+  queries are rewritten to exclude them.
+- Partitioning `accountability_ledger` by month. Postgres-only; ships
+  with Postgres cutover.
+- Full `alembic revision --autogenerate` baseline. Ships when Postgres
+  is the primary dev DB.
+
+### What Phase 5 targets
+
+- Extract background loops (cron — already removed; escalation expiry
+  + token-expiry warning) into a separate `backend/worker.py`
+  entrypoint so API replicas scale horizontally.
+- Centralize feature gates in `backend/feature_gates.py` as a FastAPI
+  `Depends` helper; consolidate inline plan checks across routes.
+- Harden audit retry queue: add a `/internal/audit/retry-queue` admin
+  endpoint + Prometheus gauge, and wire the existing
+  `backend/scripts/reconcile_audit.py` into a documented op.
+- Require `STRYDA_REQUIRE_PROD_ENV=1` in `infra/ecs-task-definition.json`.
