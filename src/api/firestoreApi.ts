@@ -297,90 +297,15 @@ export const firestoreWorkflows = {
     return { message: 'Deleted' };
   },
 
-  run: async (id: string, input_data: Record<string, unknown> = {}): Promise<RunOut> => {
-    const { backendWorkflows } = await import('./backendApi');
-    // Sync the workflow canvas to the backend Postgres DB so the engine can read it
-    const wfRef = userDoc('workflows', id);
-    const wfSnap = await getDoc(wfRef);
-    if (!wfSnap.exists()) throw new Error('Workflow not found');
-    const wf = normalizeDates({ id: wfSnap.id, ...wfSnap.data() }) as WorkflowOut & { backend_workflow_id?: string };
-
-    // Always upsert to ensure backend has latest canvas_data
-    let backendId: string;
-    try {
-      backendId = await backendWorkflows.upsert(wf);
-    } catch (e) {
-      const msg = (e as Error).message || '';
-      if (msg.includes('fetch') || msg.includes('NetworkError') || msg.includes('Cannot reach')) {
-        throw new Error('Cannot connect to the backend server. Please check your internet connection and try again.');
-      }
-      throw new Error(`Failed to sync workflow before running: ${msg}`);
-    }
-
-    // Cache the backend ID back to Firestore (with error handling)
-    if (backendId !== wf.backend_workflow_id) {
-      try {
-        await updateDoc(wfRef, { backend_workflow_id: backendId });
-      } catch (e) {
-        // Non-fatal: ID will be re-synced on next run, but log it
-        if (import.meta.env.DEV) console.warn('[Run] Failed to cache backend ID:', e);
-      }
-    }
-
-    try {
-      return await backendWorkflows.run(backendId, input_data);
-    } catch (e) {
-      const msg = (e as Error).message || '';
-      if (msg.includes('402') || msg.includes('budget')) {
-        throw new Error('Budget limit exceeded. Increase your per-run or monthly budget in the workflow editor.');
-      }
-      if (msg.includes('403') || msg.includes('api key') || msg.includes('API key')) {
-        throw new Error('AI API key required. Add your Anthropic, OpenAI, or Google key in Settings > API Keys.');
-      }
-      if (msg.includes('fetch') || msg.includes('NetworkError')) {
-        throw new Error('Cannot reach the backend. Please check your connection and try again.');
-      }
-      throw e;
-    }
+  // Workflow execution facade: retired in the MCP-native pivot. The
+  // backend no longer exposes /api/workflows*. If anything still calls
+  // these, fail loudly rather than 404 against a phantom endpoint.
+  run: async (): Promise<RunOut> => {
+    throw new Error('workflow execution removed: use the MCP server (POST /api/mcp) instead');
   },
-
-  listRuns: async (id: string): Promise<RunOut[]> => {
-    const { backendWorkflows } = await import('./backendApi');
-    // Resolve backend_workflow_id — if missing, sync the workflow first
-    const wfRef = userDoc('workflows', id);
-    const wfSnap = await getDoc(wfRef);
-    if (!wfSnap.exists()) return [];
-
-    const wfData = wfSnap.data() as WorkflowOut & { backend_workflow_id?: string };
-    let backendId = wfData.backend_workflow_id;
-
-    if (!backendId) {
-      // No cached backend ID — try to sync the workflow to get one
-      try {
-        const wf = normalizeDates({ ...wfData, id: wfSnap.id }) as WorkflowOut & { backend_workflow_id?: string };
-        backendId = await backendWorkflows.upsert(wf);
-        await updateDoc(wfRef, { backend_workflow_id: backendId });
-      } catch {
-        // Backend might be unavailable — return empty runs
-        return [];
-      }
-    }
-
-    try {
-      return await backendWorkflows.listRuns(backendId);
-    } catch {
-      // Backend workflow might not exist yet (never run) — return empty
-      return [];
-    }
-  },
-
-  getRun: async (wfId: string, runId: string): Promise<RunOut> => {
-    const { backendWorkflows } = await import('./backendApi');
-    const wfSnap = await getDoc(userDoc('workflows', wfId));
-    if (!wfSnap.exists()) throw new Error('Workflow not found');
-    const backendId = (wfSnap.data() as WorkflowOut & { backend_workflow_id?: string }).backend_workflow_id;
-    if (!backendId) throw new Error('Workflow has not been run yet');
-    return backendWorkflows.getRun(backendId, runId);
+  listRuns: async (): Promise<RunOut[]> => [],
+  getRun: async (): Promise<RunOut> => {
+    throw new Error('workflow execution removed: use the MCP server (POST /api/mcp) instead');
   },
 };
 
@@ -445,54 +370,32 @@ export const firestoreApprovals = {
     return getAllDocs<ApprovalOut>('approvals');
   },
 
+  // Decide on a pending approval. The MCP-native pivot moved this to
+  // /api/governance/escalations/{id}/{approve|reject} — see governance.ts.
+  // ApprovalsPage already calls governance.decideEscalation directly; this
+  // facade is kept as a redirect for any legacy caller.
   decide: async (id: string, action: 'approve' | 'reject', notes?: string): Promise<ApprovalOut> => {
-    // Call the backend API which handles the approval AND resumes the workflow
-    try {
-      const { backendWorkflows } = await import('./backendApi');
-      const token = await getToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-      const body: Record<string, unknown> = { action };
-      if (notes) body.edited_output = { decision_notes: notes };
-      const res = await fetch(`${backendUrl}/api/approvals/${id}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        // Also update Firestore for UI consistency
-        try {
-          const ref = userDoc('approvals', id);
-          const update: Record<string, unknown> = { status: data.status, decided_by: data.decided_by, decided_at: data.decided_at };
-          if (notes) update.decision_notes = notes;
-          await updateDoc(ref, update);
-        } catch { /* non-fatal */ }
-        return data as ApprovalOut;
-      }
-    } catch (e) {
-      if (import.meta.env.DEV) console.warn('[Approvals] Backend call failed, falling back to Firestore:', e);
-    }
-
-    // Fallback: update Firestore directly (won't resume workflow but at least updates UI)
-    const ref = userDoc('approvals', id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) throw new Error('Approval not found');
-    const now = new Date().toISOString();
-    const newStatus = action === 'approve' ? 'approved' : 'rejected';
-    const updateData: Record<string, unknown> = { status: newStatus, decided_by: auth.currentUser?.email || 'you', decided_at: now };
-    if (notes) updateData.decision_notes = notes;
-    await updateDoc(ref, updateData);
-
+    const token = await getToken();
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+    const endpoint = action === 'approve' ? 'approve' : 'reject';
+    const res = await fetch(`${backendUrl}/api/governance/escalations/${id}/${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ notes: notes ?? '' }),
+    });
+    if (!res.ok) throw new Error(`Decide failed: ${res.status}`);
+    const data = await res.json();
     return {
-      ...normalizeDates({ id: snap.id, ...snap.data() }) as ApprovalOut,
-      status: newStatus,
+      id,
+      status: action === 'approve' ? 'approved' : 'rejected',
       decided_by: auth.currentUser?.email || 'you',
-      decided_at: now,
+      decided_at: new Date().toISOString(),
       ...(notes ? { notes, decision_notes: notes } : {}),
-    };
+      ...data,
+    } as ApprovalOut;
   },
 };
 
