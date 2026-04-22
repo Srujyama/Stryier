@@ -161,10 +161,11 @@ async def register_client(
     )
     await db.commit()
 
+    # Envelope shape: frontend reads r.client.id + r.token.
+    # Plaintext token is SHOWN ONCE — never returned again from this API.
     return {
-        **_client_to_dict(conn, tokens=[token_row]),
-        # Plaintext — SHOWN ONCE. Never returned again from this API.
-        "bearer_token": new.plaintext,
+        "client": _client_to_dict(conn, tokens=[token_row]),
+        "token": new.plaintext,
         "token_prefix": new.prefix,
     }
 
@@ -262,9 +263,10 @@ async def rotate_client(
     )
     await db.commit()
 
+    # Envelope shape: frontend reads r.token. Same SHOWN-ONCE policy as register.
     return {
-        **_client_to_dict(conn, tokens=[token_row]),
-        "bearer_token": new.plaintext,
+        "client": _client_to_dict(conn, tokens=[token_row]),
+        "token": new.plaintext,
         "token_prefix": new.prefix,
     }
 
