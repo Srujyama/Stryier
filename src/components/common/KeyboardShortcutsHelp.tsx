@@ -3,18 +3,24 @@ import { X, Keyboard } from 'lucide-react';
 
 const SHORTCUTS = [
   { section: 'Navigation', items: [
-    { keys: ['\u2318', 'K'], desc: 'Open command palette' },
+    { keys: ['⌘', 'K'], desc: 'Open command palette' },
     { keys: ['G', 'D'], desc: 'Go to Dashboard' },
+    { keys: ['G', 'I'], desc: 'Go to Agents' },
+    { keys: ['G', 'S'], desc: 'Go to Scopes' },
     { keys: ['G', 'P'], desc: 'Go to Policies' },
     { keys: ['G', 'A'], desc: 'Go to Escalations' },
-    { keys: ['G', 'C'], desc: 'Go to Costs' },
-    { keys: ['G', 'R'], desc: 'Go to Run Explorer' },
-    { keys: ['G', 'L'], desc: 'Go to Audit Ledger' },
-    { keys: ['G', 'M'], desc: 'Go to Memory' },
-    { keys: ['G', 'S'], desc: 'Go to Settings' },
-    { keys: ['G', 'I'], desc: 'Go to AI Registry' },
+    { keys: ['G', 'L'], desc: 'Go to Decisions' },
     { keys: ['G', 'O'], desc: 'Go to Compliance' },
     { keys: ['G', 'K'], desc: 'Go to Risk' },
+    { keys: ['G', 'N'], desc: 'Go to MCP clients' },
+    { keys: ['G', 'B'], desc: 'Go to Billing' },
+  ]},
+  { section: 'Escalations queue', items: [
+    { keys: ['J'], desc: 'Next escalation' },
+    { keys: ['K'], desc: 'Previous escalation' },
+    { keys: ['A'], desc: 'Approve selected' },
+    { keys: ['R'], desc: 'Reject selected (requires note)' },
+    { keys: ['/'], desc: 'Focus search' },
   ]},
   { section: 'General', items: [
     { keys: ['?'], desc: 'Show keyboard shortcuts' },
