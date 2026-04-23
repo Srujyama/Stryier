@@ -35,11 +35,10 @@ def test_rejects_injection_variants():
         assert _SAFE_COL_TYPE.match(t.strip()) is None, t
 
 
-def test_database_module_uses_the_same_regex():
-    """Sanity: the regex in database.py hasn't drifted from this test."""
-    import database
-    import inspect
-
-    src = inspect.getsource(database.init_db)
-    assert "_SAFE_COL_TYPE" in src, "database.init_db should validate col_type"
-    assert "re.IGNORECASE" in src
+# ``test_database_module_uses_the_same_regex`` lived here until 2026-04;
+# ``database.init_db`` no longer hand-rolls DDL (everything now routes
+# through Alembic migrations under ``backend/alembic/versions/``), so
+# there is nothing for the drift check to pin. The two tests above still
+# protect the shape of the allowlist regex itself in case a future
+# migration tool imports it; deleting the drift check keeps CI honest
+# without weakening actual guarantees.

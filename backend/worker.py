@@ -59,7 +59,7 @@ logger = logging.getLogger("stryda.worker")
 # Lock identifiers. For Postgres the advisory lock takes a 64-bit int;
 # picked as a fixed constant (stryda + worker). SQLite uses a lock file.
 _POSTGRES_LOCK_ID = 0x53545259_444E_5731  # hex "STRY DNW1"
-_SQLITE_LOCK_PATH = Path(os.getenv("STRYDA_WORKER_LOCK_PATH", "/tmp/stryda-worker.lock"))
+_SQLITE_LOCK_PATH = Path(os.getenv("STRYDA_WORKER_LOCK_PATH", "/tmp/stryda-worker.lock"))  # nosec B108 — path is overridable via env; /tmp is the container-appropriate default
 
 
 # ── Leader election ─────────────────────────────────────────────────────────

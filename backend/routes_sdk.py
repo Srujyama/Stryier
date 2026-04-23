@@ -243,16 +243,22 @@ async def check_action(
         raise HTTPException(status_code=http_status, detail=exc.message)
 
     duration_ms = int((time.monotonic() - started) * 1000)
+    # Pipeline payload envelope is {ok, status, tool, result, latency_ms, attestation}.
+    # The governance decision + reason + ledger id live inside ``result`` — reading
+    # them off the outer dict (as the pre-2026-04 route did) produces empty strings
+    # and a mis-mapped ``denied`` verdict, which is why the SDK contract tests
+    # failed assert-scope-in-reason.
+    inner = result.get("result") or {}
     decision_map = {"allow": "authorized", "deny": "denied", "escalate": "escalated"}
-    decision_out = decision_map.get(str(result.get("decision")), "denied")
+    decision_out = decision_map.get(str(inner.get("decision")), "denied")
 
     return {
         "decision": decision_out,
-        "reason": str(result.get("reason") or ""),
-        "check_id": str(result.get("ledger_entry_id") or ""),
-        "escalation_id": result.get("escalation_id"),
+        "reason": str(inner.get("reason") or ""),
+        "check_id": str(inner.get("ledger_entry_id") or ""),
+        "escalation_id": inner.get("escalation_id"),
         "duration_ms": duration_ms,
-        "attestation": result.get("attestation"),
+        "attestation": inner.get("attestation") or result.get("attestation"),
     }
 
 
@@ -290,11 +296,29 @@ async def record_outcome(
     if req.error:
         pipeline_args["error_message"] = str(req.error)[:2000]
 
+    # ``stryda.record_outcome`` is side_effects="write" and the MCP pipeline
+    # mandates an idempotency_key for every write call. The SDK contract
+    # doesn't surface one to callers, so we synthesize a stable one from
+    # (user, check_id, outcome, provider_ref) — deterministic, so a safe
+    # retry from the SDK replays instead of double-writing the audit row.
+    idem_basis = json.dumps(
+        {
+            "user_id": user.id,
+            "check_id": req.check_id,
+            "outcome": req.outcome,
+            "provider_ref": req.provider_ref or "",
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    synth_idem_key = "sdk-" + hashlib.sha256(idem_basis.encode("utf-8")).hexdigest()[:48]
+
     ctx = CallContext(
         user=user,
         db=db,
         client_id=f"sdk:{_synthetic_agent_id(req.agent_id)}",
         source="sdk",
+        idempotency_key=synth_idem_key,
     )
 
     try:
@@ -323,6 +347,66 @@ async def record_outcome(
             separators=(",", ":"),
         ).encode("utf-8"),
     ).hexdigest()
+    # ``ledger_entry_id`` lives in the pipeline's inner result dict, not at
+    # the envelope top level — same gotcha as /check-action above. Falling
+    # back to the outer keeps older pipeline revisions working.
+    inner_rec = result.get("result") or {}
+    pipeline_ledger_id = inner_rec.get("ledger_entry_id") or result.get("ledger_entry_id") or ""
+
+    # ── SDK-owned AuditLog row ──
+    # The pipeline writes an ``action_recorded`` row of its own, but the SDK
+    # surface has a distinct contract: one ``sdk_tool_call:{outcome}`` row
+    # per /record-outcome, carrying the SDK's redacted arg bag and its own
+    # integrity hash. This row is what compliance exports cite when an
+    # auditor asks "what did the SDK actually run?" — the pipeline row
+    # captures the governance decision, this one captures the outcome.
+    from routes_audit import log_audit as _log_audit
+    from models import AuditLog as _AuditLog
+
+    audit_details = {
+        "tool": req.tool,
+        "action_type": req.action_type,
+        "outcome": req.outcome,
+        "provider_ref": req.provider_ref or "",
+        "cost_usd": float(req.cost_usd or 0.0),
+        "latency_ms": int(req.latency_ms or 0),
+        "check_id": req.check_id,
+        "pipeline_ledger_entry_id": pipeline_ledger_id,
+        "source": "sdk",
+    }
+    if req.error:
+        audit_details["error"] = str(req.error)[:500]
+
+    ip = _request_ip(request)
+    ua = request.headers.get("user-agent", "")[:200]
+    await _log_audit(
+        db=db,
+        user_id=user.id,
+        action=f"sdk_tool_call:{req.outcome}",
+        resource_type="mcp_action",
+        resource_id=req.check_id or "",
+        resource_name=req.tool,
+        details=audit_details,
+        ip_address=ip,
+        user_agent=ua,
+    )
+    # log_audit commits internally; reload the row we just wrote so we can
+    # bind its integrity_hash into the attestation claims.
+    sdk_audit_row = (
+        await db.execute(
+            select(_AuditLog)
+            .where(
+                _AuditLog.user_id == user.id,
+                _AuditLog.action == f"sdk_tool_call:{req.outcome}",
+                _AuditLog.resource_id == (req.check_id or ""),
+            )
+            .order_by(_AuditLog.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    audit_id = sdk_audit_row.id if sdk_audit_row else pipeline_ledger_id
+    audit_integrity = (sdk_audit_row.integrity_hash if sdk_audit_row else "") or ""
+
     att = attestations_mod.issue_attestation(
         user_id=user.id,
         tool_name=req.tool,
@@ -332,7 +416,9 @@ async def record_outcome(
         policy_reason=str(req.error)[:500] if req.error else "",
         extra={
             "source": "sdk",
-            "pipeline_ledger_entry_id": result.get("ledger_entry_id"),
+            "pipeline_ledger_entry_id": pipeline_ledger_id,
+            "audit_id": audit_id,
+            "audit_integrity_hash": audit_integrity,
             "check_id": req.check_id,
             "cost_usd": req.cost_usd,
             "recorded_at": recorded_at.isoformat(),
@@ -340,7 +426,7 @@ async def record_outcome(
     )
 
     return {
-        "audit_id": result.get("ledger_entry_id", ""),
+        "audit_id": audit_id,
         "recorded_at": recorded_at.isoformat(),
         "attestation": att.jwt,
         "attestation_kid": att.kid,
