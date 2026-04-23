@@ -81,6 +81,7 @@ from routes_mcp_clients import (
 )
 from routes_callbacks import router as callbacks_router
 from routes_sdk import router as sdk_router
+from routes_demo import router as public_demo_router
 from routes_attestations import (
     public_router as attestations_public_router,
     router as attestations_router,
@@ -192,6 +193,20 @@ async def lifespan(app: FastAPI):
     # unsigned governance decisions fail compliance audits.
     from mcp.attestation_keys import require_attestation_key
     require_attestation_key()
+
+    # Warm the public-demo tenant so the first homepage visitor doesn't pay
+    # for the bootstrap (creates the ``demo@stryda.local`` user + seeds the
+    # starter refund policies the marketing LiveDemo showcases). Idempotent:
+    # subsequent boots are a single SELECT on ``users.email``. Best-effort —
+    # a failure here shouldn't block API boot, we'll bootstrap on first
+    # request instead.
+    try:
+        from database import async_session
+        from routes_demo import ensure_demo_user
+        async with async_session() as _demo_db:
+            await ensure_demo_user(_demo_db)
+    except Exception as _demo_err:  # noqa: BLE001
+        logger.warning("Demo user warm-up failed (will bootstrap on first request): %s", _demo_err)
 
     # Background loops are owned by the worker tier (backend/worker.py).
     # When ``STRYDA_ROLE=worker`` is deployed as a separate container, the
@@ -385,6 +400,7 @@ app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
 app.include_router(callbacks_router)
 app.include_router(sdk_router)
+app.include_router(public_demo_router)
 
 app.include_router(ledger_verify_router)
 app.include_router(ledger_admin_verify_router)

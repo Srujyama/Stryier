@@ -12,10 +12,17 @@ import LiveDemoIsland from './LiveDemoIsland.tsx';
     <LiveDemoIsland client:visible />
 
     <p class="ld-foot">
-      Policy bundle runs client-side in this demo — the shape of the decision is
-      identical to what <code class="lp-code">backend/mcp/pipeline.py::run</code>
-      returns in production. The Ed25519 signature is mocked here; real calls
-      carry a JWT verifiable against <code class="lp-code">/api/.well-known/jwks.json</code>.
+      Each click POSTs to <code class="lp-code">/api/public/demo/check-action</code>
+      (rate-limited, 15 calls/min) which funnels through the same
+      <code class="lp-code">backend/mcp/pipeline.py::run</code> production uses,
+      against a dedicated <code class="lp-code">demo@stryda.local</code> tenant
+      seeded with the policies shown on the left. The Ed25519 attestation JWT
+      is real — verify it yourself via the "Verify this JWT" button (jwt.io
+      pre-fill) or against <code class="lp-code">/api/.well-known/jwks.json</code>.
+      Scenarios tagged <strong>ILLUSTRATION</strong> (PII, SSRF, budget blast)
+      show what the pipeline returns for those tool calls but don't hit the
+      live endpoint — the demo tenant only carries policies for
+      <code class="lp-code">payments.refund</code>.
     </p>
   </div>
 </section>
