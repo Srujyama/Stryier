@@ -29,6 +29,7 @@ from models import (
     DiscoveredAgent,
     AuthorizationScope,
     AccountabilityLedger,
+    StripeWebhookEvent,
     new_id,
 )
 from auth import get_current_user
@@ -49,7 +50,15 @@ STRIPE_GOV_WEBHOOK_SECRET = os.getenv("STRIPE_GOV_WEBHOOK_SECRET", "")
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
 
 # ── Validation constants ──
-VALID_PLANS = {"cloud", "self_hosted", "starter", "pro", "team"}
+#
+# Canonical slugs are the 2026-04-23 ladder (see
+# ``marketing/src/content/pricing.ts`` and
+# ``stripe_service.CANONICAL_PLAN_SPEC``). Legacy slugs are kept in
+# ``VALID_PLANS`` only so a renewal webhook for an existing subscriber
+# keeps resolving; ``CANONICAL_PLANS`` is the allowlist that
+# ``/checkout`` exposes to new signups.
+CANONICAL_PLANS = {"starter", "governance", "compliance"}
+VALID_PLANS = CANONICAL_PLANS | {"cloud", "self_hosted", "pro", "team"}
 VALID_INTERVALS = {"monthly", "annual"}
 ALLOWED_REDIRECT_ORIGINS = {"https://stryda.ai", "https://www.stryda.ai", "http://localhost:5173", "http://localhost:3000"}
 MAX_WEBHOOK_PAYLOAD_BYTES = 1_048_576  # 1 MB
@@ -176,21 +185,40 @@ async def create_checkout(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a Stripe Checkout Session for subscribing to a plan."""
+    """Create a Stripe Checkout Session for subscribing to a plan.
+
+    Accepts only the canonical ladder (``starter``/``governance``/
+    ``compliance`` × ``monthly``/``annual``). Legacy slugs are read-only
+    in the webhook handler but cannot be purchased through /checkout —
+    removing them here prevents a stale frontend from silently
+    provisioning a $49 "Starter" that maps to the old price list.
+
+    Starter gets a 14-day free trial (``trial_period_days=14``,
+    ``payment_method_collection=if_required``) per the marketing site.
+    """
     plan = req.get("plan", "")
     interval = req.get("interval", "monthly")
 
-    if plan not in VALID_PLANS:
-        raise HTTPException(status_code=400, detail=f"Invalid plan. Valid: {sorted(VALID_PLANS)}")
+    if plan not in CANONICAL_PLANS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid plan. Valid: {sorted(CANONICAL_PLANS)}",
+        )
     if interval not in VALID_INTERVALS:
-        raise HTTPException(status_code=400, detail=f"Invalid interval. Valid: {sorted(VALID_INTERVALS)}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid interval. Valid: {sorted(VALID_INTERVALS)}",
+        )
 
-    price_key = f"{plan}_{interval}"
-    price_id = stripe_service.PRICE_IDS.get(price_key)
+    price_id = stripe_service.resolve_price_id(plan, interval)
     if not price_id:
         raise HTTPException(
             status_code=400,
-            detail=f"Price not configured for {plan} ({interval}). Contact support.",
+            detail=(
+                f"Stripe price not configured for {plan} ({interval}). "
+                f"Set STRIPE_PRICE_{plan.upper()}_{interval.upper()} in "
+                "the task environment."
+            ),
         )
 
     try:
@@ -211,11 +239,24 @@ async def create_checkout(
         success_url = f"{base_url}/settings/billing?session_id={{CHECKOUT_SESSION_ID}}"
         cancel_url = f"{base_url}/settings/billing?canceled=true"
 
+        metadata = {
+            "product": "stryda",
+            "plan": plan,
+            "interval": interval,
+            "user_id": user.id,
+        }
+        # Sub-metadata mirrors the session metadata so webhook handlers
+        # can identify the plan even when the subscription event lands
+        # before the checkout.session.completed event does.
+        trial_days = 14 if plan == "starter" else None
         checkout_url = stripe_service.create_checkout_session(
             customer_id=customer_id,
             price_id=price_id,
             success_url=success_url,
             cancel_url=cancel_url,
+            metadata=metadata,
+            subscription_metadata=metadata,
+            trial_period_days=trial_days,
         )
         return {"url": checkout_url}
 
@@ -462,23 +503,59 @@ async def cancel_addon(
 # ── Webhook (public, no auth) ──
 
 
-async def _dispatch_stripe_event(event_type: str, data: dict) -> None:
+async def _claim_event_id(db: AsyncSession, event_id: str, event_type: str) -> bool:
+    """Record ``event_id`` as processed; return True if we won the race.
+
+    Stripe delivers at-least-once. Without this table a retried
+    ``checkout.session.completed`` would insert a second Subscription
+    row and a retried ``invoice.payment_failed`` would double-flip
+    ``past_due``. The PK on ``stripe_webhook_events.id`` raises
+    IntegrityError on the second insert; we interpret that as "already
+    processed" and return False so the dispatcher short-circuits.
+    """
+    if not event_id:
+        return True  # pre-2026-04 fixtures pass an empty id; treat as first-seen
+    from sqlalchemy.exc import IntegrityError
+
+    db.add(StripeWebhookEvent(id=event_id, event_type=event_type))
+    try:
+        await db.commit()
+        return True
+    except IntegrityError:
+        await db.rollback()
+        logger.info("Stripe webhook %s (%s) already processed; skipping", event_id, event_type)
+        return False
+
+
+async def _dispatch_stripe_event(event_type: str, data: dict, event_id: str = "") -> None:
     """Route a verified Stripe event to the right handler.
 
     Both ``/api/billing/webhook`` and ``/api/governance/billing/webhook`` flow
     through here. The handlers themselves decide whether a given event targets
     a standard plan, a governance plan, or an add-on by inspecting
     ``metadata.addon_key`` / ``metadata.product`` on the payload.
+
+    ``event_id`` gates the dispatch through ``_claim_event_id`` so a
+    retried delivery from Stripe is processed exactly once.
     """
     async with async_session() as db:
+        if not await _claim_event_id(db, event_id, event_type):
+            return
         try:
             if event_type == "checkout.session.completed":
                 await _handle_checkout_completed(db, data)
-            elif event_type == "customer.subscription.updated":
+            elif event_type in (
+                "customer.subscription.created",
+                "customer.subscription.updated",
+            ):
                 await _handle_subscription_updated(db, data)
             elif event_type in ("customer.subscription.deleted", "customer.subscription.paused"):
                 await _handle_subscription_deleted(db, data)
-            elif event_type == "invoice.payment_succeeded":
+            elif event_type in ("invoice.paid", "invoice.payment_succeeded"):
+                # invoice.paid + invoice.payment_succeeded arrive in that
+                # order on a successful charge. Both carry the same row;
+                # _existing_invoice() dedups at insert time so either
+                # landing first is fine.
                 await _handle_invoice_payment_succeeded(db, data)
             elif event_type == "invoice.payment_failed":
                 await _handle_invoice_payment_failed(db, data)
@@ -490,8 +567,8 @@ async def _dispatch_stripe_event(event_type: str, data: dict) -> None:
             logger.error(f"Error handling webhook {event_type}: {e}", exc_info=True)
 
 
-async def _verify_and_read_event(request: Request, secret: str) -> tuple[str, dict]:
-    """Read request body, verify Stripe signature, return (event_type, data_dict)."""
+async def _verify_and_read_event(request: Request, secret: str) -> tuple[str, dict, str]:
+    """Read request body, verify Stripe signature, return (event_type, data_dict, event_id)."""
     try:
         content_length = int(request.headers.get("content-length", 0))
     except (ValueError, TypeError):
@@ -514,10 +591,11 @@ async def _verify_and_read_event(request: Request, secret: str) -> tuple[str, di
         raise HTTPException(status_code=400, detail="Invalid signature.")
 
     event_type = event["type"]
+    event_id = str(event.get("id", ""))
     raw_data = event["data"]["object"]
     data = dict(raw_data) if not isinstance(raw_data, dict) else raw_data
-    logger.info(f"Stripe webhook received: {event_type}")
-    return event_type, data
+    logger.info(f"Stripe webhook received: {event_type} (id={event_id})")
+    return event_type, data, event_id
 
 
 @router.post("/webhook")
@@ -530,8 +608,8 @@ async def stripe_webhook(request: Request):
     if not STRIPE_WEBHOOK_SECRET:
         raise HTTPException(status_code=410, detail="Webhook endpoint retired; use /api/governance/billing/webhook")
 
-    event_type, data = await _verify_and_read_event(request, STRIPE_WEBHOOK_SECRET)
-    await _dispatch_stripe_event(event_type, data)
+    event_type, data, event_id = await _verify_and_read_event(request, STRIPE_WEBHOOK_SECRET)
+    await _dispatch_stripe_event(event_type, data, event_id)
     return {"status": "ok"}
 
 
@@ -539,16 +617,14 @@ async def stripe_webhook(request: Request):
 
 
 def _plan_from_price_id(price_id: str) -> str:
-    """Reverse-lookup plan name from Stripe price ID."""
-    for key, pid in stripe_service.PRICE_IDS.items():
-        if pid == price_id:
-            # key is like "cloud_monthly", "self_hosted_annual" — strip _monthly/_annual
-            if key.endswith("_monthly"):
-                return key[:-8]
-            elif key.endswith("_annual"):
-                return key[:-7]
-            return key.split("_")[0]
-    return "cloud"  # fallback
+    """Reverse-lookup plan name from Stripe price ID.
+
+    Prefers the canonical lookup from ``stripe_service``. Defaults to
+    ``starter`` when a price is unmapped so a mid-migration webhook
+    doesn't accidentally promote the user to a higher paid tier.
+    """
+    slug = stripe_service.plan_slug_from_price_id(price_id)
+    return slug or "starter"
 
 
 async def _handle_checkout_completed(db: AsyncSession, session: dict):
@@ -1190,15 +1266,22 @@ async def stripe_governance_webhook(request: Request):
         logger.error("STRIPE_GOV_WEBHOOK_SECRET not set — cannot verify governance webhooks")
         raise HTTPException(status_code=500, detail="Webhook secret not configured.")
 
-    event_type, data = await _verify_and_read_event(request, STRIPE_GOV_WEBHOOK_SECRET)
+    event_type, data, event_id = await _verify_and_read_event(request, STRIPE_GOV_WEBHOOK_SECRET)
 
     # Governance-specific handlers run first (update GovernanceSubscription records),
     # then the shared dispatcher handles the standard-plan side-effects.
     async with async_session() as db:
+        # Gov webhooks share the same event.id dedup table — Stripe
+        # guarantees event.id uniqueness across the account.
+        if not await _claim_event_id(db, event_id, event_type):
+            return {"status": "ok"}
         try:
             if event_type == "checkout.session.completed":
                 await _handle_gov_checkout(db, data)
-            elif event_type == "customer.subscription.updated":
+            elif event_type in (
+                "customer.subscription.created",
+                "customer.subscription.updated",
+            ):
                 await _handle_gov_sub_updated(db, data)
             elif event_type in ("customer.subscription.deleted", "customer.subscription.paused"):
                 await _handle_gov_sub_deleted(db, data)

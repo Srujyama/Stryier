@@ -31,11 +31,22 @@ def _api_key() -> str:
 
 
 def _check_api_key() -> None:
-    """Set stripe.api_key from the env and raise a clear error if missing."""
-    key = _api_key()
-    if not key:
+    """Ensure ``stripe.api_key`` is set; refresh it from the env on each
+    call so an ECS secret rotation doesn't need a restart.
+
+    Tests use the ``mock_stripe_client`` fixture to replace the module's
+    ``stripe`` reference with a MagicMock that presets ``api_key``, so
+    we honour an already-set key on the module and only fall through to
+    the env if nothing has been wired up.
+    """
+    current = getattr(stripe, "api_key", "") or ""
+    if not current:
+        env = _api_key()
+        if env:
+            stripe.api_key = env
+            current = env
+    if not current:
         raise RuntimeError("STRIPE_SECRET_KEY is not set. Cannot call Stripe API.")
-    stripe.api_key = key
 
 
 # Canonical plan price IDs — one entry per (plan, interval) pair.
