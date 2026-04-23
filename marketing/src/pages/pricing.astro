@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { meta, hero, plans, compareRows, faq, cta } from '../content/pricing';
+import { meta, hero, plans, compareRows, enterprise, faq, cta } from '../content/pricing';
 ---
 
 <Base
@@ -113,6 +113,34 @@ import { meta, hero, plans, compareRows, faq, cta } from '../content/pricing';
           ))}
         </tbody>
       </table>
+    </div>
+  </section>
+
+  <section class="pp-enterprise">
+    <div class="pp-enterprise-card">
+      <div class="pp-enterprise-head">
+        <div>
+          <p class="h-tag">Enterprise</p>
+          <h2 class="pp-enterprise-title">{enterprise.name} — {enterprise.price}</h2>
+          <p class="pp-enterprise-desc">{enterprise.desc}</p>
+        </div>
+        <a href={enterprise.ctaHref} class="btn-p pp-enterprise-cta">
+          {enterprise.cta}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      </div>
+      <ul class="pp-enterprise-bullets">
+        {enterprise.bullets.map((b) => (
+          <li>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" class="pp-ck" aria-hidden="true">
+              <path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>{b}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   </section>
 
@@ -462,6 +490,59 @@ import { meta, hero, plans, compareRows, faq, cta } from '../content/pricing';
     letter-spacing: 0.14em; color: var(--lp-subtle);
     font-weight: 500; margin-bottom: 1.2rem;
   }
+
+  /* Enterprise strip — single card, flex-layout header + bullet grid. */
+  .pp-enterprise {
+    max-width: 1100px; margin: 0 auto 4rem;
+    padding: 0 1.25rem;
+  }
+  @media (min-width: 640px) { .pp-enterprise { padding: 0 2rem; } }
+  .pp-enterprise-card {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border-soft);
+    border-radius: var(--lp-radius-lg);
+    padding: 2rem 2rem 1.75rem;
+  }
+  .pp-enterprise-head {
+    display: flex; flex-direction: column; gap: 1rem;
+    align-items: flex-start; justify-content: space-between;
+    margin-bottom: 1.25rem;
+  }
+  @media (min-width: 720px) {
+    .pp-enterprise-head {
+      flex-direction: row; align-items: center; gap: 2rem;
+    }
+  }
+  .pp-enterprise-title {
+    font-family: var(--lp-font-serif);
+    font-size: clamp(1.3rem, 2.2vw, 1.6rem);
+    font-weight: 400; letter-spacing: -0.01em;
+    color: var(--lp-heading);
+    margin: 0 0 0.4rem;
+  }
+  .pp-enterprise-desc {
+    font-size: 14px; color: var(--lp-subtle);
+    line-height: 1.55; margin: 0; max-width: 620px;
+  }
+  .pp-enterprise-cta { flex-shrink: 0; }
+  .pp-enterprise-bullets {
+    list-style: none; padding: 0; margin: 0;
+    display: grid; gap: 10px 20px;
+    grid-template-columns: 1fr;
+    border-top: 1px solid var(--lp-border-soft);
+    padding-top: 1.25rem;
+  }
+  @media (min-width: 720px) {
+    .pp-enterprise-bullets { grid-template-columns: repeat(2, 1fr); }
+  }
+  .pp-enterprise-bullets li {
+    display: flex; align-items: start; gap: 8px;
+    font-size: 13px; color: var(--lp-text); line-height: 1.55;
+  }
+  .pp-enterprise-bullets .pp-ck {
+    color: var(--lp-accent, #8b5cf6); margin-top: 4px; flex-shrink: 0;
+  }
+
   .sec-h {
     font-family: var(--lp-font-serif);
     font-size: clamp(1.4rem, 2.5vw, 1.8rem);

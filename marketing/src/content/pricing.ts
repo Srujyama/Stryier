@@ -1,28 +1,31 @@
 /**
- * Structured copy for the /pricing page. Ported from the React
- * PricingPage (src/pages/landing/PricingPage.tsx) during A2 migration.
- * Keeping the plan data, compare rows, and FAQ in one module so the
- * Astro page template stays declarative.
+ * Structured copy for the /pricing page.
+ *
+ * Tier ladder (2026-04-23): $79 → $399 → $899 annual / $99 → $499 → $1,129
+ * monthly. Three plans + Enterprise contact strip. Compare table + FAQ
+ * track the new surface. Numbers sourced from the founder — every claim
+ * must still cite a backend file (ledger, attestations, export).
  */
 
 export const meta = {
   title: 'Pricing — Stryda',
   description:
-    'MCP-native runtime governance. Three tiers — Starter, Governance, Compliance. Metered on tool calls per month and MCP server connections. Annual billing saves 20%.',
+    'MCP-native runtime governance. Three tiers — Starter, Governance, Compliance — plus Enterprise. Metered on tool calls per month and MCP server connections. Annual billing shown.',
 } as const;
 
 export const hero = {
   tag: 'Pricing',
   headline: 'Priced',
   headlineAccent: 'for the stage you\'re at.',
-  sub: 'Metered on tool calls/month and MCP server connections — the units that actually track value for MCP-native teams. Start on Starter while your first agents ship. Move to Governance when the first enterprise deal asks for an audit trail. Reach Compliance when a regulator is in the room.',
+  sub:
+    'Annual pricing shown. Metered on tool calls per month and MCP server connections — the units that track value for MCP-native teams. Start with Starter while your first agents ship. Move to Governance once you\'re running production. Reach Compliance when a regulator is in the room.',
 } as const;
 
 export type Plan = {
   name: 'Starter' | 'Governance' | 'Compliance';
   slug: 'starter' | 'governance' | 'compliance';
-  monthlyPrice: number;
-  annualPrice: number;
+  monthlyPrice: number;  // advertised if billed monthly
+  annualPrice: number;   // advertised per-month when billed annually
   desc: string;
   cta: string;
   ctaNote?: string;
@@ -34,72 +37,102 @@ export const plans: Plan[] = [
   {
     name: 'Starter',
     slug: 'starter',
-    monthlyPrice: 49,
-    annualPrice: 39,
-    desc: 'For founders shipping their first MCP-native agents.',
+    monthlyPrice: 99,
+    annualPrice: 79,
+    desc:
+      'For developers and early-stage teams shipping their first MCP-based agents in production.',
     cta: 'Start free trial',
     ctaNote: '14-day free trial. No credit card required.',
     highlight: false,
     features: [
-      '10,000 tool calls / month',
-      '2 MCP server connections',
-      'Authorization scopes — allow / require_approval / deny per tool',
-      '30-day hash-chained audit log',
-      'Public ledger verify endpoint + Ed25519 attestations',
-      'Email escalations — pause, notify, resume on decision',
-      'Per-call and daily cost caps',
+      '1 MCP server connection',
+      '50,000 tool calls / month included',
+      '$2 per additional 10,000 tool calls',
+      '1 seat',
+      'Authorization scopes — define what each agent can and cannot do',
+      '30-day audit log retention',
+      'Per-run and daily cost caps',
+      'Email escalations — pause agent, notify reviewer, resume on decision',
       'CSV export of action log',
-      '1 team member',
+      'Community support',
     ],
   },
   {
     name: 'Governance',
     slug: 'governance',
-    monthlyPrice: 199,
-    annualPrice: 159,
-    desc: 'For MCP-native teams closing enterprise deals and running agents in production.',
+    monthlyPrice: 499,
+    annualPrice: 399,
+    desc:
+      'For AI-native teams running production agents and preparing for enterprise or compliance conversations.',
     cta: 'Get started',
     highlight: true,
     features: [
-      '250,000 tool calls / month (overage billed per 10k)',
-      'Unlimited MCP server connections',
+      'Everything in Starter, plus:',
+      'Up to 5 MCP server connections',
+      '500,000 tool calls / month included',
+      '$1.50 per additional 10,000 tool calls',
+      'Up to 10 seats with role-based access',
+      'Multi-environment support — dev, staging, production',
       'Authorization scopes with full version history',
-      '1-year hash-chained audit log retention',
+      '1-year audit log retention',
       'PDF compliance report — one-click export, integrity hash included',
       'Slack + email escalations with severity routing',
-      'Three-layer cost caps — per call, per day, per month',
-      'Bring your own API key — Anthropic, OpenAI, any host',
+      'Three-layer cost caps — per run, per day, per month',
+      'Bring your own API key — Anthropic and OpenAI',
       'Authorization scope certificates',
-      'Up to 10 team members with role-based access',
-      'Run Explorer — visualize every step of a single tool call',
+      'Run Explorer — visualize every step of a single agent run',
+      'Standard support (business hours)',
     ],
   },
   {
     name: 'Compliance',
     slug: 'compliance',
-    monthlyPrice: 499,
-    annualPrice: 399,
-    desc: 'For regulated industries and teams with legal deadlines. Healthcare, financial services, legal, insurance.',
+    monthlyPrice: 1129,
+    annualPrice: 899,
+    desc:
+      'For regulated industries and teams with legal deadlines. Healthcare, financial services, legal, insurance.',
     cta: 'Get started',
     highlight: false,
     features: [
-      'Everything in Governance',
-      '1M+ tool calls / month (volume pricing)',
+      'Everything in Governance, plus:',
       'Unlimited MCP server connections',
+      '5,000,000 tool calls / month included',
+      '$1 per additional 10,000 tool calls',
+      'Unlimited seats',
       // backend/compliance_export.py — tarball with ledger + signed JWTs
       // + JWKS snapshot + chain proof + SOC 2 control map.
-      'Offline-verifiable audit export — SOC 2 evidence bundle',
-      'Agent identity registry — permanent governance record per MCP client',
-      '3-year hash-chained audit log retention',
-      'Multi-approver escalations — sign-off from multiple reviewers before agent proceeds',
-      'Unlimited team members',
-      'Priority support — 4-hour response SLA',
-      'Early access to insurance infrastructure tier',
+      'SOC 2-aligned audit export format',
+      'Agent identity registry — permanent governance record per agent',
+      '3-year audit log retention',
+      'Multi-approver escalations — require sign-off from multiple reviewers before agent proceeds',
       'Custom scope templates per industry',
       'Destructive actions can be enabled with mandatory approval',
+      'Early access to insurance infrastructure tier',
+      'Priority support — 4-hour response SLA',
     ],
   },
 ];
+
+/**
+ * Enterprise — not a Plan, doesn't fit the same shape (custom pricing).
+ * Rendered as its own strip below the three-plan grid.
+ */
+export const enterprise = {
+  name: 'Enterprise',
+  price: 'Custom pricing',
+  desc:
+    'For organizations with custom volume, on-prem or VPC deployment, or dedicated support requirements.',
+  bullets: [
+    'Custom tool call volume and pricing',
+    'On-premise and VPC deployment options',
+    'Dedicated support and named customer success manager',
+    'Custom SLAs and uptime guarantees',
+    'Security review and procurement support',
+    'Volume discounts and multi-year agreements',
+  ],
+  cta: 'Contact sales',
+  ctaHref: 'mailto:sales@stryda.ai?subject=Enterprise%20inquiry',
+} as const;
 
 export type CompareRow = {
   feature: string;
@@ -109,53 +142,66 @@ export type CompareRow = {
 };
 
 export const compareRows: CompareRow[] = [
-  { feature: 'Tool calls / month', starter: '10,000', governance: '250,000', compliance: '1M+' },
-  { feature: 'MCP server connections', starter: '2', governance: 'Unlimited', compliance: 'Unlimited' },
-  { feature: 'Authorization scopes', starter: '✓', governance: '✓', compliance: '✓' },
-  { feature: 'Hash-chained audit log retention', starter: '30 days', governance: '1 year', compliance: '3 years' },
-  { feature: 'Public ledger verify endpoint', starter: '✓', governance: '✓', compliance: '✓' },
-  { feature: 'Ed25519 attestations', starter: '✓', governance: '✓', compliance: '✓' },
-  { feature: 'PDF compliance export', starter: '—', governance: '✓', compliance: '✓' },
-  { feature: 'Slack escalations', starter: '—', governance: '✓', compliance: '✓' },
-  { feature: 'Email escalations', starter: '✓', governance: '✓', compliance: '✓' },
-  { feature: 'Cost caps', starter: 'Basic', governance: 'Full', compliance: 'Full' },
-  { feature: 'Bring your own API key', starter: '—', governance: '✓', compliance: '✓' },
-  { feature: 'Scope certificates', starter: '—', governance: '✓', compliance: '✓' },
-  { feature: 'Team members', starter: '1', governance: '10', compliance: 'Unlimited' },
-  { feature: 'Offline-verifiable audit export (SOC 2 evidence)', starter: '—', governance: '—', compliance: '✓' },
-  { feature: 'Agent identity registry', starter: '—', governance: '—', compliance: '✓' },
-  { feature: 'Multi-approver escalations', starter: '—', governance: '—', compliance: '✓' },
-  { feature: 'Priority support', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Price (annual)',                starter: '$79/mo',         governance: '$399/mo',               compliance: '$899/mo' },
+  { feature: 'MCP server connections',        starter: '1',              governance: '5',                     compliance: 'Unlimited' },
+  { feature: 'Tool calls included',           starter: '50K/mo',         governance: '500K/mo',               compliance: '5M/mo' },
+  { feature: 'Overage rate',                  starter: '$2 / 10K',       governance: '$1.50 / 10K',           compliance: '$1 / 10K' },
+  { feature: 'Seats',                         starter: '1',              governance: '10',                    compliance: 'Unlimited' },
+  { feature: 'Audit log retention',           starter: '30 days',        governance: '1 year',                compliance: '3 years' },
+  { feature: 'Environments',                  starter: 'Production only', governance: 'Dev, staging, prod',   compliance: 'Dev, staging, prod' },
+  { feature: 'Authorization scopes',          starter: '✓',              governance: '✓ with version history', compliance: '✓ with version history' },
+  { feature: 'Cost caps',                     starter: 'Per-run, daily', governance: 'Per-run, daily, monthly', compliance: 'Per-run, daily, monthly' },
+  { feature: 'Escalations',                   starter: 'Email',          governance: 'Slack + email with severity routing', compliance: 'Multi-approver workflows' },
+  { feature: 'PDF compliance report',         starter: '—',              governance: '✓',                     compliance: '✓' },
+  { feature: 'SOC 2-aligned export',          starter: '—',              governance: '—',                     compliance: '✓' },
+  { feature: 'Agent identity registry',       starter: '—',              governance: '—',                     compliance: '✓' },
+  { feature: 'Custom scope templates',        starter: '—',              governance: '—',                     compliance: '✓' },
+  { feature: 'Bring your own API key',        starter: '—',              governance: '✓',                     compliance: '✓' },
+  { feature: 'Run Explorer',                  starter: '—',              governance: '✓',                     compliance: '✓' },
+  { feature: 'Destructive actions with approval', starter: '—',          governance: '—',                     compliance: '✓' },
+  { feature: 'Support',                       starter: 'Community',      governance: 'Business hours',        compliance: 'Priority, 4-hour SLA' },
 ];
 
 export const faq: { q: string; a: string }[] = [
   {
     q: 'What counts as a tool call?',
-    a: 'One stryda.check_action decision counts as one tool call. A matched stryda.record_outcome for the same attestation is free (it\'s the write-back of the outcome your host already executed). Replayed idempotent calls (same key, same args) are free. Denied calls still count — you paid to know.',
+    a: 'A tool call is any individual action an MCP server performs on behalf of an agent — a function invocation, a resource read, or a tool execution. Every tool call is logged, authorized against your scope, and counted toward your monthly quota. Concretely: one stryda.check_action decision = one tool call. A matched stryda.record_outcome is free. Replayed idempotent calls are free. Denied calls count — you paid to know.',
   },
   {
-    q: 'What is an MCP server connection?',
-    a: 'An MCP client you register in Stryda — typically one per agent host. Claude Desktop on your laptop is one connection. A production Python agent is another. Each MCP server connection gets its own bearer token and can be rotated or revoked independently.',
+    q: 'What happens if I exceed my included tool calls?',
+    a: "Overages are billed automatically at your plan's per-unit rate. You can set hard caps to prevent overage billing entirely, or get alerts at 80% and 100% of your monthly quota. You won't be auto-upgraded to a higher plan without your consent.",
   },
   {
-    q: 'I\'m not using MCP yet — can I still use Stryda?',
-    a: 'Yes, via the webhook compatibility layer. Non-MCP orchestrators POST to /api/governance/webhook/ingest and the request is routed through the same pipeline. Our pricing and positioning assume MCP-native — the webhook path exists for retrofits, not as the primary flow.',
+    q: 'Can I bring my own Anthropic or OpenAI API key?',
+    a: "Yes, on Governance and Compliance plans. Stryda routes your agent's LLM calls through your own keys, so costs hit your provider account directly while Stryda handles metering, caps, and audit logging.",
   },
   {
-    q: 'What happens when an agent hits its cost cap?',
-    a: 'The pipeline reserves the estimated cost before the adapter runs (reserve-then-settle under BEGIN IMMEDIATE). If the reservation would exceed the cap, stryda.check_action returns decision=deny with reason=budget_exceeded. Your host never executes. Approvers can raise the cap or approve a specific escalation from Slack or email.',
+    q: "What's an MCP server connection?",
+    a: 'An MCP server connection is a registered Model Context Protocol server that Stryda governs. Each distinct server with its own authorization scope counts as one connection. One server can expose many tools — all of them are covered under a single connection.',
   },
   {
-    q: 'What is an authorization scope?',
-    a: 'A scope is the rulebook for a specific MCP client. You define which tools it can call automatically, which require a human to approve, and which are permanently denied. If an agent tries to call a tool outside its scope, Stryda records the decision and returns deny before the host executes.',
+    q: 'Do you offer a free tier?',
+    a: 'Starter includes a 14-day free trial with no credit card required. For open-source projects and research use, contact us about free access.',
   },
   {
-    q: 'Can I export my audit log for a compliance review?',
-    a: 'Yes. Starter ships CSV. Governance adds PDF compliance reports with integrity hash. Compliance adds the offline-verifiable audit export — a tarball bundling the hash-chained ledger, every matching Ed25519 JWT attestation, a JWKS snapshot scoped to the keys that signed the range, a chain-proof document, and (optionally) a SOC 2 evidence map against CC3.2/CC6.1/CC6.3/CC7.2/CC7.4. Your auditor can re-walk the chain and re-verify every signature offline with openssl + any JWT library. See backend/compliance_export.py.',
+    q: 'How is this different from workflow automation platforms like Zapier or n8n?',
+    a: 'Stryda is purpose-built for the Model Context Protocol (MCP), the emerging standard for AI agent tool use. Unlike workflow platforms, we sit in the authorization path — every tool call is checked against your governance scope before it executes, not after. This is the difference between observability and hard enforcement.',
   },
   {
-    q: 'Can I change plans later?',
-    a: 'Yes. You can upgrade or downgrade at any time. Upgrades take effect immediately. Downgrades take effect at the next billing cycle.',
+    q: 'Can I switch plans anytime?',
+    a: 'Yes. Upgrades take effect immediately and are prorated. Downgrades take effect at the start of your next billing cycle.',
+  },
+  {
+    q: "What's included in Enterprise?",
+    a: 'Everything in Compliance, plus custom deployment options (on-premise or dedicated VPC), custom tool call volume, named customer success management, negotiated SLAs, and procurement/security review support. Pricing depends on scale and deployment needs.',
+  },
+  {
+    q: 'Is my data sold to AI labs or used to train models?',
+    a: 'No. Your audit logs, agent actions, and scope definitions are never sold or used for training. See our privacy policy for full details.',
+  },
+  {
+    q: 'Do you support SOC 2 audits?',
+    a: 'Yes, on Compliance plans. We provide SOC 2-aligned audit export format, 3-year log retention, and can supply documentation your auditors need to evaluate your agent governance controls. The export bundles the hash-chained ledger, every Ed25519 JWT attestation that covers the range, a JWKS snapshot, a chain-proof document, and the SOC 2 control map (CC3.2/CC6.1/CC6.3/CC7.2/CC7.4). Auditors can re-walk the chain and re-verify every signature offline with openssl + any JWT library.',
   },
 ];
 
