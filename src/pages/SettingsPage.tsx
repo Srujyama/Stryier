@@ -78,11 +78,11 @@ const ROLES: Record<TeamRole, RoleInfo> = {
 };
 
 // ── Sessions & login history ────────────────────────────────────────
-// Both lists render from the real backend when the endpoints ship.
-// Until then they are genuinely empty — MISSION.md forbids populating
-// user-facing dashboards with invented data, even as a "coming soon"
-// placeholder. An empty state + a "feature not yet available" note is
-// the honest rendering.
+// Hidden until the backend APIs ship — announcing unfinished features
+// on the signed-in user's own Settings page was noise. Flip to true
+// when /api/auth/sessions and /api/auth/login-history land.
+const SHOW_SESSIONS_UI = false;
+const SHOW_LOGIN_HISTORY_UI = false;
 
 interface ActiveSession {
   id: string;
@@ -456,7 +456,8 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
         </CardContent>
       </Card>
 
-      {/* Active Sessions */}
+      {/* Active Sessions — hidden until /api/auth/sessions ships. */}
+      {SHOW_SESSIONS_UI && (
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -521,8 +522,10 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
           </div>
         </CardContent>
       </Card>
+      )}
 
-      {/* Login History */}
+      {/* Login History — hidden until /api/auth/login-history ships. */}
+      {SHOW_LOGIN_HISTORY_UI && (
       <Card>
         <CardHeader className="cursor-pointer" onClick={() => setShowLoginHistory(!showLoginHistory)}>
           <div className="flex items-center justify-between">
@@ -577,6 +580,7 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
           </CardContent>
         </div>
       </Card>
+      )}
     </div>
   );
 }

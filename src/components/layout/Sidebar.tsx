@@ -25,11 +25,23 @@ import StatusIndicator from '../common/StatusIndicator';
 
 // --- Section definitions ---
 
+// Keys into the dashboard-summary response — sidebar badge counts.
+// A zero shows a small "0" badge to make empty areas legible at a glance;
+// a non-zero count hides the badge entirely (the section is active, the
+// user can tell from the page itself).
+type CountKey =
+  | 'active_scopes'
+  | 'active_policies'
+  | 'pending_escalations'
+  | 'ledger_count'
+  | 'risk_assessed';
+
 interface NavItemDef {
   to: string;
   icon: typeof LayoutDashboard;
   label: string;
   badge?: string;
+  countKey?: CountKey;
 }
 
 interface SectionDef {
@@ -51,18 +63,18 @@ const sections: SectionDef[] = [
     label: 'Govern',
     items: [
       { to: '/ai-registry', icon: Boxes, label: 'Agents' },
-      { to: '/scopes', icon: Shield, label: 'Scopes' },
-      { to: '/policies', icon: ScrollText, label: 'Policies' },
-      { to: '/approvals', icon: ClipboardList, label: 'Escalations' },
+      { to: '/scopes', icon: Shield, label: 'Scopes', countKey: 'active_scopes' },
+      { to: '/policies', icon: ScrollText, label: 'Policies', countKey: 'active_policies' },
+      { to: '/approvals', icon: ClipboardList, label: 'Escalations', countKey: 'pending_escalations' },
     ],
   },
   {
     key: 'observe',
     label: 'Observe',
     items: [
-      { to: '/audit', icon: BookOpen, label: 'Decisions' },
+      { to: '/audit', icon: BookOpen, label: 'Decisions', countKey: 'ledger_count' },
       { to: '/compliance', icon: ShieldCheck, label: 'Compliance' },
-      { to: '/risk', icon: AlertTriangle, label: 'Risk' },
+      { to: '/risk', icon: AlertTriangle, label: 'Risk', countKey: 'risk_assessed' },
     ],
   },
   {
@@ -123,7 +135,7 @@ function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   return btn;
 }
 
-function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: NavItemDef & { collapsed: boolean }) {
+function NavItem({ to, icon: Icon, label, badge: badgeText, zeroBadge, collapsed }: NavItemDef & { zeroBadge?: boolean; collapsed: boolean }) {
   const location = useLocation();
   const hasQuery = to.includes('?');
   const manualActive = hasQuery && location.pathname + location.search === to;
@@ -148,6 +160,14 @@ function NavItem({ to, icon: Icon, label, badge: badgeText, collapsed }: NavItem
         <>
           <span className="flex-1 truncate">{label}</span>
           {badgeText && <Badge variant="info" className="text-[10px] px-1.5 py-0">{badgeText}</Badge>}
+          {!badgeText && zeroBadge && (
+            <span
+              className="text-[10px] font-mono text-muted-foreground/60 tabular-nums"
+              title="Empty — nothing here yet"
+            >
+              0
+            </span>
+          )}
         </>
       ) : (
         <span className="sr-only">{label}</span>
@@ -171,11 +191,13 @@ function CollapsibleSection({
   sidebarCollapsed,
   isOpen,
   onToggle,
+  counts,
 }: {
   section: SectionDef;
   sidebarCollapsed: boolean;
   isOpen: boolean;
   onToggle: () => void;
+  counts: Partial<Record<CountKey, number>>;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const [maxHeight, setMaxHeight] = useState<string>(isOpen ? 'none' : '0px');
@@ -212,7 +234,12 @@ function CollapsibleSection({
     return (
       <div className="space-y-px">
         {section.items.map(item => (
-          <NavItem key={item.to} {...item} collapsed />
+          <NavItem
+            key={item.to}
+            {...item}
+            zeroBadge={item.countKey ? counts[item.countKey] === 0 : false}
+            collapsed
+          />
         ))}
       </div>
     );
@@ -247,7 +274,12 @@ function CollapsibleSection({
       >
         <div className="space-y-px">
           {section.items.map(item => (
-            <NavItem key={item.to} {...item} collapsed={false} />
+            <NavItem
+              key={item.to}
+              {...item}
+              zeroBadge={item.countKey ? counts[item.countKey] === 0 : false}
+              collapsed={false}
+            />
           ))}
         </div>
       </div>
@@ -276,6 +308,18 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     staleTime: 60_000,
   });
   const hasActivity = (dashboardSummary?.total_ai_systems ?? 0) > 0;
+
+  // Sidebar badge counts. Only honest zero-counts become visible; a
+  // positive count hides the badge entirely (page itself reveals activity).
+  // Fields are `undefined` until the summary fetch resolves, which is the
+  // correct "awaiting data" state — no badge rendered.
+  const counts: Partial<Record<CountKey, number>> = {
+    active_scopes: dashboardSummary?.active_scopes,
+    active_policies: dashboardSummary?.active_policies,
+    pending_escalations: dashboardSummary?.pending_escalations,
+    ledger_count: dashboardSummary?.ledger_count,
+    risk_assessed: dashboardSummary?.risk_assessed,
+  };
 
   // Section collapse state: true = expanded, false = collapsed
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
@@ -336,6 +380,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               sidebarCollapsed={collapsed}
               isOpen={openSections[section.key] ?? true}
               onToggle={() => toggleSection(section.key)}
+              counts={counts}
             />
           ))}
         </nav>

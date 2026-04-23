@@ -175,7 +175,7 @@ export default function DashboardPage() {
             }
             padded={false}
           >
-            <DecisionFeed rows={feed || []} />
+            <DecisionFeed rows={feed || []} agentsRegistered={agg?.agents_registered ?? 0} />
           </Panel>
 
           <Panel
@@ -240,22 +240,83 @@ function StatPanel({
 
 // ── DecisionFeed ────────────────────────────────────────────────────────────
 
-function DecisionFeed({ rows }: { rows: DecisionFeedRow[] }) {
+function DecisionFeed({
+  rows,
+  agentsRegistered,
+}: {
+  rows: DecisionFeedRow[];
+  agentsRegistered: number;
+}) {
   if (rows.length === 0) {
+    // Zero agents, zero decisions → point them to Register.
+    if (agentsRegistered === 0) {
+      return (
+        <EmptyState
+          icon={<Activity size={28} />}
+          title="No agents registered yet"
+          body="Register an MCP client to start governing tool calls. Every decision lands here within seconds."
+          action={
+            <Link
+              to="/register-agent"
+              className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
+            >
+              Register agent <ArrowUpRight size={14} />
+            </Link>
+          }
+        />
+      );
+    }
+    // Agents exist but no decisions → show the check_action example so they
+    // can see what a live call looks like. The bearer is shown once at
+    // create/rotate time and is not recoverable later — we print a token
+    // placeholder and route them to /register-agent for rotation.
     return (
-      <EmptyState
-        icon={<Activity size={28} />}
-        title="No decisions yet"
-        body="Connect an agent and call stryda.check_action. Every decision lands here within seconds."
-        action={
+      <div className="p-5">
+        <div className="mb-4">
+          <div className="text-sm font-medium text-foreground">
+            Your agent hasn't called stryda.check_action yet
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
+            Paste this into your agent's tool loop to authorize a call. Replace
+            YOUR_BEARER with the token captured when you registered — or{' '}
+            <Link
+              to="/register-agent"
+              className="underline underline-offset-2 text-foreground"
+            >
+              rotate
+            </Link>{' '}
+            to mint a fresh one.
+          </p>
+        </div>
+        <pre className="code-block text-[11px] leading-relaxed whitespace-pre overflow-x-auto">
+{`curl -sS -X POST https://stryda.ai/api/mcp \\
+  -H "Authorization: Bearer YOUR_BEARER" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "stryda.check_action",
+      "arguments": {
+        "tool": "google_calendar.create_event",
+        "action_type": "calendar_write",
+        "args": { "title": "Demo" }
+      }
+    }
+  }'`}
+        </pre>
+        <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
           <Link
             to="/register-agent"
-            className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
+            className="underline underline-offset-2 hover:text-foreground"
           >
-            Register an agent <ArrowUpRight size={14} />
+            Full walkthrough
           </Link>
-        }
-      />
+          <span aria-hidden="true">·</span>
+          <span>Decisions appear here within seconds of the first call.</span>
+        </div>
+      </div>
     );
   }
   return (
