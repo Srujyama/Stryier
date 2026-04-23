@@ -169,6 +169,18 @@ export default function AgentDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<'rotate' | 'revoke' | null>(null);
 
+  // Run Explorer filters — client-side against the most recent 100 rows.
+  // The backend exposes equivalent filters via query params (result=,
+  // date_from=) if a deeper history is ever needed; for one agent's
+  // recent activity view, 100 rows is enough that a client-side filter
+  // is responsive without re-fetching on every chip click.
+  const [filterDecision, setFilterDecision] = useState<
+    'all' | 'authorized' | 'escalated' | 'denied'
+  >('all');
+  const [filterRange, setFilterRange] = useState<'1h' | '24h' | '7d' | 'all'>(
+    'all',
+  );
+
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -198,9 +210,11 @@ export default function AgentDetailPage() {
         for (const key of ledgerCandidates) {
           try {
             const r = await authedFetch<
-              LedgerRow[] | { items?: LedgerRow[] }
-            >(`/api/governance/ledger?agent_id=${encodeURIComponent(key)}&limit=25`);
-            const rows = Array.isArray(r) ? r : r?.items ?? [];
+              LedgerRow[] | { entries?: LedgerRow[]; items?: LedgerRow[] }
+            >(`/api/governance/ledger?agent_id=${encodeURIComponent(key)}&limit=100`);
+            // Backend returns `{entries}`, legacy callers returned `{items}`;
+            // array responses are from older admin endpoints. Accept all three.
+            const rows = Array.isArray(r) ? r : (r?.entries ?? r?.items ?? []);
             if (rows.length) {
               ledgerResults.push(...rows);
               break;
@@ -216,11 +230,11 @@ export default function AgentDetailPage() {
         for (const key of ledgerCandidates) {
           try {
             const r = await authedFetch<
-              EscalationRow[] | { items?: EscalationRow[] }
+              EscalationRow[] | { escalations?: EscalationRow[]; items?: EscalationRow[] }
             >(
               `/api/governance/escalations?agent_id=${encodeURIComponent(key)}&limit=10`,
             );
-            const rows = Array.isArray(r) ? r : r?.items ?? [];
+            const rows = Array.isArray(r) ? r : (r?.escalations ?? r?.items ?? []);
             if (rows.length) {
               escalationResults.push(...rows);
               break;
@@ -500,72 +514,14 @@ export default function AgentDetailPage() {
           )}
         </div>
 
-        {/* ── Recent decisions ─────────────────────────────────────── */}
-        <Panel
-          className="mt-6"
-          title="Recent decisions"
-          subtitle="The last 25 ledger rows for this agent. Hash-chained and attested."
-          actions={
-            <Link
-              to="/audit"
-              className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
-            >
-              full ledger <ExternalLink size={12} />
-            </Link>
-          }
-          padded={false}
-        >
-          {ledger.length === 0 ? (
-            <EmptyState
-              title="No decisions yet"
-              body="This agent hasn't called stryda.check_action. Decisions appear here within seconds of the first call."
-            />
-          ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Decision</th>
-                  <th>Tool</th>
-                  <th>Reason</th>
-                  <th>Cost</th>
-                  <th>Row hash</th>
-                  <th>When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ledger.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <DecisionPill decision={row.authorization_result} />
-                    </td>
-                    <td>
-                      <MonoChip>{row.action_type || '—'}</MonoChip>
-                    </td>
-                    <td className="text-muted-foreground text-xs max-w-[300px] truncate">
-                      {row.authorization_reason || '—'}
-                    </td>
-                    <td className="text-muted-foreground text-xs font-mono tabular-nums">
-                      {fmtCost(row.cost_usd)}
-                    </td>
-                    <td>
-                      {row.integrity_hash ? (
-                        <CopyChip
-                          text={row.integrity_hash}
-                          label={row.integrity_hash.slice(0, 10) + '…'}
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="text-muted-foreground text-xs font-mono tabular-nums">
-                      {fmtAgo(row.created_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Panel>
+        {/* ── Run Explorer — timeline with decision/time filters ──── */}
+        <RunExplorer
+          ledger={ledger}
+          filterDecision={filterDecision}
+          setFilterDecision={setFilterDecision}
+          filterRange={filterRange}
+          setFilterRange={setFilterRange}
+        />
 
         {/* ── Recent escalations ───────────────────────────────────── */}
         <Panel
@@ -636,6 +592,279 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       </dt>
       <dd className="text-sm text-foreground text-right min-w-0">{value}</dd>
     </div>
+  );
+}
+
+/* ── Run Explorer ─────────────────────────────────────────────────────
+ *
+ * Timeline view of the ledger rows for this agent, grouped by day, with
+ * chip filters for decision + time range. The component is pure on the
+ * props it receives — it does not re-fetch. The parent fetches 100 rows;
+ * we narrow client-side. This matches the loop spec's definition of a
+ * "timeline with filter-by-decision," which is what was missing from
+ * the previous flat table.
+ *
+ * The Verify-this-JWT modal on the homepage answers the attestation
+ * side of trust; this Panel answers the per-agent observability side.
+ */
+
+type DecisionFilter = 'all' | 'authorized' | 'escalated' | 'denied';
+type RangeFilter = '1h' | '24h' | '7d' | 'all';
+
+const RANGE_MS: Record<Exclude<RangeFilter, 'all'>, number> = {
+  '1h': 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+};
+
+function groupByDay(rows: LedgerRow[]): Array<{ dayKey: string; rows: LedgerRow[] }> {
+  const groups = new Map<string, LedgerRow[]>();
+  for (const r of rows) {
+    if (!r.created_at) continue;
+    const d = new Date(r.created_at);
+    const key = d.toISOString().slice(0, 10); // YYYY-MM-DD
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(r);
+    else groups.set(key, [r]);
+  }
+  return Array.from(groups.entries())
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([dayKey, rows]) => ({ dayKey, rows }));
+}
+
+function dayHeader(dayKey: string): string {
+  const d = new Date(dayKey + 'T00:00:00');
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((today.getTime() - d.getTime()) / (24 * 60 * 60 * 1000));
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function RunExplorer(props: {
+  ledger: LedgerRow[];
+  filterDecision: DecisionFilter;
+  setFilterDecision: (v: DecisionFilter) => void;
+  filterRange: RangeFilter;
+  setFilterRange: (v: RangeFilter) => void;
+}) {
+  const { ledger, filterDecision, setFilterDecision, filterRange, setFilterRange } = props;
+
+  const filtered = useMemo(() => {
+    const now = Date.now();
+    return ledger.filter((row) => {
+      if (filterDecision !== 'all' && row.authorization_result !== filterDecision) {
+        return false;
+      }
+      if (filterRange !== 'all' && row.created_at) {
+        const ts = new Date(row.created_at).getTime();
+        if (Number.isFinite(ts) && now - ts > RANGE_MS[filterRange]) return false;
+      }
+      return true;
+    });
+  }, [ledger, filterDecision, filterRange]);
+
+  const groups = useMemo(() => groupByDay(filtered), [filtered]);
+
+  const counts = useMemo(() => {
+    const c = { authorized: 0, escalated: 0, denied: 0 };
+    for (const r of ledger) {
+      if (r.authorization_result === 'authorized') c.authorized++;
+      else if (r.authorization_result === 'escalated') c.escalated++;
+      else if (r.authorization_result === 'denied') c.denied++;
+    }
+    return c;
+  }, [ledger]);
+
+  return (
+    <Panel
+      className="mt-6"
+      title="Run Explorer"
+      subtitle={`Hash-chained decisions, grouped by day. Showing ${filtered.length} of ${ledger.length} recent rows.`}
+      actions={
+        <Link
+          to="/audit"
+          className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+        >
+          full ledger <ExternalLink size={12} />
+        </Link>
+      }
+    >
+      {/* Filter chips */}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="flex items-center gap-1">
+          <span className="text-[10px] uppercase tracking-[0.14em] font-mono text-muted-foreground mr-2">
+            Decision
+          </span>
+          {(
+            [
+              { v: 'all', label: `All (${ledger.length})`, tone: 'neutral' },
+              { v: 'authorized', label: `Allowed (${counts.authorized})`, tone: 'ok' },
+              { v: 'escalated', label: `Escalated (${counts.escalated})`, tone: 'amber' },
+              { v: 'denied', label: `Denied (${counts.denied})`, tone: 'rose' },
+            ] as const
+          ).map((c) => (
+            <button
+              key={c.v}
+              type="button"
+              onClick={() => setFilterDecision(c.v)}
+              className={`rx-chip rx-chip-${c.tone}${
+                filterDecision === c.v ? ' rx-chip-active' : ''
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1 ml-auto">
+          <span className="text-[10px] uppercase tracking-[0.14em] font-mono text-muted-foreground mr-2">
+            Range
+          </span>
+          {(['1h', '24h', '7d', 'all'] as const).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setFilterRange(r)}
+              className={`rx-chip rx-chip-neutral${filterRange === r ? ' rx-chip-active' : ''}`}
+            >
+              {r === 'all' ? 'All' : r}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {ledger.length === 0 ? (
+        <EmptyState
+          title="No decisions yet"
+          body="This agent hasn't called stryda.check_action. Decisions appear here within seconds of the first call."
+        />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No rows match these filters"
+          body="Try widening the time range or selecting another decision type."
+        />
+      ) : (
+        <div className="rx-timeline">
+          {groups.map((g) => (
+            <section key={g.dayKey} className="rx-day">
+              <header className="rx-day-head">
+                <span className="rx-day-head-t">{dayHeader(g.dayKey)}</span>
+                <span className="rx-day-head-n">
+                  {g.rows.length} {g.rows.length === 1 ? 'row' : 'rows'}
+                </span>
+              </header>
+              <ul className="rx-entries">
+                {g.rows.map((row) => (
+                  <li key={row.id} className={`rx-entry rx-entry-${row.authorization_result}`}>
+                    <div className="rx-dot" />
+                    <div className="rx-entry-body">
+                      <div className="rx-entry-row1">
+                        <DecisionPill decision={row.authorization_result} />
+                        <MonoChip>{row.action_type || '—'}</MonoChip>
+                        <span className="rx-entry-cost">{fmtCost(row.cost_usd)}</span>
+                        <span className="rx-entry-time">{fmtAgo(row.created_at)}</span>
+                      </div>
+                      {row.authorization_reason ? (
+                        <div className="rx-entry-reason">{row.authorization_reason}</div>
+                      ) : null}
+                      {row.integrity_hash ? (
+                        <div className="rx-entry-hash">
+                          <CopyChip
+                            text={row.integrity_hash}
+                            label={`hash ${row.integrity_hash.slice(0, 10)}…`}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <style>{`
+        .rx-chip {
+          font-family: var(--font-mono, ui-monospace, monospace);
+          font-size: 11px; line-height: 1;
+          padding: 6px 10px; border-radius: 999px;
+          border: 1px solid var(--border, rgba(128,128,128,0.2));
+          background: transparent;
+          color: var(--muted-foreground, #888);
+          cursor: pointer;
+          transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+        }
+        .rx-chip:hover { border-color: var(--border-strong, rgba(128,128,128,0.35)); color: var(--foreground, #333); }
+        .rx-chip-active { color: var(--foreground, #333); background: var(--muted, rgba(128,128,128,0.08)); border-color: var(--border-strong, rgba(128,128,128,0.35)); }
+        .rx-chip-ok.rx-chip-active { background: rgba(34,197,94,0.10); border-color: rgba(34,197,94,0.55); color: rgb(22,163,74); }
+        .rx-chip-amber.rx-chip-active { background: rgba(245,158,11,0.10); border-color: rgba(245,158,11,0.55); color: rgb(217,119,6); }
+        .rx-chip-rose.rx-chip-active { background: rgba(244,63,94,0.10); border-color: rgba(244,63,94,0.55); color: rgb(225,29,72); }
+
+        .rx-timeline { display: flex; flex-direction: column; gap: 18px; }
+        .rx-day-head {
+          display: flex; align-items: baseline; justify-content: space-between;
+          padding-bottom: 6px; margin-bottom: 8px;
+          border-bottom: 1px dashed var(--border, rgba(128,128,128,0.2));
+        }
+        .rx-day-head-t {
+          font-family: var(--font-sans, system-ui);
+          font-size: 12px; font-weight: 600;
+          color: var(--foreground, #333);
+          text-transform: uppercase; letter-spacing: 0.08em;
+        }
+        .rx-day-head-n {
+          font-family: var(--font-mono, ui-monospace, monospace);
+          font-size: 10.5px; color: var(--muted-foreground, #888);
+        }
+
+        .rx-entries { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+        .rx-entry {
+          display: grid; grid-template-columns: 16px 1fr; gap: 10px;
+          padding: 8px 10px;
+          border-radius: 6px;
+          background: var(--card, rgba(128,128,128,0.03));
+          border-left: 2px solid transparent;
+          transition: background 150ms ease;
+        }
+        .rx-entry:hover { background: var(--muted, rgba(128,128,128,0.08)); }
+        .rx-entry-authorized { border-left-color: rgba(34,197,94,0.55); }
+        .rx-entry-escalated { border-left-color: rgba(245,158,11,0.55); }
+        .rx-entry-denied { border-left-color: rgba(244,63,94,0.55); }
+
+        .rx-dot {
+          width: 8px; height: 8px; border-radius: 50%;
+          margin-top: 7px; margin-left: 4px;
+          background: var(--muted-foreground, #888);
+        }
+        .rx-entry-authorized .rx-dot { background: rgb(34,197,94); }
+        .rx-entry-escalated .rx-dot { background: rgb(245,158,11); }
+        .rx-entry-denied .rx-dot { background: rgb(244,63,94); }
+
+        .rx-entry-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .rx-entry-row1 {
+          display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        }
+        .rx-entry-cost {
+          font-family: var(--font-mono, ui-monospace, monospace);
+          font-size: 11px; color: var(--muted-foreground, #888);
+          font-variant-numeric: tabular-nums;
+        }
+        .rx-entry-time {
+          margin-left: auto;
+          font-family: var(--font-mono, ui-monospace, monospace);
+          font-size: 10.5px; color: var(--muted-foreground, #888);
+          font-variant-numeric: tabular-nums;
+        }
+        .rx-entry-reason {
+          font-size: 12px; line-height: 1.5;
+          color: var(--foreground, #444);
+        }
+        .rx-entry-hash { display: inline-flex; }
+      `}</style>
+    </Panel>
   );
 }
 
