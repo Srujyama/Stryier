@@ -31,7 +31,7 @@ const POLICY_TYPE_DESCRIPTIONS: Record<string, string> = {
   rate_limit: 'Throttle actions per minute or per hour.',
   pii_handling: 'Block or log PII in tool inputs.',
   content_filter: 'Block actions containing blocked keywords.',
-  timeout: 'Cap actions-per-run or cost-per-run.',
+  timeout: 'Cap actions or cost per tool call.',
   approval: 'Force HITL on matching action patterns.',
   compliance: 'Require risk assessment / compliance score gates.',
 };

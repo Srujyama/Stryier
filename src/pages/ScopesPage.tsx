@@ -2,8 +2,9 @@
  * Scopes — what each agent is allowed to do.
  *
  * A scope is a set of (action_type, permission, cost_limit) rules + three
- * cost caps (per-run / daily / monthly). Assigned to one or more agents;
- * governance_engine matches every check_action against the agent's scope.
+ * cost caps (per-call / daily / monthly). Assigned to one or more MCP
+ * clients; governance_engine matches every check_action against the
+ * client's scope.
  */
 
 import { useMemo, useState } from 'react';
@@ -107,7 +108,7 @@ export default function ScopesPage() {
           {isLoading ? (
             <table className="data-table">
               <thead>
-                <tr><th>Scope</th><th>Rules</th><th>Per-run cap</th><th>Daily cap</th><th>Monthly cap</th><th></th></tr>
+                <tr><th>Scope</th><th>Rules</th><th>Per-call cap</th><th>Daily cap</th><th>Monthly cap</th><th></th></tr>
               </thead>
               <tbody><LoadingRow cols={6} /><LoadingRow cols={6} /></tbody>
             </table>
@@ -116,7 +117,7 @@ export default function ScopesPage() {
               title={scopes.length === 0 ? 'No scopes yet' : 'No scopes match'}
               body={
                 scopes.length === 0
-                  ? "Define what an agent is allowed to do. You can start with a permissive scope and tighten after watching decisions for a day."
+                  ? "Define what an MCP client is allowed to do. Start with a permissive scope and tighten after watching decisions for a day."
                   : undefined
               }
               action={
@@ -136,7 +137,7 @@ export default function ScopesPage() {
                 <tr>
                   <th>Scope</th>
                   <th>Rules</th>
-                  <th className="num">Per-run</th>
+                  <th className="num">Per-call</th>
                   <th className="num">Daily</th>
                   <th className="num">Monthly</th>
                   <th />

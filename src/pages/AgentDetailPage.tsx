@@ -478,7 +478,7 @@ export default function AgentDetailPage() {
                 <SectionLabel>Budget</SectionLabel>
                 <div className="space-y-3">
                   {[
-                    { label: 'Per-run cap', value: formatCost(agent.budget.per_run_cap) },
+                    { label: 'Per-call cap', value: formatCost(agent.budget.per_run_cap) },
                     { label: 'Daily', value: formatCost(agent.budget.current_daily_spend), cap: formatCost(agent.budget.daily_cap), pct: agent.budget.daily_cap > 0 ? (agent.budget.current_daily_spend / agent.budget.daily_cap) * 100 : 0 },
                     { label: 'Monthly', value: formatCost(agent.budget.current_monthly_spend), cap: formatCost(agent.budget.monthly_cap), pct: agent.budget.monthly_cap > 0 ? (agent.budget.current_monthly_spend / agent.budget.monthly_cap) * 100 : 0 },
                   ].map((row) => (

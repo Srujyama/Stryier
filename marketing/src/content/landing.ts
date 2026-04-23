@@ -134,7 +134,7 @@ export const problemStatement = {
   eyebrow: 'The problem',
   title: 'Agents act. Adapters move money. Logs lose the receipts.',
   sub:
-    'A workflow runs in production. The agent calls a tool. Something happens — a refund fires twice on a retry, a callback POSTs into a private network, an over-cap charge slips through under load. You find out in the morning, from a customer.',
+    'Your agent is live in production. It calls a tool. Something happens — a refund fires twice on a retry, a callback POSTs into a private network, an over-cap charge slips through under load. You find out in the morning, from a customer.',
   pains: [
     {
       t: 'Tool calls escape the policy layer',
@@ -618,7 +618,7 @@ export const comparison = {
     // Mid-run approvals — escalation replay in idempotency.py + routes_approvals.py.
     { label: 'Mid-execution approvals with faithful resume', values: [false, false, true] },
     // Budget reservations — budget_service.py.
-    { label: 'Concurrency-safe per-run cost caps (reserve/settle)', values: [false, false, true] },
+    { label: 'Concurrency-safe per-call cost caps (reserve/settle)', values: [false, false, true] },
     // Ledger — ledger_verify.py.
     { label: 'Per-user hash-chained audit ledger + public verify', values: [false, false, true] },
     // Attestations — mcp/attestations.py + JWKS.

@@ -1056,17 +1056,17 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm">Workflow runs</p>
-                      <p className="text-xs text-muted-foreground">Notify when a workflow completes</p>
+                      <p className="text-sm">Tool calls</p>
+                      <p className="text-xs text-muted-foreground">Notify when a stryda.check_action decision is recorded</p>
                     </div>
-                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => { const v = !notifWorkflowRun; setNotifWorkflowRun(v); savePref('notif-workflow-run', v); }} label="Toggle workflow run notifications" />
+                    <ToggleSwitch enabled={notifWorkflowRun} onToggle={() => { const v = !notifWorkflowRun; setNotifWorkflowRun(v); savePref('notif-workflow-run', v); }} label="Toggle tool call notifications" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm">Workflow failures</p>
-                      <p className="text-xs text-muted-foreground">Alert when a workflow fails or errors</p>
+                      <p className="text-sm">Denied tool calls</p>
+                      <p className="text-xs text-muted-foreground">Alert when a policy blocks or escalates a tool call</p>
                     </div>
-                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => { const v = !notifWorkflowFail; setNotifWorkflowFail(v); savePref('notif-workflow-fail', v); }} label="Toggle workflow failure alerts" />
+                    <ToggleSwitch enabled={notifWorkflowFail} onToggle={() => { const v = !notifWorkflowFail; setNotifWorkflowFail(v); savePref('notif-workflow-fail', v); }} label="Toggle denied-tool-call alerts" />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>

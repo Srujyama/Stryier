@@ -43,8 +43,8 @@ const prereqs = [
 const steps = [
   { n: 1, title: 'Sign up',            d: 'Create a free Stryda account at stryda.ai. Email + password or Google SSO. You land on the dashboard.' },
   { n: 2, title: 'Register an agent',  d: 'Go to MCP clients. Click Generate token. Copy the bearer — it is shown once. Every agent has its own token; rotate or revoke at any time.' },
-  { n: 3, title: 'Paste the snippet',  d: 'Pick your client (Claude Desktop, Cursor, curl, Zapier, n8n, Make, Gumloop, ElevenLabs, custom) and drop the generated snippet into its config.' },
-  { n: 4, title: 'Attach a scope',     d: 'Define what the agent may do: pair (action_type, permission) rules plus per-run / daily / monthly cost caps. Start open; tighten after watching a day of decisions.' },
+  { n: 3, title: 'Paste the snippet',  d: 'Pick your MCP client (Claude Desktop, Cursor, curl, or any custom MCP agent) and drop the generated snippet into its config. Non-MCP orchestrators can hit the webhook fallback behind the expander.' },
+  { n: 4, title: 'Attach a scope',     d: 'Define what the agent may do: pair (action_type, permission) rules plus per-call / daily / monthly cost caps. Start open; tighten after watching a day of decisions.' },
   { n: 5, title: 'Optional: policies', d: 'Layer policies on top of scopes — PII filtering, rate limits, approval gates, compliance blocks. Each fires with allow / log / pause / block.' },
   { n: 6, title: 'Call stryda.check_action', d: 'Before every tool call your agent asks Stryda: allow / deny / escalate. After executing, call stryda.record_outcome with the attestation JTI.' },
 ];
@@ -52,11 +52,11 @@ const steps = [
 const concepts = [
   ['MCP client',    'One bearer token per agent. Registered via /register-agent; rotates cleanly.'],
   ['Pipeline',      'The one code path every check_action flows through: validate → idempotency → policy → budget → adapter → audit.'],
-  ['Scope',         'What an agent may do — a list of (action_type, permission) rules plus per-run / daily / monthly cost caps.'],
+  ['Scope',         'What an agent may do — a list of (action_type, permission) rules plus per-call / daily / monthly cost caps.'],
   ['Action type',   'Canonical lowercase category matched against scope rules (e.g. calendar_write, crm_read, payment_refund). Distinct from the provider tool name your agent actually calls.'],
   ['Policy',        'A layer on top of scopes: cost_limit, rate_limit, pii_handling, content_filter, timeout, approval, compliance. Enforcement: allow / log / pause / block.'],
   ['Escalation',    'When a policy or scope says require_approval, the pipeline parks the call. A human approves or rejects in Escalations; approving replays the call through the same pipeline.'],
-  ['Budget cap',    'Per-run / daily / monthly $ limits on a scope. Reserved before the adapter runs, settled after; concurrent calls cannot over-spend.'],
+  ['Budget cap',    'Per-call / daily / monthly $ limits on a scope. Reserved before the adapter runs, settled after; concurrent calls cannot over-spend.'],
   ['Ledger entry',  'One immutable row per decision. Per-user hash chain: previous_hash links row N to row N-1 so tampering breaks verification.'],
   ['Attestation',   'Ed25519 JWT returned from stryda.check_action. Verifiable offline against the JWKS at /api/.well-known/jwks.json.'],
   ['Idempotency',   'Optional client-supplied key (user_id, key) — replays return the stored outcome; approved-escalation resume picks up the original call.'],
@@ -153,46 +153,60 @@ const providers = [
       ))}
     </ol>
 
-    <h3>Trigger a workflow run via the REST API</h3>
+    <h3>Authorize a tool call via MCP</h3>
+    <p>
+      Your agent calls <code>stryda.check_action</code> over JSON-RPC 2.0 before
+      executing any tool. The response carries the decision
+      (<code>allow</code> / <code>escalate</code> / <code>deny</code>) plus a
+      signed Ed25519 attestation you can present as compliance evidence.
+    </p>
     <CodeBlock
       language="bash"
       title="curl"
-      code={`curl -X POST https://stryda.ai/api/v1/workflows/WORKFLOW_ID/run \\
-  -H "x-api-key: \${STRYDA_API_KEY}" \\
+      code={`curl -X POST https://mcp.stryda.ai/api/mcp \\
+  -H "Authorization: Bearer \${STRYDA_BEARER}" \\
   -H "Content-Type: application/json" \\
-  -d '{"input_data": {"prompt": "Summarize this customer email"}}'`}
-    />
-
-    <CodeBlock
-      language="javascript"
-      title="Node.js"
-      code={`const res = await fetch('https://stryda.ai/api/v1/workflows/WORKFLOW_ID/run', {
-  method: 'POST',
-  headers: {
-    'x-api-key': process.env.STRYDA_API_KEY,
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({
-    input_data: { prompt: 'Analyze this support ticket' },
-  }),
-});
-
-const run = await res.json();
-console.log(run.run_id, run.status); // "run_abc123" "running"`}
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "stryda.check_action",
+      "arguments": {
+        "tool": "stripe.Refund.create",
+        "action_type": "payments.refund",
+        "args": { "amount": 42, "customer_id": "cus_demo" },
+        "cost_estimate_usd": 42
+      }
+    }
+  }'`}
     />
 
     <CodeBlock
       language="python"
       title="Python"
-      code={`import os, requests
+      code={`import os, httpx
 
-res = requests.post(
-    "https://stryda.ai/api/v1/workflows/WORKFLOW_ID/run",
-    headers={"x-api-key": os.environ["STRYDA_API_KEY"]},
-    json={"input_data": {"prompt": "Analyze this support ticket"}},
-)
-run = res.json()
-print(run["run_id"], run["status"])  # run_abc123 running`}
+resp = httpx.post(
+    "https://mcp.stryda.ai/api/mcp",
+    headers={"Authorization": f"Bearer {os.environ['STRYDA_BEARER']}"},
+    json={
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "stryda.check_action",
+            "arguments": {
+                "tool": "stripe.Refund.create",
+                "action_type": "payments.refund",
+                "args": {"amount": 42, "customer_id": "cus_demo"},
+                "cost_estimate_usd": 42,
+            },
+        },
+    },
+).json()
+decision = resp["result"]["structuredContent"]["result"]
+print(decision["decision"], decision["attestation"]["jti"])`}
     />
   </section>
 
