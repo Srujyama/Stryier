@@ -183,6 +183,46 @@ async def _compliance_export_sweep_loop() -> None:
             await asyncio.sleep(600)
 
 
+async def _overage_billing_loop() -> None:
+    """End-of-month usage-record sweep for metered tool-call overage.
+
+    Policy (2026-04-23 ladder):
+    * Starter includes 50K tool calls/mo; $2 / 10K over.
+    * Governance includes 500K/mo; $1.50 / 10K over.
+    * Compliance includes 5M/mo; $1 / 10K over.
+
+    Every ``STRYDA_OVERAGE_SWEEP_INTERVAL_SECONDS`` (default 1h) the
+    loop looks for users whose billing period ended but whose
+    ``ToolCallUsageSnapshot`` for that period has no ``reported_at``.
+    For each such user we count tool calls in the period, compute
+    overage units (``max(0, total - included) // 10_000``), and post
+    a usage record against their metered subscription item using a
+    stable idempotency key so a retried sweep doesn't double-bill.
+
+    Running every hour (rather than once a month) means a missed
+    month-end tick doesn't strand a user's usage record. Each call is
+    gated on ``reported_at is NULL`` so already-reported periods are a
+    no-op.
+    """
+    interval = int(os.getenv("STRYDA_OVERAGE_SWEEP_INTERVAL_SECONDS", str(60 * 60)))
+    # Stagger first run so rolling deploys don't burst Stripe API calls.
+    await asyncio.sleep(120)
+    while True:
+        try:
+            async with async_session() as db:
+                from billing_overage import sweep_overage_once
+
+                summary = await sweep_overage_once(db)
+            if summary and summary.get("reported"):
+                logger.info("Overage sweep: %s", summary)
+            await asyncio.sleep(interval)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Overage billing sweep failed")
+            await asyncio.sleep(600)
+
+
 async def _audit_retry_drain_loop() -> None:
     """Periodically drain the audit retry queue.
 
@@ -262,6 +302,7 @@ async def main() -> None:
         asyncio.create_task(
             _compliance_export_sweep_loop(), name="compliance-export-sweep"
         ),
+        asyncio.create_task(_overage_billing_loop(), name="overage-billing"),
     ]
     logger.info("Worker started: %d loops", len(loops))
 
