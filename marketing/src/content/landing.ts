@@ -32,8 +32,8 @@ export const hero = {
 } as const;
 
 export const trustBar = {
-  label: 'Works with the agents and orchestrators you already run',
-  logos: ['Zapier', 'n8n', 'Make', 'Gumloop', 'Claude Desktop', 'Cursor', 'OpenAI', 'Anthropic'],
+  label: 'Works with the MCP clients you already run',
+  logos: ['Claude Desktop', 'Cursor', 'Anthropic', 'OpenAI'],
 } as const;
 
 /**
@@ -301,7 +301,7 @@ export const budgetControls = {
     {
       n: '02',
       t: 'host executes',
-      d: 'The host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) makes the provider call itself on decision=allow. If it succeeds, it reports the actual cost via stryda.record_outcome; if it fails, there is nothing to settle.',
+      d: 'The host (Claude Desktop, Cursor, custom Python/TS agents, or your own server-side code) makes the provider call itself on decision=allow. If it succeeds, it reports the actual cost via stryda.record_outcome; if it fails, there is nothing to settle.',
     },
     {
       n: '03',
@@ -407,7 +407,7 @@ export const integrationsSurface = {
   eyebrow: 'Integrations',
   title: 'One MCP server. Two governance tools.',
   sub:
-    'Stryda exposes a single server with exactly two tools — stryda.check_action and stryda.record_outcome. Stryda does not hold your provider credentials; the host (Claude Desktop, Cursor, Gumloop, Zapier, n8n, Make, or your own code) still makes the actual tool call. Governance runs through three enforcement layers depending on what the host is.',
+    'Stryda exposes a single server with exactly two tools — stryda.check_action and stryda.record_outcome. Stryda does not hold your provider credentials; the host still makes the actual tool call.',
   namespaces: [
     {
       ns: 'check',
@@ -425,19 +425,10 @@ export const integrationsSurface = {
       d: 'Report the result of an action Stryda authorized. Binds status (succeeded / failed / skipped), duration, actual cost, and the provider reference (Stripe refund id, Gmail message id, etc.) to the prior check_action attestation.',
       tools: ['status: succeeded | failed | skipped', 'provider_ref + duration_ms', 'linked to attestation_jti'],
     },
-    {
-      ns: 'layers',
-      glyph: 'agent',
-      tone: 'accent',
-      title: 'Three enforcement layers',
-      d: 'MCP-native (the agent calls check_action directly over JSON-RPC), non-MCP webhook (Zapier / n8n / Make / Gumloop POST to the Stryda webhook before the action step), and SDK wrapper (the governed() call wraps non-MCP server-side code).',
-      tools: ['MCP-native', 'non-MCP webhook', 'SDK wrapper'],
-    },
   ],
   clients: [
     { t: 'MCP-native clients', d: 'Claude Desktop, Cursor, custom Python/TS agents call stryda.check_action over JSON-RPC 2.0.' },
-    { t: 'Non-MCP webhook', d: 'Zapier, n8n, Make, Gumloop, ElevenLabs add a Stryda check step before the action step.' },
-    { t: 'SDK wrapper', d: 'Server-side code that is not MCP-aware wraps provider calls with governed() from the Stryda SDK.' },
+    { t: 'Also works via webhook', d: 'Non-MCP orchestrators can reach the same pipeline via the compatibility webhook.' },
   ],
 } as const;
 
@@ -525,28 +516,21 @@ export const whatWeDontClaim = {
 export const comparison = {
   caption: 'Honest comparison',
   sub:
-    'Built for teams running agents on no-code automation stacks and MCP clients — a tier the enterprise platforms don\'t serve.',
-  columns: ['Capability', 'Zenity', 'Credo AI', 'WitnessAI', 'MS Toolkit', 'Stryda'],
+    'Compared against the other L3 tool-call governance options. L1 prompt firewalls and L5 offline compliance suites solve different problems and are intentionally excluded.',
+  columns: ['Capability', 'MS Toolkit', 'Stryda'],
   rows: [
     // Runtime enforcement — backed by pipeline.run being the only path.
-    { label: 'Runtime policy enforcement', values: [true, false, false, true, true] },
-    { label: 'No-code platform support (Zapier/n8n/Make)', values: [false, false, false, false, true] },
+    { label: 'Runtime policy enforcement', values: [true, true] },
     // Mid-run approvals — escalation replay in idempotency.py + routes_approvals.py.
-    { label: 'Mid-execution approvals with faithful resume', values: [false, false, false, false, true] },
+    { label: 'Mid-execution approvals with faithful resume', values: [false, true] },
     // Budget reservations — budget_service.py.
-    { label: 'Concurrency-safe per-run cost caps', values: [false, false, false, false, true] },
+    { label: 'Concurrency-safe per-run cost caps', values: [false, true] },
     // Ledger — ledger_verify.py.
-    { label: 'Per-user hash-chained audit ledger', values: [false, false, false, false, true] },
+    { label: 'Per-user hash-chained audit ledger', values: [false, true] },
     // Callbacks — callback_client.py.
-    { label: 'HMAC-signed callbacks + SSRF defense', values: [false, false, false, false, true] },
+    { label: 'HMAC-signed callbacks + SSRF defense', values: [false, true] },
     // Idempotency — idempotency.py.
-    { label: 'Idempotency + safe replay on retry', values: [false, false, false, false, true] },
-    // Compliance frameworks — Credo AI is the honest leader here.
-    { label: 'Compliance framework mapping', values: [false, true, false, false, true] },
-    // Bias/fairness — we don't claim this.
-    { label: 'Bias / fairness auditing', values: [false, true, false, false, false] },
-    // Shadow AI — we don't claim this.
-    { label: 'Shadow AI discovery', values: [true, false, true, false, false] },
+    { label: 'Idempotency + safe replay on retry', values: [false, true] },
   ],
 } as const;
 
@@ -810,11 +794,6 @@ export const riskCalc = {
 export const founderProof = {
   eyebrow: 'Why startups pick us',
   items: [
-    {
-      n: '< 10 min',
-      l: 'From signup to first authorized action',
-      d: 'Paste one webhook into your Zapier, n8n, Make, or Gumloop workflow. That is the install — no SDK to adopt.',
-    },
     {
       n: 'MCP-native',
       l: 'Works with Claude Desktop, Cursor, custom agents',

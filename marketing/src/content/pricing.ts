@@ -36,12 +36,11 @@ export const plans: Plan[] = [
     slug: 'starter',
     monthlyPrice: 49,
     annualPrice: 39,
-    desc: 'For founders shipping their first agents and agencies onboarding their first governed workflows.',
+    desc: 'For founders shipping their first agents.',
     cta: 'Start free trial',
     ctaNote: '14-day free trial. No credit card required.',
     highlight: false,
     features: [
-      '5 connected agents',
       'Authorization scopes — define what each agent can and cannot do',
       '30-day audit log',
       'Email escalations — pause agent, notify reviewer, resume on decision',
@@ -59,7 +58,6 @@ export const plans: Plan[] = [
     cta: 'Get started',
     highlight: true,
     features: [
-      'Unlimited connected agents',
       'Authorization scopes with full version history',
       '1-year audit log retention',
       'PDF compliance report — one-click export, integrity hash included',
@@ -102,7 +100,6 @@ export type CompareRow = {
 };
 
 export const compareRows: CompareRow[] = [
-  { feature: 'Connected agents', starter: '5', governance: 'Unlimited', compliance: 'Unlimited' },
   { feature: 'Authorization scopes', starter: '✓', governance: '✓', compliance: '✓' },
   { feature: 'Audit log retention', starter: '30 days', governance: '1 year', compliance: '3 years' },
   { feature: 'PDF compliance export', starter: '—', governance: '✓', compliance: '✓' },
@@ -120,14 +117,6 @@ export const compareRows: CompareRow[] = [
 
 export const faq: { q: string; a: string }[] = [
   {
-    q: 'What counts as a connected agent?',
-    a: 'A connected agent is any AI workflow you have registered in Stryda — a Zapier Zap, an n8n workflow, a Make scenario, or a custom webhook integration. Each unique workflow counts as one agent regardless of how many times it runs.',
-  },
-  {
-    q: 'Do I need to rebuild my existing workflows?',
-    a: 'No. You add a single webhook step to your existing Zapier, n8n, or Make workflow that calls Stryda before executing any action. Setup takes under 10 minutes per workflow and nothing else changes.',
-  },
-  {
     q: 'What happens when an agent hits its cost cap?',
     a: 'The agent pauses automatically and your designated reviewer gets notified via email or Slack. They can approve the run to continue or reject it to terminate. Nothing executes without a decision.',
   },
@@ -138,10 +127,6 @@ export const faq: { q: string; a: string }[] = [
   {
     q: 'Can I export my audit log for a compliance review?',
     a: 'Yes. On Governance and Compliance plans you can generate a PDF compliance report for any date range and any set of agents with one click. The report includes an integrity hash so recipients can verify it has not been tampered with.',
-  },
-  {
-    q: 'What is the difference between Governance and Compliance?',
-    a: 'Governance is designed for agencies and startups who need audit trails and escalation workflows. Compliance is designed for regulated industries — healthcare, financial services, legal — that have specific retention requirements, need SOC 2-aligned documentation, and require multi-approver workflows for high-stakes actions.',
   },
   {
     q: 'Can I change plans later?',
