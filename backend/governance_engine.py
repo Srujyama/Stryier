@@ -978,7 +978,38 @@ async def _create_escalation(
     except Exception as e:
         logger.warning(f"Failed to queue escalation email: {e}")
 
+    # Fan out to every configured notification channel (Slack,
+    # Telegram, WhatsApp, SMS, Discord, email, generic webhook). The
+    # fan-out is best-effort — a broken channel never blocks the
+    # pipeline from returning the escalated decision. Runs in a
+    # background task so the synchronous path stays fast.
+    try:
+        _spawn_escalation_task(_dispatch_channels_safe(user_id, esc_id))
+    except Exception as e:
+        logger.warning("Failed to spawn channel dispatch for %s: %s", esc_id, e)
+
     return esc_id
+
+
+async def _dispatch_channels_safe(user_id: str, escalation_id: str) -> None:
+    """Reload the escalation in a fresh session and fan out to channels.
+
+    Runs detached from the request's session so a slow provider
+    doesn't hold a DB transaction open. Any exception is swallowed —
+    channel failures are not user-visible bugs.
+    """
+    try:
+        from database import async_session
+        from channels.dispatch import dispatch_escalation
+
+        async with async_session() as db:
+            result = await db.execute(select(Escalation).where(Escalation.id == escalation_id))
+            esc = result.scalar_one_or_none()
+            if esc is None:
+                return
+            await dispatch_escalation(db, esc)
+    except Exception:
+        logger.exception("Channel fan-out failed for escalation %s", escalation_id)
 
 
 async def _finalize(
