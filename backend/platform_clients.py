@@ -1,4 +1,10 @@
-"""Platform API clients — discover agents and pull run data from external platforms.
+"""Legacy credential-brokering surface — NOT part of the MCP governance plane.
+
+Kept only for the workflow retrofit path at /connections/setup. The
+MCP-native flow never touches these modules. Do not import from here
+into anything under backend/mcp/.
+
+Platform API clients — discover agents and pull run data from external platforms.
 
 Each client implements the same interface:
   - discover_agents(access_token, config) -> list[dict]
