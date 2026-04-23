@@ -208,6 +208,64 @@ resp = httpx.post(
 decision = resp["result"]["structuredContent"]["result"]
 print(decision["decision"], decision["attestation"]["jti"])`}
     />
+
+    <h3>LangChain / LangGraph</h3>
+    <p>
+      If you're already running a LangChain agent or a LangGraph state machine,
+      Stryda ships native adapters so you get governance with ~3 lines of wiring.
+      Both paths go through the same <code>stryda.check_action</code> pipeline as
+      the MCP quickstart above — no second code path, no separate policy store.
+      The host still executes the tool; Stryda only authorizes and records.
+    </p>
+
+    <CodeBlock
+      language="python"
+      title="LangChain — wrap any tool"
+      code={`from stryda_sdk import StrydaClient
+from stryda_langchain import StrydaToolWrapper
+
+stryda = StrydaClient(api_key=os.environ["STRYDA_API_KEY"])
+
+governed_refund = StrydaToolWrapper(
+    tool=refund_tool,                         # your existing BaseTool
+    action_type="payments.refund",
+    stryda_client=stryda,
+)
+
+# Pass governed_refund to AgentExecutor like any other tool. On deny,
+# the agent sees the policy reason as the tool output and course-corrects.`}
+    />
+
+    <CodeBlock
+      language="python"
+      title="LangGraph — drop a policy node between LLM and tool executor"
+      code={`from langgraph.graph import StateGraph, END
+from stryda_langgraph import stryda_policy_node
+
+graph = StateGraph(AgentState)
+graph.add_node("agent", agent_llm_node)
+graph.add_node("policy_check", stryda_policy_node(stryda_client=stryda))
+graph.add_node("tool_executor", ToolNode(tools))
+
+graph.add_edge("agent", "policy_check")
+graph.add_conditional_edges(
+    "policy_check",
+    lambda s: s["stryda_decision"],
+    {"allow": "tool_executor", "deny": "agent", "escalate": END},
+)`}
+    />
+
+    <p>
+      Full API reference + BYO-key guarantee + fail-closed semantics:
+      <a href="https://github.com/stryda-ai/stryda/tree/main/packages/stryda-langchain">
+        packages/stryda-langchain
+      </a>
+      &nbsp;·&nbsp;
+      <a href="https://github.com/stryda-ai/stryda/tree/main/packages/stryda-langgraph">
+        packages/stryda-langgraph
+      </a>.
+      Runnable examples live under each package's <code>examples/</code>.
+    </p>
   </section>
 
   <section>

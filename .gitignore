@@ -28,6 +28,7 @@ backend/__pycache__/
 backend/*.pyc
 backend/venv/
 backend/.venv/
+.venv-langchain/
 backend/*.db
 # SQLite WAL + shared-memory files — transient, regenerated on every DB open.
 *.db-shm
