@@ -1,6 +1,17 @@
-"""Secrets vault routes — encrypted key-value store for workflow variables.
+"""Secrets vault routes — COMPATIBILITY LAYER, not the primary flow.
 
-Secrets can be referenced in workflow node configs as {{$secrets.SECRET_NAME}}.
+Encrypted key-value store. The original caller was the pre-pivot
+workflow builder, where node configs referenced ``{{$secrets.X}}``.
+The MCP-native host executes the action itself and brings its own
+credentials (BYO-key, see ``MISSION.md``) — nothing in the MCP
+pipeline reads from this vault.
+
+Retained because ``tests/test_redaction.py`` exercises the redaction
+regex pack against secret-value payloads through these routes — the
+redaction guarantee is part of what Stryda ships.
+
+Do not feature this route in marketing, do not extend it with
+per-platform adapters, and do not wire it into the MCP pipeline.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
