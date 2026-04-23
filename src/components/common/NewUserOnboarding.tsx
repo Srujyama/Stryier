@@ -87,10 +87,10 @@ export default function NewUserOnboarding() {
             </div>
             <h2 className="text-xl font-semibold text-foreground mb-2">Welcome to Stryda</h2>
             <p className="text-sm text-muted-foreground mb-2 max-w-sm mx-auto">
-              Govern your AI agents with runtime enforcement, approval gates, cost controls, and compliance frameworks.
+              Stryda sits at Layer 3 of the agent stack — between your MCP-compatible agent and the tool it calls. Every stryda.check_action is validated, budgeted, attested, and hash-chained.
             </p>
             <p className="text-sm text-muted-foreground mb-6 max-w-sm mx-auto">
-              Let's get you set up in under a minute. First, we'll connect an AI provider so your governance platform can run.
+              Under a minute to connect. First, bring a model key so the pipeline can evaluate policies — or skip and register an MCP client now.
             </p>
             <Button onClick={() => setStep('apikey')} className="w-full max-w-xs mx-auto">
               Set up AI key <ArrowRight size={14} />
@@ -191,9 +191,9 @@ export default function NewUserOnboarding() {
 
             <div className="grid grid-cols-2 gap-2">
               {[
-                { icon: GitBranch, label: 'Register Agent', desc: 'Connect an AI agent from Claude, Gumloop, Zapier, or any MCP client.', route: '/register-agent', color: 'text-violet-400' },
-                { icon: FileText, label: 'Create Policy', desc: 'Define cost limits, approval gates, PII filters, and content rules.', route: '/policies', color: 'text-emerald-400' },
-                { icon: Sparkles, label: 'View Dashboard', desc: 'Explore the governance dashboard with live data and score tracking.', route: '/dashboard', color: 'text-amber-400' },
+                { icon: GitBranch, label: 'Register MCP client', desc: 'Connect Claude Desktop, Cursor, or any MCP-compatible agent — one bearer, two tools.', route: '/register-agent', color: 'text-violet-400' },
+                { icon: FileText, label: 'Review policies', desc: 'Your starter refund policies are seeded. Edit tiers or add cost caps, approval gates, and PII rules.', route: '/policies', color: 'text-emerald-400' },
+                { icon: Sparkles, label: 'Open dashboard', desc: 'Watch stryda.check_action decisions land in real time — hash-chained, attested, live.', route: '/dashboard', color: 'text-amber-400' },
               ].map(opt => (
                 <button
                   key={opt.label}

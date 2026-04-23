@@ -64,24 +64,31 @@ async def test_seed_creates_scope_policies_and_tool_grants(db_session):
     user = await make_user(db_session)
     await ensure_user_defaults(db_session, user)
 
+    # Exactly one default scope — the "Default access" envelope that lets
+    # payments.refund reach the policy engine. The earlier seed shipped a
+    # second "Read-only" example scope; it was removed 2026-04-23 because
+    # it violated the no-fake-data rule (it had no callers and rendered as
+    # invented governance on the Scopes page).
     scopes = (await db_session.execute(
         select(AuthorizationScope).where(AuthorizationScope.user_id == user.id)
     )).scalars().all()
-    scope_names = sorted(s.name for s in scopes)
-    assert "Full access" in scope_names
+    assert len(scopes) == 1, f"expected exactly one seeded scope, got {[s.name for s in scopes]}"
+    default = scopes[0]
+    assert default.name == "Default access"
+    assert default.is_default is True
 
     # The default scope must put payments.refund before the wildcards.
-    default = next(s for s in scopes if s.is_default)
     action_types = [r["action_type"] for r in default.rules]
     assert action_types.index("payments.refund") < action_types.index("*_write"), (
         f"payments.refund must match before the *_write wildcard, got {action_types}"
     )
 
+    # Exactly the two starter refund policies — no drafts, no placeholders.
     policies = (await db_session.execute(
         select(GovernancePolicy).where(GovernancePolicy.user_id == user.id)
     )).scalars().all()
     policy_names = {p.name for p in policies}
-    assert {"Refund hard cap", "Refund requires approval"}.issubset(policy_names)
+    assert policy_names == {"Refund hard cap", "Refund requires approval"}, policy_names
 
     hard_cap = next(p for p in policies if p.name == "Refund hard cap")
     assert hard_cap.status == "active"
@@ -108,13 +115,13 @@ async def test_seed_is_idempotent(db_session):
     scopes_count = (await db_session.execute(
         select(AuthorizationScope).where(AuthorizationScope.user_id == user.id)
     )).scalars().all()
-    assert len(scopes_count) == 2  # "Full access" + "Read-only"
+    assert len(scopes_count) == 1, f"re-seed duplicated scopes: {[s.name for s in scopes_count]}"
 
     policies_count = (await db_session.execute(
         select(GovernancePolicy).where(GovernancePolicy.user_id == user.id)
     )).scalars().all()
-    # 3 drafts + 2 starter refund = 5
-    assert len(policies_count) == 5
+    # Exactly the 2 starter refund policies, no more (no drafts seeded).
+    assert len(policies_count) == 2, f"re-seed duplicated policies: {[p.name for p in policies_count]}"
 
     grants = (await db_session.execute(
         select(UserToolGrant).where(UserToolGrant.user_id == user.id)

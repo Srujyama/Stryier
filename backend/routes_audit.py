@@ -935,15 +935,20 @@ async def _fetch_report_data(
     data["agents"] = agents
     data["summary"]["active_agents"] = len(agents)
 
+    # Empty-state honesty: no actions means no score. A new account must not
+    # read as "100% compliant" — there's nothing to be compliant about yet.
+    # The Dashboard UI renders null as "—/100" which is the truthful answer.
     if total_actions > 0:
         compliance_rate = (authorized + escalated) / total_actions
         data["summary"]["governance_score"] = min(100, int(compliance_rate * 100))
     else:
-        data["summary"]["governance_score"] = 100
+        data["summary"]["governance_score"] = None
 
-    if total_actions > 0 and denied / total_actions > 0.2:
+    if total_actions == 0:
+        data["summary"]["compliance_status"] = "No activity yet"
+    elif denied / total_actions > 0.2:
         data["summary"]["compliance_status"] = "Needs Attention"
-    elif total_actions > 0 and denied / total_actions > 0.05:
+    elif denied / total_actions > 0.05:
         data["summary"]["compliance_status"] = "Monitoring"
     else:
         data["summary"]["compliance_status"] = "Compliant"
@@ -1806,8 +1811,22 @@ def _compute_governance_score(
     compliance_summary: list,
     budget_utilization: dict,
     total_violations: int,
-) -> int:
-    """Compute an overall governance health score from 0-100."""
+) -> int | None:
+    """Compute an overall governance health score from 0-100.
+
+    Returns ``None`` on an empty account — no registered systems, no active
+    policies, no compliance frameworks, no real signal. A freshly-signed-up
+    user read the old ``score = 50`` starting point plus bonuses as "80/100
+    governance already" which was misleading; per MISSION.md a fresh
+    account must render as fresh. The UI shows null as "—/100".
+    """
+    # Empty-state guard: no registered MCP clients means no one is using
+    # governance yet. Active policies without traffic isn't a score — it's
+    # potential. Per MISSION.md a fresh account must render as fresh; the
+    # UI surfaces null as "—/100" which is the honest answer.
+    if total_systems == 0 and total_violations == 0:
+        return None
+
     score = 50
 
     if active_policies > 0:
