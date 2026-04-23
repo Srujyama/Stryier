@@ -55,6 +55,36 @@ async def jwks_document():
     return JSONResponse(jwks, headers=headers)
 
 
+@public_router.get("/api/.well-known/jwks.json/at")
+async def jwks_document_at(timestamp: str):
+    """JWKS as it was at ``timestamp`` (ISO-8601).
+
+    Serves the historical key set an auditor needs when verifying an
+    older attestation — e.g. after a key rotation the active JWKS no
+    longer includes the kid that signed rows six months ago. We read
+    from the JWKSArchiveKey table populated by the pipeline at issue
+    time; pre-persistence kids fall through to the live JWKS.
+    """
+    from database import async_session
+    from compliance_export import jwks_snapshot_at
+
+    try:
+        at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid timestamp; expected ISO-8601 (e.g. 2026-04-15T00:00:00Z)",
+        )
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    async with async_session() as db:
+        jwks = await jwks_snapshot_at(db, at=at)
+    # Short cache — historical snapshots are stable per timestamp, but we
+    # don't want a bug here to live forever in CDN caches.
+    headers = {"Cache-Control": "public, max-age=300"}
+    return JSONResponse(jwks, headers=headers)
+
+
 class _VerifyRequest(BaseModel):
     jwt: str
 

@@ -86,7 +86,9 @@ export const plans: Plan[] = [
       'Everything in Governance',
       '1M+ tool calls / month (volume pricing)',
       'Unlimited MCP server connections',
-      'SOC 2-aligned audit export format',
+      // backend/compliance_export.py — tarball with ledger + signed JWTs
+      // + JWKS snapshot + chain proof + SOC 2 control map.
+      'Offline-verifiable audit export — SOC 2 evidence bundle',
       'Agent identity registry — permanent governance record per MCP client',
       '3-year hash-chained audit log retention',
       'Multi-approver escalations — sign-off from multiple reviewers before agent proceeds',
@@ -120,7 +122,7 @@ export const compareRows: CompareRow[] = [
   { feature: 'Bring your own API key', starter: '—', governance: '✓', compliance: '✓' },
   { feature: 'Scope certificates', starter: '—', governance: '✓', compliance: '✓' },
   { feature: 'Team members', starter: '1', governance: '10', compliance: 'Unlimited' },
-  { feature: 'SOC 2-aligned export', starter: '—', governance: '—', compliance: '✓' },
+  { feature: 'Offline-verifiable audit export (SOC 2 evidence)', starter: '—', governance: '—', compliance: '✓' },
   { feature: 'Agent identity registry', starter: '—', governance: '—', compliance: '✓' },
   { feature: 'Multi-approver escalations', starter: '—', governance: '—', compliance: '✓' },
   { feature: 'Priority support', starter: '—', governance: '—', compliance: '✓' },
@@ -149,7 +151,7 @@ export const faq: { q: string; a: string }[] = [
   },
   {
     q: 'Can I export my audit log for a compliance review?',
-    a: 'Yes. The hash-chained ledger exports to CSV on Starter and adds PDF compliance reports with integrity hash on Governance and Compliance. Compliance tier adds a SOC 2-aligned export format. Every attestation is Ed25519-signed and verifiable against our published JWKS with any off-the-shelf JWT library.',
+    a: 'Yes. Starter ships CSV. Governance adds PDF compliance reports with integrity hash. Compliance adds the offline-verifiable audit export — a tarball bundling the hash-chained ledger, every matching Ed25519 JWT attestation, a JWKS snapshot scoped to the keys that signed the range, a chain-proof document, and (optionally) a SOC 2 evidence map against CC3.2/CC6.1/CC6.3/CC7.2/CC7.4. Your auditor can re-walk the chain and re-verify every signature offline with openssl + any JWT library. See backend/compliance_export.py.',
   },
   {
     q: 'Can I change plans later?',

@@ -156,6 +156,33 @@ async def _token_expiry_warning_loop() -> None:
             await asyncio.sleep(600)
 
 
+async def _compliance_export_sweep_loop() -> None:
+    """Delete compliance audit exports older than EXPORT_RETENTION_DAYS.
+
+    Runs once a day. The artifact directory holds potentially sensitive
+    ledger data so a short retention window is part of the feature's
+    GDPR story. A missed tick is fine — the next one catches the same
+    rows, the sweeper is idempotent.
+    """
+    interval = int(os.getenv("STRYDA_EXPORT_SWEEP_INTERVAL_SECONDS", str(24 * 60 * 60)))
+    # Stagger first run so a rolling deploy doesn't burst expensive disk IO.
+    await asyncio.sleep(300)
+    while True:
+        try:
+            async with async_session() as db:
+                from compliance_export import sweep_expired_exports
+
+                summary = await sweep_expired_exports(db)
+            if summary and summary.get("deleted_rows"):
+                logger.info("Compliance export sweep: %s", summary)
+            await asyncio.sleep(interval)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Compliance export sweep failed")
+            await asyncio.sleep(600)
+
+
 async def _audit_retry_drain_loop() -> None:
     """Periodically drain the audit retry queue.
 
@@ -232,6 +259,9 @@ async def main() -> None:
         asyncio.create_task(_escalation_expiry_loop(), name="escalation-expiry"),
         asyncio.create_task(_token_expiry_warning_loop(), name="token-expiry"),
         asyncio.create_task(_audit_retry_drain_loop(), name="audit-drain"),
+        asyncio.create_task(
+            _compliance_export_sweep_loop(), name="compliance-export-sweep"
+        ),
     ]
     logger.info("Worker started: %d loops", len(loops))
 
