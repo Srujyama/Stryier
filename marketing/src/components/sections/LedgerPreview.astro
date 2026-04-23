@@ -1,4 +1,18 @@
 ---
+/*
+ * ⚠️  UNWIRED — NOT RENDERED.
+ *
+ * This section used to sit on the homepage with a "Live" badge over a
+ * loop of fabricated agent names ("Sales Outreach", "Support Bot", etc.)
+ * drawn from ``landing.ts::ledgerRows``. Removed from ``index.astro`` on
+ * the Friday launch pass because the framing misrepresented actual
+ * customer data. See MISSION.md + the fake-data memory rule: no
+ * invented data in marketing or product dashboards.
+ *
+ * Reuse path: wire the island to the real public SSE stream at
+ * ``/api/ledger/stream`` (from a public demo account), then re-import
+ * this section into ``index.astro``.
+ */
 import LedgerIsland from './LedgerIsland.tsx';
 ---
 

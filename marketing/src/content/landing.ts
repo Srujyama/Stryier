@@ -321,19 +321,21 @@ export const lifecycle = [
 ] as const;
 
 /**
- * Animated ledger rows. Pulled into the homepage via a React island so
- * the rest of the page stays zero-JS.
+ * REMOVED — ``ledgerRows`` previously shipped a fabricated "live" ledger
+ * of invented agents (Sales Outreach, Support Bot, Data Pipeline, etc.)
+ * rendered by ``LedgerIsland.tsx`` behind a "Live" status badge on the
+ * homepage. That misrepresents actual ledger activity — a fresh account
+ * has no history, and no real customer's ledger is on display here.
+ *
+ * Policy (pinned in MISSION.md and the fake-data memory): **do not
+ * populate the marketing site or any product dashboard with invented
+ * data for example purposes.** Use clearly-labeled synthetic demo
+ * scenarios (see ``liveDemo.scenarios`` below) or an empty state.
+ *
+ * When the public SSE stream from ``backend/routes_ledger.py`` is wired
+ * to a public demo account, re-enable ``LedgerPreview`` with a real
+ * feed — not an animated constant.
  */
-export const ledgerRows = [
-  { s: 'authorized', agent: 'Sales Outreach', action: 'Sent follow-up email to 3 contacts', cost: '$0.04', t: '2m ago' },
-  { s: 'blocked', agent: 'Data Pipeline', action: 'PII detected in CRM sync payload', cost: '$0.00', t: '4m ago' },
-  { s: 'escalated', agent: 'Support Bot', action: 'Refund $847 — needs VP approval', cost: '$0.12', t: '11m ago' },
-  { s: 'authorized', agent: 'Report Gen', action: 'Generated Q1 compliance report', cost: '$0.31', t: '18m ago' },
-  { s: 'authorized', agent: 'Onboarding AI', action: 'Created workspace for new hire', cost: '$0.02', t: '24m ago' },
-  { s: 'escalated', agent: 'Contract Review', action: 'Non-standard clause flagged', cost: '$0.08', t: '31m ago' },
-  { s: 'authorized', agent: 'Billing Bot', action: 'Invoice #4821 sent to client', cost: '$0.01', t: '38m ago' },
-  { s: 'blocked', agent: 'HR Assistant', action: 'SSN detected in onboarding form', cost: '$0.00', t: '45m ago' },
-] as const;
 
 /**
  * Approval flow scenarios — used by ApprovalFlow.astro on the homepage and

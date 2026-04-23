@@ -1,22 +1,47 @@
-import { useEffect, useState } from 'react';
-import { ledgerRows } from '../../content/landing';
-
 /**
- * The only interactive piece of the homepage. Rendered as a React island
- * via `client:visible` in index.astro — the rest of the page ships zero JS.
+ * ⚠️  UNWIRED — DO NOT REIMPORT WITHOUT A REAL DATA SOURCE.
  *
- * Deliberately no props. Copy lives in content/landing.ts so a non-engineer
- * can reword a row without editing TSX.
+ * This island previously rendered ``ledgerRows`` from content/landing.ts
+ * as a pseudo-live stream of fabricated agents. Removed from index.astro
+ * on the Friday launch pass because the "Live" badge + invented agent
+ * names (Sales Outreach, Support Bot, etc.) misrepresented actual
+ * customer activity. See MISSION.md + the fake-data memory rule: no
+ * invented data in marketing or product dashboards.
+ *
+ * Reuse path: when the public SSE stream at /api/ledger/stream is wired
+ * to a public demo account, replace ``ledgerRows`` with an EventSource
+ * subscription and add LedgerPreview back to index.astro.
  */
+import { useEffect, useState } from 'react';
+
+// Legacy fallback data — kept only so this file still type-checks while
+// unwired. Do not ship to the homepage without replacing with a real feed.
+const ledgerRows: readonly { s: string; agent: string; action: string; cost: string; t: string }[] = [];
+
 export default function LedgerIsland() {
   const [offset, setOffset] = useState(0);
+  const rowCount = ledgerRows.length;
 
   useEffect(() => {
-    const t = setInterval(() => setOffset((o) => (o + 1) % ledgerRows.length), 3500);
+    if (rowCount === 0) return;
+    const t = setInterval(() => setOffset((o) => (o + 1) % rowCount), 3500);
     return () => clearInterval(t);
-  }, []);
+  }, [rowCount]);
 
-  const visible = Array.from({ length: 6 }, (_, i) => ledgerRows[(offset + i) % ledgerRows.length]);
+  // Intentional empty-state guard: if a future caller re-imports this
+  // island before wiring a real data source, it renders a visible
+  // "unwired" frame instead of silently looping an empty array.
+  if (rowCount === 0) {
+    return (
+      <div className="ui-frame" aria-hidden="true" style={{ padding: '2rem', textAlign: 'center' }}>
+        <p style={{ fontSize: 12, color: '#8C8A84' }}>
+          Ledger preview unwired — see LedgerIsland.tsx for the reuse path.
+        </p>
+      </div>
+    );
+  }
+
+  const visible = Array.from({ length: 6 }, (_, i) => ledgerRows[(offset + i) % rowCount]);
 
   return (
     <div className="ui-frame" aria-hidden="true">
