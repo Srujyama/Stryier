@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stryda-langgraph"
+version = "0.1.0"
+description = "Stryda governance as a LangGraph node — plug it between the agent LLM and the tool executor."
+requires-python = ">=3.10"
+dependencies = [
+  "stryda-sdk>=0.1",
+  "langchain-core>=0.3,<2",
+  "langgraph>=0.2",
+]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=7",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.26",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stryda_langgraph"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
