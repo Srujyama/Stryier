@@ -42,7 +42,10 @@ backend/tests/.loadreport.json
 # Environment
 .env
 .env.local
+.env.stress
 backend/.env
+tools/stress/.env.stress
+tools/stress/stress-runs/
 # Claude Code agent scratch (worktrees, settings, per-session state).
 # Anywhere in the tree — marketing/.claude/, backend/.claude/, etc.
 **/.claude/
