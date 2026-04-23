@@ -759,33 +759,6 @@ export const liveDemo = {
 } as const;
 
 /**
- * Inputs for the interactive risk-cost calculator. Client-side React island
- * runs the math. Numbers come from Stripe dispute fees, typical agent-loop
- * multipliers observed in postmortems, and OWASP cost-of-data-breach
- * defaults scaled to a 50-100 person startup.
- */
-export const riskCalc = {
-  eyebrow: 'Cost of not having this',
-  title: 'What does one agent misfire cost your startup?',
-  sub:
-    'Plug in how many AI actions your agents take per month. We\'ll show the expected annual loss from idempotency bugs, PII leaks, and SSRF-adjacent incidents at your scale — grounded in Stripe dispute fees, typical retry multipliers, and data-breach cost curves for seed → Series B companies.',
-  defaults: {
-    actions_per_month: 8000,
-    avg_action_value_usd: 35,
-    pct_financial: 25,      // % of actions that move money
-    pct_pii: 10,            // % of actions that handle PII
-    pct_webhook: 15,        // % that register or call external URLs
-  },
-  assumptions: [
-    'Duplicate-charge rate under retry loops without idempotency: 0.8% (Stripe dispute data, 2023-2024)',
-    'PII-leak incident probability per 10k actions handling PII: 0.4%',
-    'Average diligence / legal cost per confirmed PII leak for a seed-stage startup: $14,000',
-    'Near-miss SSRF / callback-abuse rate in agent fleets: 1 in 120,000 calls',
-    'Stripe dispute fee: $15 + 2.9% of refund; average refund disputed: $180',
-  ],
-} as const;
-
-/**
  * Short strip of founder-facing stats. Replaces nothing — sits under the
  * MetricsStrip on the homepage to drive the sales narrative alongside the
  * technical guarantees. All numbers are grounded in the backend code the
