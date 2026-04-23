@@ -645,6 +645,13 @@ export const comparison = {
     { label: 'Idempotency + safe replay on retry (409 on conflict)', values: [false, false, true] },
     // BYO-key — product principle.
     { label: 'BYO-key — never holds your provider credentials', values: [true, true, true] },
+    // AGT-compatible evidence — backed by backend/agt_compatibility.py +
+    // backend/tests/test_agt_compatibility.py (31 tests, all passing). AGT
+    // is the library; Stryda is the hosted plane that emits AGT-shape
+    // evidence bundles and accepts AGT policy documents. Tools/agt-verify.sh
+    // is what buyers run in their CI. AGT itself emits evidence from its
+    // own runtime (true). Cloudflare MCP does not (false).
+    { label: 'AGT-compatible evidence bundles (agt verify --strict)', values: [true, false, true] },
   ],
 } as const;
 
