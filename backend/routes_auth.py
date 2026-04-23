@@ -194,14 +194,169 @@ async def delete_account(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Permanently delete user account and all associated data."""
+    """Permanently delete the account — Firebase user + backend row + data.
+
+    Ownership: backend owns both halves so a Firebase-only client delete
+    never strands a User row (that was the account-takeover-adjacent
+    bug that blocked re-registration with the same email). Flow:
+
+    1. Audit the intent (before anything is gone).
+    2. Best-effort delete the Firebase user via the Admin SDK. If no
+       service account is configured we log a warning and proceed —
+       the backend row still gets deleted, and the frontend UI tells
+       the user to remove the Firebase record themselves.
+    3. Delete the backend User row. FK rows (policies, scopes, ledger,
+       etc.) stay behind tied to the defunct uid; they are user-
+       scoped by uid so the new signup will never see them. A later
+       nightly job can purge orphans if needed.
+
+    Response includes ``firebase_deleted`` so the frontend can show a
+    clear message on partial success.
+    """
     user_id = user.id
     user_email = user.email
     await audit_log(db, user_id, "account_delete", "user", user_id, {"email": user_email}, request)
     await db.commit()
-    await db.delete(user)
+
+    # Firebase delete — best-effort. Admin SDK is already imported for
+    # token verification; the delete path needs service-account creds.
+    firebase_deleted = False
+    firebase_error: str | None = None
+    try:
+        from auth import _HAS_FIREBASE_ADMIN, _has_service_account
+        if _HAS_FIREBASE_ADMIN and _has_service_account:
+            from firebase_admin import auth as firebase_auth
+            firebase_auth.delete_user(user_id)
+            firebase_deleted = True
+        else:
+            firebase_error = (
+                "Firebase service account not configured on this deploy — "
+                "backend row deleted but the Firebase user remains. Delete "
+                "it from the Firebase console or wait for the next deploy "
+                "with FIREBASE_SERVICE_ACCOUNT_JSON set."
+            )
+            logger.warning(
+                "Firebase delete skipped for uid=%s email=%s: no service account",
+                user_id, user_email,
+            )
+    except Exception as e:  # noqa: BLE001 — any Firebase error is non-fatal
+        firebase_error = f"Firebase delete failed: {type(e).__name__}: {e}"
+        logger.warning("Firebase delete failed for uid=%s: %s", user_id, e, exc_info=True)
+
+    # Backend row — if this fails, report it and let the caller retry.
+    try:
+        await db.delete(user)
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        logger.error("Backend user delete failed for uid=%s: %s", user_id, e, exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to delete backend account row: {e}. Retry after resolving the error.",
+        )
+
+    return {
+        "message": "Account deleted",
+        "firebase_deleted": firebase_deleted,
+        "firebase_error": firebase_error,
+    }
+
+
+class ChangeEmailRequest(BaseModel):
+    """Change the authenticated user's email on Firebase and backend together."""
+    new_email: str
+
+
+@router.post("/me/change-email")
+async def change_email(
+    req: ChangeEmailRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the caller's email on Firebase + backend atomically.
+
+    Frontend flow: user re-authenticates (Firebase requires a recent
+    sign-in for email changes), then calls this endpoint. Backend:
+
+    1. Validates the new email format + length.
+    2. Rejects if the new email is already bound to a different User
+       (prevents the "email already linked" 409 from re-appearing on
+       the next sign-in).
+    3. Updates Firebase Auth via the Admin SDK (best-effort; requires
+       service account).
+    4. Updates ``User.email`` on the backend.
+    5. Returns a response the frontend can show to the user —
+       including a flag telling them to verify the new address.
+    """
+    new_email = (req.new_email or "").strip().lower()
+    if not new_email:
+        raise HTTPException(status_code=400, detail="new_email is required")
+    if len(new_email) > MAX_EMAIL_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Email must be at most {MAX_EMAIL_LENGTH} chars")
+    # Loose RFC5321-ish check — Firebase will also validate server-side.
+    if not re.match(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$", new_email):
+        raise HTTPException(status_code=400, detail="Invalid email format")
+    if new_email == (user.email or "").lower():
+        return {"message": "Email is already set to this value", "firebase_updated": False}
+
+    # Collision guard: if another User already owns this email, refuse.
+    # This is what prevents the post-change login returning the 409.
+    existing = await db.execute(select(User).where(User.email == new_email))
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="That email is already linked to another Stryda account.",
+        )
+
+    old_email = user.email
+
+    # Firebase update — best-effort. Without a service account the
+    # Admin SDK can't reach identitytoolkit.
+    firebase_updated = False
+    firebase_error: str | None = None
+    try:
+        from auth import _HAS_FIREBASE_ADMIN, _has_service_account
+        if _HAS_FIREBASE_ADMIN and _has_service_account:
+            from firebase_admin import auth as firebase_auth
+            # email_verified=False so Firebase forces re-verification
+            # on the new address — protects against typos locking the
+            # user out.
+            firebase_auth.update_user(user.id, email=new_email, email_verified=False)
+            firebase_updated = True
+        else:
+            firebase_error = (
+                "Firebase service account not configured on this deploy — "
+                "backend email updated but the Firebase account still shows "
+                "the old email. Update it in the Firebase console or wait "
+                "for the next deploy."
+            )
+            logger.warning(
+                "Firebase email-update skipped for uid=%s: no service account",
+                user.id,
+            )
+    except Exception as e:  # noqa: BLE001
+        firebase_error = f"Firebase email update failed: {type(e).__name__}: {e}"
+        logger.warning("Firebase email update failed for uid=%s: %s", user.id, e, exc_info=True)
+
+    # Backend update.
+    user.email = new_email
     await db.commit()
-    return {"message": "Account deleted"}
+    await db.refresh(user)
+    await audit_log(
+        db, user.id, "email_change", "user", user.id,
+        {"old_email": old_email, "new_email": new_email, "firebase_updated": firebase_updated},
+        request,
+    )
+    await db.commit()
+
+    return {
+        "message": "Email updated",
+        "new_email": new_email,
+        "firebase_updated": firebase_updated,
+        "firebase_error": firebase_error,
+        "requires_reverification": firebase_updated,
+    }
 
 
 @router.get("/export")

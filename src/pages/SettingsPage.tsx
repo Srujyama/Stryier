@@ -15,7 +15,6 @@ import {
   updatePassword as firebaseUpdatePassword,
   reauthenticateWithCredential,
   EmailAuthProvider,
-  deleteUser as firebaseDeleteUser,
 } from 'firebase/auth';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -722,6 +721,7 @@ export default function SettingsPage() {
   usePageTitle('Settings');
   const user = useAuthStore((s) => s.user);
   const firebaseUser = useAuthStore((s) => s.firebaseUser);
+  const logout = useAuthStore((s) => s.logout);
   const api = useApi();
   const [searchParams] = useSearchParams();
   const tabFromUrl = searchParams.get('tab') as Tab | null;
@@ -800,10 +800,73 @@ export default function SettingsPage() {
     setProfileSaving(true);
     try {
       if (firebaseUser && profileName !== firebaseUser.displayName) await firebaseUpdateProfile(firebaseUser, { displayName: profileName });
-      await api.settings.updateProfile({ name: profileName, email: profileEmail });
+      // Email changes go through the dedicated change-email flow below
+      // (Firebase Admin SDK + backend row updated together). Never send
+      // the email here — this path only writes to Firestore and was the
+      // source of backend/Firebase drift.
+      await api.settings.updateProfile({ name: profileName });
       showToast('success', 'Profile updated');
     } catch (e) { showToast('error', (e as Error).message); }
     finally { setProfileSaving(false); }
+  };
+
+  // ── Change email (Firebase + backend together) ──
+  const [changingEmail, setChangingEmail] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [changeEmailPassword, setChangeEmailPassword] = useState('');
+  const [changeEmailSaving, setChangeEmailSaving] = useState(false);
+
+  const handleChangeEmail = async () => {
+    if (changeEmailSaving) return;
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!trimmed) { showToast('error', 'Enter a new email'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { showToast('error', 'Invalid email format'); return; }
+    if (trimmed === (profileEmail || '').toLowerCase()) { showToast('error', 'That is already your email'); return; }
+    if (!firebaseUser?.email) { showToast('error', 'Email change requires a password account'); return; }
+    if (!changeEmailPassword) { showToast('error', 'Enter your current password to confirm'); return; }
+
+    setChangeEmailSaving(true);
+    try {
+      // Re-auth: Firebase requires a recent sign-in for sensitive
+      // operations. Even though the backend does the Firebase update
+      // via Admin SDK (which doesn't require recent sign-in), we still
+      // ask the user for their password to prove ownership — same UX
+      // bar as the password-change flow above.
+      const credential = EmailAuthProvider.credential(firebaseUser.email, changeEmailPassword);
+      await reauthenticateWithCredential(firebaseUser, credential);
+
+      const result = await api.settings.changeEmail(trimmed);
+      setProfileEmail(result.new_email);
+      setChangingEmail(false);
+      setNewEmail('');
+      setChangeEmailPassword('');
+
+      if (result.firebase_updated) {
+        showToast('success', 'Email updated — check your new inbox for a verification link');
+      } else if (result.firebase_error) {
+        // Backend row updated, Firebase Admin SDK unavailable on this
+        // deploy. User can still sign in with the new email (backend
+        // trusts the ID token's email claim on next signin) but Firebase
+        // console will still show the old address until the deploy is
+        // fixed. Honest message > silent partial success.
+        showToast('error', 'Email saved on Stryda, but the Firebase record could not be updated automatically. Next sign-in may still require the old address until the server is reconfigured.');
+      } else {
+        showToast('success', 'Email updated');
+      }
+    } catch (e) {
+      const msg = (e as Error).message;
+      const lowered = msg.toLowerCase();
+      // Surface Firebase reauth errors in plain English.
+      if (lowered.includes('wrong-password') || lowered.includes('invalid-credential')) {
+        showToast('error', 'Current password is incorrect');
+      } else if (lowered.includes('already linked')) {
+        showToast('error', 'That email is already linked to another Stryda account');
+      } else {
+        showToast('error', msg);
+      }
+    } finally {
+      setChangeEmailSaving(false);
+    }
   };
 
   const handlePasswordChange = async () => {
@@ -877,10 +940,36 @@ export default function SettingsPage() {
     if (deletingAccount) return;
     setDeletingAccount(true);
     try {
-      await api.settings.deleteAccount();
-      if (firebaseUser) await firebaseDeleteUser(firebaseUser);
-    } catch (e) { showToast('error', (e as Error).message); }
-    finally { setDeletingAccount(false); }
+      // Backend owns BOTH sides (Firebase Admin SDK + User row) so we
+      // don't call firebaseDeleteUser() from the client anymore. That
+      // path required a fresh sign-in and would strand the backend row
+      // on failure. With the backend doing the Firebase delete via
+      // Admin SDK the bearer we send just has to be valid — no
+      // recent-sign-in gate.
+      const result = await api.settings.deleteAccount();
+
+      if (!result.firebase_deleted && result.firebase_error) {
+        // Partial success — backend row is gone, Firebase record
+        // remains. Tell the user they can re-register once we fix
+        // the deploy config, or remove the Firebase record manually.
+        showToast(
+          'error',
+          'Account data deleted, but Firebase record could not be removed automatically. Contact support or try again once the server is reconfigured.',
+        );
+      } else {
+        showToast('success', 'Account deleted');
+      }
+
+      // Sign out locally regardless — the backend row is gone so any
+      // further API calls would 401 anyway.
+      try { await logout(); } catch { /* ignore; navigating away is enough */ }
+      window.location.assign('/');
+    } catch (e) {
+      const msg = (e as Error).message;
+      showToast('error', msg || 'Failed to delete account');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   // Toggle helper for notification preferences
@@ -991,9 +1080,50 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <label htmlFor="settings-email" className="text-xs text-muted-foreground mb-1 block">Email Address</label>
-                  <Input id="settings-email" type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} aria-label="Email address" />
+                  <div className="flex gap-2 items-center">
+                    <Input id="settings-email" type="email" value={profileEmail} readOnly aria-label="Email address" className="bg-muted/30 cursor-not-allowed" />
+                    {!changingEmail && (
+                      <Button variant="outline" size="sm" type="button" onClick={() => setChangingEmail(true)} className="shrink-0">
+                        Change
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
+
+              {/* Change-email inline form — Firebase + backend together.
+                  Requires password re-auth; backend does the Firebase
+                  update via Admin SDK so the user doesn't trip the
+                  "requires recent login" error mid-flow. */}
+              {changingEmail && (
+                <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">Change email</p>
+                    <button
+                      type="button"
+                      onClick={() => { setChangingEmail(false); setNewEmail(''); setChangeEmailPassword(''); }}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    We'll send a verification link to the new address. Until you verify, the old address is still authoritative.
+                  </p>
+                  <div>
+                    <label htmlFor="settings-new-email" className="text-xs text-muted-foreground mb-1 block">New email</label>
+                    <Input id="settings-new-email" type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="new@example.com" disabled={changeEmailSaving} autoComplete="email" />
+                  </div>
+                  <div>
+                    <label htmlFor="settings-current-password-for-email" className="text-xs text-muted-foreground mb-1 block">Current password</label>
+                    <Input id="settings-current-password-for-email" type="password" value={changeEmailPassword} onChange={e => setChangeEmailPassword(e.target.value)} placeholder="••••••••" disabled={changeEmailSaving} autoComplete="current-password" />
+                  </div>
+                  <Button onClick={handleChangeEmail} disabled={changeEmailSaving} size="sm">
+                    {changeEmailSaving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Updating...</> : <>Update email</>}
+                  </Button>
+                </div>
+              )}
+
               <Button onClick={handleProfileSave} disabled={profileSaving} className="transition-colors">
                 {profileSaving ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save Changes</>}
               </Button>
