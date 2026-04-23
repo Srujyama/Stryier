@@ -68,6 +68,7 @@ We are the only **hosted SaaS** at L3 with verifiable ledger + attestations + id
 - Do **not** claim capabilities that aren't in `backend/` — if it's not shipped, it belongs in `NOT_CLAIMED` in `landing.ts`.
 - Do **not** meter on "connected agents." Meter on tool calls / MCP client connections. Agents is not a clean unit for MCP-native buyers.
 - Do **not** position as "AI safety" or "responsible AI." Position as **runtime reliability for agent fleets** — it's an engineering line item, not an ethics line item.
+- Do **not** populate the marketing site, onboarding flow, or any product dashboard with invented/"example" data. A fresh account must render as fresh. When a feature isn't wired yet, render an empty state that says so honestly ("X isn't wired up yet — coming with the Y API") — do not seed fake rows/sessions/metrics as filler. The only exception is a clearly-framed demo sandbox ("Try a scenario") where a reasonable visitor cannot mistake the content for real customer activity.
 
 ---
 
