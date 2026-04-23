@@ -1,0 +1,43 @@
+# PROGRESS.md — unattended /loop scoreboard
+
+Started: 2026-04-23 (founder hypothesis: nobody's paying → add features. Actual
+hypothesis this loop is testing: the features already shipped are not
+demonstrably excellent at first-touch. Fix that first.)
+
+Stop condition: 7/10 scorecard items green, measured by browser-verify — not
+type-checks, not tests, not claims.
+
+## Baseline scoring (iteration 2, before any code change)
+
+Legend: 🟥 red · 🟨 yellow · 🟩 green
+
+| # | Item                                       | State | Evidence |
+|---|--------------------------------------------|-------|----------|
+| 1 | Time-to-first-decision (≤ 5 min, fresh)    | 🟨    | `/docs/quickstart` exists; signup + MCP-client minting still required before any real decision. Not timed end-to-end. |
+| 2 | "Why this specifically" one-page comparison| 🟥    | `Comparison.astro` is competitor-facing (AGT/Cloudflare/Skills), NOT Without-Stryda/With-Stryda dollar-impact. No `/product` page. |
+| 3 | Live demo without signup (real pipeline)   | 🟥    | `LiveDemoIsland.tsx` is client-side simulation; Ed25519 signature is explicitly mocked per `LiveDemo.astro` foot text. No public `/api/v1/check-action` demo bearer exists. |
+| 4 | Compliance one-pager for security team     | 🟥    | No `/security` page in `marketing/src/pages/`. `SecurityLayers` section describes pipeline layers, not org-level security. |
+| 5 | Per-agent Run Explorer (timeline, filters) | 🟨    | `AgentDetailPage.tsx` exists (641 lines). Needs audit: is it a timeline with filter-by-decision, or a flat list? |
+| 6 | Visual policy builder (non-engineer)       | 🟥    | `PoliciesPage.tsx` is 211 lines; `ScopeBuilderPage` exists for scopes, but no `/policies/new` wizard with tool-picker + cost threshold + outcome + preview. |
+| 7 | "Verify this decision" button + modal      | 🟥    | No UI component that surfaces the JWT, JWKS, or jwt.io link per-decision. Ledger verify endpoint exists at `/api/ledger/verify` but is a server-side call. |
+| 8 | Slack + email escalations end-to-end       | 🟨    | `routes_slack.py` + `routes_escalations.py` + `notification_service.py` ship; "fire $800 refund → land in Slack → approve → replay" has not been end-to-end verified in this loop. |
+| 9 | BYOK "Test" button per provider            | 🟩    | `SettingsPage.tsx:922` calls `api.settings.testProviderKey`; backend `routes_auth.py:512` `@router.post("/provider-keys/{provider}/test")` makes a real call. Shipped. |
+| 10| `/pricing` → first tool call in ≤ 5 clicks | 🟨    | Not timed. `OnboardingPage` exists; post-signup CTA story unverified this loop. |
+
+Baseline: **1 green / 4 yellow / 5 red** — need 6 more greens.
+
+## Priority order for this loop
+
+Loop spec says: #3 → #8 → #2 → #6 → everything else bonus. My audit
+(existing_demos.md) agrees: #3 moves three failure modes simultaneously (A, B,
+D). It is the single highest-leverage change.
+
+Next ship target: **#3 Live demo without signup, real /api/v1/check-action
+against a rate-limited public demo tenant, real Ed25519 attestation.**
+
+## Iteration log
+
+- iter 1 — existing_demos.md written (failure modes A–E named specifically).
+- iter 2 — baseline scoring (this file). Next: design the #3 public-demo
+  endpoint with rate limits and a seeded demo user, then swap LiveDemoIsland
+  to call it.
