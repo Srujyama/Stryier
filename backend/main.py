@@ -47,7 +47,6 @@ from routes_secrets import router as secrets_router
 from routes_billing import (
     router as billing_router,
     gov_router as gov_billing_router,
-    agency_router,
 )
 from routes_audit import (
     router as audit_router,
@@ -376,7 +375,6 @@ app.include_router(platform_connectors_router)
 app.include_router(audit_report_router)
 app.include_router(slack_router)
 app.include_router(gov_billing_router)
-app.include_router(agency_router)
 app.include_router(byok_router)
 app.include_router(evidence_router)
 app.include_router(anomaly_router)

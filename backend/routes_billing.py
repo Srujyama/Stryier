@@ -1,10 +1,14 @@
 """Billing API routes — Stripe checkout, portal, webhooks, subscription management.
 
 Consolidates standard billing (``/api/billing/*``) and governance-plan billing
-(``/api/governance/billing/*``) + agency applications (``/api/governance/agencies/*``)
-into a single module. Both webhooks dispatch through the same event router —
-the difference is just the Stripe webhook secret (each connected Stripe endpoint
-uses its own signing secret).
+(``/api/governance/billing/*``) into a single module. Both webhooks dispatch
+through the same event router — the difference is just the Stripe webhook
+secret (each connected Stripe endpoint uses its own signing secret).
+
+The formerly-colocated agency-applications sub-router was removed
+2026-04-22 after the agency ICP was killed in MISSION.md. The
+AgencyApplication model in ``backend/models.py`` is retained as a
+harmless table definition only.
 """
 
 import os
@@ -21,7 +25,6 @@ from models import (
     Invoice,
     UserAddon,
     GovernanceSubscription,
-    AgencyApplication,
     PlatformConnection,
     DiscoveredAgent,
     AuthorizationScope,
@@ -35,7 +38,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
 gov_router = APIRouter(prefix="/api/governance/billing", tags=["governance-billing"])
-agency_router = APIRouter(prefix="/api/governance/agencies", tags=["agency-applications"])
+# agency_router removed 2026-04-22 — agency ICP killed in MISSION.md.
+# The AgencyApplication model in backend/models.py is retained as a
+# harmless table definition; only the HTTP route was zero-caller dead
+# code.
 
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 STRIPE_GOV_WEBHOOK_SECRET = os.getenv("STRIPE_GOV_WEBHOOK_SECRET", "")
@@ -1447,58 +1453,4 @@ async def get_governance_usage(
             "unlimited": sub.scope_limit == -1,
         },
         "audit_retention_days": sub.audit_retention_days,
-    }
-
-
-# ═══════════════════════════════════════════════════════════════════════
-#  Agency applications  (formerly routes_stripe_governance.py:agency_router)
-#  Mounted at /api/governance/agencies
-# ═══════════════════════════════════════════════════════════════════════
-
-
-class AgencyApplyBody(BaseModel):
-    agency_name: str = Field(..., min_length=1, max_length=255)
-    website: str = Field(default="", max_length=500)
-    platform: str = Field(default="", max_length=50)
-    client_count: str = Field(default="", max_length=50)
-    email: str = Field(..., min_length=3, max_length=255)
-    message: str = Field(default="", max_length=5000)
-
-
-@agency_router.post("/apply")
-async def apply_as_agency(
-    body: AgencyApplyBody,
-    db: AsyncSession = Depends(get_db),
-):
-    """Public endpoint — no auth required. Stores agency partner application."""
-    app = AgencyApplication(
-        id=new_id(),
-        agency_name=body.agency_name,
-        website=body.website,
-        platform=body.platform,
-        client_count=body.client_count,
-        email=body.email,
-        message=body.message,
-    )
-    db.add(app)
-    await db.commit()
-
-    logger.info(f"New agency application: {body.agency_name} ({body.email})")
-
-    try:
-        from slack_integration import send_slack_notification
-        await send_slack_notification(
-            user_id=None,
-            event_type="agency_application",
-            title=f"New Agency Application: {body.agency_name}",
-            message=f"Agency: {body.agency_name}\nEmail: {body.email}\nPlatform: {body.platform}\nClients: {body.client_count}",
-            db=db,
-        )
-    except Exception:
-        logger.debug("Slack notification for agency app skipped (not configured)")
-
-    return {
-        "status": "ok",
-        "message": "Application received. We'll be in touch within 1 business day.",
-        "id": app.id,
     }

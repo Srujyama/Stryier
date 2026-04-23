@@ -127,3 +127,217 @@ For each item in order:
 4. Run `python -m pytest backend/tests/ -q` — 263 pass / 9 skip unchanged.
 5. Run `PYTHONPATH=src python -m pytest tests/` in `packages/stryda-sdk-python/` — 5 pass.
 6. Only if all five are green, commit.
+
+---
+
+# Tier 2 deep audit — 2026-04-22 (executed after Tier 1 commit 78e2b4b)
+
+**Scope.** Investigate each Tier-2 flagged surface for actual callers.
+Classify as **DELETE** (zero live callers, safe to rip), **BANNER** (live
+dependency — tag as compat and move on), or **KEEP** (aligned, no action).
+No code deletion is executed in the audit pass itself; recommendations go
+in a separate follow-up commit.
+
+## T2.1 — `backend/vector_service.py` (248 lines)
+
+**Findings.**
+* Grep across all Python files, tests, config: **zero importers**.
+  Confirmed with `grep -rn "vector_service"` across the repo tree.
+* Module docstring is explicit: "Pinecone vector DB + real embeddings for
+  semantic memory search. This is Stryda's key differentiator over Zapier —
+  every AI node automatically retrieves the most relevant memories based
+  on semantic similarity."
+* Pre-pivot surface. References Pinecone (`PINECONE_API_KEY`,
+  `PINECONE_INDEX`) — not an MCP-governance-plane primitive. The "memory"
+  search product it served was already ripped (`routes_memory` deleted in
+  `d149f1b`).
+* Config constants `PINECONE_API_KEY` + `PINECONE_INDEX` live in
+  `backend/config.py`. Worth a quick grep for other users — my check
+  shows only `vector_service.py` itself reads them.
+
+**Classification: DELETE.** Also remove Pinecone config vars from
+`backend/config.py` once `vector_service` is gone. Low risk — no live
+callers, no tests, no config other than its own module.
+
+## T2.2 — `backend/ai_service.py` (294 lines)
+
+**Findings.**
+* `backend/routes_byok.py:185` — `from ai_service import call_claude,
+  call_openai, call_gemini, calculate_cost`. This is the BYOK provider-
+  key test harness: when a user pastes their Anthropic/OpenAI/Gemini key
+  in Settings → Provider Keys → "Test," this module makes the real
+  provider call to validate it works. Live dependency.
+* `tests/test_honesty.py:217,223,236` — imports `ai_service.PRICING`
+  (model pricing table) in three places. The redaction + pricing
+  honesty tests read from this table.
+
+**Classification: KEEP.** Live BYOK validation surface + honesty test
+dependency. No banner needed — this is genuinely aligned with MISSION
+(BYO-key is a product principle; the test-provider-key UI uses it).
+
+## T2.3 — `backend/guardrails.py` (110 lines)
+
+**Findings.**
+* `backend/governance_engine.py:301,303` — `from guardrails import
+  detect_pii` inside the PII-handling policy branch. Live dependency in
+  the core pipeline.
+* `tests/test_honesty.py:604,605,628,634,640,646,652,661` — the honesty
+  suite asserts **by source inspection** that governance_engine imports
+  `detect_pii` from guardrails, and exercises 6 real-detection cases.
+  Guardrails is explicitly described as "real PII detection" required by
+  the honesty contract.
+
+**Classification: KEEP.** Core pipeline dependency + honesty test
+contract. Renaming or removing would fail tests immediately and break
+the PII policy branch.
+
+## T2.4 — `backend/moderation.py` (76 lines)
+
+**Findings.**
+* Grep across all Python files: **zero importers**.
+* No test references.
+* Given its name ("moderation"), likely the sibling of `guardrails.py`
+  for content-moderation-style checks. Probably belonged to the
+  pre-pivot AI-workflow runner that did content moderation inline.
+
+**Classification: DELETE** — pending a final inspection of the file's
+top-level functions to confirm no implicit side-effect registration
+(e.g. a decorator that registers a policy into governance_engine on
+import). Low risk if clean.
+
+## T2.5 — `backend/worker.py` (depth check — it's live)
+
+**Findings.**
+* `backend/main.py:197` — explicitly cedes background-loop ownership to
+  worker.py: "Background loops are owned by the worker tier
+  (backend/worker.py)."
+* `backend/worker.py` docstring: runs `_escalation_expiry_loop` (flips
+  stale escalations to expired) and `_token_expiry_warning_loop` (emails
+  users whose OAuth tokens are about to expire). Both are MCP-plane-
+  aligned: escalation expiry is part of the approval flow; token expiry
+  warning is part of the compat-tagged integrations path.
+* Uses Postgres advisory lock / SQLite flock for single-leader election
+  across replicas. Production-grade.
+
+**Classification: KEEP.** Load-bearing production worker.
+
+## T2.6 — `backend/observability/` + `anomalies_router`
+
+**Findings.**
+* `backend/observability/__init__.py` docstring is explicit:
+  "**scaffolding only** for Phase 3 of the hardening plan. Nothing here
+  is wired into the pipeline yet — the ``capture.*`` helpers are
+  intentional no-ops."
+* `backend/models.py:1854` re-exports `AgentTrace` + `ReasoningSpan` from
+  observability — they're Alembic-tracked tables and already-migrated
+  schemas. Cannot rip without an Alembic downgrade.
+* `tests/test_observability_models.py` exists and exercises the models.
+* `anomalies_router` turns out to live inside `routes_audit.py` (lines
+  1847–2158), **not** in `observability/`. It is a statistical anomaly
+  scanner over `AccountabilityLedger` rows (`GET
+  /api/governance/anomalies/scan`, `/summary`). Zero frontend callers —
+  but it's coupled to the ledger which is a live product surface.
+
+**Classification: KEEP (both).** Observability scaffolding stays because
+the tables migrated + tests guard it; marketing `NOT_CLAIMED` already
+honestly tags the capture points as Phase-3. Anomalies router stays in
+`routes_audit.py` because it's trivially cheap to keep, the surface
+(`/api/governance/anomalies`) is coherent with the ledger product, and
+pulling it out is a disproportionate surgery on a tested 460-line test
+file.
+
+## T2.7 — `backend/routes_platform_connectors.py` (1421 lines)
+
+**Findings.**
+* `backend/main.py:72,375` — mounted.
+* **Frontend callers under `/platform-connectors` or `/platforms/*`:
+  zero** in `src/` and `marketing/src/`.
+* Marketing content references this file as a code citation only (not a
+  runtime call) in `marketing/src/content/integrations.ts`,
+  `landing.ts`, `onboarding.ts`.
+* The route exposes 14 endpoints including per-platform `POST /zapier`,
+  `POST /make`, `POST /n8n`, `POST /gumloop`, `POST /elevenlabs`, `POST
+  /claude` — these are the pre-pivot per-platform webhook registration
+  endpoints. There is also a `/claude` endpoint that may be the real
+  MCP-client registration path. Needs a final read of `/claude`
+  specifically to confirm.
+* Secret rotation (`/{id}/regenerate-secret`, `/{id}/verify`) is
+  generic — **these are live** and used by the callback-registration
+  flow (`landing.ts:429` documents this endpoint as the rotation
+  mechanism).
+
+**Classification: BANNER + PARTIAL INLINE DELETE.** The file is a mix of
+(a) pre-pivot per-platform registration endpoints we no longer feature,
+and (b) generic callback-secret rotation that the governance plane
+depends on. The cleanest follow-up is a single in-file pass that:
+* Adds the COMPATIBILITY-LAYER banner at the top (same shape as the
+  other compat banners) — tagging the per-platform-registration
+  endpoints as retrofit surface.
+* Deletes the six per-platform POST endpoints (zapier/make/n8n/gumloop/
+  elevenlabs/claude) **only if** none of them are referenced by the
+  onboarding flow. Verified: zero frontend callers.
+* Keeps the generic rotation + list + sync + verify endpoints.
+
+Risk: medium. This is 1400 lines; the delete needs careful confirmation
+of what the six per-platform POSTs each do. If any of them back the
+onboarding UI that users actually use, deleting breaks production.
+**Recommend: banner now, delete after a manual UI test post-launch.**
+
+## T2.8 — `agency_router` inside `backend/routes_billing.py`
+
+**Findings.**
+* Defined at `routes_billing.py:38` as a sub-router
+  (`/api/governance/agencies`), 1 endpoint: `POST /apply` (agency
+  applications).
+* Formerly `routes_stripe_governance.py::agency_router` (the comment
+  at line 1454 confirms the merge).
+* **Zero frontend callers** in `src/` or `marketing/src/`. No UI
+  consumes `/api/governance/agencies/apply`.
+* MISSION.md explicitly kills the agency ICP. Any marketing for this
+  endpoint would directly contradict the pinned mission.
+
+**Classification: DELETE the inline sub-router.** Clean follow-up:
+* Remove the `agency_router` definition at line 38.
+* Remove the `POST /apply` endpoint (~30 lines inside the
+  "Agency applications" section starting at line 1454).
+* Remove the import + mount in `main.py`
+  (`agency_router,` on line 57, `include_router(agency_router)` on line
+  384).
+
+Risk: low. Single endpoint, no callers, aligned with MISSION.
+
+---
+
+## Tier 2 follow-up — single commit proposal
+
+Bundle the three actions with positive signal into one commit. Total
+expected delta: ~300 lines removed, zero new test failures.
+
+1. **DELETE** `backend/vector_service.py` (248 lines).
+   - Also drop `PINECONE_API_KEY` + `PINECONE_INDEX` from `config.py`.
+2. **DELETE** `backend/moderation.py` (76 lines).
+   - Final inspection of the 76 lines beforehand to confirm no
+     side-effect imports; abort if found.
+3. **DELETE** `agency_router` sub-router in `backend/routes_billing.py`.
+   - Remove the `agency_router` definition + its `POST /apply`
+     endpoint (+ its docstring block at line 1454).
+   - Drop the import + mount in `main.py`.
+
+**DO NOT TOUCH** (pending manual UI check after launch):
+* `backend/routes_platform_connectors.py` — banner only, no deletions.
+  The per-platform POSTs might back a live UI call we haven't mapped;
+  safer to banner now and prune Monday.
+
+**KEEP** (aligned, no action):
+* `backend/ai_service.py` — BYOK provider validator.
+* `backend/guardrails.py` — core PII pipeline dependency.
+* `backend/worker.py` — production background worker.
+* `backend/observability/` + `anomalies_router` in `routes_audit.py` —
+  tests + migrations guard these; honestly-tagged Phase-3 scaffolding.
+
+## Green gate after Tier 2 follow-up
+
+Run the same 5-step verify as Tier 1 (SPA typecheck, marketing astro
+check, backend pytest, SDK pytest, backend boot). Only commit if all
+green. Expected deltas are strictly internal — no route changes reach
+the frontend.
