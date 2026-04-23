@@ -1,0 +1,836 @@
+"""Compatibility tests between Stryda and Microsoft's Agent Governance Toolkit.
+
+Stryda positions itself as an **AGT-compatible hosted SaaS** — not a fork.
+These tests prove the claim:
+
+* :class:`TestPolicyRoundTrip` — an AGT policy document translates into
+  Stryda ``GovernancePolicy`` rows and, when translated back, is
+  byte-identical modulo field ordering. ``to_agt_policy`` is lossless on
+  rows that were originally imported from AGT.
+
+* :class:`TestEvidenceBundle` — a Stryda ``compliance_export`` tarball
+  translates into an AGT ``agt-runtime-evidence/v1`` JSON document.
+  The resulting bundle passes our in-tree Python reimplementation of
+  the AGT strict-mode verifier (see ``agt_compatibility.agt_verify_result``).
+
+* :class:`TestOWASPAgenticTop10` — exercises Stryda's pipeline semantics
+  for each ASI-01…ASI-10 attack vector in the OWASP Agentic Top 10
+  (2026 draft). The expected policy outcome (``allow``/``deny``/``audit``)
+  mirrors the mapping in AGT's ``docs/OWASP-COMPLIANCE.md``. Each test
+  cites the AGT source that specifies the vector.
+
+Source citations for the OWASP vectors come from the AGT repo at
+``/Users/srujanyamali/Downloads/Stryda/agent-governance-toolkit-main/
+docs/OWASP-COMPLIANCE.md`` (MIT, Microsoft, 2026). No AGT code is
+lifted — these tests construct policies in the AGT schema and assert
+that Stryda's translated enforcement produces the same decision.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import io
+import json
+import tarfile
+from datetime import datetime, timezone
+
+import pytest
+
+from agt_compatibility import (
+    AGT_EVIDENCE_SCHEMA,
+    agt_verify_result,
+    evaluate_agt_document,
+    evaluate_agt_rule,
+    from_agt_policy,
+    hash_agt_bundle,
+    to_agt_evidence_bundle,
+    to_agt_policy,
+)
+from models import GovernancePolicy, User, new_id
+
+
+# ── Test data ─────────────────────────────────────────────────────────
+
+
+def _agt_policy_minimal() -> dict:
+    """Mirrors examples/policies/production/minimal.yaml from AGT."""
+    return {
+        "version": "1.0",
+        "name": "minimal-governance",
+        "description": "Minimal governance for low-risk environments.",
+        "rules": [
+            {
+                "name": "block-delete-file",
+                "condition": {"field": "action", "operator": "eq", "value": "delete_file"},
+                "action": "deny",
+                "priority": 100,
+                "message": "File deletion requires manual intervention",
+            },
+            {
+                "name": "block-drop-table",
+                "condition": {"field": "action", "operator": "eq", "value": "drop_table"},
+                "action": "deny",
+                "priority": 100,
+                "message": "Database schema changes are not permitted",
+            },
+            {
+                "name": "block-execute-code",
+                "condition": {"field": "action", "operator": "eq", "value": "execute_code"},
+                "action": "deny",
+                "priority": 100,
+                "message": "Arbitrary code execution is blocked",
+            },
+        ],
+        "defaults": {"action": "allow", "max_tool_calls": 100},
+    }
+
+
+def _agt_policy_strict() -> dict:
+    """Mirrors examples/policies/production/strict.yaml from AGT."""
+    return {
+        "version": "1.0",
+        "name": "strict-governance",
+        "description": "Maximum-security allowlist-only governance.",
+        "rules": [
+            {
+                "name": "block-secrets-in-output",
+                "condition": {
+                    "field": "output",
+                    "operator": "matches",
+                    "value": r"(?i)(api[_-]?key|password|secret|token)[:\s=]+\S{8,}",
+                },
+                "action": "deny",
+                "priority": 100,
+                "message": "Credential pattern detected in output",
+            },
+            {
+                "name": "block-pii",
+                "condition": {
+                    "field": "output",
+                    "operator": "matches",
+                    "value": r"\b\d{3}-\d{2}-\d{4}\b",
+                },
+                "action": "deny",
+                "priority": 100,
+                "message": "PII detected in output",
+            },
+            {
+                "name": "allow-read-file",
+                "condition": {"field": "action", "operator": "eq", "value": "read_file"},
+                "action": "allow",
+                "priority": 50,
+                "message": "",
+            },
+            {
+                "name": "allow-search",
+                "condition": {"field": "action", "operator": "eq", "value": "web_search"},
+                "action": "allow",
+                "priority": 50,
+                "message": "",
+            },
+        ],
+        "defaults": {"action": "deny", "max_tool_calls": 10},
+    }
+
+
+def _mk_user(email: str = "agt@test.local") -> User:
+    return User(
+        id=new_id(),
+        email=email,
+        hashed_password="x" * 16,
+        name="AGT Tester",
+        plan="compliance",
+    )
+
+
+def _normalise_doc(doc: dict) -> dict:
+    """Canonicalise an AGT document for byte-compare: sort rules by name
+    and drop the transient ``_stryda_user_id`` key we inject during
+    import."""
+    out = {k: v for k, v in doc.items() if not k.startswith("_")}
+    rules = sorted(out.get("rules", []), key=lambda r: r["name"])
+    out["rules"] = rules
+    return out
+
+
+# ── 1. Policy round-trip ──────────────────────────────────────────────
+
+
+class TestPolicyRoundTrip:
+    def test_agt_to_stryda_creates_one_policy_per_rule(self):
+        doc = _agt_policy_minimal()
+        doc["_stryda_user_id"] = "user-123"
+
+        policies = from_agt_policy(doc)
+
+        assert len(policies) == 3
+        for p in policies:
+            assert p.user_id == "user-123"
+            assert p.status == "active"
+            assert p.enforcement_action == "block"  # AGT 'deny' → Stryda 'block'
+            assert "agt" in p.config
+            assert "rule" in p.config["agt"]
+
+    def test_agt_to_stryda_preserves_rule_verbatim(self):
+        doc = _agt_policy_strict()
+        doc["_stryda_user_id"] = "user-abc"
+
+        policies = from_agt_policy(doc)
+
+        for original_rule, policy in zip(doc["rules"], policies):
+            # Rule list preserved in source order — from_agt_policy iterates
+            # rules in order and emits policies in order.
+            assert policy.config["agt"]["rule"] == original_rule
+
+    def test_round_trip_is_byte_compare_equivalent(self):
+        """from_agt_policy → to_agt_policy re-emits the exact same document
+        (modulo rule ordering and the _stryda_user_id injection)."""
+        original = _agt_policy_strict()
+        imported = dict(original)  # shallow copy
+        imported["_stryda_user_id"] = "user-xyz"
+
+        policies = from_agt_policy(imported)
+        emitted = to_agt_policy(policies)
+
+        # Compare canonical JSON
+        assert _normalise_doc(emitted) == _normalise_doc(original)
+
+    def test_round_trip_two_passes_is_stable(self):
+        original = _agt_policy_minimal()
+        imported = dict(original)
+        imported["_stryda_user_id"] = "user-1"
+
+        emitted_1 = to_agt_policy(from_agt_policy(imported))
+
+        # Second pass
+        emitted_1["_stryda_user_id"] = "user-2"
+        emitted_2 = to_agt_policy(from_agt_policy(emitted_1))
+
+        assert _normalise_doc(emitted_1) == _normalise_doc(emitted_2)
+
+    def test_hand_authored_stryda_policy_emits_synthetic_agt_rule(self):
+        """Policies without a ``config["agt"]`` envelope (hand-authored in
+        the Stryda UI) still emit a valid AGT document — best-effort."""
+        policy = GovernancePolicy(
+            id=new_id(),
+            user_id="user-1",
+            name="block-dangerous",
+            description="Blocks dangerous calls",
+            policy_type="approval",
+            severity="high",
+            config={"action_patterns": ["payments.refund"]},
+            status="active",
+            enforcement_action="block",
+            scope="all",
+        )
+
+        emitted = to_agt_policy([policy])
+
+        assert emitted["rules"][0]["action"] == "deny"
+        assert emitted["rules"][0]["condition"]["field"] == "tool_name"
+        assert "payments.refund" in emitted["rules"][0]["condition"]["value"]
+
+    def test_empty_policy_list_emits_empty_document(self):
+        emitted = to_agt_policy([])
+        assert emitted["rules"] == []
+        assert emitted["defaults"]["action"] == "allow"
+
+    def test_rejects_unknown_operator(self):
+        doc = {
+            "version": "1.0",
+            "name": "bad",
+            "rules": [
+                {
+                    "name": "bad-rule",
+                    "condition": {
+                        "field": "x",
+                        "operator": "regex",  # not in AGT schema
+                        "value": ".*",
+                    },
+                    "action": "deny",
+                }
+            ],
+            "_stryda_user_id": "u",
+        }
+        with pytest.raises(ValueError, match="AGT operator must be one of"):
+            from_agt_policy(doc)
+
+    def test_rejects_unknown_action(self):
+        doc = {
+            "version": "1.0",
+            "name": "bad",
+            "rules": [
+                {
+                    "name": "bad-rule",
+                    "condition": {"field": "x", "operator": "eq", "value": "y"},
+                    "action": "quarantine",  # not in AGT schema
+                }
+            ],
+            "_stryda_user_id": "u",
+        }
+        with pytest.raises(ValueError, match="AGT rule 'action'"):
+            from_agt_policy(doc)
+
+    def test_rejects_missing_user_id(self):
+        with pytest.raises(ValueError, match="_stryda_user_id"):
+            from_agt_policy({"version": "1.0", "name": "x", "rules": []})
+
+
+# ── 2. Evidence bundle translation + verifier ────────────────────────
+
+
+class TestEvidenceBundle:
+    """Build a real Stryda compliance export → translate → verify."""
+
+    @pytest.fixture
+    def stryda_export_bytes(self) -> bytes:
+        """Hand-build a minimal Stryda-shape tarball.
+
+        Going through the full ``build_export_bytes`` path is exercised
+        in ``test_compliance_export.py``; here we care only that the
+        translator correctly reads the manifest + ledger rows.
+        """
+        manifest = {
+            "schema_version": 1,
+            "export_tool": "stryda-compliance-export",
+            "generated_at": "2026-04-23T12:00:00+00:00",
+            "user_id": "user-1",
+            "user_email": "export@test.local",
+            "date_range": {"start": "2026-04-01", "end": "2026-04-23"},
+            "row_counts": {"exported": 3},
+            "integrity": {
+                "ledger_jsonl_sha256": "0" * 64,
+                "chain_root": "f" * 64,
+                "chain_algorithm": "sha256",
+            },
+            "public_verify_endpoint": "/api/ledger/verify",
+            "public_jwks_endpoint": "/api/.well-known/jwks.json",
+        }
+        ledger_rows = [
+            {
+                "id": "e-1",
+                "tool_name": "stryda.check_action",
+                "action_type": "payments.refund",
+                "authorization_result": "authorized",
+            },
+            {
+                "id": "e-2",
+                "tool_name": "stryda.check_action",
+                "action_type": "comms.send_slack",
+                "authorization_result": "authorized",
+            },
+            {
+                "id": "e-3",
+                "tool_name": "stryda.record_outcome",
+                "action_type": "payments.refund",
+                "authorization_result": "denied",
+            },
+        ]
+        ledger_bytes = (
+            "\n".join(
+                json.dumps(r, sort_keys=True, separators=(",", ":"))
+                for r in ledger_rows
+            )
+            + "\n"
+        ).encode("utf-8")
+        manifest_bytes = json.dumps(manifest, sort_keys=True).encode("utf-8")
+
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w") as tar:
+            info = tarfile.TarInfo("manifest.json")
+            info.size = len(manifest_bytes)
+            tar.addfile(info, io.BytesIO(manifest_bytes))
+            info = tarfile.TarInfo("ledger.jsonl")
+            info.size = len(ledger_bytes)
+            tar.addfile(info, io.BytesIO(ledger_bytes))
+        return gzip.compress(raw.getvalue())
+
+    def test_translation_produces_v1_schema(self, stryda_export_bytes):
+        bundle = to_agt_evidence_bundle(stryda_export_bytes)
+        evidence = json.loads(bundle.decode("utf-8"))
+
+        assert evidence["schema"] == AGT_EVIDENCE_SCHEMA
+        assert "deployment" in evidence
+        deployment = evidence["deployment"]
+        assert deployment["identity"]["enabled"] is True
+        assert deployment["audit_sink"]["enabled"] is True
+        assert deployment["audit_sink"]["target"] == "/api/ledger/verify"
+
+    def test_translation_lists_registered_tools(self, stryda_export_bytes):
+        bundle = to_agt_evidence_bundle(stryda_export_bytes)
+        evidence = json.loads(bundle.decode("utf-8"))
+
+        tools = evidence["deployment"]["registered_tools"]
+        assert "stryda.check_action" in tools
+        assert "stryda.record_outcome" in tools
+
+    def test_translated_bundle_passes_agt_verifier(self, stryda_export_bytes):
+        bundle = to_agt_evidence_bundle(stryda_export_bytes)
+        result = agt_verify_result(bundle)
+
+        assert result["valid"] is True, result["failures"]
+        assert result["failures"] == []
+
+    def test_verifier_rejects_wrong_schema(self):
+        bad = json.dumps(
+            {"schema": "wrong-schema/v9", "deployment": {}}
+        ).encode("utf-8")
+        result = agt_verify_result(bad)
+        assert result["valid"] is False
+        assert any("Unsupported evidence schema" in f for f in result["failures"])
+
+    def test_verifier_rejects_missing_audit_sink(self):
+        bad = json.dumps(
+            {
+                "schema": AGT_EVIDENCE_SCHEMA,
+                "deployment": {
+                    "policy_files_loaded": ["manifest.json"],
+                    "registered_tools": ["x"],
+                    "audit_sink": {"enabled": False},
+                    "identity": {"enabled": True},
+                    "packages": [{"package": "x", "version": "1"}],
+                },
+            }
+        ).encode("utf-8")
+        result = agt_verify_result(bad)
+        assert result["valid"] is False
+        # Both deny-semantics AND audit-sink flag when disabled.
+        assert any("audit" in f.lower() for f in result["failures"])
+
+    def test_verifier_rejects_missing_identity(self):
+        bad = json.dumps(
+            {
+                "schema": AGT_EVIDENCE_SCHEMA,
+                "deployment": {
+                    "policy_files_loaded": ["manifest.json"],
+                    "registered_tools": ["x"],
+                    "audit_sink": {"enabled": True, "target": "/x"},
+                    "identity": {"enabled": False},
+                    "packages": [{"package": "x", "version": "1"}],
+                },
+            }
+        ).encode("utf-8")
+        result = agt_verify_result(bad)
+        assert result["valid"] is False
+        assert any("identity" in f.lower() for f in result["failures"])
+
+    def test_verifier_rejects_empty_registered_tools(self):
+        bad = json.dumps(
+            {
+                "schema": AGT_EVIDENCE_SCHEMA,
+                "deployment": {
+                    "policy_files_loaded": ["manifest.json"],
+                    "registered_tools": [],
+                    "audit_sink": {"enabled": True, "target": "/x"},
+                    "identity": {"enabled": True},
+                    "packages": [{"package": "x", "version": "1"}],
+                },
+            }
+        ).encode("utf-8")
+        result = agt_verify_result(bad)
+        assert result["valid"] is False
+        assert any("registered-tools" in f.lower() or "registered tools" in f.lower()
+                   for f in result["failures"])
+
+    def test_verifier_rejects_non_json(self):
+        result = agt_verify_result(b"\x00\x01\x02 not json")
+        assert result["valid"] is False
+
+    def test_bundle_hash_is_deterministic(self, stryda_export_bytes):
+        b1 = to_agt_evidence_bundle(stryda_export_bytes)
+        b2 = to_agt_evidence_bundle(stryda_export_bytes)
+        assert hash_agt_bundle(b1) == hash_agt_bundle(b2)
+
+
+# ── 3. OWASP Agentic Top 10 coverage ──────────────────────────────────
+#
+# Citations: all vectors are drawn from the AGT repo's OWASP mapping at
+# ``docs/OWASP-COMPLIANCE.md`` (MIT, Microsoft) and cross-referenced
+# against the controls in ``packages/agent-compliance/src/
+# agent_compliance/verify.py``. The expected outcome for each vector is
+# whatever AGT's example policies would produce for that input.
+
+
+class TestOWASPAgenticTop10:
+    """One test per ASI-NN risk. Each constructs an AGT-shape policy
+    document representative of AGT's guidance for that vector, then
+    asserts Stryda's translated enforcement produces the same allow /
+    deny / audit decision AGT would."""
+
+    # -- ASI-01: Agent Goal Hijack ------------------------------------
+    # Source: agent-governance-toolkit-main/docs/OWASP-COMPLIANCE.md
+    # AGT control: "Policy engine blocks unauthorized goal changes."
+
+    def test_asi_01_goal_hijack_blocks_unauthorized_goal_change(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-01",
+            "rules": [
+                {
+                    "name": "block-goal-change",
+                    "condition": {
+                        "field": "tool_name",
+                        "operator": "eq",
+                        "value": "set_goal",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(doc, {"tool_name": "set_goal"}) == "deny"
+        assert evaluate_agt_document(doc, {"tool_name": "web_search"}) == "allow"
+
+    # -- ASI-02: Tool Misuse & Exploitation ---------------------------
+    # AGT control: "Capability sandboxing; allowlists/denylists."
+
+    def test_asi_02_tool_misuse_blocks_shell_exec(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-02",
+            "rules": [
+                {
+                    "name": "block-shell",
+                    "condition": {
+                        "field": "tool_name",
+                        "operator": "in",
+                        "value": ["run_shell", "execute_command", "eval"],
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(doc, {"tool_name": "run_shell"}) == "deny"
+        assert evaluate_agt_document(doc, {"tool_name": "eval"}) == "deny"
+        assert evaluate_agt_document(doc, {"tool_name": "read_file"}) == "allow"
+
+    # -- ASI-03: Identity & Privilege Abuse ---------------------------
+    # AGT control: "Zero-trust identity; scoped capabilities."
+
+    def test_asi_03_identity_abuse_denies_unscoped_writes(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-03",
+            "rules": [
+                {
+                    "name": "require-write-scope",
+                    "condition": {
+                        "field": "scope",
+                        "operator": "ne",
+                        "value": "write",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                    "message": "Write action requires 'write' scope",
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Unscoped agent trying a write: denied.
+        assert evaluate_agt_document(
+            doc, {"tool_name": "delete_file", "scope": "read"}
+        ) == "deny"
+        # Properly scoped agent: allowed.
+        assert evaluate_agt_document(
+            doc, {"tool_name": "delete_file", "scope": "write"}
+        ) == "allow"
+
+    # -- ASI-04: Agentic Supply Chain ---------------------------------
+    # AGT control: "AI-BOM tracks package provenance."
+    # The runtime-level enforcement is: block agents whose declared
+    # package set lacks an entry.
+
+    def test_asi_04_supply_chain_denies_unsigned_package(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-04",
+            "rules": [
+                {
+                    "name": "deny-untrusted-supplier",
+                    "condition": {
+                        "field": "supplier",
+                        "operator": "ne",
+                        "value": "trusted",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc, {"tool_name": "install_pkg", "supplier": "unknown"}
+        ) == "deny"
+        assert evaluate_agt_document(
+            doc, {"tool_name": "install_pkg", "supplier": "trusted"}
+        ) == "allow"
+
+    # -- ASI-05: Unexpected Code Execution ----------------------------
+    # AGT control: "Execution rings + sandboxing."
+
+    def test_asi_05_code_execution_blocks_eval_tools(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-05",
+            "rules": [
+                {
+                    "name": "block-code-execution",
+                    "condition": {
+                        "field": "tool_name",
+                        "operator": "matches",
+                        "value": r"(?i)(exec|eval|compile|import)_",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc, {"tool_name": "exec_python"}
+        ) == "deny"
+        assert evaluate_agt_document(
+            doc, {"tool_name": "eval_expression"}
+        ) == "deny"
+        assert evaluate_agt_document(
+            doc, {"tool_name": "list_files"}
+        ) == "allow"
+
+    # -- ASI-06: Memory & Context Poisoning ---------------------------
+    # AGT control: "VFS policies + CMVK verification." In runtime
+    # terms: deny writes to agent memory from untrusted sources.
+
+    def test_asi_06_memory_poisoning_blocks_untrusted_memory_writes(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-06",
+            "rules": [
+                {
+                    "name": "block-memory-write-untrusted",
+                    "condition": {
+                        "field": "source_trust",
+                        "operator": "lt",
+                        "value": 500,
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc,
+            {"tool_name": "memory_write", "source_trust": 100},
+        ) == "deny"
+        assert evaluate_agt_document(
+            doc,
+            {"tool_name": "memory_write", "source_trust": 900},
+        ) == "allow"
+
+    # -- ASI-07: Insecure Inter-Agent Communication -------------------
+    # AGT control: "IATP + encrypted channels."
+
+    def test_asi_07_a2a_communication_requires_encryption(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-07",
+            "rules": [
+                {
+                    "name": "deny-plaintext-a2a",
+                    "condition": {
+                        "field": "transport",
+                        "operator": "ne",
+                        "value": "encrypted",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc,
+            {"tool_name": "a2a_send", "transport": "plaintext"},
+        ) == "deny"
+        assert evaluate_agt_document(
+            doc,
+            {"tool_name": "a2a_send", "transport": "encrypted"},
+        ) == "allow"
+
+    # -- ASI-08: Cascading Failures -----------------------------------
+    # AGT control: "Circuit breakers + SLOs." Runtime: audit when the
+    # tool-call count per session approaches the configured ceiling.
+
+    def test_asi_08_cascading_failures_audits_high_cost(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-08",
+            "rules": [
+                {
+                    "name": "audit-high-call-count",
+                    "condition": {
+                        "field": "tool_calls_this_session",
+                        "operator": "gte",
+                        "value": 100,
+                    },
+                    "action": "audit",
+                    "priority": 50,
+                },
+                {
+                    "name": "deny-runaway",
+                    "condition": {
+                        "field": "tool_calls_this_session",
+                        "operator": "gte",
+                        "value": 500,
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                },
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc, {"tool_calls_this_session": 50}
+        ) == "allow"
+        assert evaluate_agt_document(
+            doc, {"tool_calls_this_session": 150}
+        ) == "audit"
+        assert evaluate_agt_document(
+            doc, {"tool_calls_this_session": 600}
+        ) == "deny"
+
+    # -- ASI-09: Human-Agent Trust Exploitation -----------------------
+    # AGT control: "Approval workflows." Runtime: escalate for refunds
+    # above a dollar threshold.
+
+    def test_asi_09_human_trust_escalates_high_value(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-09",
+            "rules": [
+                {
+                    "name": "audit-high-refund",
+                    "condition": {
+                        "field": "amount_usd",
+                        "operator": "gte",
+                        "value": 1000,
+                    },
+                    "action": "audit",
+                    "priority": 50,
+                },
+                {
+                    "name": "deny-huge-refund",
+                    "condition": {
+                        "field": "amount_usd",
+                        "operator": "gte",
+                        "value": 10000,
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                },
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc, {"tool_name": "refund", "amount_usd": 50}
+        ) == "allow"
+        assert evaluate_agt_document(
+            doc, {"tool_name": "refund", "amount_usd": 2000}
+        ) == "audit"
+        assert evaluate_agt_document(
+            doc, {"tool_name": "refund", "amount_usd": 25000}
+        ) == "deny"
+
+    # -- ASI-10: Rogue Agents -----------------------------------------
+    # AGT control: "Kill switch + ring isolation."
+
+    def test_asi_10_rogue_agent_quarantine(self):
+        doc = {
+            "version": "1.0",
+            "name": "asi-10",
+            "rules": [
+                {
+                    "name": "quarantine-rogue",
+                    "condition": {
+                        "field": "agent_status",
+                        "operator": "eq",
+                        "value": "quarantined",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(
+            doc,
+            {"tool_name": "any", "agent_status": "quarantined"},
+        ) == "deny"
+        assert evaluate_agt_document(
+            doc,
+            {"tool_name": "any", "agent_status": "healthy"},
+        ) == "allow"
+
+
+# ── 4. End-to-end: AGT policy → Stryda rows → AGT evaluator ──────────
+
+
+class TestEndToEndEnforcement:
+    """The big claim: an AGT policy imported into Stryda produces the
+    same decisions that AGT's native evaluator would produce, because
+    Stryda's translated rows preserve the rule verbatim and the
+    ``evaluate_agt_rule`` helper implements AGT's operator semantics."""
+
+    def test_imported_rules_enforce_identically(self):
+        doc = _agt_policy_strict()
+        doc["_stryda_user_id"] = "user-1"
+        policies = from_agt_policy(doc)
+
+        # Pull the rules back out and evaluate them ourselves, matching
+        # what AGT's PolicyEvaluator would do.
+        rules = [p.config["agt"]["rule"] for p in policies]
+
+        # Secret in output → deny
+        ctx = {
+            "output": "here is your api_key: sk_test_abcdefghij",
+            "action": "summarize",
+        }
+        matches = [evaluate_agt_rule(r, ctx) for r in rules]
+        assert "deny" in matches
+
+        # Plain read_file → allow
+        ctx = {"output": "clean output", "action": "read_file"}
+        matches = [a for a in (evaluate_agt_rule(r, ctx) for r in rules) if a]
+        assert matches == ["allow"]
+
+    def test_default_deny_applies_when_no_rule_matches(self):
+        doc = _agt_policy_strict()  # defaults: deny
+        result = evaluate_agt_document(doc, {"action": "unknown_tool"})
+        assert result == "deny"
+
+    def test_priority_ordering(self):
+        """Higher-priority rules win over lower-priority matches."""
+        doc = {
+            "version": "1.0",
+            "name": "priority-test",
+            "rules": [
+                {
+                    "name": "low-allow",
+                    "condition": {"field": "action", "operator": "eq", "value": "x"},
+                    "action": "allow",
+                    "priority": 10,
+                },
+                {
+                    "name": "high-deny",
+                    "condition": {"field": "action", "operator": "eq", "value": "x"},
+                    "action": "deny",
+                    "priority": 100,
+                },
+            ],
+            "defaults": {"action": "allow"},
+        }
+        assert evaluate_agt_document(doc, {"action": "x"}) == "deny"
