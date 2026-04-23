@@ -28,6 +28,7 @@ from models import (
     PlatformConnection,
     DiscoveredAgent,
     AuthorizationScope,
+    AccountabilityLedger,
     new_id,
 )
 from auth import get_current_user
@@ -1440,6 +1441,34 @@ async def get_governance_usage(
     )
     scope_count = scope_count_result.scalar() or 0
 
+    # MCP client count — PlatformConnection rows whose config carries an
+    # mcp_client_kind. Treated as the real billing unit for MCP-native buyers;
+    # the legacy "connected agents" number is workflow-era and unhelpful here.
+    mcp_rows = (await db.execute(
+        select(PlatformConnection).where(
+            PlatformConnection.user_id == user.id,
+            PlatformConnection.status != "disconnected",
+        )
+    )).scalars().all()
+    mcp_clients_count = sum(
+        1
+        for r in mcp_rows
+        if isinstance(r.config, dict) and r.config.get("mcp_client_kind")
+    )
+
+    # Tool calls month-to-date — ledger rows for this user since the first
+    # of the current month, regardless of authorization_result. Empty-state
+    # honesty: zero on a fresh account.
+    now = datetime.now(timezone.utc)
+    mtd_cutoff = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    mtd_result = await db.execute(
+        select(func.count(AccountabilityLedger.id)).where(
+            AccountabilityLedger.user_id == user.id,
+            AccountabilityLedger.created_at >= mtd_cutoff,
+        )
+    )
+    tool_calls_mtd = mtd_result.scalar() or 0
+
     return {
         "plan": sub.plan,
         "ai_systems": {
@@ -1452,5 +1481,11 @@ async def get_governance_usage(
             "limit": sub.scope_limit,
             "unlimited": sub.scope_limit == -1,
         },
+        "mcp_clients": {
+            "used": mcp_clients_count,
+            "limit": sub.ai_system_limit,
+            "unlimited": sub.ai_system_limit == -1,
+        },
+        "tool_calls_mtd": tool_calls_mtd,
         "audit_retention_days": sub.audit_retention_days,
     }

@@ -259,6 +259,7 @@ export default function OnboardingPage() {
 
         {/* ── Config snippets ─────────────────────────────────────────── */}
         {fresh && (
+          <div id="snippet-pane">
           <Panel
             className="mb-8"
             title="Paste this into your MCP client"
@@ -289,25 +290,27 @@ export default function OnboardingPage() {
               setActiveTab={setActiveTab}
             />
           </Panel>
+          </div>
         )}
 
         {/* ── Next steps ──────────────────────────────────────────────── */}
         {fresh && (
-          <Panel className="mb-8" title="Next steps" subtitle="Guardrails before first call. Either run open and tighten after watching a day of decisions, or gate now.">
+          <Panel className="mb-8" title="Next steps" subtitle="Three things to get this agent live under governance.">
             <ol className="space-y-3 text-sm">
-              {/* Link carries ?agent=<clientId> so ScopeBuilder knows which
-                  agent to bind the new scope to on save. Without this
-                  the user had no way to specify "this scope is for this
-                  agent" — onboarding said to define one, but Scopes had
-                  no agent selector. */}
-              <StepItem n={1} to={`/scopes/new?agent=${fresh.clientId}`}>
+              {/* Step 1 — ?agent=<clientId> binds the new scope to this
+                  agent on save. Without it the user has no way to say
+                  "this scope is for this agent." */}
+              <StepItem n={1} to={`/scopes/new?agent=${fresh.clientId}`} label="define">
                 <div>Define a <strong>scope</strong> for <span className="font-mono text-xs">{fresh.name}</span> — which action types it's allowed, at what cost caps.</div>
               </StepItem>
-              <StepItem n={2} to="/policies">
-                <div>Optional: layer <strong>policies</strong> on top — PII filter, rate limit, approval gates. Policies match by action type and fire across all agents.</div>
+              {/* Step 2 — scrolls back up to the snippet pane. The bearer
+                  is only visible on the token-just-minted panel; if the
+                  user scrolls away they need a way back. */}
+              <StepItem n={2} hash="snippet-pane" label="snippet">
+                <div>Paste the snippet above into your agent and run your first <span className="font-mono text-xs">stryda.check_action</span> call.</div>
               </StepItem>
-              <StepItem n={3} to="/approvals">
-                <div>Watch the <strong>Escalations</strong> queue for the first few calls; approve or reject.</div>
+              <StepItem n={3} to="/dashboard" label="dashboard">
+                <div>Open the <strong>Dashboard</strong> to watch decisions land as your agent calls tools.</div>
               </StepItem>
             </ol>
           </Panel>
@@ -400,14 +403,36 @@ function FreshTokenPanel({ fresh, onDismiss }: { fresh: { clientId: string; toke
   );
 }
 
-function StepItem({ n, to, children }: { n: number; to: string; children: React.ReactNode }) {
+function StepItem({
+  n,
+  to,
+  hash,
+  label,
+  children,
+}: {
+  n: number;
+  to?: string;
+  hash?: string;
+  label?: string;
+  children: React.ReactNode;
+}) {
+  const action = hash ? (
+    <a
+      href={`#${hash}`}
+      className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+    >
+      {label ?? 'jump'} <ArrowUpRight size={12} />
+    </a>
+  ) : to ? (
+    <Link to={to} className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
+      {label ?? 'open'} <ArrowUpRight size={12} />
+    </Link>
+  ) : null;
   return (
     <li className="flex items-start gap-3">
       <span className="shrink-0 w-6 h-6 rounded-full border border-border flex items-center justify-center text-xs font-mono">{n}</span>
       <div className="flex-1">{children}</div>
-      <Link to={to} className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
-        open <ArrowUpRight size={12} />
-      </Link>
+      {action}
     </li>
   );
 }
