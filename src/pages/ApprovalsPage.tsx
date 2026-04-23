@@ -16,16 +16,8 @@ import { Search, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { governance, qk, type Escalation } from '../api/governance';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { fmtAgo, fmtLocal } from '../lib/utils';
 import { PageHeader, Panel, DecisionPill, MonoChip, EmptyState, LoadingRow, KbdHint } from '../components/governance/Primitives';
-
-function fmtAgo(iso?: string) {
-  if (!iso) return '';
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return `${Math.floor(s)}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-}
 
 type Tab = 'pending' | 'decided';
 
@@ -303,7 +295,7 @@ function EscalationDetail({
           <div>
             <dt className="page-eyebrow mb-1">Expires</dt>
             <dd className="font-mono text-muted-foreground">
-              {new Date(escalation.expires_at).toLocaleString()}
+              {fmtLocal(escalation.expires_at, { dateStyle: 'medium', timeStyle: 'short' })}
             </dd>
           </div>
         )}

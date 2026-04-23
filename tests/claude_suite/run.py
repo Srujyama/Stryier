@@ -32,7 +32,7 @@ from tests.claude_suite import security as sec_mod
 from tests.claude_suite import stress as stress_mod
 from tests.claude_suite.harness import (
     Env, Report,
-    bootstrap, load_claude_key, print_finding, section,
+    bootstrap, bootstrap_prod, load_claude_key, print_finding, section,
 )
 
 import requests
@@ -57,6 +57,11 @@ def main() -> int:
                     help="Comma-separated layers to skip (layer1,layer2,layer3,layer4)")
     ap.add_argument("--num-users", type=int, default=2,
                     help="Users to provision (>=2 for isolation tests).")
+    ap.add_argument("--prod", action="store_true",
+                    help="Prod mode: use --mcp-bearer, skip tests that write to the "
+                         "tenant (stress, coverage writes, cross-tenant, revoke).")
+    ap.add_argument("--mcp-bearer",
+                    help="Bearer token for prod mode.")
     args = ap.parse_args()
     skip = {s.strip() for s in args.skip.split(",") if s.strip()}
 
@@ -66,7 +71,16 @@ def main() -> int:
     anthropic = Anthropic(api_key=claude_key)
 
     section("Bootstrap")
-    env: Env = bootstrap(args.base_url, num_users=args.num_users)
+    if args.prod:
+        if not args.mcp_bearer:
+            print("ERROR: --prod requires --mcp-bearer", file=sys.stderr)
+            return 2
+        # Prod mode auto-skips the stress layer and the coverage layer since
+        # both would pollute prod data / trip real rate limits.
+        skip.update({"layer2", "layer4"})
+        env: Env = bootstrap_prod(args.base_url, args.mcp_bearer)
+    else:
+        env = bootstrap(args.base_url, num_users=args.num_users)
     print(f"  base_url={env.base_url}")
     print(f"  users={[u.label for u in env.users]}")
     print(f"  jwks_kid={env.jwks_kid}")
@@ -88,11 +102,11 @@ def main() -> int:
         # Run order matters: the stress layer trips rate limits, so it goes
         # LAST. Layer 3 + 4 run before so they aren't poisoned.
         if "layer3" not in skip:
-            sec_mod.run_layer3(env, report)
+            sec_mod.run_layer3(env, report, prod=args.prod)
         if "layer4" not in skip:
             cov_mod.run_layer4(env, report)
         if "layer1" not in skip:
-            personas_mod.run_layer1(anthropic, env, report)
+            personas_mod.run_layer1(anthropic, env, report, prod=args.prod)
         if "layer2" not in skip:
             stress_mod.run_layer2(env, report)
     except KeyboardInterrupt:

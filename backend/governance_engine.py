@@ -515,6 +515,24 @@ async def evaluate_action(
     agent = result_obj.scalar_one_or_none()
     if agent:
         agent_name = agent.name or ""
+    elif agent_id.startswith("mcp:"):
+        # MCP pipeline passes synthetic agent_ids of the form "mcp:<client_id>".
+        # No Agent row exists for these, so the escalation ends up with a blank
+        # "Agent" label in the UI. Fall back to the MCP client's display name
+        # so reviewers can tell which agent is asking for approval.
+        from models import PlatformConnection
+        client_id = agent_id.split(":", 1)[1]
+        pc = await db.execute(
+            select(PlatformConnection).where(
+                and_(
+                    PlatformConnection.id == client_id,
+                    PlatformConnection.user_id == user_id,
+                )
+            )
+        )
+        conn = pc.scalar_one_or_none()
+        if conn and isinstance(conn.config, dict):
+            agent_name = str(conn.config.get("mcp_client_name") or "").strip() or agent_id
         # Check kill switch
         if getattr(agent, "kill_switch", False):
             result, reason = "denied", "Agent kill switch is active"

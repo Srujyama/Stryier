@@ -155,7 +155,15 @@ def _register_mcp_client(base_url: str, firebase_token: str, name: str) -> tuple
     )
     r.raise_for_status()
     j = r.json()
-    return j["bearer_token"], j["id"]
+    # The API went through two shapes: older returned bearer_token at the
+    # top level; current wraps the client metadata in ``client`` and
+    # surfaces the plaintext as ``token``. Support both.
+    token = j.get("token") or j.get("bearer_token")
+    client = j.get("client") if isinstance(j.get("client"), dict) else j
+    client_id = client.get("id")
+    if not token or not client_id:
+        raise RuntimeError(f"Unexpected /api/mcp/clients response shape: {list(j.keys())}")
+    return token, client_id
 
 
 def _seed_scope(base_url: str, firebase_token: str, label: str) -> str:
@@ -208,6 +216,27 @@ def bootstrap(base_url: str, num_users: int = 2) -> Env:
             scope_id=scope, label=label,
         ))
     return Env(base_url=base_url, jwks_kid=kid, jwks_pubkey_b64=pubkey_b64, users=users)
+
+
+def bootstrap_prod(base_url: str, mcp_bearer: str) -> Env:
+    """Non-polluting prod bootstrap: one user, using the caller's existing
+    bearer. No Firebase tokens, no client registration, no scope creation.
+
+    Firebase-auth'd endpoints won't be reachable — callers must only use
+    tests that go through /api/mcp with the bearer."""
+    r = requests.get(f"{base_url}/api/.well-known/jwks.json", timeout=10)
+    r.raise_for_status()
+    key = r.json()["keys"][0]
+    user = UserEnv(
+        firebase_token="",
+        firebase_uid="",
+        mcp_bearer=mcp_bearer,
+        mcp_client_id="",
+        scope_id="",
+        label="prod",
+    )
+    return Env(base_url=base_url, jwks_kid=key["kid"],
+               jwks_pubkey_b64=key["x"], users=[user])
 
 
 # ── HTTP helpers ────────────────────────────────────────────────────────

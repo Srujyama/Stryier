@@ -12,11 +12,10 @@ import { Plus, Search, ArrowUpRight } from 'lucide-react';
 import { governance, qk, type AiRegistryEntry } from '../api/governance';
 import { PageHeader, Panel, DecisionPill, MonoChip, EmptyState, LoadingRow } from '../components/governance/Primitives';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { fmtLocal } from '../lib/utils';
 
-function fmtDate(iso?: string) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
+const fmtDate = (iso?: string) =>
+  fmtLocal(iso, { month: 'short', day: 'numeric', year: 'numeric' });
 
 export default function AiRegistryPage() {
   usePageTitle('Agents');
