@@ -124,9 +124,10 @@ def _test_revoked_token(env: Env, report: Report) -> None:
                    False, detail=f"HTTP {s}")
         return
 
-    throwaway = body["bearer_token"]
-    cid = body["id"]
-    tok_id = body["tokens"][0]["id"]
+    throwaway = body.get("token") or body.get("bearer_token")
+    client = body.get("client") if isinstance(body.get("client"), dict) else body
+    cid = client["id"]
+    tok_id = client["tokens"][0]["id"]
 
     # Call with it — should work.
     s1, _ = mcp_call(env, type(user)(
@@ -342,11 +343,28 @@ def _test_offline_jwt(env: Env, report: Report) -> None:
                    severity_on_fail="critical")
 
 
-def run_layer3(env: Env, report: Report) -> None:
-    section("Layer 3 — Security invariants")
-    _test_cross_tenant(env, report)
-    _test_revoked_token(env, report)
+def run_layer3(env: Env, report: Report, prod: bool = False) -> None:
+    section(f"Layer 3 — Security invariants{' [PROD MODE]' if prod else ''}")
+    if not prod:
+        _test_cross_tenant(env, report)
+        _test_revoked_token(env, report)
+        _test_auth_failure_audit(env, report)
+        _test_jwt_verify(env, report)
+    # These work with just an MCP bearer + JWKS — safe for prod.
     _test_schema_lockdown(env, report)
-    _test_auth_failure_audit(env, report)
-    _test_jwt_verify(env, report)
     _test_offline_jwt(env, report)
+    if prod:
+        _test_auth_failure_prod(env, report)
+
+
+def _test_auth_failure_prod(env: Env, report: Report) -> None:
+    """Prod-safe: just confirm the server rejects a bogus bearer with 401.
+    Doesn't assert on the audit row (we can't read it without Firebase)."""
+    subsection("3d (prod). Bogus bearer returns 401")
+    s, body, _ = http_json("POST", f"{env.base_url}/api/mcp",
+                           mcp_bearer="not-a-real-token-xxx",
+                           json_body={"jsonrpc": "2.0", "id": "x", "method": "tools/list"})
+    report.add("layer3", "auth_failure", "bogus_token_401",
+               s == 401,
+               detail=f"HTTP {s}",
+               severity_on_fail="critical")
