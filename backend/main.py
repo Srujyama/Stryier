@@ -70,6 +70,8 @@ from routes_ledger import (
 )
 from routes_platform_connectors import router as platform_connectors_router
 from routes_slack import router as slack_router
+from routes_channels import router as channels_router
+from routes_channel_webhooks import router as channel_webhooks_router
 from routes_byok import router as byok_router
 from routes_evidence import router as evidence_router
 from routes_policy_packs import router as policy_packs_router
@@ -389,6 +391,8 @@ app.include_router(ledger_router)
 app.include_router(platform_connectors_router)
 app.include_router(audit_report_router)
 app.include_router(slack_router)
+app.include_router(channels_router)
+app.include_router(channel_webhooks_router)
 app.include_router(gov_billing_router)
 app.include_router(byok_router)
 app.include_router(evidence_router)
