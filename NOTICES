@@ -1,0 +1,102 @@
+NOTICES
+=======
+
+This file lists third-party code and specifications referenced by the
+Stryda codebase. Stryda is a closed-source hosted SaaS; the entries
+below cover external work we depend on, mirror schemas of, or cite in
+documentation. No file in this repository is a verbatim copy of any
+third-party code. When we mirror a schema or constant (e.g. a JSON
+Schema $id, a version string), we do so by value — not by file copy —
+and cite the upstream here.
+
+--------------------------------------------------------------------
+Microsoft Agent Governance Toolkit (AGT)
+--------------------------------------------------------------------
+
+Upstream:   https://github.com/microsoft/agent-governance-toolkit
+License:    MIT
+Copyright:  Copyright (c) Microsoft Corporation.
+
+Relationship: Stryda ships ``backend/agt_compatibility.py`` which
+translates between AGT's policy schema + runtime-evidence bundle
+schema and Stryda's native ``GovernancePolicy`` + ``compliance_export``
+formats. No AGT source file is copied into this repository. The
+following AGT surfaces are referenced by contract only:
+
+  * Policy schema identifier:
+      https://github.com/microsoft/agent-governance-toolkit/policy-schema/v1.0
+    (mirrored by value in backend/agt_compatibility.py — operator and
+    action enumerations, PolicyRule / PolicyDocument shape)
+
+  * Runtime evidence schema:
+      "agt-runtime-evidence/v1"
+    (mirrored as AGT_EVIDENCE_SCHEMA constant; the v1 deployment
+    object shape — policy_files_loaded, registered_tools, audit_sink,
+    identity, packages — is reimplemented independently in
+    to_agt_evidence_bundle() and agt_verify_result())
+
+  * Attestation schema:
+      "governance-attestation/v1"
+    (mirrored as AGT_ATTESTATION_SCHEMA constant; not currently emitted
+    by Stryda — placeholder for a future attestation cross-issue path)
+
+  * OWASP Agentic Top 10 mapping cited in
+    backend/tests/test_agt_compatibility.py:
+      docs/OWASP-COMPLIANCE.md (MIT, Microsoft, 2026)
+    (citations in test docstrings; no test body lifts AGT code)
+
+Per the MIT license, the full text of AGT's copyright notice and
+license is preserved and reproduced below.
+
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person
+    obtaining a copy of this software and associated documentation
+    files (the "Software"), to deal in the Software without
+    restriction, including without limitation the rights to use,
+    copy, modify, merge, publish, distribute, sublicense, and/or
+    sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+    OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+    HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+    WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+    OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------
+OWASP Agentic Top 10 (2026)
+--------------------------------------------------------------------
+
+Upstream:  https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+License:   CC BY-SA 4.0 (OWASP project convention)
+
+Relationship: ASI-01..ASI-10 identifiers and category names are
+referenced in backend/tests/test_agt_compatibility.py. No OWASP text
+is reproduced verbatim; the mapping follows Microsoft AGT's
+``docs/OWASP-COMPLIANCE.md`` re-phrasing of the OWASP categories.
+
+--------------------------------------------------------------------
+Maintenance
+--------------------------------------------------------------------
+
+When adding a new entry:
+  1. Name the upstream project and URL.
+  2. State the license and copyright line.
+  3. Describe precisely how Stryda uses the upstream work — mirror,
+     reference, cite, or include verbatim. The word "fork" is
+     forbidden in this file — if you need to fork something, update
+     CLAUDE.md first.
+  4. Reproduce the upstream license text only if we are redistributing
+     source (not the case for any current entry; if you add a
+     verbatim file, include the file's original copyright header on
+     the copy AND add the license text here).
