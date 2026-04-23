@@ -229,7 +229,20 @@ async def evaluate_policies(
             )
         )
     )
-    policies = result.scalars().all()
+    policies = list(result.scalars().all())
+
+    # Stable evaluation order: critical → high → medium → low, then by
+    # created_at. Without this, two overlapping policies (e.g. "refund >
+    # $5000 deny" and "refund > $500 escalate") fire in arbitrary order
+    # and the outcome races. Severity-first makes the seeded starter
+    # bundle deterministic — deny beats escalate beats alert.
+    _SEVERITY_WEIGHT = {"critical": 3, "high": 2, "medium": 1, "low": 0}
+    policies.sort(
+        key=lambda p: (
+            -_SEVERITY_WEIGHT.get((p.severity or "medium").lower(), 1),
+            p.created_at or datetime.min,
+        )
+    )
 
     for policy in policies:
         # Check if policy scope applies
@@ -240,6 +253,15 @@ async def evaluate_policies(
 
         config = policy.config if isinstance(policy.config, dict) else {}
         violation_reason = None
+
+        # Optional action_patterns filter — when set, the policy only fires
+        # for actions whose ``action_type`` matches one of the fnmatch
+        # patterns. Lets starter policies target a single action
+        # (``payments.refund``) without applying to unrelated calls.
+        patterns = config.get("action_patterns")
+        if patterns:
+            if not any(match_action_type(p, action_type) for p in patterns):
+                continue
 
         # ── cost_limit ──
         if policy.policy_type == "cost_limit":
