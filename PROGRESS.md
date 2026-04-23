@@ -38,6 +38,31 @@ against a rate-limited public demo tenant, real Ed25519 attestation.**
 ## Iteration log
 
 - iter 1 — existing_demos.md written (failure modes A–E named specifically).
-- iter 2 — baseline scoring (this file). Next: design the #3 public-demo
-  endpoint with rate limits and a seeded demo user, then swap LiveDemoIsland
-  to call it.
+- iter 2 — baseline scoring (this file).
+- iter 3–6 — **scorecard #3 SHIPPED.** New `backend/routes_demo.py`:
+  `POST /api/public/demo/check-action`, rate-limited 15/min per IP, runs
+  through the real `mcp.pipeline.run` against a seeded `demo@stryda.local`
+  tenant. Real Ed25519 attestation JWTs (kid + JWKS verified). New
+  `LiveDemoIsland.tsx` with form (amount + reason), inline "Verify this
+  JWT" modal that opens jwt.io with the real JWT pre-filled, scenario
+  click-throughs that actually fire `fetch()` against the demo endpoint.
+  9 new pytest cases all green; full suite 313 passed / 9 skipped.
+  Server end-to-end verified: three refund tiers return
+  authorized/escalated/denied with valid EdDSA JWTs; rate limiter fires at
+  16th call within 60s; policy-bundle GET lists the two seeded refund
+  policies.
+- iter 7 — **Also adds scorecard #7 bonus: "Verify this decision" button
+  on every live response.** Modal shows JWT + Copy + "Open in jwt.io"
+  with the JWT in the URL fragment. Lifts #7 from red → green.
+
+Updated scorecard state after iter 7:
+
+| # | Item                                       | Was | Now |
+|---|--------------------------------------------|-----|-----|
+| 3 | Live demo without signup (real pipeline)   | 🟥  | 🟩  |
+| 7 | "Verify this decision" button + modal      | 🟥  | 🟩  |
+
+Scorecard: **3 green / 4 yellow / 3 red.** Need 4 more greens for stop
+condition (7/10). Next: scorecard #2 (Without-Stryda/With-Stryda 3-column
+dollar-impact comparison on a new `/product` page or by retrofitting
+`Comparison.astro`).
