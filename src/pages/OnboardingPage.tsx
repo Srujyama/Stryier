@@ -295,11 +295,16 @@ export default function OnboardingPage() {
         {fresh && (
           <Panel className="mb-8" title="Next steps" subtitle="Guardrails before first call. Either run open and tighten after watching a day of decisions, or gate now.">
             <ol className="space-y-3 text-sm">
-              <StepItem n={1} to="/scopes">
-                <div>Define a <strong>scope</strong> for this agent — which action types it's allowed, at what cost caps.</div>
+              {/* Link carries ?agent=<clientId> so ScopeBuilder knows which
+                  agent to bind the new scope to on save. Without this
+                  the user had no way to specify "this scope is for this
+                  agent" — onboarding said to define one, but Scopes had
+                  no agent selector. */}
+              <StepItem n={1} to={`/scopes/new?agent=${fresh.clientId}`}>
+                <div>Define a <strong>scope</strong> for <span className="font-mono text-xs">{fresh.name}</span> — which action types it's allowed, at what cost caps.</div>
               </StepItem>
               <StepItem n={2} to="/policies">
-                <div>Optional: layer <strong>policies</strong> on top — PII filter, rate limit, approval gates.</div>
+                <div>Optional: layer <strong>policies</strong> on top — PII filter, rate limit, approval gates. Policies match by action type and fire across all agents.</div>
               </StepItem>
               <StepItem n={3} to="/approvals">
                 <div>Watch the <strong>Escalations</strong> queue for the first few calls; approve or reject.</div>

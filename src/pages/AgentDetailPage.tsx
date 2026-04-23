@@ -81,14 +81,22 @@ function formatNumber(n: number) {
 
 /* ── Status colors ── */
 
-function statusStyle(status: AgentStatus): { bg: string; text: string; label: string } {
+function statusStyle(status: AgentStatus | string | undefined | null): { bg: string; text: string; label: string } {
+  // Neutral fallback for unknown / null / legacy values (e.g. backend
+  // returning "inactive" from the registry backfill). Prevents the
+  // Agent detail page crashing with "Cannot read properties of
+  // undefined (reading 'bg')" when the status enum drifts.
+  const neutral = { bg: 'var(--stryda-bg2)', text: 'var(--stryda-ink2)', label: 'Unknown' };
   switch (status) {
     case 'active':
       return { bg: 'var(--stryda-green-bg)', text: 'var(--stryda-green)', label: 'Active' };
     case 'paused':
-      return { bg: 'var(--stryda-amber-bg)', text: 'var(--stryda-amber)', label: 'Paused' };
+    case 'inactive':
+      return { bg: 'var(--stryda-amber-bg)', text: 'var(--stryda-amber)', label: status === 'inactive' ? 'Inactive' : 'Paused' };
     case 'suspended':
       return { bg: 'var(--stryda-red-bg)', text: 'var(--stryda-red)', label: 'Suspended' };
+    default:
+      return neutral;
   }
 }
 
@@ -109,10 +117,14 @@ function complianceBg(score: number) {
   return 'var(--stryda-red-bg)';
 }
 
-function tierStyle(tier: ReputationTier): { bg: string; text: string; label: string } {
+function tierStyle(tier: ReputationTier | string | undefined | null): { bg: string; text: string; label: string } {
+  // Fallback catches the case where the backend (registry backfill)
+  // doesn't populate reputation_tier on an MCP client — crashed the
+  // page pre-fix with "Cannot read properties of undefined".
+  const neutral = { bg: 'var(--stryda-bg2)', text: 'var(--stryda-ink3)', label: 'New' };
   switch (tier) {
     case 'new':
-      return { bg: 'var(--stryda-bg2)', text: 'var(--stryda-ink3)', label: 'New' };
+      return neutral;
     case 'established':
       return { bg: 'var(--stryda-blue-bg)', text: 'var(--stryda-blue)', label: 'Established' };
     case 'trusted':
@@ -121,6 +133,8 @@ function tierStyle(tier: ReputationTier): { bg: string; text: string; label: str
       return { bg: 'var(--stryda-amber-bg)', text: 'var(--stryda-amber)', label: 'Verified' };
     case 'certified':
       return { bg: '#F3E8FF', text: '#6B21A8', label: 'Certified' };
+    default:
+      return neutral;
   }
 }
 
@@ -141,7 +155,7 @@ function resultBadgeStyle(result: LedgerResult) {
   }
 }
 
-function escalationStatusStyle(status: EscalationStatus) {
+function escalationStatusStyle(status: EscalationStatus | string | undefined | null) {
   switch (status) {
     case 'pending':
       return { bg: 'var(--stryda-amber-bg)', text: 'var(--stryda-amber)' };
@@ -151,6 +165,9 @@ function escalationStatusStyle(status: EscalationStatus) {
       return { bg: 'var(--stryda-red-bg)', text: 'var(--stryda-red)' };
     case 'expired':
       return { bg: 'var(--stryda-bg2)', text: 'var(--stryda-ink3)' };
+    default:
+      // Neutral fallback so an unknown enum value never crashes the page.
+      return { bg: 'var(--stryda-bg2)', text: 'var(--stryda-ink2)' };
   }
 }
 
@@ -478,9 +495,14 @@ export default function AgentDetailPage() {
                 <SectionLabel>Budget</SectionLabel>
                 <div className="space-y-3">
                   {[
-                    { label: 'Per-call cap', value: formatCost(agent.budget.per_run_cap) },
-                    { label: 'Daily', value: formatCost(agent.budget.current_daily_spend), cap: formatCost(agent.budget.daily_cap), pct: agent.budget.daily_cap > 0 ? (agent.budget.current_daily_spend / agent.budget.daily_cap) * 100 : 0 },
-                    { label: 'Monthly', value: formatCost(agent.budget.current_monthly_spend), cap: formatCost(agent.budget.monthly_cap), pct: agent.budget.monthly_cap > 0 ? (agent.budget.current_monthly_spend / agent.budget.monthly_cap) * 100 : 0 },
+                    // Defensive reads — the /api/governance/registry/{id}
+                    // endpoint (AISystemRegistry shape) doesn't populate
+                    // agent.budget at all; the old workflow-era agents do.
+                    // ?? 0 keeps the card rendering a zero row instead of
+                    // crashing on .per_run_cap of undefined.
+                    { label: 'Per-call cap', value: formatCost(agent.budget?.per_run_cap ?? 0) },
+                    { label: 'Daily', value: formatCost(agent.budget?.current_daily_spend ?? 0), cap: formatCost(agent.budget?.daily_cap ?? 0), pct: (agent.budget?.daily_cap ?? 0) > 0 ? ((agent.budget?.current_daily_spend ?? 0) / (agent.budget?.daily_cap ?? 1)) * 100 : 0 },
+                    { label: 'Monthly', value: formatCost(agent.budget?.current_monthly_spend ?? 0), cap: formatCost(agent.budget?.monthly_cap ?? 0), pct: (agent.budget?.monthly_cap ?? 0) > 0 ? ((agent.budget?.current_monthly_spend ?? 0) / (agent.budget?.monthly_cap ?? 1)) * 100 : 0 },
                   ].map((row) => (
                     <div key={row.label}>
                       <div className="flex justify-between mb-1">
