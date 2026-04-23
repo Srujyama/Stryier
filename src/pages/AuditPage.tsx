@@ -15,12 +15,11 @@ import { auth } from '../lib/firebase';
 import { governance, qk, type LedgerEntry } from '../api/governance';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { fmtLocal } from '../lib/utils';
 import { PageHeader, Panel, DecisionPill, MonoChip, EmptyState, LoadingRow } from '../components/governance/Primitives';
 
-function fmtDate(iso?: string) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
+const fmtDate = (iso?: string) =>
+  fmtLocal(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function fmtUSD(n?: number) {
   if (!n) return '';
