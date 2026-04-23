@@ -684,7 +684,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
+        host="0.0.0.0",  # nosec B104 — container entrypoint; reachable only via ECS/ALB
         port=port,
         reload=not IS_PRODUCTION,
         workers=int(os.environ.get("WEB_WORKERS", 1)) if IS_PRODUCTION else 1,
