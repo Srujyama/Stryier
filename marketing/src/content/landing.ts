@@ -10,12 +10,12 @@
  */
 
 export const hero = {
-  tag: 'Built for startups shipping AI · MCP-native control plane',
-  headline: 'Ship AI agents.',
-  headlineAccent: 'Sleep through the night.',
+  tag: 'MCP-native runtime control plane · Layer 3 of the agent stack',
+  headline: 'Your agent\'s tool call,',
+  headlineAccent: 'governed before it fires.',
   sub:
-    'One misfiring agent can refund the wrong customer, leak a card number into a log, or loop a webhook into your CRM 400 times before you wake up. Stryda sits between every agent and the tools it calls — authorizing, budgeting, redacting, and signing every decision — so a bad tool call is a recorded 403, not a postmortem.',
-  primaryCta: { label: 'Start free — 10 min setup', href: '/signup' },
+    'Stryda sits between your MCP-compatible agent and the tool it calls. Every stryda.check_action flows through one pipeline — validate, policy, idempotency, budget, audit — and returns a signed Ed25519 attestation your host executes against. A bad tool call is a recorded 403 with a hash-chained ledger entry, not a 3am postmortem.',
+  primaryCta: { label: 'Start free — 10 min to first decision', href: '/signup' },
   secondaryCta: { label: 'See live demo', href: '#live-demo' },
   // Stats reflect guarantees that are actually implemented, not marketing
   // numbers. The backing code is cited per stat.
@@ -34,7 +34,97 @@ export const hero = {
 export const trustBar = {
   label: 'Works with the MCP clients you already run',
   logos: ['Claude Desktop', 'Cursor', 'Anthropic', 'OpenAI'],
+  // Secondary strip: non-MCP orchestrators reach Stryda via the webhook
+  // compatibility layer at POST /api/governance/webhook/ingest. This is
+  // explicitly not the hero motion (see MISSION.md) — the line below exists
+  // so visitors with those stacks know the option exists, nothing more.
+  compatibility: {
+    label: 'Also reachable via webhook for non-MCP orchestrators',
+    hosts: ['Zapier', 'Make', 'n8n', 'Gumloop'],
+  },
 } as const;
+
+/**
+ * Agent-stack position. Rendered by `StackPosition.astro` directly under
+ * the hero. The point of this section is to pre-empt the #1 question every
+ * evaluator asks — "aren't you the same as WitnessAI / Credo / Zenity?" —
+ * by showing that those products live at different layers of the stack.
+ *
+ * Each layer entry lists the products that live there. Stryda is the sole
+ * entry at L3 that is a hosted SaaS; Microsoft AGT is a self-hosted library
+ * and Cloudflare MCP is an infrastructure gateway (see `comparison` for
+ * head-to-head).
+ */
+export type StackLayer = {
+  n: string;
+  title: string;
+  subtitle?: string;
+  highlight?: boolean;
+  d: string;
+  tone: string;
+  vendors: readonly string[];
+};
+
+export const stackPosition: {
+  eyebrow: string;
+  title: string;
+  sub: string;
+  layers: readonly StackLayer[];
+  callout: string;
+} = {
+  eyebrow: 'Where we sit',
+  title: 'Layer 3 of the agent stack. The tool call.',
+  sub:
+    'Every AI-governance product lives at a layer. L1 firewalls inspect prompts going to the model. L2 tools watch the agent reason. L5 dashboards report what happened last quarter. Stryda is the only hosted SaaS at L3 — the tool call itself — where money moves and data leaks.',
+  layers: [
+    {
+      n: 'L0',
+      title: 'Human / UI',
+      d: 'A user types into Claude Desktop, Cursor, or an internal agent UI.',
+      tone: 'neutral',
+      vendors: [],
+    },
+    {
+      n: 'L1',
+      title: 'Model API call',
+      d: 'HTTPS to api.anthropic.com / api.openai.com. Prompt in, completion out.',
+      tone: 'cyan',
+      vendors: ['WitnessAI', 'Lakera', 'Prompt Security'],
+    },
+    {
+      n: 'L2',
+      title: 'Agent reasoning / orchestration',
+      d: 'LangGraph, AutoGen, CrewAI, Anthropic Skills. The model decides which tool to call.',
+      tone: 'violet',
+      vendors: ['LangSmith', 'Arize', 'Galileo', 'Anthropic Skills', 'OpenAI AgentKit'],
+    },
+    {
+      n: 'L3',
+      title: 'Tool call',
+      subtitle: '★ Stryda ★',
+      highlight: true,
+      d: 'MCP JSON-RPC / webhook / SDK. validate → policy → idempotency → budget → audit → Ed25519 attestation. The chokepoint.',
+      tone: 'accent',
+      vendors: ['Stryda', 'Microsoft AGT (OSS)', 'Cloudflare MCP (infra)'],
+    },
+    {
+      n: 'L4',
+      title: 'Adapter / provider execution',
+      d: 'Stripe, Gmail, Salesforce, internal APIs. Money moves. Email sends.',
+      tone: 'amber',
+      vendors: [],
+    },
+    {
+      n: 'L5',
+      title: 'Offline compliance',
+      d: 'Post-hoc dashboards, framework mappings (EU AI Act, NIST RMF, ISO 42001), risk registers.',
+      tone: 'rose',
+      vendors: ['Credo AI', 'Holistic AI', 'IBM watsonx.gov', 'Zenity'],
+    },
+  ],
+  callout:
+    'The only hosted SaaS at L3 with a verifiable hash-chained ledger, Ed25519 attestations, idempotency, and concurrency-safe budget reservations as one product.',
+};
 
 /**
  * Problem framing. Each line is the operational reality teams hit before
@@ -514,23 +604,58 @@ export const whatWeDontClaim = {
  * claims are honest — see the ❌ rows.
  */
 export const comparison = {
-  caption: 'Honest comparison',
+  caption: 'Honest comparison — L3 (tool-call governance) only',
   sub:
-    'Compared against the other L3 tool-call governance options. L1 prompt firewalls and L5 offline compliance suites solve different problems and are intentionally excluded.',
-  columns: ['Capability', 'MS Toolkit', 'Stryda'],
+    'Compared against the other Layer-3 tool-call options. L1 prompt firewalls (WitnessAI, Lakera), L2 observability (LangSmith, Arize), and L5 offline compliance (Credo AI, Zenity, IBM watsonx.gov) solve different problems — see the stack diagram above — and are intentionally excluded from this table.',
+  columns: ['Capability', 'MS AGT (OSS lib)', 'Cloudflare MCP (infra)', 'Stryda'],
   rows: [
     // Runtime enforcement — backed by pipeline.run being the only path.
-    { label: 'Runtime policy enforcement', values: [true, true] },
+    { label: 'Runtime policy enforcement at the tool call', values: [true, true, true] },
+    // Form factor differentiator.
+    { label: 'Hosted SaaS (no self-hosting required)', values: [false, true, true] },
     // Mid-run approvals — escalation replay in idempotency.py + routes_approvals.py.
-    { label: 'Mid-execution approvals with faithful resume', values: [false, true] },
+    { label: 'Mid-execution approvals with faithful resume', values: [false, false, true] },
     // Budget reservations — budget_service.py.
-    { label: 'Concurrency-safe per-run cost caps', values: [false, true] },
+    { label: 'Concurrency-safe per-run cost caps (reserve/settle)', values: [false, false, true] },
     // Ledger — ledger_verify.py.
-    { label: 'Per-user hash-chained audit ledger', values: [false, true] },
+    { label: 'Per-user hash-chained audit ledger + public verify', values: [false, false, true] },
+    // Attestations — mcp/attestations.py + JWKS.
+    { label: 'Ed25519-signed offline-verifiable attestations', values: [false, false, true] },
     // Callbacks — callback_client.py.
-    { label: 'HMAC-signed callbacks + SSRF defense', values: [false, true] },
+    { label: 'HMAC-signed callbacks + SSRF defense (send-time DNS)', values: [false, false, true] },
     // Idempotency — idempotency.py.
-    { label: 'Idempotency + safe replay on retry', values: [false, true] },
+    { label: 'Idempotency + safe replay on retry (409 on conflict)', values: [false, false, true] },
+    // BYO-key — product principle.
+    { label: 'BYO-key — never holds your provider credentials', values: [true, true, true] },
+  ],
+} as const;
+
+/**
+ * Competitors at other layers. Named explicitly so a reader can't conflate
+ * them with L3 head-to-head rivals. Each entry maps to the layer diagram
+ * rendered in ``StackPosition.astro``.
+ */
+export const differentLayers = {
+  eyebrow: 'Frequently confused with',
+  title: 'These are real products — but they live at different layers.',
+  sub:
+    'AI governance is a crowded phrase. Stryda does one thing: the tool call. These products do other things, well, at other layers.',
+  groups: [
+    {
+      layer: 'L1 · Prompt / model firewalls',
+      d: 'Inspect the prompt going to the LLM and the response coming back. Different attack surface than the tool call.',
+      vendors: ['WitnessAI', 'Lakera', 'Prompt Security'],
+    },
+    {
+      layer: 'L2 · Observability + orchestration',
+      d: 'Traces, evals, debugging of the agent\'s reasoning. Watch the agent; do not gate the action.',
+      vendors: ['LangSmith', 'Arize', 'Galileo', 'Anthropic Agent Skills', 'OpenAI AgentKit'],
+    },
+    {
+      layer: 'L5 · Offline compliance + shadow-AI',
+      d: 'Dashboards, framework mappings, post-hoc discovery. Report what happened — do not stop it before it happens.',
+      vendors: ['Credo AI', 'Holistic AI', 'IBM watsonx.governance', 'Zenity'],
+    },
   ],
 } as const;
 
@@ -648,33 +773,33 @@ export const finalCta = {
  * to the exact pipeline control that neutralizes it.
  */
 export const founderScenarios = {
-  eyebrow: 'What goes wrong without a pipeline',
-  title: 'Three failure patterns every AI team runs into.',
+  eyebrow: 'Three tools/call failure modes',
+  title: 'Three things your MCP agent does that should never execute.',
   sub:
-    'These aren\'t edge cases — they\'re the recurring shape of agent incidents. The question isn\'t whether one hits, it\'s whether your pipeline records a controlled denial or your team writes a postmortem.',
+    'These are the recurring shape of agent incidents at L3 — the tool-call layer. A chokepoint either records a controlled denial, or your team writes a postmortem. Stryda picks the chokepoint.',
   stories: [
     {
       icon: 'refund',
       tone: 'rose',
-      headline: 'Retry loops fire duplicate writes',
-      pattern: 'The orchestrator retries on a transient error. Idempotency is a promise, not a gate. Same refund fires N times.',
-      fix: 'Stryda\'s idempotency gate rejects same-key-different-args at 409. Write-side tools must supply a key; the pipeline replays the stored outcome on duplicates. There is no "maybe idempotent".',
+      headline: 'A tools/call fires twice on retry',
+      pattern: 'Your agent hits a transient error. The MCP client retries. The same payments.refund tool call lands at your adapter twice — money moves twice. Idempotency was a promise, not a gate.',
+      fix: 'stryda.check_action requires an idempotency_key on write-side tools. Same key + same args + succeeded → stored result replays with replayed:true. Same key + different args → 409 idempotency_key_conflict. The caller cannot accidentally reuse a key.',
       code: 'backend/idempotency.py',
     },
     {
       icon: 'leak',
       tone: 'amber',
-      headline: 'Sensitive fields bleed into logs',
-      pattern: 'An agent serializes a payload that happens to contain a PAN, SSN, or JWT. It hits the audit row. It hits the webhook log. Retention policy can\'t retroactively clean it.',
-      fix: 'Schema-driven redaction at the audit boundary. x-sensitive markers plus a regex pack catch PAN/SSN/JWT/email/phone/api-key before the row is persisted. Adapters still receive raw values.',
+      headline: 'A tools/call argument contains a PAN',
+      pattern: 'Your agent assembles a comms.email.send payload that happens to contain "card 4242 4242…". The args land in your audit row. They land in your webhook log. Retention policy cannot retroactively clean it.',
+      fix: 'Schema-driven redaction at the audit boundary. x-sensitive markers plus a regex pack catch PAN/SSN/JWT/email/phone/api-key before the ledger row is persisted. The adapter still receives raw values so the email sends — the audit just redacts.',
       code: 'backend/redaction.py',
     },
     {
       icon: 'ssrf',
       tone: 'violet',
-      headline: 'Callback URLs become SSRF vectors',
-      pattern: 'A URL passes registration — DNS resolves to a public IP. Later, DNS flips to 169.254.169.254. Outbound POST reads instance metadata. Nobody checked again at send time.',
-      fix: 'DNS is re-resolved every send. Private, loopback, and link-local ranges are blocked every send. HTTPS only, registered-allowlist only, HMAC v1 signed. SSRF is a send-time invariant, not a registration-time check.',
+      headline: 'A webhooks.register URL rebinds to AWS metadata',
+      pattern: 'Your agent calls webhooks.register with a URL that resolves to a public IP. Minutes later DNS flips to 169.254.169.254. The outbound POST reads EC2 instance metadata. Nobody checked again at send time.',
+      fix: 'DNS is re-resolved every send. Private, loopback, and link-local ranges are blocked every send. HTTPS-only, registered-allowlist only, HMAC v1 signed. SSRF is a send-time invariant, not a registration-time check.',
       code: 'backend/callback_client.py',
     },
   ],
@@ -691,7 +816,7 @@ export const liveDemo = {
   eyebrow: 'See it work',
   title: 'Try a real stryda.check_action decision.',
   sub:
-    'Pick a tool call on the left. Stryda runs it through the pipeline — validate, policy, budget, audit — and returns exactly what your agent would receive in production. Nothing is stubbed; the rules below are the actual policy bundle we ship with.',
+    'Pick an MCP tools/call on the left. Stryda runs the JSON-RPC request through the pipeline — validate, policy, budget, audit — and returns the exact response your agent would receive in production, including the Ed25519 attestation. Nothing is stubbed; the rules below are the actual starter policy bundle every new account is seeded with.',
   policyBundle: [
     { rule: 'payments.refund ≤ $500', effect: 'allow' },
     { rule: '$500 < payments.refund ≤ $5,000', effect: 'escalate (approver)' },
@@ -765,11 +890,16 @@ export const liveDemo = {
  * first MetricsStrip already cites.
  */
 export const founderProof = {
-  eyebrow: 'Why startups pick us',
+  eyebrow: 'Why MCP-native teams pick us',
   items: [
     {
+      n: '< 10 min',
+      l: 'From signup to first authorized tool call',
+      d: 'Register an MCP client, copy the bearer, point Claude Desktop or Cursor at /api/mcp. Your agent calls stryda.check_action before every tool — that is the install.',
+    },
+    {
       n: 'MCP-native',
-      l: 'Works with Claude Desktop, Cursor, custom agents',
+      l: 'Claude Desktop, Cursor, custom Python/TS agents',
       d: 'JSON-RPC 2.0 over HTTP + SSE. stryda.check_action is a tool your agent already knows how to call.',
     },
     {
