@@ -2,6 +2,75 @@
 
 These rules apply to every session in this repo. Read them before touching code.
 
+---
+
+## 🎯 MISSION (read this first, every session, no exceptions)
+
+**Stryda is an MCP-native runtime control plane for AI agent tool calls.** We sit at **Layer 3** of the agent stack — between the agent's reasoning (L2) and the adapter that executes the action (L4). One pipeline, five enforcement layers: validate → policy → idempotency → budget → audit + signed attestation. A bad tool call is a recorded 403, not a postmortem.
+
+**We are NOT:**
+- An AI firewall (L1 — that's WitnessAI, Lakera, Prompt Security)
+- An observability/trace tool (L2 — that's LangSmith, Arize, Galileo)
+- An offline compliance dashboard (L5 — that's Credo AI, Holistic AI, IBM watsonx.governance)
+- A Zapier/n8n/Make marketplace app (we expose a webhook layer for compatibility but it is not the hero motion)
+- A SaaS-credential broker (we never hold provider keys — the host executes)
+
+**Our ICP (in priority order):**
+1. **AI-native startups running MCP-compatible agents in production** — Claude Desktop/Cursor shops, Anthropic API + MCP, custom Python/TS agents.
+2. **Regulated Series A–B with agents in product** — fintech, healthtech, legal AI.
+3. **NOT an ICP anymore:** Zapier/n8n/Make/Gumloop automation agencies. The webhook-layer code still ships for compatibility, but it is not a sales motion. Do not frame messaging around it.
+
+**Our wedge (the four-way intersection nobody else occupies):**
+- MCP-native transport
+- Runtime action-layer pipeline (not prompt-layer, not offline)
+- Hash-chained verifiable ledger + Ed25519 attestations (published JWKS)
+- Cross-model, cross-host (Anthropic + OpenAI + self-hosted, any host)
+
+**Every change — code or copy — must hold this line.** If a proposed change implies a different layer, a different ICP, or a different moat, flag it before implementing.
+
+## 📍 Source of truth — where product/direction/stack position lives
+
+These are the **only** authoritative files for product direction. If any of these disagree with the marketing site, the site is wrong.
+
+| What | Where |
+|---|---|
+| **Mission + positioning (one-pager)** | `MISSION.md` at repo root |
+| **Architecture contract (Session 1)** | `docs/session1-contract.md` |
+| **Full system architecture** | `docs/system-architecture.md` (names Layers 1/2/3 explicitly) |
+| **MCP control-plane design** | `docs/mcp-architecture.md` |
+| **Tool surface (the only two tools)** | `backend/mcp/tools/governance.py` — `stryda.check_action`, `stryda.record_outcome` |
+| **The pipeline (the chokepoint)** | `backend/mcp/pipeline.py` |
+| **Enforcement layer entry points** | `backend/mcp_server.py` (L1 MCP), `backend/routes_webhook_governance.py` (L2 webhook — compatibility only), `backend/routes_sdk.py` (L3 SDK wrapper) |
+| **Public verifiability** | `backend/ledger_verify.py`, `backend/routes_ledger.py`, `backend/mcp/attestations.py`, JWKS at `/api/.well-known/jwks.json` |
+| **Marketing copy (structured)** | `marketing/src/content/landing.ts`, `marketing/src/content/pricing.ts` — every claim must cite a backend file in a comment |
+
+**If you are about to write copy, a feature, or a pitch, open `MISSION.md` first.** If `MISSION.md` is missing, stop and ask — do not guess.
+
+## 🧭 Where we sit in the stack
+
+```
+L0  Human / UI
+L1  Model API call            ← WitnessAI, Lakera (prompt firewalls)
+L2  Agent reasoning            ← LangSmith, Arize, Anthropic Skills, OpenAI AgentKit
+L3  Tool call     ★ STRYDA ★   ← Microsoft AGT (OSS), Cloudflare MCP (infra)
+L4  Adapter / provider         ← Stripe, Gmail, Salesforce, internal APIs
+L5  Offline compliance         ← Credo AI, Holistic AI, IBM watsonx.gov, Zenity (post-hoc)
+```
+
+We are the only **hosted SaaS** at L3 with verifiable ledger + attestations + idempotency + budget reservations as one product.
+
+## ⛔ Do-not-do list (things that steer us off-course)
+
+- Do **not** add messaging or features framed around Zapier/n8n/Make as primary integrations. They are L2-orchestrator compatibility, not the pitch.
+- Do **not** add a second MCP server per platform. One server, namespaced tools.
+- Do **not** bypass `mcp.pipeline.run`. Every enforcement layer (MCP / webhook / SDK) funnels into it.
+- Do **not** hold provider credentials (Stripe key, OpenAI key, etc.). BYO-key is a non-negotiable product principle.
+- Do **not** claim capabilities that aren't in `backend/` — if it's not shipped, it belongs in `NOT_CLAIMED` in `landing.ts`.
+- Do **not** meter on "connected agents." Meter on tool calls / MCP client connections. Agents is not a clean unit for MCP-native buyers.
+- Do **not** position as "AI safety" or "responsible AI." Position as **runtime reliability for agent fleets** — it's an engineering line item, not an ethics line item.
+
+---
+
 ## Mandatory checks before declaring a task "done"
 
 These exist because TypeScript compiling and tests passing do **not** mean the feature works. Runtime 404s and 500s slip through every other check. Follow these in order.
