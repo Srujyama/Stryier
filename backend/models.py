@@ -2199,3 +2199,155 @@ class ComplianceExportJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# ── Stripe webhook dedup ──
+
+
+class StripeWebhookEvent(Base):
+    """Idempotency row per Stripe ``event.id``.
+
+    Stripe delivers at-least-once. Without this table a retried
+    ``checkout.session.completed`` would insert a second Subscription
+    row and a retried ``invoice.payment_failed`` would double-flip
+    ``past_due``. The handler inserts the row first under a unique
+    constraint; a duplicate insert raises IntegrityError which we
+    interpret as "already processed" and short-circuit.
+    """
+
+    __tablename__ = "stripe_webhook_events"
+    __table_args__ = (Index("ix_stripe_webhook_events_created", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)  # event.id
+    event_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Tool-call usage snapshots (overage billing idempotency) ──
+
+
+class ToolCallUsageSnapshot(Base):
+    """Monthly total of tool calls written to Stripe as a usage record.
+
+    Keyed by (user_id, period_start) with a uniqueness constraint so the
+    end-of-month cron is safe to re-run. ``stripe_idempotency_key`` is
+    the stable key we passed to Stripe; re-running with the same key
+    lands the same row on Stripe's side.
+    """
+
+    __tablename__ = "tool_call_usage_snapshots"
+    __table_args__ = (
+        Index(
+            "ux_tool_call_usage_user_period",
+            "user_id",
+            "period_start",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    plan: Mapped[str] = mapped_column(String(20), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    total_tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+    included_tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+    overage_units_10k: Mapped[int] = mapped_column(Integer, default=0)
+    stripe_subscription_item_id: Mapped[str] = mapped_column(String(100), default="")
+    stripe_idempotency_key: Mapped[str] = mapped_column(String(120), default="")
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Escalation channels (multi-platform routing of pipeline escalations) ──
+#
+# Distinct from the legacy workflow-era ``NotificationChannel``/
+# ``NotificationRule`` models above — those belong to the retired
+# Zapier-clone surface. This pair backs the MCP pipeline's escalation
+# fan-out to Slack / Telegram / WhatsApp / SMS / Discord / email /
+# generic webhook.
+
+
+class EscalationChannel(Base):
+    """A user-configured channel that receives escalation + denial alerts.
+
+    One row per (user, channel) — severity filtering is stored on the
+    row, not fanned out per message. Secret config (Twilio tokens,
+    Telegram bot tokens, webhook HMAC secrets) is Fernet-encrypted at
+    rest via ``backend/encryption.py`` before landing in ``config``.
+
+    Plan-gate: ``backend/channels/limits.py`` caps how many of these a
+    given plan can have. Starter = 1, email only. Governance = 5.
+    Compliance = unlimited.
+    """
+
+    __tablename__ = "escalation_channels"
+    __table_args__ = (
+        Index("ix_esc_channels_user", "user_id"),
+        Index("ix_esc_channels_kind", "user_id", "kind"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    # slack | telegram | whatsapp | sms | discord | email | webhook
+    name: Mapped[str] = mapped_column(String(200), default="")
+    # Opaque per-kind dict. Sensitive fields are Fernet-encrypted; see
+    # backend/channels/<kind>.py for the schema each adapter expects.
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Emails / Slack usernames / Discord user IDs allowed to approve.
+    # Empty list ⇒ any authenticated teammate on the account may approve.
+    approver_user_ids: Mapped[list] = mapped_column(JSON, default=list)
+    # Severities this channel receives — subset of
+    # ["low", "medium", "high", "critical"]. Empty = all.
+    severity_filters: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow
+    )
+
+
+class EscalationChannelMessage(Base):
+    """One outbound send per (channel, escalation).
+
+    Carries the provider's message id (Slack ``ts``, Telegram
+    ``message_id``, Twilio SID, etc.) so inbound webhooks can resolve a
+    reply back to the originating escalation. ``state`` tracks delivery
+    lifecycle so the UI can render per-channel status; failures stay in
+    ``failed`` with ``reply_payload_redacted`` carrying the error.
+    """
+
+    __tablename__ = "escalation_channel_messages"
+    __table_args__ = (
+        Index("ix_esc_channel_messages_channel", "channel_id"),
+        Index(
+            "ix_esc_channel_messages_escalation", "escalation_id"
+        ),
+        Index(
+            "ix_esc_channel_messages_external_msg",
+            "channel_id",
+            "external_message_id",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    channel_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("escalation_channels.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    escalation_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    external_message_id: Mapped[str] = mapped_column(String(200), default="")
+    state: Mapped[str] = mapped_column(String(20), default="sent")
+    # sent | delivered | replied | failed
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reply_payload_redacted: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
