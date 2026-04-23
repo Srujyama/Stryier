@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { waitForAuth } from '../lib/authedFetch';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { SPA_PLANS } from '../lib/pricing';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
@@ -16,57 +17,20 @@ import { cn } from '../lib/utils';
 // Constants
 // ---------------------------------------------------------------------------
 
-const UPGRADE_PLANS = [
-  {
-    name: 'Starter', planKey: 'starter', monthlyPrice: 49, annualPrice: 39,
-    desc: 'For agencies and startups connecting their first agents.',
-    features: [
-      '5 connected agents',
-      'Authorization scopes',
-      '30-day audit log',
-      'Email escalations',
-      'Per-call and daily cost caps',
-      'CSV export of action log',
-      '1 team member',
-    ],
-    highlight: false,
-    ctaNote: '14-day free trial. No credit card required.',
-  },
-  {
-    name: 'Governance', planKey: 'governance', monthlyPrice: 199, annualPrice: 159,
-    desc: 'For teams closing enterprise deals and managing active client deployments.',
-    features: [
-      'Unlimited connected agents',
-      'Authorization scopes with version history',
-      '1-year audit log retention',
-      'PDF compliance report',
-      'Slack + email escalations',
-      'Three-layer cost caps',
-      'Bring your own API key',
-      'Scope certificates',
-      'Up to 10 team members',
-      'Run Explorer',
-    ],
-    highlight: true,
-    ctaNote: '',
-  },
-  {
-    name: 'Compliance', planKey: 'compliance', monthlyPrice: 499, annualPrice: 399,
-    desc: 'For regulated industries and teams with legal deadlines.',
-    features: [
-      'Everything in Governance',
-      'SOC 2-ready export format (not a certification)',
-      'Agent identity registry',
-      '3-year audit log retention',
-      'Multi-approver escalations (2+ reviewers)',
-      'Unlimited team members',
-      'Priority support — 4-hour SLA',
-      'Custom scope templates',
-    ],
-    highlight: false,
-    ctaNote: '',
-  },
-];
+// Source of truth: src/lib/pricing.ts (mirrors marketing pricing.ts).
+// Prices and features live there so a single edit keeps the SPA
+// Settings → Billing upgrade grid, marketing pricing page, and the
+// Stripe price-sync script all pointed at the same ladder.
+const UPGRADE_PLANS = SPA_PLANS.map((p) => ({
+  name: p.name,
+  planKey: p.key,
+  monthlyPrice: p.monthlyPrice,
+  annualPrice: p.annualPrice,
+  desc: p.desc,
+  features: p.features,
+  highlight: p.highlight,
+  ctaNote: p.ctaNote || '',
+}));
 
 const STAT_ICONS = [Zap, Users, BarChart3];
 
@@ -291,22 +255,31 @@ export default function BillingPage() {
 
   // ------- Handlers -------
 
+  // /api/billing/checkout is the canonical 2026-04-23 ladder
+  // (starter/governance/compliance at $79/$399/$899 annual, $99/$499/$1,129
+  // monthly). The legacy /api/governance/billing/checkout resolves the old
+  // $49/$199/$499 price IDs and is kept alive only for existing
+  // subscribers' portal management.
   const handleUpgrade = async (planKey: string) => {
     setLoadingPlan(planKey);
     try {
       const backendUrl = getBackendUrl();
       const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/governance/billing/checkout`, {
+      const res = await fetch(`${backendUrl}/api/billing/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-        body: JSON.stringify({ plan_id: planKey, interval: annual ? 'annual' : 'monthly', base_url: window.location.origin }),
+        body: JSON.stringify({
+          plan: planKey,
+          interval: annual ? 'annual' : 'monthly',
+          base_url: window.location.origin,
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.detail || 'Checkout failed');
       }
       const { url } = await res.json();
-      if (url) window.location.href = url;
+      if (url) window.location.assign(url);
       else showToast('error', 'Unable to start checkout.');
     } catch (e) {
       showToast('error', (e as Error).message);
