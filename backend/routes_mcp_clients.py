@@ -400,6 +400,132 @@ async def client_config(
     }
 
 
+# ── Starter kit ─────────────────────────────────────────────────────────────
+
+
+@router.get("/{client_id}/quickstart")
+async def client_quickstart(
+    client_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return a copy-paste starter kit for the first ``stryda.check_action`` call.
+
+    Three snippet shapes — Claude Desktop JSON, raw ``curl``, Python — each
+    pre-wired against the seeded refund scenario (``payments.refund`` with
+    $42 ≤ $500 → ``decision=allow``). An evaluator can copy any one of
+    them and see a real allow response in under two minutes.
+
+    **Plaintext token is never returned.** The hashed-token S1 pattern
+    keeps the bearer visible only on the POST create / rotate response;
+    here we surface the prefix and a ``<PASTE_MCP_TOKEN>`` placeholder with
+    a note explaining how to rotate if the token was lost. Hosting
+    everything behind the placeholder means this endpoint stays safe to
+    cache / share in onboarding material.
+    """
+    conn = await _get_client(client_id, user, db)
+    mcp_url = _mcp_base_url()
+
+    recent = (await db.execute(
+        select(MCPClientToken)
+        .where(
+            and_(
+                MCPClientToken.client_id == conn.id,
+                MCPClientToken.revoked_at.is_(None),
+            )
+        )
+        .order_by(desc(MCPClientToken.created_at))
+        .limit(1)
+    )).scalar_one_or_none()
+
+    token_prefix = recent.token_prefix if recent else ""
+    placeholder = "<PASTE_MCP_TOKEN>"
+    base = _public_base_url()
+
+    return {
+        "client": _client_to_dict(conn, tokens=[recent] if recent else []),
+        "mcp_url": mcp_url,
+        "token_prefix": token_prefix,
+        "token_placeholder": placeholder,
+        "token_note": (
+            "Stryda never stores your bearer plaintext. Paste the token "
+            "captured on the POST /api/mcp/clients response (or rotate to "
+            "mint a new one) in place of the placeholder below."
+        ),
+        "claude_desktop_config": _build_snippets(
+            "claude_desktop", mcp_url, placeholder=placeholder
+        )["claude_desktop"],
+        "curl_example": _quickstart_curl(mcp_url, placeholder),
+        "python_example": _quickstart_python(mcp_url, placeholder),
+        "first_decision_url": f"{base}/api/governance/ledger?limit=1",
+        "verify_url": f"{base}/api/ledger/verify",
+        "jwks_url": f"{base}/api/.well-known/jwks.json",
+    }
+
+
+def _public_base_url() -> str:
+    """Public HTTPS root the quickstart snippets link back to.
+
+    Falls back to the MCP base URL with its ``/api/mcp`` tail stripped so
+    dev environments show ``http://localhost:8080`` without us having to
+    thread a second env var through every call site.
+    """
+    import os
+
+    override = (os.getenv("STRYDA_PUBLIC_URL") or "").strip()
+    if override:
+        return override.rstrip("/")
+    mcp = _mcp_base_url()
+    if mcp.endswith("/api/mcp"):
+        return mcp[: -len("/api/mcp")]
+    return mcp.rstrip("/")
+
+
+def _quickstart_curl(mcp_url: str, placeholder: str) -> str:
+    """Raw-curl starter hitting the seeded refund scenario — ~10 lines."""
+    return (
+        f"curl -sS -X POST '{mcp_url}' \\\n"
+        f"  -H 'Authorization: Bearer {placeholder}' \\\n"
+        "  -H 'Content-Type: application/json' \\\n"
+        "  -d '{\n"
+        "    \"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\n"
+        "    \"params\":{\n"
+        "      \"name\":\"stryda.check_action\",\n"
+        "      \"arguments\":{\n"
+        "        \"tool\":\"stripe.Refund.create\",\n"
+        "        \"action_type\":\"payments.refund\",\n"
+        "        \"args\":{\"amount\":42,\"customer_id\":\"cus_demo\"},\n"
+        "        \"cost_estimate_usd\":42\n"
+        "      }\n"
+        "    }\n"
+        "  }'"
+    )
+
+
+def _quickstart_python(mcp_url: str, placeholder: str) -> str:
+    """10-line ``httpx`` snippet that prints the returned decision + attestation."""
+    return (
+        "import httpx, json\n\n"
+        f"MCP_URL = \"{mcp_url}\"\n"
+        f"TOKEN   = \"{placeholder}\"\n\n"
+        "payload = {\n"
+        "    \"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\",\n"
+        "    \"params\": {\n"
+        "        \"name\": \"stryda.check_action\",\n"
+        "        \"arguments\": {\n"
+        "            \"tool\": \"stripe.Refund.create\",\n"
+        "            \"action_type\": \"payments.refund\",\n"
+        "            \"args\": {\"amount\": 42, \"customer_id\": \"cus_demo\"},\n"
+        "            \"cost_estimate_usd\": 42,\n"
+        "        },\n"
+        "    },\n"
+        "}\n"
+        "resp = httpx.post(MCP_URL, json=payload,\n"
+        "                  headers={\"Authorization\": f\"Bearer {TOKEN}\"}).json()\n"
+        "print(json.dumps(resp[\"result\"][\"structuredContent\"][\"result\"], indent=2))\n"
+    )
+
+
 # ── Public catalog preview ─────────────────────────────────────────────────
 
 
