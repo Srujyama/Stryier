@@ -84,6 +84,12 @@ The deploy that shipped the starter-policy seed drifted from spec — 3 policies
 
 5. **API response shape must match frontend expectations.** When adding a field like `status` to a serialized model, grep the frontend for what it actually reads (`is_active` vs `status`) before shipping. A backend that returns `status: "active"` while the SPA checks `p.is_active` is a silent rendering bug — every policy will render as "paused" regardless of actual state. This was the root cause of the `ACTIVE POLICIES 2 / 5 paused` mismatch.
 
+6. **Idempotence by row-count is BROKEN. Gate seeds on an explicit `defaults_seeded_at` timestamp, not "user has zero rows."** (Derived from the 2026-04-23 resurrection bug.) Row-count idempotence equates "never seeded" with "currently empty" — deletion also produces empty, so the seed re-fires the moment a user deletes the seeded rows. They come back on the next GET, forever. **Only use a persisted `*_seeded_at` column on the owning entity** (e.g. `User.defaults_seeded_at`) that is set once on first successful seed and never cleared.
+
+7. **NEVER call seed functions from GET endpoints.** (Same bug, same date.) `routes_policies.py::list_policies` and `routes_scopes.py::list_scopes` previously called `ensure_user_defaults` "just in case" — that was the trigger for #6. Seed functions must be called EXACTLY ONCE from the user-creation path (`backend/auth.py::get_or_create_user`) and nowhere else. If you think legacy users need backfilling, write an Alembic migration, not request-time seed-on-read.
+
+8. **Mirror rows into aggregation tables at creation time, not lazily on GET.** (Derived from the 2026-04-23 "Registered agent not reflected in dashboard" bug.) When a user registers an MCP client, the `AISystemRegistry` mirror row must be inserted **in the same transaction** as the `PlatformConnection`. Lazy backfill on `GET /api/governance/registry` meant the Dashboard + sidebar badge counts + billing-usage tiles read 0 until the user happened to visit the Agents page. Dashboard correctness should not depend on visit order.
+
 ---
 
 ## Mandatory checks before declaring a task "done"

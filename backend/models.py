@@ -29,6 +29,13 @@ class User(Base):
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Timestamp of the FIRST successful user_defaults seed. Load-bearing:
+    # ensure_user_defaults checks this, NOT a row count. Using "zero rows"
+    # as a proxy for "never seeded" meant deletion of seeded policies
+    # triggered a re-seed on the next GET — users hit an immortal
+    # "Refund requires approval" / "Refund hard cap" pair. Once stamped,
+    # never re-seed. See backend/user_defaults.py for rationale.
+    defaults_seeded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     workflows: Mapped[list["Workflow"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
     memories: Mapped[list["Memory"]] = relationship(back_populates="user", cascade="all, delete-orphan")

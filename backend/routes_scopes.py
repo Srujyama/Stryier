@@ -95,14 +95,10 @@ async def list_scopes(
     db: AsyncSession = Depends(get_db),
 ):
     """List all authorization scopes for the current user."""
-    # Seed defaults if this user predates the 2026-04-20 onboarding pass and
-    # has no scopes yet. Idempotent; no-op after first call.
-    try:
-        from user_defaults import ensure_user_defaults
-        await ensure_user_defaults(db, user)
-    except Exception:
-        logger.warning("ensure_user_defaults failed on /scopes GET", exc_info=True)
-
+    # Do NOT call ensure_user_defaults here. GET endpoints don't seed —
+    # the row-count heuristic this used to fire on made deleted scopes
+    # resurrect on the next page load. Seeding is the signup path's job;
+    # see backend/user_defaults.py and backend/auth.py::get_or_create_user.
     result = await db.execute(
         select(AuthorizationScope)
         .where(AuthorizationScope.user_id == user.id)
