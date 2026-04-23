@@ -1,4 +1,21 @@
-"""File Storage — upload, manage, and serve user files."""
+"""File Storage — COMPATIBILITY LAYER, not the primary flow.
+
+The MCP governance plane never handles user file uploads; that's outside
+the ``stryda.check_action`` / ``stryda.record_outcome`` surface. This
+module is retained because:
+
+* ``tests/test_redaction.py`` exercises the redaction regex pack against
+  file-metadata payloads through these routes — the redaction guarantee
+  is part of what Stryda ships.
+* ``backend/validation_helpers.py`` exempts the ``/api/files/`` prefix
+  from the default 256 KB body cap so uploads can carry larger
+  attachments.
+
+Do not feature this route in marketing (see ``MISSION.md``), do not
+extend it with per-platform adapters, and do not wire it into the MCP
+pipeline. If you are looking for the hero MCP surface, see
+``backend/mcp_server.py`` and ``backend/mcp/pipeline.py``.
+"""
 
 import logging
 import os

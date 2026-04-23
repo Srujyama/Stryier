@@ -1,8 +1,23 @@
-"""Integration routes — browse catalog, connect/disconnect apps.
+"""Integration routes — COMPATIBILITY LAYER, not the primary flow.
 
-OAuth flow: Platform-level Client ID/Secret stored as Fly secrets.
-Users just click Connect → authorize on the provider → redirected back.
-API key flow: User enters their API key, stored encrypted.
+Legacy catalog + OAuth handshake for the credential-brokering surface
+(``backend/integrations_catalog.py``, ``backend/platform_clients.py``,
+``backend/credential_validators.py`` — all already banner-tagged). The
+MCP-native plane never holds provider credentials; the host executes.
+
+Retained because ``backend/worker.py::check_and_notify_expiring_tokens``
+is scheduled against this module to email users whose OAuth tokens are
+about to expire. Deleting the route would break that scheduled job.
+
+Do not feature this route in marketing (see ``MISSION.md``), do not
+extend it with per-platform adapters, and do not add new surfaces that
+hold provider secrets. If the OAuth flow needs to change, change it
+inside ``integrations_catalog.py`` instead of adding new routes here.
+
+Notes:
+* OAuth flow: Platform-level Client ID/Secret stored as Fly secrets.
+  Users click Connect → authorize on the provider → redirected back.
+* API key flow: user enters their API key, stored encrypted at rest.
 """
 
 import os
