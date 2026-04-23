@@ -129,6 +129,71 @@ async def test_seed_is_idempotent(db_session):
     assert len(grants) == 2
 
 
+async def test_deleted_seeded_policies_stay_deleted(db_session):
+    """Regression test for the 2026-04-23 resurrection bug.
+
+    Pre-fix: the seed gated on "user has zero policies" as a proxy for
+    "never seeded." When a user deleted the two seeded refund policies,
+    the next call to ensure_user_defaults saw zero policies and re-seeded
+    them — making the rows immortal from the user's perspective.
+
+    Post-fix: gate on user.defaults_seeded_at. Once stamped at first
+    signup, the seed function refuses to fire again no matter how many
+    rows the user has deleted.
+    """
+    from models import GovernancePolicy
+
+    user = await make_user(db_session)
+
+    # First seed — exactly what signup does.
+    await ensure_user_defaults(db_session, user)
+    assert user.defaults_seeded_at is not None, "first seed must stamp the timestamp"
+
+    # Simulate the user deleting every seeded policy from the UI.
+    await db_session.execute(
+        GovernancePolicy.__table__.delete().where(GovernancePolicy.user_id == user.id)
+    )
+    await db_session.commit()
+
+    policies_after_delete = (await db_session.execute(
+        select(GovernancePolicy).where(GovernancePolicy.user_id == user.id)
+    )).scalars().all()
+    assert len(policies_after_delete) == 0, "deletion should clear the rows"
+
+    # Now simulate a stray call to ensure_user_defaults — this is what
+    # the /policies and /scopes GET endpoints USED to do. It must be a
+    # no-op now, or the rows come back.
+    await ensure_user_defaults(db_session, user)
+
+    policies_after_reseed_attempt = (await db_session.execute(
+        select(GovernancePolicy).where(GovernancePolicy.user_id == user.id)
+    )).scalars().all()
+    assert len(policies_after_reseed_attempt) == 0, (
+        "seeded policies must NOT resurrect on a second ensure_user_defaults call — "
+        "if they did, a user who deletes them will see them come back on next page load"
+    )
+
+
+async def test_scope_only_seeded_on_first_call(db_session):
+    """Same regression guarantee for scopes."""
+    from models import AuthorizationScope
+
+    user = await make_user(db_session)
+    await ensure_user_defaults(db_session, user)
+
+    await db_session.execute(
+        AuthorizationScope.__table__.delete().where(AuthorizationScope.user_id == user.id)
+    )
+    await db_session.commit()
+
+    await ensure_user_defaults(db_session, user)
+
+    scopes = (await db_session.execute(
+        select(AuthorizationScope).where(AuthorizationScope.user_id == user.id)
+    )).scalars().all()
+    assert len(scopes) == 0, "deleted default scope must NOT resurrect on re-seed"
+
+
 # ── End-to-end decision tiers ─────────────────────────────────────────
 
 

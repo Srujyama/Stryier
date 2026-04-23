@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from audit_helpers import audit_log
 from auth import get_current_user_or_api_key as get_current_user
 from database import get_db
-from models import MCPClientToken, PlatformConnection, User, new_id
+from models import AISystemRegistry, MCPClientToken, PlatformConnection, User, new_id
 
 import mcp_auth
 import tool_grants
@@ -138,6 +138,29 @@ async def register_client(
     # points at it — there's no SQLAlchemy relationship() between the two,
     # so UoW ordering is not guaranteed and SQLite trips FOREIGN KEY otherwise.
     await db.flush()
+
+    # Mirror the MCP client into AISystemRegistry immediately. Historical
+    # behavior was to lazy-backfill on GET /api/governance/registry, which
+    # meant the Dashboard + sidebar badge counts read 0 registered systems
+    # until the user happened to open the Agents page. Same counts feed
+    # governance_score / billing-usage tiles, so a fresh registration
+    # should show up on Dashboard without requiring a second page load.
+    # Shape matches routes_registry._backfill_registry_from_agents so the
+    # lazy backfill is still a safe no-op when it runs.
+    db.add(AISystemRegistry(
+        id=new_id(),
+        user_id=user.id,
+        name=body.name,
+        description=f"MCP client ({body.kind})",
+        system_type="mcp_client",
+        model="",
+        risk_level="unassessed",
+        status="active",  # connection is 'connected' at creation time
+        has_guardrails=True,   # every MCP call goes through the pipeline
+        has_approval_gates=True,  # escalations apply by default
+        has_budget_cap=False,
+        linked_system_id=conn.id,
+    ))
 
     new = mcp_auth.generate_token()
     token_row = MCPClientToken(
@@ -297,6 +320,25 @@ async def delete_client(
     conn.status = "disconnected"
     # Null any legacy plaintext that might still linger from pre-S1 rows.
     conn.webhook_secret = None
+
+    # Keep the AISystemRegistry mirror in sync. Dashboard counts feed off
+    # registry rows; if we left it "active" after revoke, the sidebar
+    # badge and governance score would overstate the user's live agent
+    # fleet. Match the PlatformConnection status instead of deleting so
+    # the historical governance trail (which references the registry row)
+    # stays intact.
+    reg_row = (await db.execute(
+        select(AISystemRegistry).where(
+            and_(
+                AISystemRegistry.user_id == user.id,
+                AISystemRegistry.linked_system_id == conn.id,
+                AISystemRegistry.system_type == "mcp_client",
+            )
+        )
+    )).scalar_one_or_none()
+    if reg_row is not None:
+        reg_row.status = "inactive"
+
     await db.commit()
 
     await audit_log(
