@@ -86,3 +86,85 @@ prioritise. Ordered by urgency.
 - [ ] **Update `docs/session1-contract.md`** to reference
       `backend/agt_compatibility.py` as the AGT translator surface so
       the contract doc reflects the real module list.
+
+---
+
+# TODO — Billing + Channels operator actions (2026-04-23)
+
+One-off steps a human operator must take before the new
+$79/$399/$899 checkout flow and multi-platform notification channels
+fire end-to-end in production. Code is merged + tested but not
+customer-facing until these are done.
+
+## Stripe products + webhook
+
+- [ ] Run `STRIPE_SECRET_KEY=sk_test_xxx python -m scripts.sync_stripe_prices`
+      against the Stripe **test** account. Paste the printed
+      `STRIPE_PRICE_*` exports into the ECS task env (non-secret) +
+      `.env.local` for dev.
+- [ ] Same against the **live** account once the test run verified.
+- [ ] Stripe Dashboard → Developers → Webhooks → Add endpoint at
+      `https://<api-host>/api/billing/webhook` listening for
+      `checkout.session.completed`, `customer.subscription.{created,updated,deleted}`,
+      `invoice.paid`, `invoice.payment_failed`, `charge.refunded`.
+      Copy the signing secret into Secrets Manager as
+      `stryda/STRIPE_WEBHOOK_SECRET`.
+- [ ] (Optional) Add metered usage prices per plan and populate
+      `STRIPE_PRICE_{STARTER,GOVERNANCE,COMPLIANCE}_OVERAGE`. Without
+      these, overage is tracked in `tool_call_usage_snapshots` but
+      the cron logs `no_overage_price_id` and doesn't bill.
+
+## Alembic
+
+- [ ] On deploy, run `alembic upgrade head` (applies
+      `0004_escalation_channels_and_billing` — four new tables, no
+      data migration). Rollback is a clean
+      `alembic downgrade 0003_user_defaults_seeded_at`.
+
+## Provider setup (per-customer, BYO — operator plumbing only)
+
+- [ ] `SLACK_SIGNING_SECRET` in Secrets Manager (already used by
+      `routes_slack`; reused by the new adapter).
+- [ ] `RESEND_API_KEY` in Secrets Manager (already a dependency of
+      existing escalation emails; also used by the email channel
+      adapter).
+- [ ] For Telegram / WhatsApp / SMS / Discord — nothing operator-side;
+      customers paste their own creds through
+      `/settings?tab=channels`. Telegram webhook registration and
+      Twilio webhook configuration are on the customer, documented
+      below in the SPA (not yet on a docs page — consider adding a
+      `docs/channels.md` walkthrough).
+
+## Verification before enabling publicly
+
+- [ ] `stripe trigger checkout.session.completed` — confirm
+      `stripe_webhook_events` has one row and the test Subscription
+      was created (not duplicated).
+- [ ] Email escalation — click the Approve link in the delivered
+      email and confirm the escalation flips to `approved` and the
+      pipeline replays.
+- [ ] Slack escalation still works via the legacy
+      `/api/governance/slack/interact` route.
+- [ ] Settings → Integrations shows the right plan badge + cap
+      (Starter: 1 email only; Governance: 5; Compliance: unlimited).
+- [ ] Marketing `/pricing` and SPA Billing page show the same ladder
+      ($79 / $399 / $899 annual).
+
+## Monitoring
+
+- [ ] CloudWatch / Grafana alerts on:
+      - Stripe webhook rejection rate (signature verify failures)
+      - Overage sweep errors (`billing_overage.logger.error`)
+      - Channel fan-out failure rate (`channel send failed` warnings)
+
+## Follow-up code
+
+- [ ] Consolidate `getBackendUrl` / `authHeaders` / `getAuthToken`
+      into `src/lib/authedFetch.ts` so BillingPage and the new
+      NotificationChannelsPanel stop carrying duplicates.
+- [ ] Add worker retry-queue for failed channel sends (today,
+      `dispatch_escalation` logs and leaves a `ChannelMessage` in
+      `state="failed"`; the worker doesn't retry — a manual
+      "resend" button from the SPA would close the loop).
+- [ ] Docs page at `docs/channels.md` — walkthrough per kind with
+      provider setup screenshots.
