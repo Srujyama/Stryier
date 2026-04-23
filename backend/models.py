@@ -2068,3 +2068,127 @@ class IdempotentExecution(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 # ── [/SESSION-3] ───────────────────────────────────────────────────────────
+
+
+# ── Compliance audit export (Compliance tier) ──
+#
+# Two concerns, one feature:
+#
+# 1. AttestationRecord — persists the full EdDSA JWT at issue time so a
+#    third-party auditor replaying the export can verify the signatures
+#    offline against the JWKS snapshot bundled in the tarball. Before this
+#    table the JWT text was handed to the host and thrown away; only the
+#    SHA-256 hash + kid + jti survived in the audit log, which is not
+#    enough to re-verify the signature without the host's copy.
+#
+# 2. JWKSArchiveKey — row per (kid, public key) the product has ever
+#    used to sign. Written lazily when a key is first observed; kept
+#    forever so exports for older date ranges still find a matching
+#    public key. We don't hold rotated-out private material — only the
+#    public half, mirroring the in-memory ``STRYDA_ATTESTATION_PREVIOUS_KEYS``
+#    mechanism.
+#
+# 3. ExportJob — async job row for the /compliance/export workflow.
+#    Pattern: POST enqueues the row, worker picks it up, writes the
+#    assembled tarball to local disk, flips status=completed. The
+#    download endpoint streams from disk; a retention sweeper deletes
+#    artifacts older than 30 days to satisfy GDPR hygiene.
+
+
+class AttestationRecord(Base):
+    """Persisted copy of every signed attestation JWT issued by the pipeline.
+
+    Written by ``mcp.attestations.issue_attestation`` via a best-effort
+    background task so a DB outage still lets the tool call proceed. The
+    JWT is the authoritative compliance evidence — ``integrity_hash`` only
+    tells you whether a single hash is well-formed, not whether an Ed25519
+    signature verifies.
+    """
+
+    __tablename__ = "attestation_records"
+    __table_args__ = (
+        Index("ix_attestation_user_issued", "user_id", "issued_at"),
+        Index("ix_attestation_jti", "jti", unique=True),
+        Index("ix_attestation_ledger_entry", "ledger_entry_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    jti: Mapped[str] = mapped_column(String(64), nullable=False)
+    kid: Mapped[str] = mapped_column(String(64), nullable=False)
+    jwt: Mapped[str] = mapped_column(Text, nullable=False)
+    hash_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    ledger_entry_id: Mapped[str] = mapped_column(String(36), default="")
+    decision: Mapped[str] = mapped_column(String(20), default="")  # authorized | escalated | denied
+    tool_name: Mapped[str] = mapped_column(String(128), default="")
+    action_type: Mapped[str] = mapped_column(String(100), default="")
+    issued_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class JWKSArchiveKey(Base):
+    """Public key archive for historical attestation verification.
+
+    Every ``kid`` the product has ever signed with has one row here. When
+    the active key rotates, the old row stays (no delete) and a new row
+    appears on first use. The compliance export walks this table to
+    assemble the JWKS-snapshot.json bundled in the audit tarball so an
+    auditor can verify signatures on attestations signed before a
+    rotation.
+    """
+
+    __tablename__ = "jwks_archive_keys"
+    __table_args__ = (Index("ix_jwks_archive_kid", "kid", unique=True),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    kid: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Raw Ed25519 public key, base64url-no-padding encoded (JWK "x" field).
+    public_key_x: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Full JWK document as it appears in /.well-known/jwks.json.
+    jwk: Mapped[dict] = mapped_column(JSON, default=dict)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class ComplianceExportJob(Base):
+    """Async audit-export job (Compliance tier).
+
+    Status lifecycle: ``queued`` → ``running`` → ``completed`` | ``failed``.
+    When ``status=completed``, ``artifact_path`` points to the tarball on
+    local disk; the download endpoint streams from there. A retention
+    sweeper (30 days post-``completed_at``) drops both the DB row and the
+    file.
+    """
+
+    __tablename__ = "compliance_export_jobs"
+    __table_args__ = (
+        Index("ix_export_user_created", "user_id", "created_at"),
+        Index("ix_export_status", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Inputs as submitted — used to re-run the export deterministically.
+    start_date: Mapped[str] = mapped_column(String(20), nullable=False)  # ISO date
+    end_date: Mapped[str] = mapped_column(String(20), nullable=False)
+    agent_ids: Mapped[list] = mapped_column(JSON, default=list)
+    include_redacted: Mapped[bool] = mapped_column(Boolean, default=False)
+    framework: Mapped[str] = mapped_column(String(40), default="")  # "soc2" | ""
+    # Lifecycle.
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    row_count: Mapped[int] = mapped_column(Integer, default=0)
+    byte_count: Mapped[int] = mapped_column(Integer, default=0)
+    chain_head_hash: Mapped[str] = mapped_column(String(64), default="")
+    # File on disk. Absolute path; never rendered to the user.
+    artifact_path: Mapped[str] = mapped_column(String(500), default="")
+    artifact_sha256: Mapped[str] = mapped_column(String(64), default="")
+    # Pre-authenticated download token (random, single-user-scoped).
+    download_token: Mapped[str] = mapped_column(String(64), default="")
+    error: Mapped[str] = mapped_column(String(1000), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
