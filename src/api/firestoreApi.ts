@@ -368,23 +368,94 @@ export const firestoreSettings = {
     return { workflows: wfs, runs, approvals: apprs, memories: mems };
   },
 
-  deleteAccount: async (): Promise<{ message: string }> => {
+  deleteAccount: async (): Promise<{ message: string; firebase_deleted: boolean; firebase_error: string | null }> => {
     const uid = getUid();
-    // Delete all user subcollections before removing the user doc
+
+    // 1. Wipe Firestore-cached user docs (non-authoritative storage that
+    //    mirrors user state for the SPA). Best-effort — if Firestore
+    //    rules reject some writes for a partially-torn-down auth state
+    //    we still want the backend/Firebase delete to run below.
     const subcollections = ['workflows', 'runs', 'approvals', 'memories', 'webhooks', 'platformKeys', 'connections', 'notifications', 'providerKeys'];
     for (const sub of subcollections) {
-      const snap = await getDocs(collection(db, 'users', uid, sub));
-      if (!snap.empty) {
-        const batch = writeBatch(db);
-        snap.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
+      try {
+        const snap = await getDocs(collection(db, 'users', uid, sub));
+        if (!snap.empty) {
+          const batch = writeBatch(db);
+          snap.docs.forEach(d => batch.delete(d.ref));
+          await batch.commit();
+        }
+      } catch {
+        // Firestore path not critical — backend owns authoritative data.
       }
     }
-    // Delete budget config
     try { await deleteDoc(doc(db, 'users', uid, 'budget', 'config')); } catch { /* may not exist */ }
-    // Delete user doc
-    await deleteDoc(doc(db, 'users', uid));
-    return { message: 'Account and all associated data deleted' };
+    try { await deleteDoc(doc(db, 'users', uid)); } catch { /* may not exist */ }
+
+    // 2. Authoritative delete — backend owns both the User row AND the
+    //    Firebase record (via the Admin SDK). Previously the SPA called
+    //    firebaseDeleteUser() directly, which required a fresh sign-in
+    //    and left the backend row orphaned on failure. Backend path is
+    //    the single source of truth.
+    const token = await getToken();
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+    const res = await fetch(`${backendUrl}/api/auth/me`, {
+      method: 'DELETE',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Backend delete failed (${res.status}): ${body || 'no detail'}`);
+    }
+    const body = await res.json() as { message?: string; firebase_deleted?: boolean; firebase_error?: string | null };
+    return {
+      message: body.message || 'Account and all associated data deleted',
+      firebase_deleted: Boolean(body.firebase_deleted),
+      firebase_error: body.firebase_error ?? null,
+    };
+  },
+
+  changeEmail: async (new_email: string): Promise<{ new_email: string; firebase_updated: boolean; firebase_error: string | null; requires_reverification: boolean }> => {
+    // Backend owns both sides (Firebase Admin SDK + User row) so the
+    // SPA doesn't have to juggle recent-sign-in errors itself. Caller
+    // is expected to have re-authenticated via the Firebase SDK first
+    // (see SettingsPage's change-email handler) so the backend's
+    // verify_firebase_token accepts the fresh token.
+    const token = await getToken();
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
+    const res = await fetch(`${backendUrl}/api/auth/me/change-email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ new_email }),
+    });
+    if (!res.ok) {
+      // Extract FastAPI error detail so the UI can show it plainly.
+      let detail: string | undefined;
+      try {
+        const body = await res.json();
+        detail = body?.detail;
+      } catch {
+        /* text fallback below */
+      }
+      if (!detail) {
+        try { detail = await res.text(); } catch { /* ignore */ }
+      }
+      throw new Error(detail || `Email change failed (${res.status})`);
+    }
+    const body = await res.json() as {
+      new_email?: string;
+      firebase_updated?: boolean;
+      firebase_error?: string | null;
+      requires_reverification?: boolean;
+    };
+    return {
+      new_email: body.new_email || new_email,
+      firebase_updated: Boolean(body.firebase_updated),
+      firebase_error: body.firebase_error ?? null,
+      requires_reverification: Boolean(body.requires_reverification),
+    };
   },
 };
 
