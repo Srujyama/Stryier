@@ -1,5 +1,14 @@
 # OAuth & Integration Setup
 
+> **COMPATIBILITY LAYER — not the primary flow.** This guide documents the
+> legacy credential-brokering surface backed by `backend/integrations_catalog.py`,
+> `backend/platform_clients.py`, and `backend/credential_validators.py`. It
+> exists for the `/connections/setup` retrofit path only. The MCP-native
+> flow (see `docs/mcp-architecture.md` and `backend/mcp_server.py`) never
+> holds provider credentials — the host executes the action itself. Do not
+> extend this surface without confirming against `MISSION.md`, and do not
+> feature it in marketing.
+
 This guide walks through enabling third-party integrations (Slack, Gmail, GitHub, etc.) for a
 fresh deployment. Without these, the Connections page will show the provider as "Coming soon"
 and `GET /api/integrations/oauth/authorize-url/{app_id}` returns **503**.
