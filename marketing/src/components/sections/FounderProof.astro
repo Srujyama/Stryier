@@ -1,0 +1,56 @@
+---
+import { founderProof } from '../../content/landing';
+---
+
+<section class="sec fp-sec" aria-labelledby="fp-h">
+  <div class="container">
+    <p class="h-tag fp-eyebrow">{founderProof.eyebrow}</p>
+    <h2 id="fp-h" class="sr-only">{founderProof.eyebrow}</h2>
+    <div class="fp-grid">
+      {founderProof.items.map((it) => (
+        <div class="fp-card">
+          <span class="fp-n">{it.n}</span>
+          <span class="fp-l">{it.l}</span>
+          <span class="fp-d">{it.d}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .fp-sec {
+    background: var(--lp-bg);
+    border-block: 1px solid var(--lp-border-soft);
+  }
+  .fp-eyebrow { text-align: center; }
+  .fp-grid {
+    display: grid; gap: 14px;
+    grid-template-columns: 1fr;
+    max-width: 1100px; margin: 0 auto;
+  }
+  @media (min-width: 720px) { .fp-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1020px) { .fp-grid { grid-template-columns: repeat(4, 1fr); } }
+  .fp-card {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border-soft);
+    border-radius: var(--lp-radius-lg);
+    padding: 18px 18px 16px;
+    display: flex; flex-direction: column; gap: 6px;
+    transition: transform var(--lp-dur) var(--lp-ease-soft),
+                border-color var(--lp-dur) var(--lp-ease-soft);
+  }
+  .fp-card:hover { transform: translateY(-2px); border-color: var(--lp-border-strong); }
+  .fp-n {
+    font-family: var(--lp-font-serif);
+    font-size: 28px; font-weight: 400; line-height: 1.05;
+    color: var(--lp-heading); letter-spacing: -0.015em;
+  }
+  .fp-l {
+    font-size: 13px; color: var(--lp-heading);
+    font-weight: 500; line-height: 1.35;
+  }
+  .fp-d {
+    font-size: 12px; color: var(--lp-subtle); line-height: 1.55;
+  }
+</style>

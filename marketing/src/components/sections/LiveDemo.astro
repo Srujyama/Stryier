@@ -1,0 +1,37 @@
+---
+import { liveDemo } from '../../content/landing';
+import LiveDemoIsland from './LiveDemoIsland.tsx';
+---
+
+<section id="live-demo" class="sec surface-card ld-wrap" aria-labelledby="ld-h">
+  <div class="container">
+    <p class="h-tag">{liveDemo.eyebrow}</p>
+    <h2 id="ld-h" class="sec-h-display">{liveDemo.title}</h2>
+    <p class="ld-sub">{liveDemo.sub}</p>
+
+    <LiveDemoIsland client:visible />
+
+    <p class="ld-foot">
+      Policy bundle runs client-side in this demo — the shape of the decision is
+      identical to what <code class="lp-code">backend/mcp/pipeline.py::run</code>
+      returns in production. The Ed25519 signature is mocked here; real calls
+      carry a JWT verifiable against <code class="lp-code">/api/.well-known/jwks.json</code>.
+    </p>
+  </div>
+</section>
+
+<style>
+  .ld-wrap { border-block: 1px solid var(--lp-border-soft); }
+  .ld-sub {
+    max-width: 680px; margin: 0 auto 10px;
+    text-align: center; color: var(--lp-subtle);
+    font-size: 15px; line-height: 1.6;
+  }
+  .ld-foot {
+    margin-top: 18px; text-align: center;
+    color: var(--lp-faint); font-size: 12px; line-height: 1.5;
+    max-width: 720px; margin-left: auto; margin-right: auto;
+  }
+  .h-tag { text-align: center; display: block; }
+  .sec-h-display { text-align: center; }
+</style>

@@ -13,9 +13,9 @@ export const meta = {
 
 export const hero = {
   tag: 'Pricing',
-  headline: 'Governance',
-  headlineAccent: 'for every stage.',
-  sub: 'Start simple. Scale when your agents do.',
+  headline: 'Priced',
+  headlineAccent: 'for the stage you\'re at.',
+  sub: 'Start on Starter while your first agents ship. Move to Governance when the first enterprise deal asks for an audit trail. Reach Compliance when a regulator is in the room.',
 } as const;
 
 export type Plan = {
@@ -36,7 +36,7 @@ export const plans: Plan[] = [
     slug: 'starter',
     monthlyPrice: 49,
     annualPrice: 39,
-    desc: 'For agencies and startups connecting their first agents.',
+    desc: 'For founders shipping their first agents and agencies onboarding their first governed workflows.',
     cta: 'Start free trial',
     ctaNote: '14-day free trial. No credit card required.',
     highlight: false,
@@ -150,7 +150,7 @@ export const faq: { q: string; a: string }[] = [
 ];
 
 export const cta = {
-  headline: 'EU AI Act enforces August 2, 2026. Start governing today.',
-  primaryLabel: 'Get started',
+  headline: 'Ship one more agent this week. Don\'t ship one more incident.',
+  primaryLabel: 'Start free trial',
   primaryHref: '/onboarding',
 } as const;
