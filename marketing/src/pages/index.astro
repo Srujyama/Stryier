@@ -7,7 +7,12 @@ import FounderProof from '../components/sections/FounderProof.astro';
 import FounderScenarios from '../components/sections/FounderScenarios.astro';
 import LiveDemo from '../components/sections/LiveDemo.astro';
 import MetricsStrip from '../components/sections/MetricsStrip.astro';
-import LedgerPreview from '../components/sections/LedgerPreview.astro';
+// LedgerPreview intentionally not imported — the previous version used
+// fabricated agent names ("Sales Outreach", "Support Bot", etc.) with a
+// "Live" badge, which misrepresents actual ledger activity. The LiveDemo
+// section above already shows real pipeline decisions on clearly-labeled
+// synthetic inputs; re-enable LedgerPreview only when it reads from a
+// real public SSE stream (see backend/routes_ledger.py GET /stream).
 import ProblemStatement from '../components/sections/ProblemStatement.astro';
 import ControlPlaneOverview from '../components/sections/ControlPlaneOverview.astro';
 import RequestLifecycle from '../components/sections/RequestLifecycle.astro';
@@ -39,7 +44,6 @@ import FinalCta from '../components/sections/FinalCta.astro';
   <LiveDemo />
   <FounderScenarios />
   <MetricsStrip />
-  <LedgerPreview />
   <ProblemStatement />
   <ControlPlaneOverview />
   <RequestLifecycle />

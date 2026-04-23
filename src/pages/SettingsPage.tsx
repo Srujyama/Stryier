@@ -5,7 +5,7 @@ import {
   Eye, EyeOff, Save, TestTube, ExternalLink, Trash2, Download,
   Check, X, Plus, Loader2, ChevronDown, ChevronUp,
   Shield, Monitor, MapPin, Clock, Globe, Bell, Camera,
-  Smartphone, Laptop, LogOut, History, Lock, Info,
+  LogOut, History, Lock, Info,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -78,8 +78,12 @@ const ROLES: Record<TeamRole, RoleInfo> = {
   },
 };
 
-// ── Placeholder data for sessions & login history ──────────────────
-// NOTE: Replace with real API data once /api/sessions and /api/login-history endpoints are available
+// ── Sessions & login history ────────────────────────────────────────
+// Both lists render from the real backend when the endpoints ship.
+// Until then they are genuinely empty — MISSION.md forbids populating
+// user-facing dashboards with invented data, even as a "coming soon"
+// placeholder. An empty state + a "feature not yet available" note is
+// the honest rendering.
 
 interface ActiveSession {
   id: string;
@@ -100,24 +104,11 @@ interface LoginEvent {
   success: boolean;
 }
 
-const MOCK_SESSIONS: ActiveSession[] = [
-  { id: '1', device: 'MacBook Pro', browser: 'Chrome 124', ip: '192.168.1.42', lastActive: new Date().toISOString(), isCurrent: true, icon: Laptop },
-  { id: '2', device: 'iPhone 15', browser: 'Safari Mobile', ip: '10.0.0.15', lastActive: new Date(Date.now() - 3600000).toISOString(), isCurrent: false, icon: Smartphone },
-  { id: '3', device: 'Windows Desktop', browser: 'Firefox 125', ip: '172.16.0.8', lastActive: new Date(Date.now() - 86400000).toISOString(), isCurrent: false, icon: Monitor },
-];
-
-const MOCK_LOGIN_HISTORY: LoginEvent[] = [
-  { id: '1', date: new Date().toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
-  { id: '2', date: new Date(Date.now() - 3600000).toISOString(), ip: '10.0.0.15', device: 'Safari / iOS', location: 'San Francisco, CA', success: true },
-  { id: '3', date: new Date(Date.now() - 7200000).toISOString(), ip: '203.0.113.50', device: 'Chrome / Windows', location: 'New York, NY', success: false },
-  { id: '4', date: new Date(Date.now() - 86400000).toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
-  { id: '5', date: new Date(Date.now() - 172800000).toISOString(), ip: '10.0.0.15', device: 'Safari / iOS', location: 'San Francisco, CA', success: true },
-  { id: '6', date: new Date(Date.now() - 259200000).toISOString(), ip: '198.51.100.23', device: 'Firefox / Linux', location: 'Austin, TX', success: true },
-  { id: '7', date: new Date(Date.now() - 345600000).toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
-  { id: '8', date: new Date(Date.now() - 432000000).toISOString(), ip: '203.0.113.12', device: 'Edge / Windows', location: null, success: false },
-  { id: '9', date: new Date(Date.now() - 518400000).toISOString(), ip: '192.168.1.42', device: 'Chrome / macOS', location: 'San Francisco, CA', success: true },
-  { id: '10', date: new Date(Date.now() - 604800000).toISOString(), ip: '10.0.0.15', device: 'Safari / iOS', location: 'San Francisco, CA', success: true },
-];
+// Empty arrays — real state will come from /api/sessions and
+// /api/login-history once those endpoints ship. Do not seed these with
+// example data; a fresh account must read as fresh.
+const INITIAL_SESSIONS: ActiveSession[] = [];
+const INITIAL_LOGIN_HISTORY: LoginEvent[] = [];
 
 const TIMEZONES = [
   'UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
@@ -362,8 +353,8 @@ function TeamTab({ showToast, user }: { showToast: (type: 'success' | 'error', m
 function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', message: string) => void }) {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [sessionTimeout, setSessionTimeout] = useState('30');
-  const [sessions, setSessions] = useState<ActiveSession[]>(MOCK_SESSIONS);
-  const [loginHistory] = useState<LoginEvent[]>(MOCK_LOGIN_HISTORY);
+  const [sessions, setSessions] = useState<ActiveSession[]>(INITIAL_SESSIONS);
+  const [loginHistory] = useState<LoginEvent[]>(INITIAL_LOGIN_HISTORY);
   const [showLoginHistory, setShowLoginHistory] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
@@ -524,7 +515,9 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
               );
             })}
             {sessions.length === 0 && (
-              <p className="text-xs text-muted-foreground text-center py-4">No active sessions found.</p>
+              <p className="text-xs text-muted-foreground text-center py-4">
+                Per-device session tracking isn't wired up yet. Your current browser session is active but isn't listed here until the sessions API ships.
+              </p>
             )}
           </div>
         </CardContent>
@@ -544,6 +537,11 @@ function SecurityTab({ showToast }: { showToast: (type: 'success' | 'error', mes
         <div className={cn('overflow-hidden transition-all duration-300', showLoginHistory ? 'max-h-[800px] opacity-100' : 'max-h-0 opacity-0')}>
           <CardContent className="pt-0">
             <div className="space-y-2">
+              {loginHistory.length === 0 && (
+                <p className="text-xs text-muted-foreground text-center py-4">
+                  Login history will appear here once the login-history API ships.
+                </p>
+              )}
               {loginHistory.map(event => (
                 <div key={event.id} className="flex items-center justify-between py-2.5 px-3 border border-border rounded-lg bg-muted/20">
                   <div className="flex items-center gap-3">
