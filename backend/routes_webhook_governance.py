@@ -1,7 +1,11 @@
-"""MCP Inbox — public ingestion that routes through the governance pipeline.
+"""COMPATIBILITY LAYER — not the primary flow.
 
-External tools (Zapier, Make, n8n, Gumloop, ElevenLabs) that cannot use the
-bearer-token MCP transport call ``POST /api/governance/webhook/ingest``.
+The hero entry is /api/mcp (see backend/mcp_server.py). This webhook
+route exists so non-MCP orchestrators (Zapier/n8n/Make/Gumloop) can
+still reach the governance pipeline. Do not feature it in marketing,
+do not extend it without confirming against MISSION.md, and do not
+add per-platform adapters here.
+
 Every request is translated into a ``stryda.check_action`` tool call and
 executed through :func:`backend.mcp.pipeline.run` — the same enforcement
 path every Claude Desktop / Cursor agent uses. No code path ever calls

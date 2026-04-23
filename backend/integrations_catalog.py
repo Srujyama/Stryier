@@ -1,4 +1,10 @@
-"""Integration catalog — defines all available apps, their auth methods, and actions.
+"""Legacy credential-brokering surface — NOT part of the MCP governance plane.
+
+Kept only for the workflow retrofit path at /connections/setup. The
+MCP-native flow never touches these modules. Do not import from here
+into anything under backend/mcp/.
+
+Integration catalog — defines all available apps, their auth methods, and actions.
 
 This is the static registry of every app Stryda can connect to.
 Each entry defines: name, category, auth type, OAuth URLs, scopes, and available actions/triggers.

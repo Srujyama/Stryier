@@ -1,4 +1,10 @@
-"""Credential validators — probe each platform's API to confirm a user-supplied
+"""Legacy credential-brokering surface — NOT part of the MCP governance plane.
+
+Kept only for the workflow retrofit path at /connections/setup. The
+MCP-native flow never touches these modules. Do not import from here
+into anything under backend/mcp/.
+
+Credential validators — probe each platform's API to confirm a user-supplied
 token actually works before we store it.
 
 Each validator returns a ``ValidationResult`` so the connect handler can reject
