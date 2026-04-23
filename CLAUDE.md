@@ -147,3 +147,41 @@ When the user reports an `Internal Server Error`, the first action is to read th
   does not expose, extend the pipeline, don't sidestep it.
 - **Onboarding is `/onboarding`, not `/connections/setup`.** The legacy pasted-API-key page stays
   around for workflow retrofits but is not the primary flow.
+
+## AGT compatibility
+
+**Stryda is an AGT-compatible hosted SaaS, not a fork.** Microsoft's
+Agent Governance Toolkit (AGT) is an MIT-licensed open-source library
+enterprises run **inside their agents**. Stryda is the managed
+governance **data plane** that consumes AGT-shape inputs and emits
+AGT-shape outputs — we never take AGT as a runtime dependency.
+
+Rules every future session must hold:
+
+- **Do not fork AGT.** Do not copy AGT source files into this repo.
+  Do not add `agent-governance-toolkit` to `backend/requirements.txt`.
+- **Do not re-implement AGT's library surface.** We only reimplement
+  the narrow verifier slice that buyers run in CI. If a new AGT
+  surface becomes relevant, add a translator — not a reimplementation.
+- **Single entry point.** All AGT-shaped translation and verification
+  lives in `backend/agt_compatibility.py`. Do not scatter
+  AGT-format handling across routes or services. Schema version
+  constants (`AGT_EVIDENCE_SCHEMA`, `AGT_ATTESTATION_SCHEMA`) are
+  mirrored from AGT by value; if AGT bumps them, edit this file and
+  only this file.
+- **Test suite is the contract.** `backend/tests/test_agt_compatibility.py`
+  covers round-trip policy translation, evidence-bundle translation,
+  strict-mode verification, and all ten OWASP Agentic Top 10 vectors
+  (ASI-01..ASI-10). If you change `agt_compatibility.py`, every test
+  in that file must continue to pass before the change lands.
+- **CI verifier is `tools/agt-verify.sh`.** Customers run this on
+  their own compliance exports. Keep it pure-shell + Python — no
+  npm/node/jvm prereqs.
+- **Third-party attributions live in the repo-root `NOTICES` file.**
+  Update NOTICES whenever AGT (or any MIT/CC-BY upstream) is
+  referenced.
+
+If you are about to claim "AGT-compatible" anywhere in marketing
+copy, route it through the test suite first. Only tick the
+comparison-table checkbox once `pytest tests/test_agt_compatibility.py`
+passes end-to-end.
