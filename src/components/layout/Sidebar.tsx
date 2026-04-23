@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   LayoutDashboard, Shield, Boxes, ChevronsLeft, ChevronsRight,
   LogOut, Settings, MoreHorizontal, HelpCircle, Sun, Moon,
@@ -8,6 +9,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
+import { governance, qk } from '../../api/governance';
 import { LogoIcon } from '../common/Logo';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -259,6 +261,22 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { logout, user } = useAuthStore();
   const navigate = useNavigate();
 
+  // Gate the Upgrade-plan CTA on empty accounts — MISSION.md + the
+  // no-fake-data memory: a brand-new user who hasn't registered any MCP
+  // clients or made any decisions shouldn't see a paywall push before
+  // they've done anything. Shows once total_ai_systems ≥ 1 (which also
+  // covers legacy accounts that had agents registered pre-pivot since
+  // routes_registry backfills MCP clients into AISystemRegistry).
+  const { data: dashboardSummary } = useQuery({
+    queryKey: qk.dashboardSummary,
+    queryFn: governance.dashboardSummary,
+    // Don't spam the dashboard endpoint — sidebar just needs a rough
+    // "does the user have anything" signal. Refetch on window focus
+    // handles the "they just registered their first client" case.
+    staleTime: 60_000,
+  });
+  const hasActivity = (dashboardSummary?.total_ai_systems ?? 0) > 0;
+
   // Section collapse state: true = expanded, false = collapsed
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
     const saved = loadCollapsedSections();
@@ -354,8 +372,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           </div>
         )}
 
-        {/* Upgrade CTA */}
-        {!collapsed && (
+        {/* Upgrade CTA — only surface once the user has at least one
+            registered MCP client. No paywall push on empty accounts. */}
+        {!collapsed && hasActivity && (
           <div className="px-3 pb-1.5">
             <Button size="sm" className="w-full h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground transition-colors duration-200" onClick={() => navigate('/billing')}>
               Upgrade plan

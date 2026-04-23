@@ -26,7 +26,7 @@ const UPGRADE_PLANS = [
       'Authorization scopes',
       '30-day audit log',
       'Email escalations',
-      'Per-run and daily cost caps',
+      'Per-call and daily cost caps',
       'CSV export of action log',
       '1 team member',
     ],
