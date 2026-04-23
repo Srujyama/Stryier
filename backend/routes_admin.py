@@ -101,6 +101,38 @@ class PromoteRequest(BaseModel):
         return v
 
 
+class WipeUserByEmailRequest(BaseModel):
+    """Destructive — used to unblock users who deleted their Firebase
+    account and now hit "Email already linked to a different account"
+    on re-signup. Removes the stale User row so re-signup can insert a
+    fresh one under the new Firebase UID.
+
+    Does NOT cascade delete audit/ledger rows; those stay tied to the
+    defunct UID and are never surfaced to the new user. A future
+    improvement is a proper self-serve account-delete flow.
+    """
+    secret: str
+    email: str
+
+    @field_validator("secret")
+    @classmethod
+    def validate_secret(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v or len(v) > MAX_SECRET_LENGTH:
+            raise ValueError(f"secret must be 1-{MAX_SECRET_LENGTH} characters")
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        v = (v or "").strip().lower()
+        if not v or len(v) > MAX_EMAIL_LENGTH:
+            raise ValueError(f"email must be 1-{MAX_EMAIL_LENGTH} characters")
+        if not _EMAIL_RE.match(v):
+            raise ValueError("Invalid email format")
+        return v
+
+
 def _verify_admin_secret(secret: str):
     """Verify the admin secret from the request matches the environment variable."""
     admin_secret = os.environ.get("ADMIN_SECRET")
