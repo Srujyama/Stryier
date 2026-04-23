@@ -89,6 +89,11 @@ def _policy_to_dict(p: GovernancePolicy) -> dict:
         "severity": p.severity,
         "config": p.config or {},
         "status": p.status,
+        # Frontend checks ``is_active`` as a boolean in the Policies table
+        # (src/pages/PoliciesPage.tsx:177). Derive it from the canonical
+        # string status so the active/paused badge matches the dashboard
+        # count, which also gates on status == "active".
+        "is_active": p.status == "active",
         "enforcement_action": p.enforcement_action,
         "scope": p.scope,
         "violation_count": p.violation_count,

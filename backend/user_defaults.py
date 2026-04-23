@@ -1,20 +1,44 @@
-"""Seed per-user defaults so sidebar pages aren't empty for new users.
+"""Seed the minimum per-user defaults MISSION.md promises.
 
-The pain point this solves: Scopes, Policies, Compliance frameworks, and
-Risk categories are all event-driven — the tables stay empty until the
-user explicitly creates rows. Launch-week testers were hitting every page
-and seeing nothing, which read as "the product is broken" even though
-every endpoint was behaving correctly.
+**Rule (from CLAUDE.md and user_feedback_no_fake_data memory):** a fresh
+account must render as fresh. Seeding "example" policies / "example"
+scopes / draft placeholder rows violates that rule — users read
+un-configured rows on their Policies and Scopes page as authoritative
+governance and get confused.
 
-Since the MCP-native pivot the seed also carries a concrete **starter
-governance bundle** for ``payments.refund`` so a brand-new user can fire
-``stryda.check_action`` and see a real allow / escalate / deny decision
-inside the first 10 minutes. The three tiers (≤$500 allow, $500–$5000
-escalate, >$5000 deny) exercise every branch of the pipeline and the
-ledger they land in is what an evaluator watches light up.
+What we *do* seed (and why each is load-bearing):
 
-Invariant: ``ensure_user_defaults`` is idempotent. Call it whenever you
-want, it only inserts rows the user doesn't already have.
+1. **One default scope — "Default access".** The governance engine denies
+   every tool call if the user has no scope at all (see
+   ``governance_engine.evaluate_action``: "No scope at all → deny by
+   default"). This scope is the permission envelope that lets
+   ``payments.refund`` reach the policy engine where the tiered decisions
+   below actually run. Without it, every ``stryda.check_action`` returns
+   ``deny`` and the marketing live-demo is broken.
+
+2. **Two ``payments.refund`` policies** backing the marketing live-demo
+   (≤$500 allow / $500–$5000 escalate / >$5000 deny). The three tiers
+   appear verbatim on the marketing homepage (see
+   ``marketing/src/content/landing.ts::liveDemo.policyBundle``); if they
+   weren't seeded, a new user's first ``stryda.check_action`` would see
+   no policy match. This is the "clearly-framed demo sandbox" exception
+   to the fake-data rule — edit or disable freely.
+
+3. **Two MCP tool grants** (``stryda.check_action`` + ``stryda.record_outcome``).
+   Missing rows default to ``allow`` but explicit rows are what makes the
+   MCP coverage UI render correctly.
+
+What we DO NOT seed anymore (removed 2026-04-23, VISION_AUDIT post-deploy):
+
+* A second "Read-only" scope — that was example filler.
+* Three "draft" policies (Per-run cost cap, Redact PII, Approval for
+  external sends). They rendered as 5-paused on the Policies page
+  alongside the 2 active refund policies and made users think their
+  governance was misconfigured.
+
+Invariant: ``ensure_user_defaults`` is idempotent — only inserts rows
+the user doesn't already have. If the user deleted the seeded default
+scope or policies, we respect that and don't re-seed.
 """
 
 from __future__ import annotations
@@ -29,86 +53,37 @@ from models import AuthorizationScope, GovernancePolicy, User, UserToolGrant, ne
 logger = logging.getLogger(__name__)
 
 
-# ── Default scopes ──────────────────────────────────────────────────────────
-# One safe default scope the user can assign to new agents without thinking.
-# The ``payments.refund`` rule MUST sit before the ``*_write`` / ``delete_*``
-# wildcards — ``find_matching_rule`` returns the first match — so the tiered
-# refund policy below can evaluate on a permission of ``auto_approve`` instead
-# of being short-circuited by the wildcard. The actual tiering lives in the
-# governance policies, not the scope.
+# ── Default scope (required — see module docstring) ────────────────────────
+# The governance engine denies everything if the user has no scope. This one
+# scope opens the door for ``payments.refund`` to evaluate against the
+# policies below. Rules are specific-before-wildcard — ``find_matching_rule``
+# returns the first match, so the specific ``payments.refund: auto_approve``
+# must land before the ``*_write: require_approval`` wildcard or the tiered
+# refund policies would never run.
 
-DEFAULT_SCOPES = [
-    {
-        "name": "Full access",
-        "description": (
-            "Default scope assigned on signup. Allows refund checks through to the "
-            "policy engine, auto-approves reads, requires approval for writes, "
-            "denies deletes."
-        ),
-        "is_default": True,
-        "rules": [
-            # Specific-before-wildcard: refund must match here first so the
-            # tiered refund policies (see STARTER_REFUND_POLICIES below) get
-            # a chance to evaluate instead of falling into ``*_write``.
-            {"action_type": "payments.refund", "permission": "auto_approve"},
-            {"action_type": "*_read", "permission": "auto_approve"},
-            {"action_type": "*_write", "permission": "require_approval"},
-            {"action_type": "*_send", "permission": "require_approval"},
-            {"action_type": "delete_*", "permission": "deny"},
-        ],
-    },
-    {
-        "name": "Read-only",
-        "description": "Agents assigned this scope can look but not touch. Useful for monitoring and analysis agents.",
-        "is_default": False,
-        "rules": [
-            {"action_type": "*_read", "permission": "auto_approve"},
-            {"action_type": "*", "permission": "deny"},
-        ],
-    },
-]
+DEFAULT_SCOPE = {
+    "name": "Default access",
+    "description": (
+        "Applied to any MCP client without an explicit scope. Routes refunds "
+        "to the policy engine (which enforces the ≤$500 / $500–$5000 / >$5000 "
+        "tiers), auto-approves reads, and requires approval for other writes. "
+        "Edit or replace once you have your own scope."
+    ),
+    "is_default": True,
+    "rules": [
+        # Specific-before-wildcard: refund must match here first so the
+        # tiered refund policies (see STARTER_REFUND_POLICIES below) get
+        # a chance to evaluate instead of falling into ``*_write``.
+        {"action_type": "payments.refund", "permission": "auto_approve"},
+        {"action_type": "*_read", "permission": "auto_approve"},
+        {"action_type": "*_write", "permission": "require_approval"},
+        {"action_type": "*_send", "permission": "require_approval"},
+        {"action_type": "delete_*", "permission": "deny"},
+    ],
+}
 
 
-# ── Default policy templates (draft — discoverable, not enforcing) ──────────
-# Seeded in ``draft`` state — visible on the Policies page but not enforced.
-# User activates them when they're ready. "Seed, don't enforce" avoids
-# surprising users on day 1 with blocked actions they didn't consent to.
-
-DEFAULT_POLICIES = [
-    {
-        "name": "Per-run cost cap",
-        "description": "Block any agent run that would exceed its per-run dollar budget.",
-        "policy_type": "cost_limit",
-        "severity": "high",
-        "status": "draft",
-        "enforcement_action": "block",
-        "scope": "agents",
-        "config": {"threshold_usd": 5.0, "window": "per_run"},
-    },
-    {
-        "name": "Redact PII in outputs",
-        "description": "Scan agent outputs for emails, phone numbers, and SSNs before they leave Stryda; redact on match.",
-        "policy_type": "pii_handling",
-        "severity": "critical",
-        "status": "draft",
-        "enforcement_action": "block",
-        "scope": "all",
-        "config": {"patterns": ["email", "phone", "ssn"], "action": "redact"},
-    },
-    {
-        "name": "Approval for external sends",
-        "description": "Require human approval before an agent sends email, Slack messages, or makes outbound API calls.",
-        "policy_type": "approval",
-        "severity": "medium",
-        "status": "draft",
-        "enforcement_action": "pause",
-        "scope": "agents",
-        "config": {"triggers": ["email_send", "slack_post", "http_request"]},
-    },
-]
-
-
-# ── Starter refund bundle (active, enforcing) ───────────────────────────────
+# ── Starter refund bundle (active, enforcing) ──────────────────────────────
 # Two policies that together carve ``payments.refund`` into three tiers:
 #
 #   ≤ $500          → no policy fires, scope auto-approves     → allow
@@ -122,6 +97,10 @@ DEFAULT_POLICIES = [
 #
 # Both policies filter by ``config.action_patterns`` so they fire ONLY for
 # ``payments.refund`` and leave the rest of the user's traffic alone.
+#
+# These policies back the live demo on stryda.ai — editing the tiers here
+# without updating ``marketing/src/content/landing.ts::liveDemo.policyBundle``
+# breaks the marketing-to-product alignment (see MISSION.md).
 
 STARTER_REFUND_POLICIES = [
     {
@@ -173,53 +152,35 @@ DEFAULT_TOOL_GRANTS = [
 
 
 async def ensure_user_defaults(db: AsyncSession, user: User) -> None:
-    """Idempotently create the default scope + policy rows for ``user``.
+    """Idempotently seed the minimum defaults for ``user``.
 
     Silent on failure so a seeding hiccup never blocks the authenticated
     request that triggered it. All errors go to the logger so regressions
     are visible in CloudWatch.
     """
     try:
-        # Scopes: only insert if the user has none at all. If they deleted
-        # the default and added their own, we respect that — no re-seed.
+        # Scope: only seed if the user has no scopes at all. If they deleted
+        # the default and added their own, we respect that.
         existing_scopes = (await db.execute(
             select(AuthorizationScope.id).where(AuthorizationScope.user_id == user.id).limit(1)
         )).first()
         if existing_scopes is None:
-            for spec in DEFAULT_SCOPES:
-                db.add(AuthorizationScope(
-                    id=new_id(),
-                    user_id=user.id,
-                    name=spec["name"],
-                    description=spec["description"],
-                    is_default=spec["is_default"],
-                    rules=spec["rules"],
-                ))
+            db.add(AuthorizationScope(
+                id=new_id(),
+                user_id=user.id,
+                name=DEFAULT_SCOPE["name"],
+                description=DEFAULT_SCOPE["description"],
+                is_default=DEFAULT_SCOPE["is_default"],
+                rules=DEFAULT_SCOPE["rules"],
+            ))
 
-        # Policies: same logic for the discoverable drafts. Seeded in draft
-        # so they're visible without changing enforcement on day 1.
+        # Policies: only seed the refund bundle if the user has no policies
+        # at all. If they deleted the refund bundle or added their own, we
+        # respect that — no re-seed.
         existing_policies = (await db.execute(
             select(GovernancePolicy.id).where(GovernancePolicy.user_id == user.id).limit(1)
         )).first()
         if existing_policies is None:
-            for spec in DEFAULT_POLICIES:
-                db.add(GovernancePolicy(
-                    id=new_id(),
-                    user_id=user.id,
-                    name=spec["name"],
-                    description=spec["description"],
-                    policy_type=spec["policy_type"],
-                    severity=spec["severity"],
-                    status=spec["status"],
-                    enforcement_action=spec["enforcement_action"],
-                    scope=spec["scope"],
-                    config=spec["config"],
-                ))
-
-            # Starter refund bundle — active and enforcing, keyed on name
-            # so we don't duplicate on re-seed. Only seeded when the policy
-            # table was empty above; once the user has ANY policy row we
-            # assume they're managing it and leave their list alone.
             for spec in STARTER_REFUND_POLICIES:
                 db.add(GovernancePolicy(
                     id=new_id(),
