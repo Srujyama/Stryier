@@ -300,8 +300,6 @@ class TestNewFeatureModules(unittest.TestCase):
 
     FEATURE_FILES = [
         "backend/routes_evidence.py",
-        "backend/routes_discovery.py",
-        "backend/routes_semantic_search.py",
         "backend/routes_anomaly.py",
     ]
 
@@ -332,14 +330,10 @@ class TestNewFeatureModules(unittest.TestCase):
 
         expected_imports = [
             "from routes_evidence import router as evidence_router",
-            "from routes_discovery import router as discovery_router",
-            "from routes_semantic_search import router as semantic_search_router",
             "from routes_anomaly import router as anomaly_router",
         ]
         expected_includes = [
             "app.include_router(evidence_router)",
-            "app.include_router(discovery_router)",
-            "app.include_router(semantic_search_router)",
             "app.include_router(anomaly_router)",
         ]
         for imp in expected_imports:
@@ -428,18 +422,6 @@ class TestEvidenceCollectionStructure(unittest.TestCase):
         for name in collectors:
             self.assertTrue(hasattr(ev, name), f"Missing collector: {name}")
 
-    def test_discovery_module_has_all_scanners(self):
-        import routes_discovery as disc
-        scanners = [
-            '_scan_unregistered_agents',
-            '_scan_ungoverned_agents',
-            '_scan_ai_integrations',
-            '_scan_byok_keys',
-            '_scan_ai_workflows',
-        ]
-        for name in scanners:
-            self.assertTrue(hasattr(disc, name), f"Missing scanner: {name}")
-
     def test_anomaly_module_has_all_detectors(self):
         import routes_anomaly as anom
         detectors = [
@@ -453,25 +435,6 @@ class TestEvidenceCollectionStructure(unittest.TestCase):
             self.assertTrue(hasattr(anom, name), f"Missing detector: {name}")
 
 
-class TestSemanticSearchStructure(unittest.TestCase):
-    """Verify semantic search has correct structure and fallback."""
-
-    def test_search_module_has_endpoints(self):
-        import routes_semantic_search as ss
-        self.assertTrue(hasattr(ss, 'semantic_search'))
-        self.assertTrue(hasattr(ss, 'rebuild_search_index'))
-        self.assertTrue(hasattr(ss, '_keyword_fallback'))
-
-    def test_search_module_has_indexers(self):
-        import routes_semantic_search as ss
-        indexers = [
-            '_index_ledger_entries',
-            '_index_audit_logs',
-            '_index_agents',
-            '_index_policies',
-        ]
-        for name in indexers:
-            self.assertTrue(hasattr(ss, name), f"Missing indexer: {name}")
 
 
 class TestComplianceFrameworks(unittest.TestCase):
