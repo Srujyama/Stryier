@@ -197,6 +197,14 @@ async def _check_action_handler(
     inner_args = args.get("args") or {}
     cost_estimate = float(args.get("cost_estimate_usd") or 0.0)
 
+    # Use the real MCP client_id (stashed on the user by _resolve_bearer)
+    # instead of the legacy "check_action" placeholder — that way the
+    # synthesized ``agent_id`` on the ledger/escalation row is
+    # ``mcp:<real_client_id>``, which governance_engine can then resolve
+    # to the human-friendly PlatformConnection.config['mcp_client_name'].
+    # Falls back to "check_action" only when we can't read the real id.
+    real_client_id = str(getattr(user, "_mcp_client_id", "") or "check_action")
+
     decision = await policy_mod.evaluate(
         user=user,
         tool_name=tool_name,
@@ -205,7 +213,7 @@ async def _check_action_handler(
         db=db,
         requires_approval=False,
         source="mcp",
-        client_id="check_action",
+        client_id=real_client_id,
         cost_estimate=cost_estimate,
     )
 
@@ -221,7 +229,7 @@ async def _check_action_handler(
         policy_reason=decision.reason or "",
         ledger_entry_id=decision.ledger_entry_id,
         escalation_id=decision.escalation_id,
-        client_id="check_action",
+        client_id=real_client_id,
     )
 
     signed_at = datetime.fromtimestamp(
@@ -258,7 +266,7 @@ async def _check_action_handler(
             # Governance-engine ledger row (separate from the audit row).
             # Present when the engine wrote a row for this decision.
             "engine_ledger_entry_id": decision.ledger_entry_id,
-            "client_id": "check_action",
+            "client_id": real_client_id,
             "source": "mcp",
         },
     )

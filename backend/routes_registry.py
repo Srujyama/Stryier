@@ -149,7 +149,17 @@ async def _backfill_registry_from_agents(db: AsyncSession, user_id: str) -> None
     ``AISystemRegistry`` so the AI Registry page stops reading as empty.
 
     Idempotent: we key off ``linked_system_id`` so we never double-insert.
+
+    Also backfills MCP clients: every PlatformConnection registered via
+    /api/mcp/clients is an agent the user is governing. A user who connects
+    Claude Desktop via /onboarding and then runs real ``check_action``
+    calls against Stryda should see that agent on the Agents page without
+    having to manually click "Register agent" — otherwise Decisions /
+    Escalations shows real governance activity while Agents reads empty,
+    which looks broken.
     """
+    from models import PlatformConnection
+
     existing_agent_ids = set(
         r[0] for r in (await db.execute(
             select(AISystemRegistry.linked_system_id).where(
@@ -159,8 +169,25 @@ async def _backfill_registry_from_agents(db: AsyncSession, user_id: str) -> None
             )
         )).all()
     )
+    existing_mcp_client_ids = set(
+        r[0] for r in (await db.execute(
+            select(AISystemRegistry.linked_system_id).where(
+                AISystemRegistry.user_id == user_id,
+                AISystemRegistry.system_type == "mcp_client",
+                AISystemRegistry.linked_system_id.isnot(None),
+            )
+        )).all()
+    )
     agents = (await db.execute(
         select(Agent).where(Agent.user_id == user_id)
+    )).scalars().all()
+
+    # MCP clients are stored as PlatformConnection rows with platform='claude'
+    # and config.mcp_client_name set — see routes_mcp_clients.register_client.
+    mcp_clients = (await db.execute(
+        select(PlatformConnection).where(
+            PlatformConnection.user_id == user_id,
+        )
     )).scalars().all()
 
     inserted = 0
@@ -182,6 +209,31 @@ async def _backfill_registry_from_agents(db: AsyncSession, user_id: str) -> None
             linked_system_id=a.id,
         ))
         inserted += 1
+
+    for conn in mcp_clients:
+        cfg = conn.config if isinstance(conn.config, dict) else {}
+        name = str(cfg.get("mcp_client_name") or "").strip()
+        if not name:
+            continue  # Non-MCP PlatformConnection — skip.
+        if conn.id in existing_mcp_client_ids:
+            continue
+        kind = str(cfg.get("mcp_client_kind") or "custom")
+        db.add(AISystemRegistry(
+            id=new_id(),
+            user_id=user_id,
+            name=name,
+            description=f"MCP client ({kind})",
+            system_type="mcp_client",
+            model="",
+            risk_level="unassessed",
+            status="active" if conn.status == "connected" else "inactive",
+            has_guardrails=True,  # every MCP call goes through the pipeline
+            has_approval_gates=True,  # escalations apply by default
+            has_budget_cap=False,
+            linked_system_id=conn.id,
+        ))
+        inserted += 1
+
     if inserted:
         await db.commit()
 
