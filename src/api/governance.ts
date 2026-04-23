@@ -46,9 +46,14 @@ export interface EscalationDecideResponse {
 }
 
 export interface DashboardSummary {
-  governance_score?: number;
+  governance_score?: number | null;
   active_policies?: number;
   pending_approvals?: number;
+  // Count of registered MCP clients + AI systems. Used by the sidebar to
+  // gate the Upgrade-plan CTA on empty accounts — a brand-new user with
+  // zero registered clients shouldn't see a paywall push before they've
+  // done anything.
+  total_ai_systems?: number;
   budget_summary?: {
     spend_mtd?: number;
     budget_mtd?: number;

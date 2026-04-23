@@ -70,6 +70,20 @@ We are the only **hosted SaaS** at L3 with verifiable ledger + attestations + id
 - Do **not** position as "AI safety" or "responsible AI." Position as **runtime reliability for agent fleets** — it's an engineering line item, not an ethics line item.
 - Do **not** populate the marketing site, onboarding flow, or any product dashboard with invented/"example" data. A fresh account must render as fresh. When a feature isn't wired yet, render an empty state that says so honestly ("X isn't wired up yet — coming with the Y API") — do not seed fake rows/sessions/metrics as filler. The only exception is a clearly-framed demo sandbox ("Try a scenario") where a reasonable visitor cannot mistake the content for real customer activity.
 
+### Seed-honesty rules (derived from the 2026-04-22 post-deploy regression)
+
+The deploy that shipped the starter-policy seed drifted from spec — 3 policies promised, 5 seeded; 0 scopes promised, 2 seeded. The UI rendered 5 paused policies and 2 scopes on every fresh account. These rules prevent that class of error:
+
+1. **Every seeded row must cite the marketing claim it backs.** If you add an entry to `backend/user_defaults.py` (or any seed path), the commit message must name the exact `marketing/src/content/*.ts` export it backs. A seeded row with no matching marketing claim is fake data — delete it. Marketing promises three refund tiers → seed exactly two policies (the tiers that require a rule; the low tier is scope-default). Don't seed "helpful" PII / approval / cost-cap drafts.
+
+2. **Empty states must render honestly.** For any metric on a dashboard (governance score, policy counts, risk bars, etc.), the zero-data case must render as `—`, `null`, or `"not yet"` — never as a plausible-looking synthetic value. Explicit audit check: "if the user has 0 of X, can this metric display a non-zero value?" If yes, it's a fake-data bug. Concrete offenders caught and fixed: `_compute_governance_score` returned 80 on empty accounts (fabricated 50-base + bonuses); the audit summary returned `governance_score=100` when `total_actions==0` (fabricated compliance).
+
+3. **Empty-state contract in `backend/routes_*.py`:** for any field derived from aggregations over user data, either (a) return the raw zero and let the UI render `"—"` or `"0"` truthfully, or (b) return `null` so the UI explicitly shows `"awaiting data"`. Do NOT return a synthetic non-zero value to make dashboards "look good."
+
+4. **Browser-verify every new seeded row before declaring done.** CLAUDE.md rule 3 (below) already says never report UI-visible work complete based on type checks alone. For seeds specifically: open the SPA page the seeded data renders on, count the rows, confirm they match the commit message's stated count and the marketing claim. Screenshot it if you can't get the user to eyeball it.
+
+5. **API response shape must match frontend expectations.** When adding a field like `status` to a serialized model, grep the frontend for what it actually reads (`is_active` vs `status`) before shipping. A backend that returns `status: "active"` while the SPA checks `p.is_active` is a silent rendering bug — every policy will render as "paused" regardless of actual state. This was the root cause of the `ACTIVE POLICIES 2 / 5 paused` mismatch.
+
 ---
 
 ## Mandatory checks before declaring a task "done"

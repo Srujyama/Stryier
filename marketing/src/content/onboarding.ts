@@ -56,7 +56,7 @@ export const steps = [
     n: '05',
     t: 'Set a budget and register a callback',
     d:
-      'Set account and per-run budget caps. Register an outbound callback URL (HTTPS-only, allowlisted, HMAC-signed) for approval notifications or downstream webhooks.',
+      'Set account and per-call budget caps. Register an outbound callback URL (HTTPS-only, allowlisted, HMAC-signed) for approval notifications or downstream webhooks.',
     ref: 'backend/routes_budget.py · backend/routes_platform_connectors.py',
   },
 ] as const;
