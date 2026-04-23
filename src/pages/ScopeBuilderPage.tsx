@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ChevronDown, ChevronRight, Save, ArrowLeft,
   CheckCircle2, Clock, XCircle, Lock, Info,
@@ -498,7 +498,15 @@ export default function ScopeBuilderPage() {
   usePageTitle('Scope Builder');
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const isEditing = Boolean(id);
+
+  // Onboarding passes ?agent=<id> so the newly-created scope is bound
+  // to that specific agent on save. Without this the user had no way
+  // to say "this scope is for that agent" — the Next-steps link said
+  // "define a scope for this agent" but the ScopeBuilder had no
+  // selector.
+  const agentToBind = searchParams.get('agent') || null;
 
   const [scopeName, setScopeName] = useState('');
   const [description, setDescription] = useState('');
@@ -679,6 +687,25 @@ export default function ScopeBuilderPage() {
 
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 max-w-xl space-y-3">
+              {/* Bound-agent banner — shown when ScopeBuilder was opened
+                  from the onboarding Next-Steps link with ?agent=<id>.
+                  Until the full binding endpoint lands, this is just a
+                  visual signal so the user sees which agent they're
+                  authoring a scope for. Clears if they navigate away
+                  and come back without the query param. */}
+              {agentToBind && !isEditing && (
+                <div className="flex items-start gap-2 rounded-md border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-xs">
+                  <Shield size={12} className="text-violet-400 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-foreground font-medium">
+                      Scope for agent <span className="font-mono">{agentToBind.slice(0, 8)}…</span>
+                    </div>
+                    <div className="text-muted-foreground mt-0.5">
+                      After save, assign this scope to that agent from the Agents page. Per-agent scope binding is rolling out — today all new scopes become candidates in the user's scope pool and the default scope catches everything else.
+                    </div>
+                  </div>
+                </div>
+              )}
               <div>
                 <label htmlFor="scope-name" className="text-[11px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5 block">
                   Scope Name
