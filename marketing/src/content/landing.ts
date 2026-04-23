@@ -170,6 +170,152 @@ export const problemStatement = {
 } as const;
 
 /**
+ * Three-column dollar-impact comparison. The buyer reads this page and
+ * forwards it to a teammate — this is the table that makes it possible.
+ *
+ * Each row is a real failure mode we've seen/advised on:
+ *   - "Without Stryda": the concrete dollar/risk outcome when the pipeline
+ *     isn't in the path. Amounts are illustrative ranges, not invented
+ *     customer numbers, and explicitly labeled as such in the copy.
+ *   - "With Stryda": exactly what the pipeline returns, citing the backend
+ *     file that enforces it. Every claim in this column must point to
+ *     code in ``backend/`` per CLAUDE.md.
+ *   - "What you control": the lever the customer owns — amount caps,
+ *     redaction patterns, callback allowlists, retention windows. Makes
+ *     it obvious this is YOUR governance, not ours.
+ */
+export const dollarImpact = {
+  eyebrow: 'Why this, specifically',
+  title: 'The failure modes that got real teams paged last quarter.',
+  sub:
+    'These are the tool-call regressions we see in design reviews — retries that double-refund, debug payloads that leak PAN, callback URLs that resolve to instance metadata. Each row: what the receipt looked like without us, what Stryda returns, and the lever you control.',
+  columns: [
+    { key: 'without', label: 'Without Stryda', tone: 'rose' as const },
+    { key: 'with', label: 'With Stryda', tone: 'ok' as const },
+    { key: 'lever', label: 'Lever you control', tone: 'neutral' as const },
+  ],
+  rows: [
+    {
+      scenario: 'Duplicate refund on retry',
+      without: {
+        headline: 'Two refunds issued, ~$4,200 returned',
+        body:
+          'Agent retries a Stripe refund after a 504 it misread as failure. Both refunds land. Finance notices the next month. Illustrative loss from a common pattern — not a specific customer incident.',
+      },
+      with: {
+        headline: 'Second call returns the first attestation',
+        body:
+          'Idempotency key in the pipeline replays the prior decision; no second ledger row, no second provider call.',
+        // backend/idempotency.py owns the state machine; ledger binding lives in mcp/pipeline.py
+        cite: 'backend/idempotency.py · backend/mcp/pipeline.py',
+      },
+      lever: {
+        headline: 'You set the key format',
+        body:
+          'Idempotency keys are caller-supplied. Your SDK / MCP client decides the scope — per-order, per-user, per-minute bucket. Stryda just enforces it.',
+      },
+    },
+    {
+      scenario: 'Agent loop hallucinates a $12,400 refund',
+      without: {
+        headline: '$12,400 refund processed, agent unstopped',
+        body:
+          'Model loop confabulates a refund amount from stale context. Nothing between the decision and Stripe rejects it; the loop continues and fires two more before the rate-limit hits.',
+      },
+      with: {
+        headline: 'Denied — policy.refund.hard_cap',
+        body:
+          'Cost-limit policy returns deny; agent receives action_required and halts the loop. Ledger row records the attempt for post-mortem.',
+        cite: 'backend/governance_engine.py · backend/user_defaults.py (starter $5k cap)',
+      },
+      lever: {
+        headline: 'You set the tier boundaries',
+        body:
+          'Edit the two starter policies (or add your own) at any threshold. Stryda seeds $500 escalate / $5,000 hard-cap; you change them the minute you know your business.',
+      },
+    },
+    {
+      scenario: 'PAN in an email body',
+      without: {
+        headline: 'Card number written to audit storage',
+        body:
+          'Debug log captures a full PAN while serializing the outbound email payload. It lands in cold storage under your retention window. Your compliance team now owns a discovery problem.',
+      },
+      with: {
+        headline: 'Denied — redaction_boundary_hit',
+        body:
+          'Redaction engine runs before the audit write; PAN, SSN, JWTs, OpenAI keys never leave the request in cleartext. Deny code surfaces which pattern fired.',
+        cite: 'backend/redaction.py · backend/mcp/pipeline.py (validate+redact phase)',
+      },
+      lever: {
+        headline: 'You add the patterns',
+        body:
+          'Default patterns cover PAN / SSN / JWTs / common API keys. Extend with regex you own — your customer IDs, internal secrets, partner tokens.',
+      },
+    },
+    {
+      scenario: 'SSRF via a callback URL',
+      without: {
+        headline: 'Instance metadata exfiltrated',
+        body:
+          'Agent registers a callback to an external host that DNS-rebinds to 169.254.169.254 at send time. Credentials leak; IAM keys walk. Classic cloud-native SSRF.',
+      },
+      with: {
+        headline: 'Blocked — callback_url_private_ip',
+        body:
+          'Callback client resolves at send-time (not register-time), rejects any IP in private / link-local / loopback ranges. Signed HMAC envelope means replay is also useless.',
+        cite: 'backend/callback_client.py (DNS-rebind defense)',
+      },
+      lever: {
+        headline: 'You configure the allowlist',
+        body:
+          'Out of the box: private/link-local/loopback blocked. Tighten to an explicit allowlist, or loosen for a known internal gateway. Host and path both allowlistable.',
+      },
+    },
+    {
+      scenario: 'Budget cap race',
+      without: {
+        headline: 'Daily cap blown past by 3×',
+        body:
+          'Two concurrent requests both read "remaining: $10" and both decide "proceed". Total spend $30 on a $10 cap — the check was fine in isolation, the race was the bug.',
+      },
+      with: {
+        headline: 'Reserve/settle under BEGIN IMMEDIATE',
+        body:
+          'Budget reservation locks the row before either decision fires. Loser gets budget_exceeded with the exact reservation TTL. Crashed requests release their hold in 60s.',
+        cite: 'backend/budget_service.py',
+      },
+      lever: {
+        headline: 'You set the caps',
+        body:
+          'Per-tenant daily / monthly caps. Reservation TTL tunable. No "surprise limits" — the cap is whatever you wrote, minus whatever other tool calls have reserved.',
+      },
+    },
+    {
+      scenario: 'Audit row quietly edited',
+      without: {
+        headline: 'Receipt can be rewritten',
+        body:
+          'Your audit table is a DB row. An operator with prod access (or an attacker with a leaked token) can mutate "denied" to "authorized" with no trace. The receipt is as trustworthy as the DB ACL.',
+      },
+      with: {
+        headline: 'Hash chain breaks detectably',
+        body:
+          'Every ledger row binds the previous row\'s SHA-256. Mutation or deletion breaks the chain; /api/ledger/verify walks it and returns the first bad row. Ed25519 JWT per decision verifies offline.',
+        cite: 'backend/ledger_verify.py · backend/mcp/attestations.py',
+      },
+      lever: {
+        headline: 'You run the verifier',
+        body:
+          'Ship the verifier to your auditor — it\'s a public endpoint + public JWKS. The chain and the attestation don\'t trust Stryda\'s honesty, they verify it.',
+      },
+    },
+  ],
+  disclaimer:
+    'Dollar figures are illustrative of common failure modes in production agent deployments, not specific customer incidents. The backend files cited are the authoritative source for what the pipeline actually enforces.',
+} as const;
+
+/**
  * Five-tile overview of the control plane. This is the architectural summary
  * that should leave the reader with the right mental model in 20 seconds.
  */
