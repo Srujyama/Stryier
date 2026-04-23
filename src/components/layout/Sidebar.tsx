@@ -280,7 +280,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/');
+    // Full page nav so FastAPI serves the Astro marketing homepage at "/"
+    // instead of staying inside the React SPA router.
+    window.location.assign('/');
   };
 
   return (
