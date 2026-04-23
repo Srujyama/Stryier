@@ -111,21 +111,21 @@ def _fallback_embedding(text: str) -> list[float]:
 
     # Unigram features
     for word in words:
-        h = int(hashlib.md5(word.encode()).hexdigest(), 16)
+        h = int(hashlib.md5(word.encode(), usedforsecurity=False).hexdigest(), 16)
         idx = h % EMBEDDING_DIM
         vec[idx] += 1.0
 
     # Bigram features
     for i in range(len(words) - 1):
         bigram = f"{words[i]} {words[i+1]}"
-        h = int(hashlib.md5(bigram.encode()).hexdigest(), 16)
+        h = int(hashlib.md5(bigram.encode(), usedforsecurity=False).hexdigest(), 16)
         idx = h % EMBEDDING_DIM
         vec[idx] += 0.5
 
     # Character trigram features (captures subword similarity)
     for i in range(len(text) - 2):
         trigram = text[i:i+3]
-        h = int(hashlib.md5(trigram.encode()).hexdigest(), 16)
+        h = int(hashlib.md5(trigram.encode(), usedforsecurity=False).hexdigest(), 16)
         idx = h % EMBEDDING_DIM
         vec[idx] += 0.2
 
