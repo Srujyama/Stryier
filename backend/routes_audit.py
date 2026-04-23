@@ -59,6 +59,7 @@ from models import (
     ComplianceFramework,
     ComplianceRequirement,
     AuthorizationScope,
+    Escalation,
     GovernancePolicy,
     PolicyViolation,
     RiskAssessment,
@@ -1597,13 +1598,51 @@ async def governance_dashboard(
         total_violations=total_violations,
     )
 
+    # ── Sidebar badge counts ─────────────────────────────────────
+    # Exposed for the left-nav "0"-badge pattern — small numbers so
+    # the user sees at a glance which areas have activity vs which
+    # are empty. All are honest zero-counts on a fresh account.
+    active_scopes_result = await db.execute(
+        select(func.count(AuthorizationScope.id)).where(
+            AuthorizationScope.user_id == user.id,
+        )
+    )
+    active_scopes = active_scopes_result.scalar() or 0
+
+    pending_escalations_result = await db.execute(
+        select(func.count(Escalation.id)).where(
+            Escalation.user_id == user.id,
+            Escalation.status == "pending",
+        )
+    )
+    pending_escalations = pending_escalations_result.scalar() or 0
+
+    # "Decisions" in the sidebar = total ledger rows for this user.
+    # A 0 here means the agent hasn't made any tool calls yet.
+    ledger_count_result = await db.execute(
+        select(func.count(AccountabilityLedger.id)).where(
+            AccountabilityLedger.user_id == user.id,
+        )
+    )
+    ledger_count = ledger_count_result.scalar() or 0
+
+    # "Risk" count = assessed systems. Not the raw risk-distribution
+    # total (which only counts assessed systems anyway), but exposed
+    # separately so the sidebar can render an honest 0.
+    risk_assessed = sum(risk_distribution.values())
+
     return {
         "governance_score": governance_score,
         "active_policies": active_policies,
+        "active_scopes": active_scopes,
+        "pending_escalations": pending_escalations,
         "total_violations": total_violations,
         "pending_approvals": pending_approvals,
         "total_ai_systems": total_ai_systems,
+        "agents_registered": total_ai_systems,
         "high_risk_systems": high_risk_systems,
+        "ledger_count": ledger_count,
+        "risk_assessed": risk_assessed,
         "compliance_summary": compliance_summary,
         "recent_violations": recent_violations,
         "budget_utilization": budget_utilization,
