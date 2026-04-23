@@ -545,6 +545,14 @@ export const roadmapBoundary = {
       'BudgetReservation reserve/settle/release with BEGIN IMMEDIATE',
       'Per-tenant rate limiter + concurrency caps',
       'Hash-chained per-user ledger with public verify endpoint',
+      // backend/compliance_export.py + backend/routes_compliance.py —
+      // POST /api/governance/compliance/export bundles the ledger,
+      // signed JWT attestations, JWKS snapshot, and a chain-proof doc
+      // into a tarball an auditor can verify offline.
+      'Offline-verifiable tarball export — ledger + JWTs + JWKS snapshot + chain proof',
+      // backend/compliance_frameworks.py — SOC 2 mapper that cites
+      // ledger rows against CC3.2/CC6.1/CC6.3/CC7.2/CC7.4.
+      'SOC 2 evidence map bundled with the audit export',
       'Audit isolation + on-disk retry queue + reconcile script',
       'HMAC-signed callbacks, HTTPS-only, private-IP blocklist, DNS re-resolution',
       'Schema-driven redaction at audit boundary + regex fallback pack',
@@ -562,7 +570,11 @@ export const roadmapBoundary = {
     title: 'Not on the roadmap (and we won\'t pretend it is)',
     items: [
       'One-click "halt every running tool for user X" emergency switch',
-      'SOC 2 attestation generator',
+      // SOC 2 audit EXPORT is shipped (see guarantees). A polished
+      // SOC 2 REPORT generator — the glossy PDF an auditor would
+      // hand to a client — is not. The export is evidence; the
+      // auditor writes the report.
+      'SOC 2 report generator (as opposed to evidence export)',
       'Bias / fairness auditing of model output',
       'Shadow AI discovery from network traffic',
       'EU AI Act, NIST AI RMF, ISO 42001 automated compliance dashboards',
@@ -582,8 +594,12 @@ export const NOT_CLAIMED = [
   // No kill-switch endpoint or UI. Policy denial + escalation exist; an
   // emergency "halt all running tools for user X" button does not.
   'One-click emergency agent shutdown',
-  // No SOC 2 report generator. Audit export is JSON/CSV today.
-  'SOC 2-aligned audit export format',
+  // SOC 2 audit EVIDENCE export ships (backend/compliance_export.py) —
+  // tarball with ledger + signed JWTs + JWKS snapshot + chain proof,
+  // plus a SOC 2 control map (CC3.2/CC6.1/CC6.3/CC7.2/CC7.4). What we
+  // do NOT ship is a pre-formatted SOC 2 PDF report — the export is
+  // evidence; the auditor writes the narrative report themselves.
+  'SOC 2 report generator',
   // Shadow AI discovery requires network-layer monitoring Stryda does not do.
   'Shadow AI discovery',
   // Bias/fairness auditing is outside the current product scope.
@@ -597,7 +613,7 @@ export const whatWeDontClaim = {
   items: [
     { t: 'Live reasoning traces', d: 'Data model is in place (AgentTrace / ReasoningSpan) but capture points aren\'t wired into the pipeline yet. Coming in Phase 3.' },
     { t: 'Kill switches', d: 'Policy denial and human escalation exist. A universal "halt everything for user X" does not, and we won\'t pretend it does.' },
-    { t: 'SOC 2-ready exports', d: 'Ledger verification is there today. Formal SOC 2 attestation templates are not.' },
+    { t: 'SOC 2 PDF report', d: 'The Compliance tier ships an offline-verifiable audit export — ledger + signed JWTs + JWKS snapshot + SOC 2 control map (CC3.2/CC6.1/CC6.3/CC7.2/CC7.4). We do not ship a templated SOC 2 PDF report; the export is evidence the auditor writes the report against. See backend/compliance_export.py.' },
   ],
 } as const;
 
