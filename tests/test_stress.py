@@ -2,7 +2,7 @@
 Stryda Full Feature Stress Test
 ================================
 Comprehensive test covering ALL features including new governance,
-memory, analytics, audit, and compliance features.
+analytics, audit, and compliance features.
 
 Usage:
   python tests/test_stress.py --base-url https://stryda.ai --token FIREBASE_TOKEN
@@ -26,7 +26,7 @@ BASE_URL = "https://stryda.ai"
 PASSED = 0
 FAILED = 0
 WARNINGS = 0
-CREATED_IDS = {"workflows": [], "chatbots": [], "agents": [], "tables": [], "forms": [], "memories": []}
+CREATED_IDS = {"workflows": [], "chatbots": [], "agents": [], "tables": [], "forms": []}
 
 def log(msg, level="INFO"):
     global WARNINGS
@@ -307,86 +307,6 @@ def main():
         CREATED_IDS["forms"].append(form_id)
 
     # ═══════════════════════════════════════════
-    # 6. MEMORY SYSTEM (Core Feature)
-    # ═══════════════════════════════════════════
-    section("6. MEMORY SYSTEM")
-
-    # Create multiple memories of different types
-    memory_payloads = [
-        {"content": "Customer prefers email communication over phone calls.", "type": "user", "tags": ["preference", "communication"], "workflow_name": "Support Triage"},
-        {"content": "Haiku model is 3x faster than Sonnet for classification tasks.", "type": "agent", "tags": ["performance", "model-selection"], "workflow_name": "Content Pipeline"},
-        {"content": "Company policy: refunds over $100 require manager approval.", "type": "system", "tags": ["policy", "refund", "approval"], "workflow_name": "Refund Flow"},
-        {"content": "User prefers dark mode and compact view settings.", "type": "user", "tags": ["preference", "ui"], "workflow_name": "Manual"},
-        {"content": "GPT-4o performs better on structured data extraction tasks.", "type": "agent", "tags": ["performance", "gpt-4o", "extraction"], "workflow_name": "Data Pipeline"},
-        {"content": "SLA: respond to Tier 1 support tickets within 4 hours.", "type": "system", "tags": ["policy", "sla", "support"], "workflow_name": "Support Triage"},
-        {"content": "Customer's last purchase was a Pro plan upgrade on March 15.", "type": "user", "tags": ["purchase", "billing"], "workflow_name": "Sales Agent"},
-        {"content": "Claude Sonnet excels at multi-step reasoning and long-form content.", "type": "agent", "tags": ["performance", "claude", "reasoning"], "workflow_name": "Content Pipeline"},
-    ]
-
-    for i, payload in enumerate(memory_payloads):
-        code, mem = api("POST", "/api/memory", headers, payload)
-        if code == 200 and isinstance(mem, dict):
-            CREATED_IDS["memories"].append(mem.get("id", ""))
-        if i == 0:
-            check(code == 200, f"Create user memory (got {code})")
-        elif i == 1:
-            check(code == 200, f"Create agent memory (got {code})")
-        elif i == 2:
-            check(code == 200, f"Create system memory (got {code})")
-
-    check(len(CREATED_IDS["memories"]) >= 6, f"Created {len(CREATED_IDS['memories'])} memories (expected ≥6)")
-
-    # List memories
-    code, mems = api("GET", "/api/memory", headers)
-    check(code == 200, f"List all memories (got {code})")
-    if code == 200 and isinstance(mems, list):
-        check(len(mems) >= 6, f"Memory list has {len(mems)} items (expected ≥6)")
-
-    # Filter by type
-    code, user_mems = api("GET", "/api/memory?type=user", headers)
-    check(code == 200, f"Filter memories by type=user (got {code})")
-    if code == 200 and isinstance(user_mems, list):
-        check(all(m.get("type") == "user" for m in user_mems), "All filtered memories are type 'user'")
-
-    # Search memories (keyword)
-    code, search_mems = api("GET", "/api/memory?search=refund", headers)
-    check(code == 200, f"Search memories for 'refund' (got {code})")
-    if code == 200 and isinstance(search_mems, list):
-        check(len(search_mems) >= 1, f"Found {len(search_mems)} memories matching 'refund'")
-
-    # Memory stats
-    code, stats = api("GET", "/api/memory/stats", headers)
-    check(code == 200, f"Memory stats endpoint (got {code})")
-    if code == 200 and isinstance(stats, dict):
-        check(stats.get("total", 0) >= 6, f"Stats total={stats.get('total')} (expected ≥6)")
-        log(f"  Memory breakdown: user={stats.get('user')}, agent={stats.get('agent')}, system={stats.get('system')}")
-
-    # Semantic search (may require add-on)
-    code, sem = api("POST", "/api/memory/search", headers, {
-        "query": "What communication channel does the customer prefer?",
-        "top_k": 3,
-    })
-    if code == 200:
-        check(True, f"Semantic search works (got {code})")
-        if isinstance(sem, list):
-            log(f"  Semantic search returned {len(sem)} results")
-    elif code == 403:
-        log("Semantic search requires Advanced Memory add-on (expected for free tier)", "WARN")
-    else:
-        check(False, f"Semantic search unexpected status (got {code})")
-
-    # Memory insights (may require add-on)
-    code, insights = api("GET", "/api/memory/insights", headers)
-    if code == 200:
-        check(True, f"Memory insights endpoint works (got {code})")
-        if isinstance(insights, dict):
-            log(f"  Top tags: {insights.get('most_common_tags', [])[:3]}")
-    elif code == 403:
-        log("Memory insights requires Advanced Memory add-on (expected)", "WARN")
-    else:
-        check(code in (200, 403), f"Memory insights status (got {code})")
-
-    # ═══════════════════════════════════════════
     # 7. BUDGET & COST CONTROL
     # ═══════════════════════════════════════════
     section("7. BUDGET & COST CONTROL")
@@ -616,8 +536,6 @@ def main():
         "/api/workflows",
         "/api/chatbots",
         "/api/agents",
-        "/api/memory",
-        "/api/memory/stats",
         "/api/budget",
         "/api/budget/spend",
         "/api/audit/stats",
@@ -642,33 +560,6 @@ def main():
         log(f"  {status} {path} → {code}")
 
     # ═══════════════════════════════════════════
-    # 15. RAPID MEMORY OPERATIONS
-    # ═══════════════════════════════════════════
-    section("15. RAPID MEMORY OPERATIONS")
-
-    rapid_start = time.time()
-    rapid_count = 10
-    rapid_ids = []
-    for i in range(rapid_count):
-        code, mem = api("POST", "/api/memory", headers, {
-            "content": f"Rapid test memory #{i+1}: benchmark data for stress testing performance under load.",
-            "type": ["user", "agent", "system"][i % 3],
-            "tags": [f"rapid-{i}", "stress-test", "benchmark"],
-            "workflow_name": "Stress Test",
-        })
-        if code == 200 and isinstance(mem, dict):
-            rapid_ids.append(mem.get("id", ""))
-    rapid_elapsed = time.time() - rapid_start
-    check(len(rapid_ids) >= rapid_count - 1, f"Created {len(rapid_ids)}/{rapid_count} memories in {rapid_elapsed:.1f}s")
-    log(f"  Avg: {rapid_elapsed/rapid_count*1000:.0f}ms per memory create")
-
-    # Delete rapid test memories
-    for mid in rapid_ids:
-        if mid:
-            api("DELETE", f"/api/memory/{mid}", headers)
-    log(f"  Cleaned up {len(rapid_ids)} rapid test memories")
-
-    # ═══════════════════════════════════════════
     # CLEANUP
     # ═══════════════════════════════════════════
     if not args.skip_cleanup:
@@ -680,7 +571,6 @@ def main():
                 "agents": "/api/agents",
                 "tables": "/api/tables",
                 "forms": "/api/forms",
-                "memories": "/api/memory",
             }
             ep = endpoint_map.get(resource, "")
             deleted = 0

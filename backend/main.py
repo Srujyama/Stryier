@@ -41,7 +41,6 @@ from auth import get_current_user
 from routes_auth import router as auth_router
 from routes_budget import router as budget_router
 from routes_dashboard import router as dashboard_router
-from routes_memory import router as memory_router
 from routes_notifications import router as notifications_router
 from routes_teams import router as teams_router
 from routes_secrets import router as secrets_router
@@ -356,7 +355,6 @@ async def _metrics_scrape():
 app.include_router(auth_router)
 app.include_router(budget_router)
 app.include_router(dashboard_router)
-app.include_router(memory_router)
 app.include_router(notifications_router)
 app.include_router(teams_router)
 app.include_router(secrets_router)
