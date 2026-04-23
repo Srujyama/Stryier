@@ -239,33 +239,6 @@ def main():
         check(code == 200, f"Delete agent (status={code})")
 
     # ═══════════════════════════════════════════
-    # 5. MEMORY TESTS
-    # ═══════════════════════════════════════════
-    log("\n--- MEMORY TESTS ---")
-
-    code, mem = api("POST", "/api/memory", headers, {
-        "type": "user",
-        "content": "Test memory entry from automated test suite",
-        "tags": ["test", "automated"],
-        "workflow_id": "",
-        "workflow_name": "Test Suite",
-    })
-    check(code == 200, f"Create memory (status={code})")
-    mem_id = mem.get("id", "") if isinstance(mem, dict) else ""
-
-    code, mems = api("GET", "/api/memory", headers)
-    check(code == 200 and isinstance(mems, list), f"List memories (status={code})")
-
-    code, stats = api("GET", "/api/memory/stats", headers)
-    check(code == 200, f"Memory stats (status={code})")
-    if isinstance(stats, dict):
-        log(f"  Total memories: {stats.get('total', 0)}, Limit: {stats.get('limit', '?')}")
-
-    if mem_id:
-        code, _ = api("DELETE", f"/api/memory/{mem_id}", headers)
-        check(code == 200, f"Delete memory (status={code})")
-
-    # ═══════════════════════════════════════════
     # 6. SETTINGS TESTS
     # ═══════════════════════════════════════════
     log("\n--- SETTINGS TESTS ---")

@@ -82,14 +82,13 @@ aligned with MISSION.md.
 prompt) lives under the backend tree, not the top-level `scripts/`. Left
 untouched.
 
-### Recommended follow-up commits (do NOT execute without user sign-off)
+### Follow-up commits (done)
 
-1. `chore(demos): delete pre-pivot workflow/chatbot/agent demos` — removes
-   `demos/content_pipeline.py`, `demos/support_bot_app.py`,
-   `demos/research_agent.py`, `demos/README.md`.
-2. `chore(docs): tag OAUTH_SETUP.md as legacy-retrofit-only` — prepend the
-   same "compatibility layer" banner used on the legacy backend modules.
-3. `chore(cleanup): delete routes_memory` (only after the user confirms
-   memory is not a product surface — see Phase 4 row). That change also
-   has to remove the memory-related sections of `tests/test_all.py`,
-   `tests/test_stress.py`, and `tests/claude_suite/coverage.py`.
+1. ✅ `chore(demos): delete pre-pivot workflow/chatbot/agent demos` (2b89299)
+2. ✅ `chore(docs): tag OAUTH_SETUP.md as legacy-retrofit-only` (5c3596c)
+3. ✅ `chore(cleanup): delete routes_memory + its test coverage` (this commit)
+   - Confirmed via grep that the frontend memory product surface
+     (`src/api/firestoreApi.ts`) talks directly to Firestore, not to
+     `/api/memory`. The `Memory` SQLAlchemy model is kept because
+     `backend/routes_auth.py:229` uses it in the GDPR data-export path.
+     Only the HTTP route + its tests were removed.
