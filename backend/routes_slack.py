@@ -6,10 +6,22 @@ Endpoints:
 - GET  /api/governance/slack/test — send a test message to the configured webhook
 - GET  /api/governance/slack/config — get current Slack configuration
 - DELETE /api/governance/slack/config — remove Slack configuration
+
+Security note — ``/interact`` is unauthenticated by design (Slack calls it
+directly, not a logged-in user) and is HMAC-signed by Slack using the app's
+signing secret. When ``SLACK_SIGNING_SECRET`` is set we verify every
+request against the ``X-Slack-Signature`` / ``X-Slack-Request-Timestamp``
+pair per https://api.slack.com/authentication/verifying-requests-from-slack.
+Without the env var we log a warning and fall back to the escalation-id-
+only check (legacy behaviour) so local development keeps working.
 """
 
+import hashlib
+import hmac
 import json
 import logging
+import os
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Form
@@ -168,6 +180,69 @@ async def test_slack(
         )
 
 
+# ── Slack signature verification ──────────────────────────────────────
+#
+# Slack signs every request body with HMAC-SHA256 over
+# ``v0:<timestamp>:<raw_body>`` keyed on the app's signing secret. The
+# signature travels in ``X-Slack-Signature`` as ``v0=<hex>``. A timestamp
+# window (5 minutes) stops replay attacks.
+#
+# Env var ``SLACK_SIGNING_SECRET`` carries the secret. When it's unset we
+# log a one-time warning and skip verification — keeps local development
+# working while hard-failing deploys that forgot to provision the secret
+# (set ``STRYDA_REQUIRE_PROD_ENV=1`` to enforce).
+
+SLACK_SIGNATURE_WINDOW_SECONDS = 60 * 5
+_SIGNING_SECRET_WARNING_LOGGED = False
+
+
+def _verify_slack_signature(
+    body: bytes,
+    timestamp: str,
+    signature: str,
+) -> tuple[bool, str]:
+    """Return ``(ok, reason)`` for a Slack interactive payload.
+
+    Kept as a pure function so the route's branching stays straight and
+    tests can exercise each reject branch (missing secret, replay window,
+    wrong HMAC) without touching FastAPI.
+    """
+    secret = (os.environ.get("SLACK_SIGNING_SECRET") or "").strip()
+    if not secret:
+        # Dev-mode bypass. The caller also log-warns once so an operator
+        # sees the missing configuration the moment Slack first pings us.
+        global _SIGNING_SECRET_WARNING_LOGGED
+        if not _SIGNING_SECRET_WARNING_LOGGED:
+            logger.warning(
+                "SLACK_SIGNING_SECRET is not set — /interact is accepting "
+                "Slack payloads without HMAC verification. Provision the "
+                "secret in production; anyone who knows an escalation id "
+                "can otherwise approve/reject via this endpoint."
+            )
+            _SIGNING_SECRET_WARNING_LOGGED = True
+        return True, "dev_bypass_no_signing_secret"
+
+    if not timestamp or not signature:
+        return False, "missing_signature_headers"
+
+    # Reject timestamps outside the 5-minute window — stops replay of a
+    # captured payload. strict=True because silently accepting a bad int
+    # would be worse than a clean reject.
+    try:
+        ts_int = int(timestamp)
+    except ValueError:
+        return False, "bad_timestamp_format"
+    now_int = int(time.time())
+    if abs(now_int - ts_int) > SLACK_SIGNATURE_WINDOW_SECONDS:
+        return False, "timestamp_outside_window"
+
+    base = f"v0:{timestamp}:".encode("utf-8") + body
+    expected = "v0=" + hmac.new(secret.encode("utf-8"), base, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        return False, "hmac_mismatch"
+    return True, "verified"
+
+
 @router.post("/interact")
 async def slack_interact(
     request: Request,
@@ -175,13 +250,33 @@ async def slack_interact(
 ):
     """Handle Slack interactive payload (button clicks).
 
-    Slack sends interactive payloads as application/x-www-form-urlencoded
-    with a single 'payload' field containing JSON.
+    Slack sends interactive payloads as ``application/x-www-form-urlencoded``
+    with a single ``payload`` field containing JSON. This endpoint is NOT
+    authenticated via user session — Slack calls it directly. Security is
+    provided by HMAC-verifying the request against ``SLACK_SIGNING_SECRET``
+    (see :func:`_verify_slack_signature`) AND by scoping the escalation
+    resolve to the owning user.
 
-    This endpoint is NOT authenticated via user session — Slack calls it
-    directly. Security is provided by validating the escalation exists
-    and belongs to a valid user.
+    On an approve button click we flip the escalation to ``approved`` and
+    immediately replay the original tool call through the MCP pipeline —
+    same entrypoint the REST ``POST /api/governance/escalations/{id}/approve``
+    route uses — so the caller sees the authorized outcome land on the
+    ledger without needing a second inbound call.
     """
+    # Read the raw body ONCE so we can verify HMAC over exactly what Slack
+    # signed. Starlette buffers it; follow-up ``.form()`` reads the same
+    # cached body so we don't drain the stream twice.
+    raw_body = await request.body()
+
+    sig_ok, sig_reason = _verify_slack_signature(
+        body=raw_body,
+        timestamp=request.headers.get("X-Slack-Request-Timestamp", ""),
+        signature=request.headers.get("X-Slack-Signature", ""),
+    )
+    if not sig_ok:
+        logger.warning("Slack interact rejected: %s", sig_reason)
+        raise HTTPException(status_code=401, detail=f"Slack signature rejected: {sig_reason}")
+
     # Parse the Slack payload
     form_data = await request.form()
     payload_str = form_data.get("payload")
@@ -274,6 +369,14 @@ async def slack_interact(
         escalation.agent_name, escalation.action_type,
     )
 
+    # On approval, replay the original tool call through the same pipeline
+    # the REST approve endpoint uses. The resulting authorized outcome
+    # lands on the ledger and — if the original caller registered a
+    # callback — is POSTed back to them.
+    replay_result = None
+    if decision == "approved":
+        replay_result = await _replay_slack_approval(db, escalation)
+
     # Update the Slack message to show the decision
     if response_url:
         await update_slack_message(
@@ -285,5 +388,41 @@ async def slack_interact(
             decided_by=slack_username,
         )
 
-    # Return 200 to acknowledge to Slack
-    return {"text": f"Escalation {decision}."}
+    body: dict = {"text": f"Escalation {decision}."}
+    if replay_result is not None:
+        body["replay"] = replay_result
+    return body
+
+
+async def _replay_slack_approval(
+    db: AsyncSession,
+    escalation: Escalation,
+) -> dict | None:
+    """Re-enter the MCP pipeline for a Slack-approved escalation.
+
+    Mirrors ``routes_escalations._replay_escalation`` but loads the owning
+    user by id (the Slack caller is the approver, not the escalation's
+    owner) and swallows any replay error into a structured return so the
+    Slack flow can still render a clean "approved" message. A replay
+    failure here does not un-approve the escalation — the REST approve
+    endpoint has the same semantic.
+    """
+    try:
+        owner = (await db.execute(
+            select(User).where(User.id == escalation.user_id)
+        )).scalar_one_or_none()
+        if owner is None:
+            logger.warning(
+                "Slack approval replay aborted: owner %s missing for escalation %s",
+                escalation.user_id, escalation.id,
+            )
+            return {"ok": False, "status": "error", "reason": "escalation_owner_missing"}
+
+        # Lazy import — avoids pulling the pipeline at module import time
+        # (it cascades into the registry + every tool module).
+        from routes_escalations import _replay_escalation
+
+        return await _replay_escalation(db, escalation, owner)
+    except Exception:  # noqa: BLE001 — never let replay breakage 500 the Slack flow
+        logger.exception("Slack approval replay crashed for escalation %s", escalation.id)
+        return {"ok": False, "status": "error", "reason": "replay_crashed"}

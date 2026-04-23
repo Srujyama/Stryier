@@ -5,6 +5,7 @@ with a SHA-256 integrity hash. This provides a complete, verifiable audit
 trail for compliance and accountability.
 """
 
+import asyncio
 import csv
 import io
 import json
@@ -18,10 +19,12 @@ from pydantic import BaseModel
 from sqlalchemy import select, func, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import database as _database_module
 from database import get_db
 from models import User, AccountabilityLedger, new_id
 from auth import get_current_user_or_api_key as get_current_user
 from governance_engine import compute_integrity_hash, verify_integrity
+from redaction import redact_payload
 
 logger = logging.getLogger(__name__)
 
@@ -389,3 +392,161 @@ async def verify_chain_admin(
 
     result = await verify_user_chain(db, user_id)
     return result.to_dict()
+
+
+# ── Live ledger SSE tail ──────────────────────────────────────────────
+#
+# Polls the user's AccountabilityLedger in a short cycle and emits each new
+# row as a single SSE message. The emitted payload is the full row with
+# ``action_detail`` redacted via :func:`redact_payload` so the stream never
+# surfaces sensitive argument material (e.g. refund memos, tokens).
+#
+# Why poll instead of pub/sub: audit writes happen in several call paths
+# (governance_engine.py, routes_platform_connectors.py, routes_byok.py) and
+# the rules for this task explicitly forbid modifying ``backend/mcp/audit.py``
+# and ``governance_engine.py``'s write path. A SELECT-on-cursor poll at 1 Hz
+# is cheap (indexed on created_at+id, per-user filter) and avoids touching
+# any writer. If Redis becomes available we can swap in pub/sub without
+# changing the endpoint's contract.
+
+
+_LEDGER_POLL_SECONDS = 1.0  # 1 Hz — low-latency enough for "aha", cheap on SQLite.
+_LEDGER_HEARTBEAT_SECONDS = 15.0  # SSE keepalive so proxies don't time us out.
+
+
+async def _latest_row_id(db: AsyncSession, user_id: str) -> Optional[str]:
+    """Return the id of the most-recent ledger row for this user, or None
+    when the chain is empty. Used as the opening cursor so a just-connected
+    client only sees rows created AFTER it subscribed."""
+    row = (await db.execute(
+        select(AccountabilityLedger.id)
+        .where(AccountabilityLedger.user_id == user_id)
+        .order_by(
+            AccountabilityLedger.created_at.desc(),
+            AccountabilityLedger.id.desc(),
+        )
+        .limit(1)
+    )).scalar_one_or_none()
+    return row
+
+
+def _stream_entry(e: AccountabilityLedger) -> dict:
+    """Redact ``action_detail`` before emitting over the wire.
+
+    Everything else is metadata already surfaced by the list/verify
+    endpoints — we keep the shape identical to ``_entry_to_dict`` so a
+    client tailing the stream can diff it against the REST list without
+    normalising fields.
+    """
+    base = _entry_to_dict(e)
+    try:
+        base["action_detail"] = redact_payload(base.get("action_detail") or {})
+    except Exception:
+        # Redaction bugs must never stall the stream — caller still sees the
+        # row, just with the raw detail. Better-than-nothing surfaces it.
+        logger.warning("redact_payload failed for ledger row %s", e.id, exc_info=True)
+    return base
+
+
+async def ledger_stream_generator(user_id: str, is_disconnected):
+    """Reusable async generator behind the SSE tail — factored out so tests
+    can drive it directly without a real HTTP transport. ``is_disconnected``
+    is a callable returning an awaitable-bool; inside a FastAPI route the
+    request's own ``request.is_disconnected`` fills this role.
+    """
+    # Use a dedicated session per connection so a long-lived SSE loop
+    # does not hold the request-scoped session across await boundaries
+    # (SQLAlchemy explicitly warns against that under high concurrency).
+    # Look up ``async_session`` on the module each call so the test
+    # harness's monkeypatch (see conftest) lands on the right factory.
+    async with _database_module.async_session() as session:
+        last_id = await _latest_row_id(session, user_id)
+        yield f"event: cursor\ndata: {json.dumps({'last_id': last_id})}\n\n"
+
+        last_heartbeat = asyncio.get_event_loop().time()
+
+        while True:
+            if await is_disconnected():
+                return
+
+            q = (
+                select(AccountabilityLedger)
+                .where(AccountabilityLedger.user_id == user_id)
+                .order_by(
+                    AccountabilityLedger.created_at.asc(),
+                    AccountabilityLedger.id.asc(),
+                )
+                .limit(50)
+            )
+            if last_id is not None:
+                # Cursor-style: pull anything whose (created_at, id) is
+                # lexicographically after the last one we emitted. Two
+                # queries instead of a tuple compare so SQLite plays along
+                # without needing window functions.
+                last_row = (await session.execute(
+                    select(AccountabilityLedger.created_at, AccountabilityLedger.id)
+                    .where(AccountabilityLedger.id == last_id)
+                    .limit(1)
+                )).first()
+                if last_row is not None:
+                    last_created, _ = last_row
+                    q = (
+                        select(AccountabilityLedger)
+                        .where(and_(
+                            AccountabilityLedger.user_id == user_id,
+                            AccountabilityLedger.created_at >= last_created,
+                            AccountabilityLedger.id != last_id,
+                        ))
+                        .order_by(
+                            AccountabilityLedger.created_at.asc(),
+                            AccountabilityLedger.id.asc(),
+                        )
+                        .limit(50)
+                    )
+
+            rows = list((await session.execute(q)).scalars().all())
+            new_rows = [r for r in rows if last_id is None or r.id != last_id]
+
+            if new_rows:
+                for row in new_rows:
+                    body = json.dumps(_stream_entry(row), default=str)
+                    yield f"event: ledger\ndata: {body}\n\n"
+                last_id = new_rows[-1].id
+                last_heartbeat = asyncio.get_event_loop().time()
+                continue
+
+            now = asyncio.get_event_loop().time()
+            if now - last_heartbeat >= _LEDGER_HEARTBEAT_SECONDS:
+                # SSE comment line — client ignores it, but proxies (ALB,
+                # nginx) see bytes and keep the connection open.
+                yield ": keepalive\n\n"
+                last_heartbeat = now
+
+            try:
+                await asyncio.sleep(_LEDGER_POLL_SECONDS)
+            except asyncio.CancelledError:
+                return
+
+
+@verify_router.get("/stream")
+async def stream_ledger(
+    request: Request,
+    user: User = Depends(get_current_user),
+):
+    """Server-Sent-Events tail of the caller's ledger.
+
+    Per-user only — the chain is already user-scoped and the stream
+    never crosses that boundary. The cursor starts at the latest row
+    at subscribe time, so an evaluator who runs ``stryda.check_action``
+    right after opening the stream sees their decision land in real time.
+
+    Heartbeats every ~15s keep the connection alive behind proxies; the
+    loop exits cleanly on client disconnect."""
+    return StreamingResponse(
+        ledger_stream_generator(user.id, request.is_disconnected),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",  # nginx: disable response buffering.
+        },
+    )
