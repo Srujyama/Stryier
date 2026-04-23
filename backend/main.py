@@ -74,10 +74,7 @@ from routes_platform_connectors import router as platform_connectors_router
 from routes_slack import router as slack_router
 from routes_byok import router as byok_router
 from routes_evidence import router as evidence_router
-from routes_discovery import router as discovery_router
-from routes_semantic_search import router as semantic_search_router
 from routes_policy_packs import router as policy_packs_router
-from routes_data_lake import router as data_lake_router
 from routes_integrations import router as integrations_router
 from mcp_server import router as mcp_router
 from routes_mcp_clients import (
@@ -384,10 +381,7 @@ app.include_router(gov_billing_router)
 app.include_router(agency_router)
 app.include_router(byok_router)
 app.include_router(evidence_router)
-app.include_router(discovery_router)
-app.include_router(semantic_search_router)
 app.include_router(anomaly_router)
-app.include_router(data_lake_router)
 app.include_router(policy_packs_router)
 app.include_router(integrations_router)
 app.include_router(mcp_router)
