@@ -87,10 +87,9 @@ SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 UPSTASH_REDIS_URL = os.getenv("UPSTASH_REDIS_URL", "")
 UPSTASH_REDIS_TOKEN = os.getenv("UPSTASH_REDIS_TOKEN", "")
 
-# Pinecone (vector DB for semantic memory search)
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY", "")
-PINECONE_INDEX = os.getenv("PINECONE_INDEX", "stryda-memory")
-PINECONE_ENVIRONMENT = os.getenv("PINECONE_ENVIRONMENT", "")
+# Pinecone vector-DB config removed 2026-04-22 — vector_service.py was the
+# only reader (semantic memory search, a pre-pivot feature). See
+# VISION_AUDIT.md Tier 2. Env vars on the deployment can be unset safely.
 
 # PostHog (analytics)
 POSTHOG_API_KEY = os.getenv("POSTHOG_API_KEY", "")
