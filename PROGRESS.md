@@ -81,6 +81,32 @@ Updated scorecard state after iter 10:
 |---|--------------------------------------------|-----|-----|
 | 2 | "Why this specifically" 3-column table     | 🟥  | 🟩  |
 
-Scorecard: **4 green / 4 yellow / 2 red.** Need 3 more greens for stop
-condition (7/10). Next priority per loop spec: scorecard #4 (/security
-one-page for a buyer's security team), then #6 (visual policy builder).
+- iter 11-14 — **scorecard #4 SHIPPED.** New `/security` one-page Astro
+  page at `marketing/src/pages/security.astro`, content in
+  `marketing/src/content/security.ts`. Six sections: Data we store (2
+  halves: stored / not stored), Encryption (Fernet / Ed25519 / HMAC /
+  Argon2id), Compliance posture (SOC 2 / EU AI Act / ISO 42001 / NIST
+  AI RMF / GDPR — each with explicit SHIPPED vs IN-FLIGHT columns),
+  Retention table (Starter 30d / Governance 1y / Compliance 3y),
+  Operational security (least-privilege, logging, rate limits, SSRF,
+  pen test, incident response), Contacts. Every claim cites a backend
+  file. Explicitly honest about SOC 2: we ship "SOC 2-aligned audit
+  export artifacts," we do NOT claim the certification. Nav link added.
+  14 pages built (was 13); typecheck errors still 15 (all pre-existing
+  in docs/api.astro, zero in new files).
+
+Updated scorecard state after iter 14:
+
+| # | Item                                       | Was | Now |
+|---|--------------------------------------------|-----|-----|
+| 4 | Compliance one-pager for security team     | 🟥  | 🟩  |
+
+Scorecard: **5 green / 4 yellow / 1 red.** Need 2 more greens for stop
+condition (7/10). Remaining red: #6 (visual policy builder) — heaviest
+lift left. Remaining yellow: #1 (time-to-first-decision), #5 (Run
+Explorer timeline), #8 (Slack E2E), #10 (pricing→first-call clicks).
+
+Next priority: turn one yellow green. #8 (Slack end-to-end) needs
+env-credentials I can't set in an unattended loop, so deprioritize.
+#5 (Run Explorer timeline filtering) is the cleanest remaining win —
+augmenting an existing page, not a new feature.

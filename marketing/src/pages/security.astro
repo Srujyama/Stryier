@@ -1,0 +1,435 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import SectionHead from '../components/ui/SectionHead.astro';
+import {
+  securityMeta,
+  securityHero,
+  dataWeStore,
+  encryption,
+  posture,
+  retention,
+  opSec,
+  contacts,
+} from '../content/security';
+
+/**
+ * Security & compliance one-pager. Every claim cites a file in backend/.
+ * Zero-JS; printable on a single long page so a security engineer can
+ * forward it to their team or save it as PDF.
+ *
+ * Content lives in marketing/src/content/security.ts so copy changes
+ * don't require touching this layout.
+ */
+---
+
+<Base
+  title={securityMeta.title}
+  description={securityMeta.description}
+  canonical="/security"
+>
+  <PageHero
+    tag={securityHero.tag}
+    headline={securityHero.headline}
+    headlineAccent={securityHero.headlineAccent}
+    sub={securityHero.sub}
+  />
+
+  <!-- ── What we store (and don't) ─────────────────────────────── -->
+  <section class="sp sec surface-card" aria-labelledby="sp-data-h">
+    <div class="container">
+      <SectionHead
+        eyebrow={dataWeStore.eyebrow}
+        title={dataWeStore.title}
+        sub={dataWeStore.sub}
+      />
+
+      <div class="sp-two">
+        <div class="sp-half">
+          <div class="sp-half-head sp-half-head-ok">We do store</div>
+          <ul class="sp-ilist">
+            {dataWeStore.stored.map((i) => (
+              <li class="sp-item">
+                <div class="sp-item-t">{i.t}</div>
+                <p class="sp-item-d">{i.d}</p>
+                <code class="sp-item-cite">{i.cite}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div class="sp-half">
+          <div class="sp-half-head sp-half-head-rose">We don't store</div>
+          <ul class="sp-ilist">
+            {dataWeStore.notStored.map((i) => (
+              <li class="sp-item">
+                <div class="sp-item-t">{i.t}</div>
+                <p class="sp-item-d">{i.d}</p>
+                <code class="sp-item-cite">{i.cite}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Encryption + key management ───────────────────────────── -->
+  <section class="sp sec surface-sunken" aria-labelledby="sp-enc-h">
+    <div class="container">
+      <SectionHead
+        eyebrow={encryption.eyebrow}
+        title={encryption.title}
+        sub={encryption.sub}
+      />
+
+      <div class="sp-grid">
+        {encryption.items.map((i) => (
+          <article class="sp-card">
+            <h3 class="sp-card-t">{i.t}</h3>
+            <p class="sp-card-d">{i.d}</p>
+            <code class="sp-card-cite">{i.cite}</code>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Compliance posture ────────────────────────────────────── -->
+  <section class="sp sec surface-card" aria-labelledby="sp-post-h">
+    <div class="container">
+      <SectionHead
+        eyebrow={posture.eyebrow}
+        title={posture.title}
+        sub={posture.sub}
+      />
+
+      <div class="sp-framework-list">
+        {posture.items.map((f) => (
+          <article class="sp-framework">
+            <div class="sp-framework-top">
+              <h3 class="sp-framework-t">{f.framework}</h3>
+              <span class="sp-framework-status">{f.status}</span>
+            </div>
+            <div class="sp-framework-body">
+              <div class="sp-framework-col">
+                <div class="sp-framework-col-h sp-framework-col-h-ok">Shipped</div>
+                <p class="sp-framework-col-d">{f.shipped}</p>
+              </div>
+              <div class="sp-framework-col">
+                <div class="sp-framework-col-h sp-framework-col-h-amber">In-flight</div>
+                <p class="sp-framework-col-d">{f.inFlight}</p>
+              </div>
+            </div>
+            <code class="sp-framework-cite">{f.cite}</code>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Retention ────────────────────────────────────────────── -->
+  <section class="sp sec surface-sunken" aria-labelledby="sp-ret-h">
+    <div class="container">
+      <SectionHead
+        eyebrow={retention.eyebrow}
+        title={retention.title}
+        sub={retention.sub}
+      />
+
+      <div class="sp-ret-wrap">
+        <div class="sp-ret-head-row">
+          <div class="sp-ret-head sp-ret-head-what">Data category</div>
+          <div class="sp-ret-head">Starter</div>
+          <div class="sp-ret-head">Governance</div>
+          <div class="sp-ret-head">Compliance</div>
+        </div>
+        {retention.rows.map((r) => (
+          <div class="sp-ret-row">
+            <div class="sp-ret-cell sp-ret-cell-what">
+              <div class="sp-ret-what-t">{r.what}</div>
+              {r.note && <div class="sp-ret-what-n">{r.note}</div>}
+            </div>
+            <div class="sp-ret-cell sp-ret-cell-v">{r.starter}</div>
+            <div class="sp-ret-cell sp-ret-cell-v">{r.governance}</div>
+            <div class="sp-ret-cell sp-ret-cell-v">{r.compliance}</div>
+          </div>
+        ))}
+      </div>
+
+      <div class="sp-ret-notes">
+        {retention.notes.map((n) => (
+          <article class="sp-note">
+            <h4 class="sp-note-t">{n.t}</h4>
+            <p class="sp-note-d">{n.d}</p>
+            <code class="sp-note-cite">{n.cite}</code>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Operational security ─────────────────────────────────── -->
+  <section class="sp sec surface-card" aria-labelledby="sp-ops-h">
+    <div class="container">
+      <SectionHead
+        eyebrow={opSec.eyebrow}
+        title={opSec.title}
+        sub={opSec.sub}
+      />
+
+      <div class="sp-grid">
+        {opSec.items.map((i) => (
+          <article class="sp-card">
+            <h3 class="sp-card-t">{i.t}</h3>
+            <p class="sp-card-d">{i.d}</p>
+            <code class="sp-card-cite">{i.cite}</code>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Contacts ─────────────────────────────────────────────── -->
+  <section class="sp sec surface-sunken" aria-labelledby="sp-c-h">
+    <div class="container">
+      <SectionHead
+        eyebrow={contacts.eyebrow}
+        title={contacts.title}
+        sub={contacts.sub}
+      />
+
+      <div class="sp-contacts">
+        {contacts.rows.map((row) => (
+          <article class="sp-contact">
+            <div class="sp-contact-label">{row.label}</div>
+            <a class="sp-contact-value" href={`mailto:${row.value}`}>{row.value}</a>
+            <p class="sp-contact-note">{row.note}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .sp { border-block: 1px solid var(--lp-border-soft); }
+
+  /* Two-column stored / not-stored list */
+  .sp-two {
+    display: grid; gap: 16px;
+    grid-template-columns: 1fr;
+    margin-top: 2rem;
+  }
+  @media (min-width: 880px) { .sp-two { grid-template-columns: 1fr 1fr; } }
+  .sp-half {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 16px;
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+  }
+  .sp-half-head {
+    font-family: var(--lp-font-mono); font-size: 11px;
+    letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600;
+    padding: 4px 10px; border-radius: 4px; align-self: flex-start;
+  }
+  .sp-half-head-ok { background: var(--lp-ok-soft); color: var(--lp-ok); border: 1px solid var(--lp-ok-border); }
+  .sp-half-head-rose { background: var(--lp-rose-soft); color: var(--lp-rose); border: 1px solid var(--lp-rose-border); }
+
+  .sp-ilist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .sp-item {
+    padding: 10px 12px;
+    border-left: 2px solid var(--lp-border-soft);
+    background: var(--lp-card-bg-soft);
+    border-radius: 6px;
+  }
+  .sp-item-t {
+    font-family: var(--lp-font-sans); font-size: 13.5px; font-weight: 600;
+    color: var(--lp-heading); margin-bottom: 4px;
+  }
+  .sp-item-d {
+    font-size: 12.5px; line-height: 1.55;
+    color: var(--lp-text); margin: 0 0 6px;
+  }
+  .sp-item-cite {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); word-break: break-all;
+  }
+
+  /* Card grid (encryption + opSec) */
+  .sp-grid {
+    display: grid; gap: 14px; grid-template-columns: 1fr;
+    margin-top: 2rem;
+  }
+  @media (min-width: 720px) { .sp-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1080px) { .sp-grid { grid-template-columns: repeat(3, 1fr); } }
+
+  .sp-card {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .sp-card-t {
+    font-family: var(--lp-font-serif); font-size: 17px; font-weight: 400;
+    margin: 0; color: var(--lp-heading);
+  }
+  .sp-card-d {
+    font-size: 12.5px; line-height: 1.55; color: var(--lp-text); margin: 0;
+  }
+  .sp-card-cite {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); word-break: break-all;
+    margin-top: auto;
+  }
+
+  /* Framework posture */
+  .sp-framework-list {
+    display: flex; flex-direction: column; gap: 14px;
+    margin-top: 2rem;
+  }
+  .sp-framework {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 16px 18px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .sp-framework-top {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .sp-framework-t {
+    font-family: var(--lp-font-serif); font-size: 18px; font-weight: 400;
+    margin: 0; color: var(--lp-heading);
+  }
+  .sp-framework-status {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--lp-accent); font-weight: 600;
+  }
+  .sp-framework-body {
+    display: grid; grid-template-columns: 1fr; gap: 10px;
+  }
+  @media (min-width: 880px) { .sp-framework-body { grid-template-columns: 1fr 1fr; } }
+  .sp-framework-col {
+    padding: 8px 12px;
+    border-left: 2px solid var(--lp-border-soft);
+  }
+  .sp-framework-col-h {
+    font-family: var(--lp-font-mono); font-size: 10px;
+    letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .sp-framework-col-h-ok { color: var(--lp-ok); }
+  .sp-framework-col-h-amber { color: var(--lp-amber); }
+  .sp-framework-col-d {
+    font-size: 12.5px; line-height: 1.55; color: var(--lp-text); margin: 0;
+  }
+  .sp-framework-cite {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); word-break: break-all;
+  }
+
+  /* Retention table */
+  .sp-ret-wrap {
+    margin-top: 2rem;
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 12px;
+  }
+  .sp-ret-head-row {
+    display: none;
+  }
+  @media (min-width: 880px) {
+    .sp-ret-head-row {
+      display: grid;
+      grid-template-columns: 2.2fr 1fr 1fr 1fr;
+      gap: 12px;
+      padding: 0 8px 8px;
+      border-bottom: 1px solid var(--lp-border-soft);
+      margin-bottom: 10px;
+    }
+  }
+  .sp-ret-head {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600;
+    color: var(--lp-subtle);
+  }
+
+  .sp-ret-row {
+    display: grid; grid-template-columns: 1fr; gap: 6px;
+    padding: 12px 8px;
+    border-bottom: 1px dashed var(--lp-border-soft);
+  }
+  .sp-ret-row:last-child { border-bottom: none; }
+  @media (min-width: 880px) {
+    .sp-ret-row { grid-template-columns: 2.2fr 1fr 1fr 1fr; align-items: start; gap: 12px; }
+  }
+  .sp-ret-cell-what .sp-ret-what-t {
+    font-family: var(--lp-font-sans); font-size: 13px; font-weight: 600;
+    color: var(--lp-heading); margin-bottom: 2px;
+  }
+  .sp-ret-cell-what .sp-ret-what-n {
+    font-size: 11.5px; line-height: 1.5; color: var(--lp-faint);
+  }
+  .sp-ret-cell-v {
+    font-family: var(--lp-font-mono); font-size: 12px;
+    color: var(--lp-text); align-self: center;
+  }
+
+  .sp-ret-notes {
+    display: grid; grid-template-columns: 1fr; gap: 14px;
+    margin-top: 18px;
+  }
+  @media (min-width: 880px) { .sp-ret-notes { grid-template-columns: 1fr 1fr; } }
+  .sp-note {
+    padding: 12px 14px;
+    background: var(--lp-card-bg-soft);
+    border-left: 2px solid var(--lp-border);
+    border-radius: 6px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .sp-note-t {
+    font-family: var(--lp-font-sans); font-size: 13px; font-weight: 600;
+    color: var(--lp-heading); margin: 0;
+  }
+  .sp-note-d {
+    font-size: 12.5px; line-height: 1.55; color: var(--lp-text); margin: 0;
+  }
+  .sp-note-cite {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    color: var(--lp-subtle); word-break: break-all;
+  }
+
+  /* Contacts */
+  .sp-contacts {
+    margin-top: 2rem;
+    display: grid; grid-template-columns: 1fr; gap: 14px;
+  }
+  @media (min-width: 720px) { .sp-contacts { grid-template-columns: repeat(3, 1fr); } }
+  .sp-contact {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .sp-contact-label {
+    font-family: var(--lp-font-mono); font-size: 10.5px;
+    letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600;
+    color: var(--lp-subtle);
+  }
+  .sp-contact-value {
+    font-family: var(--lp-font-mono); font-size: 14px;
+    color: var(--lp-accent); text-decoration: none; font-weight: 600;
+    word-break: break-all;
+  }
+  .sp-contact-value:hover { text-decoration: underline; }
+  .sp-contact-note {
+    font-size: 11.5px; line-height: 1.5; color: var(--lp-faint); margin: 0;
+  }
+</style>
