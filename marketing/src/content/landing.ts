@@ -838,10 +838,10 @@ export const founderScenarios = {
  * preview.
  */
 export const liveDemo = {
-  eyebrow: 'See it work',
+  eyebrow: 'See it work — no signup',
   title: 'Try a real stryda.check_action decision.',
   sub:
-    'Pick an MCP tools/call on the left. Stryda runs the JSON-RPC request through the pipeline — validate, policy, budget, audit — and returns the exact response your agent would receive in production, including the Ed25519 attestation. Nothing is stubbed; the rules below are the actual starter policy bundle every new account is seeded with.',
+    'Type an amount or click a scenario. The refund tiers POST to our public demo endpoint — the same backend/mcp/pipeline.py::run production uses — and return a real Ed25519 attestation JWT you can verify against /api/.well-known/jwks.json. The policy bundle below is exactly what every new account is seeded with.',
   policyBundle: [
     { rule: 'payments.refund ≤ $500', effect: 'allow' },
     { rule: '$500 < payments.refund ≤ $5,000', effect: 'escalate (approver)' },
