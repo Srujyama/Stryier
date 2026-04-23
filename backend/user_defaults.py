@@ -1,49 +1,55 @@
-"""Seed the minimum per-user defaults MISSION.md promises.
+"""Seed the minimum per-user defaults MISSION.md promises — EXACTLY ONCE.
 
-**Rule (from CLAUDE.md and user_feedback_no_fake_data memory):** a fresh
-account must render as fresh. Seeding "example" policies / "example"
-scopes / draft placeholder rows violates that rule — users read
-un-configured rows on their Policies and Scopes page as authoritative
-governance and get confused.
+**Rule (from CLAUDE.md and the no-fake-data memory):** a fresh account
+must render as fresh. Seeding "example" policies / "example" scopes /
+draft placeholder rows violates that rule. But the marketing live-demo
+references three refund tiers that need backing rows, so we do seed
+ONCE — on the user's very first signup — and never again.
 
-What we *do* seed (and why each is load-bearing):
+Why "exactly once" matters
+---------------------------
+Earlier revisions of this file used row count as a proxy for "never
+seeded":
 
-1. **One default scope — "Default access".** The governance engine denies
-   every tool call if the user has no scope at all (see
-   ``governance_engine.evaluate_action``: "No scope at all → deny by
-   default"). This scope is the permission envelope that lets
-   ``payments.refund`` reach the policy engine where the tiered decisions
-   below actually run. Without it, every ``stryda.check_action`` returns
-   ``deny`` and the marketing live-demo is broken.
+    if no_policies_exist: seed
 
-2. **Two ``payments.refund`` policies** backing the marketing live-demo
-   (≤$500 allow / $500–$5000 escalate / >$5000 deny). The three tiers
-   appear verbatim on the marketing homepage (see
-   ``marketing/src/content/landing.ts::liveDemo.policyBundle``); if they
-   weren't seeded, a new user's first ``stryda.check_action`` would see
-   no policy match. This is the "clearly-framed demo sandbox" exception
-   to the fake-data rule — edit or disable freely.
+This is broken because **deletion also produces zero rows**. A user
+who deletes the seeded policies, then visits /policies, hits a re-seed
+on the list endpoint and the rows come back. From the user's
+perspective the seeded rows are immortal — "I deleted this twice, it
+keeps coming back, what is this."
 
-3. **Two MCP tool grants** (``stryda.check_action`` + ``stryda.record_outcome``).
-   Missing rows default to ``allow`` but explicit rows are what makes the
-   MCP coverage UI render correctly.
+The fix is a dedicated ``User.defaults_seeded_at`` timestamp. Once
+stamped, seeded rows stay deleted. No row count, no proxy.
 
-What we DO NOT seed anymore (removed 2026-04-23, VISION_AUDIT post-deploy):
+Call-site contract
+------------------
+``ensure_user_defaults`` should ONLY be called from the user-creation
+path (``backend/auth.py::get_or_create_user`` when a new User row is
+inserted). Do NOT call it from a GET endpoint "just in case" — that
+pattern is what produced the resurrection bug. If you think a legacy
+user needs backfilling, do it in an Alembic migration, not at request
+time.
 
-* A second "Read-only" scope — that was example filler.
-* Three "draft" policies (Per-run cost cap, Redact PII, Approval for
-  external sends). They rendered as 5-paused on the Policies page
-  alongside the 2 active refund policies and made users think their
-  governance was misconfigured.
+What we seed (exactly once, at signup)
+---------------------------------------
+1. One default scope "Default access" — required load-bearing: the
+   governance engine denies every tool call if the user has no scope.
+2. Two ``payments.refund`` policies — back the marketing live-demo
+   tiers (≤$500 allow / $500–$5000 escalate / >$5000 deny). Edit or
+   delete freely; we never re-seed them.
+3. Two MCP tool grants (``stryda.check_action`` + ``stryda.record_outcome``).
 
-Invariant: ``ensure_user_defaults`` is idempotent — only inserts rows
-the user doesn't already have. If the user deleted the seeded default
-scope or policies, we respect that and don't re-seed.
+What we DO NOT seed
+-------------------
+* A second "Read-only" scope (pure filler, removed 2026-04-23).
+* "Draft" PII / approval / cost-cap policies (pure filler, removed).
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,14 +58,6 @@ from models import AuthorizationScope, GovernancePolicy, User, UserToolGrant, ne
 
 logger = logging.getLogger(__name__)
 
-
-# ── Default scope (required — see module docstring) ────────────────────────
-# The governance engine denies everything if the user has no scope. This one
-# scope opens the door for ``payments.refund`` to evaluate against the
-# policies below. Rules are specific-before-wildcard — ``find_matching_rule``
-# returns the first match, so the specific ``payments.refund: auto_approve``
-# must land before the ``*_write: require_approval`` wildcard or the tiered
-# refund policies would never run.
 
 DEFAULT_SCOPE = {
     "name": "Default access",
@@ -72,8 +70,8 @@ DEFAULT_SCOPE = {
     "is_default": True,
     "rules": [
         # Specific-before-wildcard: refund must match here first so the
-        # tiered refund policies (see STARTER_REFUND_POLICIES below) get
-        # a chance to evaluate instead of falling into ``*_write``.
+        # tiered refund policies get a chance to evaluate instead of
+        # falling into ``*_write``.
         {"action_type": "payments.refund", "permission": "auto_approve"},
         {"action_type": "*_read", "permission": "auto_approve"},
         {"action_type": "*_write", "permission": "require_approval"},
@@ -83,25 +81,9 @@ DEFAULT_SCOPE = {
 }
 
 
-# ── Starter refund bundle (active, enforcing) ──────────────────────────────
-# Two policies that together carve ``payments.refund`` into three tiers:
-#
-#   ≤ $500          → no policy fires, scope auto-approves     → allow
-#   $500 – $5000    → "Refund requires approval" escalates     → escalate
-#   > $5000         → "Refund hard cap" blocks                 → deny
-#
-# The deny policy is marked ``critical`` severity so the (severity DESC)
-# ordering in :func:`governance_engine.evaluate_policies` runs it before the
-# escalate policy. Without that ordering two overlapping policies racing at
-# $6000 could produce either outcome on different evaluations.
-#
-# Both policies filter by ``config.action_patterns`` so they fire ONLY for
-# ``payments.refund`` and leave the rest of the user's traffic alone.
-#
 # These policies back the live demo on stryda.ai — editing the tiers here
 # without updating ``marketing/src/content/landing.ts::liveDemo.policyBundle``
 # breaks the marketing-to-product alignment (see MISSION.md).
-
 STARTER_REFUND_POLICIES = [
     {
         "name": "Refund hard cap",
@@ -140,11 +122,6 @@ STARTER_REFUND_POLICIES = [
 ]
 
 
-# ── Default per-user tool grants ────────────────────────────────────────────
-# Missing rows in ``UserToolGrant`` default to ``allow`` — but explicit rows
-# make the Coverage / Tool-grants UI render the tool catalog on a fresh
-# account instead of showing an empty list with "nothing granted yet".
-
 DEFAULT_TOOL_GRANTS = [
     {"tool_name": "stryda.check_action", "mode": "allow"},
     {"tool_name": "stryda.record_outcome", "mode": "allow"},
@@ -152,19 +129,34 @@ DEFAULT_TOOL_GRANTS = [
 
 
 async def ensure_user_defaults(db: AsyncSession, user: User) -> None:
-    """Idempotently seed the minimum defaults for ``user``.
+    """Seed the minimum defaults for ``user`` — at most once, ever.
+
+    Gated on ``user.defaults_seeded_at``. If the timestamp is set, this
+    function is a no-op no matter how many rows the user has deleted.
+    This is the invariant that stops "deleted policies coming back."
+
+    Call-site rule: ONLY from the user-creation path. Do not call from a
+    GET endpoint; "zero rows" is not a signal for "never seeded."
 
     Silent on failure so a seeding hiccup never blocks the authenticated
     request that triggered it. All errors go to the logger so regressions
     are visible in CloudWatch.
     """
+    # Idempotence gate. If we've seeded this user before, bail — even if
+    # their scopes/policies/tool-grants tables are empty.
+    if user.defaults_seeded_at is not None:
+        return
+
     try:
-        # Scope: only seed if the user has no scopes at all. If they deleted
-        # the default and added their own, we respect that.
-        existing_scopes = (await db.execute(
-            select(AuthorizationScope.id).where(AuthorizationScope.user_id == user.id).limit(1)
+        # Scope — load-bearing; governance_engine denies everything if
+        # there's no scope. Seed only if literally nothing exists (covers
+        # the rare race where a second worker got here first).
+        existing_scope = (await db.execute(
+            select(AuthorizationScope.id)
+            .where(AuthorizationScope.user_id == user.id)
+            .limit(1)
         )).first()
-        if existing_scopes is None:
+        if existing_scope is None:
             db.add(AuthorizationScope(
                 id=new_id(),
                 user_id=user.id,
@@ -174,13 +166,13 @@ async def ensure_user_defaults(db: AsyncSession, user: User) -> None:
                 rules=DEFAULT_SCOPE["rules"],
             ))
 
-        # Policies: only seed the refund bundle if the user has no policies
-        # at all. If they deleted the refund bundle or added their own, we
-        # respect that — no re-seed.
-        existing_policies = (await db.execute(
-            select(GovernancePolicy.id).where(GovernancePolicy.user_id == user.id).limit(1)
+        # Starter refund policies — see module docstring for what they back.
+        existing_policy = (await db.execute(
+            select(GovernancePolicy.id)
+            .where(GovernancePolicy.user_id == user.id)
+            .limit(1)
         )).first()
-        if existing_policies is None:
+        if existing_policy is None:
             for spec in STARTER_REFUND_POLICIES:
                 db.add(GovernancePolicy(
                     id=new_id(),
@@ -195,9 +187,9 @@ async def ensure_user_defaults(db: AsyncSession, user: User) -> None:
                     config=spec["config"],
                 ))
 
-        # Tool grants — insert rows the user doesn't already have. Per-tool
-        # check so a partial prior seed (e.g. added check_action but not
-        # record_outcome) gets completed on the next call.
+        # Tool grants — explicit rows make the MCP coverage UI render
+        # the tool catalog. Per-tool check so a partial prior seed gets
+        # completed the one time we run.
         existing_grant_names = set((await db.execute(
             select(UserToolGrant.tool_name).where(UserToolGrant.user_id == user.id)
         )).scalars().all())
@@ -212,9 +204,14 @@ async def ensure_user_defaults(db: AsyncSession, user: User) -> None:
                 granted_by="system:user_defaults",
             ))
 
+        # Stamp the seed timestamp on the user. This is what the check
+        # at the top of this function reads on every subsequent call.
+        user.defaults_seeded_at = datetime.now(timezone.utc)
+
         await db.commit()
     except Exception:
-        # Rollback so this half-complete insert doesn't poison the caller's
-        # transaction. Caller will reopen their own.
+        # Rollback so a half-complete insert doesn't poison the caller's
+        # transaction. We don't stamp the timestamp on failure, so a
+        # retry has a chance to succeed.
         await db.rollback()
         logger.warning("Failed to seed user defaults for %s", user.id, exc_info=True)

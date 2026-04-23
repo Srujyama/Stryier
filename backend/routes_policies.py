@@ -287,13 +287,12 @@ async def list_policies(
     db: AsyncSession = Depends(get_db),
 ):
     """List all governance policies for the current user."""
-    # Seed policy templates for pre-2026-04-20 users who have none yet.
-    try:
-        from user_defaults import ensure_user_defaults
-        await ensure_user_defaults(db, user)
-    except Exception:
-        logger.warning("ensure_user_defaults failed on /policies GET", exc_info=True)
-
+    # Do NOT call ensure_user_defaults here. A GET endpoint is not the
+    # place to seed — the "zero rows means never seeded" heuristic this
+    # used to run on was what caused seeded policies to resurrect every
+    # time a user deleted them (they'd reload the page, GET fired the
+    # re-seed, rows came back). Seeding is a one-time signup-path
+    # action; see backend/user_defaults.py and backend/auth.py.
     query = select(GovernancePolicy).where(GovernancePolicy.user_id == user.id)
     if status:
         query = query.where(GovernancePolicy.status == status)
