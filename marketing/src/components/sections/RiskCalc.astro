@@ -1,0 +1,25 @@
+---
+import { riskCalc } from '../../content/landing';
+import RiskCalcIsland from './RiskCalcIsland.tsx';
+---
+
+<section id="risk-calc" class="sec rc-sec" aria-labelledby="rc-h">
+  <div class="container">
+    <p class="h-tag rc-eyebrow">{riskCalc.eyebrow}</p>
+    <h2 id="rc-h" class="sec-h-display rc-h">{riskCalc.title}</h2>
+    <p class="rc-sub">{riskCalc.sub}</p>
+
+    <RiskCalcIsland client:visible />
+  </div>
+</section>
+
+<style>
+  .rc-sec { background: var(--lp-bg); }
+  .rc-eyebrow { text-align: center; }
+  .rc-h { text-align: center; }
+  .rc-sub {
+    max-width: 760px; margin: 0 auto;
+    text-align: center; color: var(--lp-subtle);
+    font-size: 15px; line-height: 1.6;
+  }
+</style>

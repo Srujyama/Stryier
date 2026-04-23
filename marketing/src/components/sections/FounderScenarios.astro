@@ -1,0 +1,118 @@
+---
+import { founderScenarios } from '../../content/landing';
+
+const iconMap: Record<string, string> = {
+  refund:
+    'M21 12a9 9 0 1 1-3.27-6.96M21 4v5h-5',
+  leak:
+    'M7 20h10M12 20v-6M5 4h14l-2 10H7L5 4Zm3 4h8',
+  ssrf:
+    'M12 2l10 6v8l-10 6-10-6V8l10-6zM12 12v8M4 8l8 4 8-4',
+};
+---
+
+<section class="sec surface-sunken fs-wrap" aria-labelledby="fs-h">
+  <div class="container">
+    <p class="h-tag fs-eyebrow">{founderScenarios.eyebrow}</p>
+    <h2 id="fs-h" class="sec-h-display fs-h">{founderScenarios.title}</h2>
+    <p class="fs-sub">{founderScenarios.sub}</p>
+
+    <div class="fs-grid">
+      {founderScenarios.stories.map((s) => (
+        <article class={`fs-card fs-card-${s.tone}`}>
+          <div class="fs-card-top">
+            <div class={`fs-icon fs-icon-${s.tone}`} aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d={iconMap[s.icon] ?? iconMap.refund} />
+              </svg>
+            </div>
+            <span class={`fs-pill fs-pill-${s.tone}`}>Failure pattern</span>
+          </div>
+
+          <h3 class="fs-card-h">{s.headline}</h3>
+          <p class="fs-card-d"><strong>What goes wrong.</strong> {s.pattern}</p>
+          <p class="fs-card-fix"><strong>How Stryda stops it.</strong> {s.fix}</p>
+          <code class="fs-card-code">{s.code}</code>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .fs-wrap { border-block: 1px solid var(--lp-border-soft); }
+  .fs-eyebrow { text-align: center; }
+  .fs-h { text-align: center; }
+  .fs-sub {
+    max-width: 680px; margin: 0 auto 28px;
+    text-align: center; color: var(--lp-subtle);
+    font-size: 15px; line-height: 1.6;
+  }
+
+  .fs-grid {
+    display: grid; gap: 16px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 820px) { .fs-grid { grid-template-columns: repeat(3, 1fr); } }
+
+  .fs-card {
+    background: var(--lp-card-bg);
+    border: 1px solid var(--lp-border);
+    border-radius: var(--lp-radius-lg);
+    padding: 20px 18px;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: transform var(--lp-dur) var(--lp-ease-soft),
+                box-shadow var(--lp-dur) var(--lp-ease-soft),
+                border-color var(--lp-dur) var(--lp-ease-soft);
+  }
+  .fs-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--lp-shadow-hover);
+    border-color: var(--lp-border-strong);
+  }
+  .fs-card-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 2px;
+  }
+  .fs-icon {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 8px;
+  }
+  .fs-icon-rose { background: var(--lp-rose-soft); color: var(--lp-rose); }
+  .fs-icon-amber { background: var(--lp-amber-soft); color: var(--lp-amber); }
+  .fs-icon-violet { background: var(--lp-violet-soft); color: var(--lp-violet); }
+
+  .fs-pill {
+    font-family: var(--lp-font-mono); font-size: 10px;
+    text-transform: uppercase; letter-spacing: 0.12em;
+    padding: 3px 8px; border-radius: 999px;
+    font-weight: 600;
+  }
+  .fs-pill-rose { background: var(--lp-rose-soft); color: var(--lp-rose); }
+  .fs-pill-amber { background: var(--lp-amber-soft); color: var(--lp-amber); }
+  .fs-pill-violet { background: var(--lp-violet-soft); color: var(--lp-violet); }
+
+  .fs-card-h {
+    font-family: var(--lp-font-serif);
+    font-size: 20px; font-weight: 400; line-height: 1.25;
+    color: var(--lp-heading);
+    margin: 4px 0 2px;
+  }
+  .fs-card-d, .fs-card-fix {
+    font-size: 13px; line-height: 1.6;
+    color: var(--lp-text);
+    margin: 0;
+  }
+  .fs-card-d strong { color: var(--lp-heading); font-weight: 600; }
+  .fs-card-fix strong { color: var(--lp-heading); font-weight: 600; }
+  .fs-card-code {
+    margin-top: 4px;
+    font-family: var(--lp-font-mono); font-size: 11px;
+    color: var(--lp-subtle);
+    padding: 4px 8px;
+    background: var(--lp-bg-sunken);
+    border-radius: 4px; align-self: flex-start;
+    border: 1px solid var(--lp-border-soft);
+  }
+</style>

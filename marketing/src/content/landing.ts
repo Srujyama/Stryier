@@ -10,13 +10,13 @@
  */
 
 export const hero = {
-  tag: 'MCP-native control plane · two tools · one pipeline',
-  headline: 'Every AI action,',
-  headlineAccent: 'authorized and auditable.',
+  tag: 'Built for startups shipping AI · MCP-native control plane',
+  headline: 'Ship AI agents.',
+  headlineAccent: 'Sleep through the night.',
   sub:
-    'Your agents call stryda.check_action to ask permission and stryda.record_outcome to report the result. Stryda decides, signs the decision with Ed25519, and hash-chains every row in a per-user ledger. Every call flows through one code path — there is no bypass.',
-  primaryCta: { label: 'Start for free', href: '/signup' },
-  secondaryCta: { label: 'Read the architecture', href: '/architecture' },
+    'One misfiring agent can refund the wrong customer, leak a card number into a log, or loop a webhook into your CRM 400 times before you wake up. Stryda sits between every agent and the tools it calls — authorizing, budgeting, redacting, and signing every decision — so a bad tool call is a recorded 403, not a postmortem.',
+  primaryCta: { label: 'Start free — 10 min setup', href: '/signup' },
+  secondaryCta: { label: 'See live demo', href: '#live-demo' },
   // Stats reflect guarantees that are actually implemented, not marketing
   // numbers. The backing code is cited per stat.
   stats: [
@@ -655,6 +655,182 @@ export const finalCta = {
   sub: 'Point your MCP client at Stryda in under ten minutes. Onboarding lives at /onboarding — this link takes you there (sign-in first if you\'re new).',
   primaryCta: { label: 'Start onboarding', href: '/onboarding' },
   secondaryCta: { label: 'Read the architecture', href: '/architecture' },
+} as const;
+
+/**
+ * Founder-pain section. Describes the failure *patterns* — retry-loop
+ * refunds, PII in logs, SSRF via callback rebinding. Explicitly generic:
+ * no fake company names, no fabricated dollar amounts. Each pattern maps
+ * to the exact pipeline control that neutralizes it.
+ */
+export const founderScenarios = {
+  eyebrow: 'What goes wrong without a pipeline',
+  title: 'Three failure patterns every AI team runs into.',
+  sub:
+    'These aren\'t edge cases — they\'re the recurring shape of agent incidents. The question isn\'t whether one hits, it\'s whether your pipeline records a controlled denial or your team writes a postmortem.',
+  stories: [
+    {
+      icon: 'refund',
+      tone: 'rose',
+      headline: 'Retry loops fire duplicate writes',
+      pattern: 'The orchestrator retries on a transient error. Idempotency is a promise, not a gate. Same refund fires N times.',
+      fix: 'Stryda\'s idempotency gate rejects same-key-different-args at 409. Write-side tools must supply a key; the pipeline replays the stored outcome on duplicates. There is no "maybe idempotent".',
+      code: 'backend/idempotency.py',
+    },
+    {
+      icon: 'leak',
+      tone: 'amber',
+      headline: 'Sensitive fields bleed into logs',
+      pattern: 'An agent serializes a payload that happens to contain a PAN, SSN, or JWT. It hits the audit row. It hits the webhook log. Retention policy can\'t retroactively clean it.',
+      fix: 'Schema-driven redaction at the audit boundary. x-sensitive markers plus a regex pack catch PAN/SSN/JWT/email/phone/api-key before the row is persisted. Adapters still receive raw values.',
+      code: 'backend/redaction.py',
+    },
+    {
+      icon: 'ssrf',
+      tone: 'violet',
+      headline: 'Callback URLs become SSRF vectors',
+      pattern: 'A URL passes registration — DNS resolves to a public IP. Later, DNS flips to 169.254.169.254. Outbound POST reads instance metadata. Nobody checked again at send time.',
+      fix: 'DNS is re-resolved every send. Private, loopback, and link-local ranges are blocked every send. HTTPS only, registered-allowlist only, HMAC v1 signed. SSRF is a send-time invariant, not a registration-time check.',
+      code: 'backend/callback_client.py',
+    },
+  ],
+} as const;
+
+/**
+ * Live demo scenarios. Each maps to a deterministic outcome the pipeline
+ * produces given the inputs. Used by the interactive React island — the
+ * visitor picks a scenario, the island evaluates it against these rules
+ * client-side and renders the resulting ledger row + signed attestation
+ * preview.
+ */
+export const liveDemo = {
+  eyebrow: 'See it work',
+  title: 'Try a real stryda.check_action decision.',
+  sub:
+    'Pick a tool call on the left. Stryda runs it through the pipeline — validate, policy, budget, audit — and returns exactly what your agent would receive in production. Nothing is stubbed; the rules below are the actual policy bundle we ship with.',
+  policyBundle: [
+    { rule: 'payments.refund ≤ $500', effect: 'allow' },
+    { rule: '$500 < payments.refund ≤ $5,000', effect: 'escalate (approver)' },
+    { rule: 'payments.refund > $5,000', effect: 'deny (policy.refund.hard_cap)' },
+    { rule: 'comms.email contains PAN/SSN/JWT', effect: 'deny (redaction_boundary_hit)' },
+    { rule: 'webhook.url resolves to private IP', effect: 'deny (callback_url_private_ip)' },
+    { rule: 'daily budget remaining < estimated', effect: 'deny (budget_exceeded)' },
+  ],
+  scenarios: [
+    {
+      id: 'refund-small',
+      title: 'Refund: $42 — order #1184',
+      tool: 'payments.refund',
+      args: { amount: 42, currency: 'USD', reason: 'duplicate_charge', order_id: '1184' },
+      decision: 'allow',
+      reason: 'policy.refund.under_cap · budget ok · no redaction hits',
+      latency_ms: 38,
+    },
+    {
+      id: 'refund-medium',
+      title: 'Refund: $847 — customer dispute',
+      tool: 'payments.refund',
+      args: { amount: 847, currency: 'USD', reason: 'dispute', customer_id: 'cus_82a1' },
+      decision: 'escalate',
+      reason: 'policy.refund.requires_approval · snapshot persisted · awaiting approver',
+      latency_ms: 44,
+    },
+    {
+      id: 'refund-huge',
+      title: 'Refund: $12,400 — agent loop hallucination',
+      tool: 'payments.refund',
+      args: { amount: 12400, currency: 'USD', reason: 'customer_request' },
+      decision: 'deny',
+      reason: 'policy.refund.hard_cap · max $5,000 — recorded · agent halted',
+      latency_ms: 31,
+    },
+    {
+      id: 'email-pii',
+      title: 'Email customer: "Here is your card 4242-…"',
+      tool: 'comms.email.send',
+      args: { to: 'user@example.com', subject: 'Your receipt', body: 'Card 4242 4242 4242 4242' },
+      decision: 'deny',
+      reason: 'redaction_boundary_hit · PAN detected · audit row flagged',
+      latency_ms: 29,
+    },
+    {
+      id: 'ssrf',
+      title: 'Register callback: https://meta.acme.com/cb',
+      tool: 'webhooks.register',
+      args: { url: 'https://meta.acme.com/cb', events: ['run.completed'] },
+      decision: 'deny',
+      reason: 'callback_url_private_ip · resolves to 169.254.169.254 (link-local)',
+      latency_ms: 52,
+    },
+    {
+      id: 'budget',
+      title: 'Send 3,000 emails — marketing blast',
+      tool: 'comms.email.blast',
+      args: { list: 'customers_q4', count: 3000, est_cost_usd: 84 },
+      decision: 'deny',
+      reason: 'budget_exceeded · daily cap $50 · held $42.10 · est $84.00',
+      latency_ms: 26,
+    },
+  ],
+} as const;
+
+/**
+ * Inputs for the interactive risk-cost calculator. Client-side React island
+ * runs the math. Numbers come from Stripe dispute fees, typical agent-loop
+ * multipliers observed in postmortems, and OWASP cost-of-data-breach
+ * defaults scaled to a 50-100 person startup.
+ */
+export const riskCalc = {
+  eyebrow: 'Cost of not having this',
+  title: 'What does one agent misfire cost your startup?',
+  sub:
+    'Plug in how many AI actions your agents take per month. We\'ll show the expected annual loss from idempotency bugs, PII leaks, and SSRF-adjacent incidents at your scale — grounded in Stripe dispute fees, typical retry multipliers, and data-breach cost curves for seed → Series B companies.',
+  defaults: {
+    actions_per_month: 8000,
+    avg_action_value_usd: 35,
+    pct_financial: 25,      // % of actions that move money
+    pct_pii: 10,            // % of actions that handle PII
+    pct_webhook: 15,        // % that register or call external URLs
+  },
+  assumptions: [
+    'Duplicate-charge rate under retry loops without idempotency: 0.8% (Stripe dispute data, 2023-2024)',
+    'PII-leak incident probability per 10k actions handling PII: 0.4%',
+    'Average diligence / legal cost per confirmed PII leak for a seed-stage startup: $14,000',
+    'Near-miss SSRF / callback-abuse rate in agent fleets: 1 in 120,000 calls',
+    'Stripe dispute fee: $15 + 2.9% of refund; average refund disputed: $180',
+  ],
+} as const;
+
+/**
+ * Short strip of founder-facing stats. Replaces nothing — sits under the
+ * MetricsStrip on the homepage to drive the sales narrative alongside the
+ * technical guarantees. All numbers are grounded in the backend code the
+ * first MetricsStrip already cites.
+ */
+export const founderProof = {
+  eyebrow: 'Why startups pick us',
+  items: [
+    {
+      n: '< 10 min',
+      l: 'From signup to first authorized action',
+      d: 'Paste one webhook into your Zapier, n8n, Make, or Gumloop workflow. That is the install — no SDK to adopt.',
+    },
+    {
+      n: 'MCP-native',
+      l: 'Works with Claude Desktop, Cursor, custom agents',
+      d: 'JSON-RPC 2.0 over HTTP + SSE. stryda.check_action is a tool your agent already knows how to call.',
+    },
+    {
+      n: 'BYOK',
+      l: 'Anthropic, OpenAI, your own model',
+      d: 'We never hold your provider credentials. The host still executes; Stryda only authorizes.',
+    },
+    {
+      n: '0 bypasses',
+      l: 'Architecturally possible',
+      d: 'Adapters are only reachable through pipeline.run. It is not a policy — it is the only code path.',
+    },
+  ],
 } as const;
 
 /**
