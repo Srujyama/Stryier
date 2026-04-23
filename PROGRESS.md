@@ -62,7 +62,25 @@ Updated scorecard state after iter 7:
 | 3 | Live demo without signup (real pipeline)   | 🟥  | 🟩  |
 | 7 | "Verify this decision" button + modal      | 🟥  | 🟩  |
 
-Scorecard: **3 green / 4 yellow / 3 red.** Need 4 more greens for stop
-condition (7/10). Next: scorecard #2 (Without-Stryda/With-Stryda 3-column
-dollar-impact comparison on a new `/product` page or by retrofitting
-`Comparison.astro`).
+- iter 8-10 — **scorecard #2 SHIPPED.** New homepage section
+  `DollarImpact.astro` with a 3-column table (Without Stryda / With
+  Stryda / Lever you control) covering six failure modes: duplicate
+  refund on retry, agent-loop $12k refund, PAN in email body, SSRF
+  callback, budget cap race, audit row edited. Every "With Stryda" cell
+  cites a backend file (`backend/idempotency.py`, `backend/redaction.py`,
+  `backend/callback_client.py`, `backend/budget_service.py`,
+  `backend/ledger_verify.py`, `backend/mcp/attestations.py`). Mobile
+  layout stacks with per-cell labels; desktop is a proper grid. Rendered
+  output verified: all 9 backend cites appear in `dist/index.html`.
+  Explicit disclaimer that dollar figures are illustrative of common
+  failure modes, not invented customer incidents.
+
+Updated scorecard state after iter 10:
+
+| # | Item                                       | Was | Now |
+|---|--------------------------------------------|-----|-----|
+| 2 | "Why this specifically" 3-column table     | 🟥  | 🟩  |
+
+Scorecard: **4 green / 4 yellow / 2 red.** Need 3 more greens for stop
+condition (7/10). Next priority per loop spec: scorecard #4 (/security
+one-page for a buyer's security team), then #6 (visual policy builder).
