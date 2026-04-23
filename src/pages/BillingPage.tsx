@@ -5,7 +5,6 @@ import {
   ChevronDown, ChevronUp, ExternalLink, Clock,
 } from 'lucide-react';
 import { waitForAuth } from '../lib/authedFetch';
-import { useApi } from '../api/useApi';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
@@ -179,15 +178,21 @@ function paymentStatusConfig(status: string) {
 
 export default function BillingPage() {
   usePageTitle('Billing');
-  const api = useApi();
 
   // Loading / error state
   const [pageReady, setPageReady] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [fetchErrors, setFetchErrors] = useState<FetchError[]>([]);
 
-  // Data
-  const [usageStats, setUsageStats] = useState<{ workflows: number; runsThisMonth: number; teamMembers?: number } | null>(null);
+  // Data — usage widget reads from the real governance billing/usage endpoint.
+  // tool_calls_mtd and mcp_clients_count are the post-pivot billing units;
+  // "workflows"/"runs" counts from the old firestoreDashboard are gone.
+  const [usageStats, setUsageStats] = useState<{
+    tool_calls_mtd: number;
+    mcp_clients: number;
+    mcp_clients_limit: number;
+    audit_retention_days: number;
+  } | null>(null);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(true);
@@ -218,12 +223,29 @@ export default function BillingPage() {
   useEffect(() => {
     const backendUrl = getBackendUrl();
 
-    // Dashboard stats
-    api.dashboard.get().then(stats => {
-      setUsageStats({ workflows: stats?.total_workflows ?? 0, runsThisMonth: stats?.total_runs ?? 0, teamMembers: 1 });
-    }).catch((err) => {
-      addFetchError('usage', err);
-    });
+    // Governance usage — tool calls MTD, MCP clients, audit retention.
+    const fetchUsage = async () => {
+      try {
+        const token = await getAuthToken();
+        const res = await fetch(`${backendUrl}/api/governance/billing/usage`, {
+          headers: authHeaders(token),
+        });
+        if (!res.ok) {
+          addFetchError('usage', new Error(`HTTP ${res.status}`));
+          return;
+        }
+        const data = await res.json();
+        setUsageStats({
+          tool_calls_mtd: data?.tool_calls_mtd ?? 0,
+          mcp_clients: data?.mcp_clients?.used ?? 0,
+          mcp_clients_limit: data?.mcp_clients?.unlimited ? 0 : (data?.mcp_clients?.limit ?? 0),
+          audit_retention_days: data?.audit_retention_days ?? 0,
+        });
+      } catch (err) {
+        addFetchError('usage', err);
+      }
+    };
+    fetchUsage();
 
     // Subscription
     const fetchSub = async () => {
@@ -503,31 +525,50 @@ export default function BillingPage() {
               </p>
             )}
 
-            {/* Usage metrics dashboard */}
+            {/* Usage metrics \u2014 post-pivot units: tool calls MTD, MCP clients,
+                audit retention. Reads /api/governance/billing/usage. */}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {[
-                {
-                  label: 'Connected agents',
-                  value: usageStats?.workflows ?? 0,
-                  displayValue: `${usageStats?.workflows ?? '\u2014'}`,
-                  limit: limits.agents,
-                  limitLabel: limits.agents === 0 ? 'Unlimited' : `${limits.agents}`,
-                },
-                {
-                  label: 'Team members',
-                  value: usageStats?.teamMembers ?? 1,
-                  displayValue: `${usageStats?.teamMembers ?? 1}`,
-                  limit: limits.members,
-                  limitLabel: limits.members === 0 ? 'Unlimited' : `${limits.members}`,
-                },
-                {
-                  label: 'Audit retention',
-                  value: 0,
-                  displayValue: limits.auditDays === 0 ? '\u2014' : limits.auditDays >= 365 ? `${Math.round(limits.auditDays / 365)} year${limits.auditDays >= 730 ? 's' : ''}` : `${limits.auditDays} days`,
-                  limit: 0,
-                  limitLabel: '',
-                },
-              ].map((s, i) => {
+              {(() => {
+                // Per-plan tool-call ceiling. Starter = 10k/mo; Governance &
+                // Compliance = unlimited. A 0 limit here means "unlimited" for
+                // the progress-bar renderer below.
+                const plan = (subscription?.plan || 'starter').toLowerCase();
+                const toolCallLimit =
+                  plan === 'starter' ? 10_000 :
+                  plan === 'governance' ? 0 :
+                  plan === 'compliance' ? 0 :
+                  10_000;
+                const retentionDays = usageStats?.audit_retention_days ?? limits.auditDays;
+                const retentionLabel =
+                  retentionDays === 0 ? '\u2014' :
+                  retentionDays >= 730 ? `${Math.round(retentionDays / 365)} years` :
+                  retentionDays >= 365 ? '1 year' :
+                  `${retentionDays} days`;
+                const mcpLimit = usageStats?.mcp_clients_limit ?? (limits.agents || 0);
+                return [
+                  {
+                    label: 'Tool calls this month',
+                    value: usageStats?.tool_calls_mtd ?? 0,
+                    displayValue: `${(usageStats?.tool_calls_mtd ?? 0).toLocaleString()}`,
+                    limit: toolCallLimit,
+                    limitLabel: toolCallLimit === 0 ? 'Unlimited' : toolCallLimit.toLocaleString(),
+                  },
+                  {
+                    label: 'MCP clients',
+                    value: usageStats?.mcp_clients ?? 0,
+                    displayValue: `${usageStats?.mcp_clients ?? 0}`,
+                    limit: mcpLimit,
+                    limitLabel: mcpLimit === 0 ? 'Unlimited' : `${mcpLimit}`,
+                  },
+                  {
+                    label: 'Audit retention',
+                    value: 0,
+                    displayValue: retentionLabel,
+                    limit: 0,
+                    limitLabel: '',
+                  },
+                ];
+              })().map((s, i) => {
                 const Icon = STAT_ICONS[i];
                 const pct = s.limit > 0 ? Math.min((s.value / s.limit) * 100, 100) : 0;
                 const isNearLimit = pct >= 80 && s.value < s.limit;
@@ -539,8 +580,10 @@ export default function BillingPage() {
                       <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium">{s.label}</p>
                     </div>
                     <p className="text-lg font-bold tracking-tight">
-                      {s.displayValue}{' '}
-                      <span className="text-xs text-muted-foreground font-normal">/ {s.limitLabel}</span>
+                      {s.displayValue}
+                      {s.limitLabel ? (
+                        <span className="text-xs text-muted-foreground font-normal"> / {s.limitLabel}</span>
+                      ) : null}
                     </p>
                     {s.limit > 0 && (
                       <div className="mt-2 space-y-1">
