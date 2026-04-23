@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Hero from '../components/sections/Hero.astro';
+import StackPosition from '../components/sections/StackPosition.astro';
 import Logos from '../components/sections/Logos.astro';
 import FounderProof from '../components/sections/FounderProof.astro';
 import FounderScenarios from '../components/sections/FounderScenarios.astro';
@@ -27,11 +28,12 @@ import FinalCta from '../components/sections/FinalCta.astro';
 ---
 
 <Base
-  title="Stryda — Ship AI agents. Sleep through the night."
-  description="Stryda sits between every AI agent and the tools it calls — authorizing, budgeting, redacting, and signing every decision. One misfiring agent stops being a postmortem and becomes a recorded 403."
+  title="Stryda — MCP-native runtime governance for AI agent tool calls"
+  description="Stryda sits at Layer 3 of the agent stack — between your MCP-compatible agent and the tool it calls. One pipeline: validate, policy, idempotency, budget, audit, Ed25519 attestation. A bad tool call becomes a recorded 403, not a postmortem."
   canonical="/"
 >
   <Hero />
+  <StackPosition />
   <Logos />
   <FounderProof />
   <LiveDemo />
