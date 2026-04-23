@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '../stores/authStore';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useApi } from '../api/useApi';
+import { NotificationChannelsPanel } from '../components/settings/NotificationChannelsPanel';
 import {
   updateProfile as firebaseUpdateProfile,
   updatePassword as firebaseUpdatePassword,
@@ -24,12 +25,13 @@ import { Separator } from '../components/ui/separator';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../components/ui/tooltip';
 import { cn } from '../lib/utils';
 
-type Tab = 'profile' | 'apikeys' | 'team' | 'security' | 'danger';
+type Tab = 'profile' | 'apikeys' | 'team' | 'security' | 'channels' | 'danger';
 
 const TABS: { key: Tab; label: string; icon: typeof User }[] = [
   { key: 'profile', label: 'Profile', icon: User },
   { key: 'apikeys', label: 'API Keys', icon: Key },
   { key: 'team', label: 'Team', icon: Users },
+  { key: 'channels', label: 'Integrations', icon: Bell },
   { key: 'security', label: 'Security', icon: Shield },
   { key: 'danger', label: 'Danger Zone', icon: AlertTriangle },
 ];
@@ -1304,6 +1306,13 @@ export default function SettingsPage() {
       {/* -- Team -- */}
       {activeTab === 'team' && (
         <TeamTab showToast={showToast} user={user} />
+      )}
+
+      {/* -- Channels (Integrations) -- */}
+      {activeTab === 'channels' && (
+        <div role="tabpanel" aria-label="Notification channels settings">
+          <NotificationChannelsPanel />
+        </div>
       )}
 
       {/* -- Security -- */}
