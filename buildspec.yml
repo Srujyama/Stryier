@@ -4,13 +4,20 @@ phases:
     commands:
       - echo Installing backend deps for smoke tests...
       - pip install --quiet -r backend/requirements.txt
-      - pip install --quiet pytest-asyncio
+      - pip install --quiet pytest-asyncio pytest-cov
       - echo Running backend smoke tests...
+      # Match the GHA CI scope exactly — backend/tests/ only. The repo-root
+      # tests/ directory contains scripted integration suites + new
+      # Claude-driven agent tests that require a live backend on
+      # localhost:8000 plus a Firebase anon token, neither available in
+      # CodeBuild. Running ``pytest -q`` from repo root picked those up
+      # and failed every deploy. Scoping to backend/tests keeps CodeBuild
+      # authoritative for the same unit tests the GHA check gates on.
       - |
         JWT_SECRET=codebuild-test-secret-not-used-at-runtime \
         ENCRYPTION_KEY=$(python -c "import os; print(os.urandom(32).hex())") \
         ANTHROPIC_API_KEY=sk-ant-ci-dummy \
-        python -m pytest -q
+        python -m pytest backend/tests/ -q --maxfail=5
       - echo Logging in to Amazon ECR...
       - aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 744574782424.dkr.ecr.us-east-1.amazonaws.com
   build:
