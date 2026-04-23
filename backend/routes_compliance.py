@@ -2,15 +2,23 @@
 
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import User, ComplianceFramework, ComplianceRequirement, new_id
+from models import (
+    ComplianceExportJob,
+    ComplianceFramework,
+    ComplianceRequirement,
+    User,
+    new_id,
+)
 from auth import get_current_user_or_api_key as get_current_user
 from audit_helpers import audit_log
 
@@ -564,3 +572,232 @@ async def generate_compliance_report(
         },
         "frameworks": report_frameworks,
     }
+
+
+# ── Compliance audit export (Compliance tier) ──────────────────────────
+#
+# Flow:
+#   POST /api/governance/compliance/export
+#     → creates ComplianceExportJob (status=queued), schedules background
+#       task, returns {job_id, poll_url, estimated_seconds}.
+#   GET /api/governance/compliance/export/{id}
+#     → {status, progress, download_url?, error?}
+#   GET /api/governance/compliance/export/{id}/download?token=...
+#     → streams the tar.gz. Download token is a per-job secret issued
+#       when the job completes; proves the caller owns the job without
+#       requiring a bearer on a plain link.
+
+
+class ExportCreateRequest(BaseModel):
+    start_date: str = Field(..., description="YYYY-MM-DD, inclusive")
+    end_date: str = Field(..., description="YYYY-MM-DD, inclusive")
+    agent_ids: list[str] = Field(default_factory=list)
+    include_redacted: bool = False
+    framework: str = Field("", description="'' or 'soc2'")
+
+
+@router.post("/export")
+async def create_export_job(
+    body: ExportCreateRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Enqueue a new compliance audit export job.
+
+    Returns {job_id, poll_url, estimated_seconds}. The caller polls the
+    poll_url until status=completed, then hits download_url.
+    """
+    from compliance_export import estimate_seconds, spawn_job
+
+    # Validate inputs early — bad YYYY-MM-DD or an unknown framework
+    # returns 400 before we write the DB row.
+    try:
+        from compliance_export import _parse_date_to_utc  # noqa: WPS450
+
+        start_dt = _parse_date_to_utc(body.start_date, end_of_day=False)
+        end_dt = _parse_date_to_utc(body.end_date, end_of_day=True)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if end_dt < start_dt:
+        raise HTTPException(status_code=400, detail="end_date precedes start_date")
+
+    if body.framework:
+        from compliance_frameworks import FRAMEWORKS
+
+        if body.framework not in FRAMEWORKS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown framework {body.framework!r}. "
+                f"Available: {sorted(FRAMEWORKS.keys())}",
+            )
+
+    # Estimate rows for the "expected seconds" hint. A single count
+    # query is cheap and gives the user a realistic ETA.
+    from models import AccountabilityLedger
+
+    count_stmt = select(func.count()).select_from(AccountabilityLedger).where(
+        AccountabilityLedger.user_id == user.id,
+        AccountabilityLedger.created_at >= start_dt,
+        AccountabilityLedger.created_at <= end_dt,
+    )
+    if body.agent_ids:
+        count_stmt = count_stmt.where(AccountabilityLedger.agent_id.in_(body.agent_ids))
+    rows_estimated = (await db.execute(count_stmt)).scalar() or 0
+
+    job = ComplianceExportJob(
+        id=new_id(),
+        user_id=user.id,
+        start_date=body.start_date,
+        end_date=body.end_date,
+        agent_ids=list(body.agent_ids or []),
+        include_redacted=bool(body.include_redacted),
+        framework=body.framework or "",
+        status="queued",
+        row_count=rows_estimated,
+    )
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+
+    await audit_log(
+        db,
+        user.id,
+        "compliance_export_queued",
+        "compliance_export_job",
+        job.id,
+        {
+            "start_date": body.start_date,
+            "end_date": body.end_date,
+            "framework": body.framework,
+            "rows_estimated": rows_estimated,
+        },
+        request,
+    )
+
+    await spawn_job(job.id)
+
+    return {
+        "job_id": job.id,
+        "status": job.status,
+        "poll_url": f"/api/governance/compliance/export/{job.id}",
+        "estimated_seconds": estimate_seconds(rows_estimated=rows_estimated),
+    }
+
+
+def _job_to_dict(job: ComplianceExportJob, *, include_download_url: bool) -> dict:
+    out = {
+        "id": job.id,
+        "status": job.status,
+        "progress": job.progress,
+        "start_date": job.start_date,
+        "end_date": job.end_date,
+        "framework": job.framework or None,
+        "agent_ids": list(job.agent_ids or []),
+        "include_redacted": bool(job.include_redacted),
+        "row_count": job.row_count,
+        "byte_count": job.byte_count,
+        "chain_head_hash": job.chain_head_hash or None,
+        "artifact_sha256": job.artifact_sha256 or None,
+        "error": job.error or None,
+        "created_at": job.created_at.isoformat() if job.created_at else None,
+        "started_at": job.started_at.isoformat() if job.started_at else None,
+        "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+    }
+    if include_download_url and job.status == "completed" and job.download_token:
+        out["download_url"] = (
+            f"/api/governance/compliance/export/{job.id}/download"
+            f"?token={job.download_token}"
+        )
+    else:
+        out["download_url"] = None
+    return out
+
+
+@router.get("/export")
+async def list_export_jobs(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    limit: int = 20,
+):
+    """List recent export jobs for the caller (newest first)."""
+    result = await db.execute(
+        select(ComplianceExportJob)
+        .where(ComplianceExportJob.user_id == user.id)
+        .order_by(desc(ComplianceExportJob.created_at))
+        .limit(max(1, min(100, limit)))
+    )
+    jobs = result.scalars().all()
+    return {"jobs": [_job_to_dict(j, include_download_url=True) for j in jobs]}
+
+
+@router.get("/export/{job_id}")
+async def get_export_job(
+    job_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return the status of a single export job."""
+    job = await db.get(ComplianceExportJob, job_id)
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Export job not found")
+    return _job_to_dict(job, include_download_url=True)
+
+
+@router.get("/export/{job_id}/download")
+async def download_export(
+    job_id: str,
+    token: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Stream the tar.gz for a completed export.
+
+    Authorization is doubled up: the bearer must match the user who
+    created the job AND the ``token`` query param must match the
+    per-job download token. Preauth-token-only would let anyone with
+    the link download the bundle; bearer-only would break the UX for
+    clicking a download link in a new tab.
+    """
+    import hmac as _hmac
+
+    job = await db.get(ComplianceExportJob, job_id)
+    if job is None or job.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Export job not found")
+    if job.status != "completed":
+        raise HTTPException(
+            status_code=409, detail=f"Export job status is {job.status!r}"
+        )
+    if not job.download_token or not _hmac.compare_digest(
+        job.download_token, token or ""
+    ):
+        raise HTTPException(status_code=403, detail="Invalid download token")
+    if not job.artifact_path:
+        raise HTTPException(status_code=410, detail="Export artifact has been removed")
+
+    path = Path(job.artifact_path)
+    if not path.is_file():
+        raise HTTPException(status_code=410, detail="Export artifact has been removed")
+
+    filename = path.name
+    return FileResponse(
+        str(path),
+        media_type="application/gzip",
+        filename=filename,
+        headers={
+            "X-Stryda-Export-SHA256": job.artifact_sha256 or "",
+            "X-Stryda-Chain-Head": job.chain_head_hash or "",
+        },
+    )
+
+
+@router.get("/export-options")
+async def export_options():
+    """Describe the frameworks the export currently supports.
+
+    Public-ish metadata; safe to surface to the Compliance-page form so
+    the dropdown stays in sync with ``compliance_frameworks.FRAMEWORKS``.
+    """
+    from compliance_frameworks import list_available_frameworks
+
+    return {"frameworks": list_available_frameworks()}

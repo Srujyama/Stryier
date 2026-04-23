@@ -202,9 +202,15 @@ def _issue_attestation_safe(
     Signing is CPU-only (Ed25519) with no external deps so it should not
     fail in practice; guarding anyway keeps governance pathways additive
     — a compliance feature should never take down an already-authorized
-    execution."""
+    execution.
+
+    Persistence of the JWT is handled separately (see
+    :func:`_persist_attestation_on_ctx`) so the attestation can land on
+    the caller's transaction rather than a fire-and-forget background
+    session. The two-step split keeps this function pure.
+    """
     try:
-        return attestations_mod.issue_attestation(
+        att = attestations_mod.issue_attestation(
             user_id=user_id,
             tool_name=tool_name,
             action_type=action_type,
@@ -218,6 +224,132 @@ def _issue_attestation_safe(
     except Exception:  # noqa: BLE001 — log and continue
         logger.exception("Failed to issue attestation for %s", tool_name)
         return None
+
+    return att
+
+
+async def _issue_and_persist_attestation(
+    ctx: "CallContext",
+    *,
+    tool_name: str,
+    action_type: str,
+    decision: str,
+    input_hash: str,
+    policy_reason: str = "",
+    ledger_entry_id: Optional[str] = None,
+    escalation_id: Optional[str] = None,
+) -> Optional[attestations_mod.Attestation]:
+    """One-call helper: sign + persist on the caller's transaction.
+
+    Every call site inside ``run()`` / ``resume()`` uses this so the
+    attestation persistence stays consistent. Persistence failures are
+    swallowed inside ``_persist_attestation_on_ctx`` — a missing row
+    downgrades the export to a ``missing_attestation_row_ids`` note
+    rather than failing the tool call.
+    """
+    att = _issue_attestation_safe(
+        user_id=ctx.user.id,
+        tool_name=tool_name,
+        action_type=action_type,
+        decision=decision,
+        input_hash=input_hash,
+        policy_reason=policy_reason,
+        ledger_entry_id=ledger_entry_id,
+        escalation_id=escalation_id,
+        client_id=ctx.client_id,
+    )
+    if att is not None:
+        await _persist_attestation_on_ctx(
+            ctx.db,
+            att,
+            user_id=ctx.user.id,
+            tool_name=tool_name,
+            action_type=action_type,
+            decision=decision,
+            ledger_entry_id=ledger_entry_id,
+        )
+    return att
+
+
+async def _persist_attestation_on_ctx(
+    db: AsyncSession,
+    att: attestations_mod.Attestation,
+    *,
+    user_id: str,
+    tool_name: str,
+    action_type: str,
+    decision: str,
+    ledger_entry_id: Optional[str],
+) -> None:
+    """Persist the JWT + its signing key using the caller's session.
+
+    Runs in the same transaction as the caller so the write lands on the
+    same DB a downstream export will read. Failures are swallowed — this
+    feeds compliance evidence, which we cannot let take down a tool
+    call's authorization path if the new tables are missing or the
+    session has already been rolled back.
+    """
+    try:
+        from models import AttestationRecord, JWKSArchiveKey
+        from sqlalchemy import select as _select
+
+        db.add(
+            AttestationRecord(
+                user_id=user_id,
+                jti=att.jti,
+                kid=att.kid,
+                jwt=att.jwt,
+                hash_sha256=att.hash_sha256,
+                ledger_entry_id=ledger_entry_id or "",
+                decision=decision,
+                tool_name=tool_name,
+                action_type=action_type,
+            )
+        )
+
+        from mcp import attestation_keys as keys_mod
+
+        key = keys_mod.find_key(att.kid)
+        if key is not None:
+            from cryptography.hazmat.primitives import serialization
+            import base64 as _b64
+
+            raw = key.public.public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            public_x = _b64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+            existing = await db.execute(
+                _select(JWKSArchiveKey).where(JWKSArchiveKey.kid == att.kid)
+            )
+            row = existing.scalar_one_or_none()
+            if row is None:
+                db.add(
+                    JWKSArchiveKey(
+                        kid=att.kid,
+                        public_key_x=public_x,
+                        jwk={
+                            "kty": "OKP",
+                            "crv": "Ed25519",
+                            "alg": "EdDSA",
+                            "use": "sig",
+                            "kid": att.kid,
+                            "x": public_x,
+                        },
+                    )
+                )
+            else:
+                from datetime import datetime as _dt, timezone as _tz
+
+                row.last_seen_at = _dt.now(_tz.utc)
+
+        await db.flush()
+    except Exception:  # noqa: BLE001
+        logger.debug(
+            "Attestation persistence skipped for %s (best-effort)",
+            att.jti,
+            exc_info=True,
+        )
 
 
 def _attestation_extras(att: Optional[attestations_mod.Attestation]) -> dict:
@@ -356,15 +488,14 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
 
     if decision.result == "denied":
         latency_ms = int((time.monotonic() - started) * 1000)
-        att = _issue_attestation_safe(
-            user_id=ctx.user.id,
+        att = await _issue_and_persist_attestation(
+            ctx,
             tool_name=tool.name,
             action_type=tool.action_type,
             decision="denied",
             input_hash=input_fp,
             policy_reason=decision.reason or "",
             ledger_entry_id=decision.ledger_entry_id,
-            client_id=ctx.client_id,
         )
         await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
             user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
@@ -408,8 +539,8 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         }
         await _attach_execution_state(ctx.db, decision.escalation_id, spec)
 
-        att = _issue_attestation_safe(
-            user_id=ctx.user.id,
+        att = await _issue_and_persist_attestation(
+            ctx,
             tool_name=tool.name,
             action_type=tool.action_type,
             decision="escalated",
@@ -417,7 +548,6 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             policy_reason=decision.reason or "",
             ledger_entry_id=decision.ledger_entry_id,
             escalation_id=decision.escalation_id,
-            client_id=ctx.client_id,
         )
         payload = {
             "ok": False,
@@ -474,15 +604,14 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             )
         except budget_service.BudgetExceeded as e:
             latency_ms = int((time.monotonic() - started) * 1000)
-            att = _issue_attestation_safe(
-                user_id=ctx.user.id,
+            att = await _issue_and_persist_attestation(
+                ctx,
                 tool_name=tool.name,
                 action_type=tool.action_type,
                 decision="denied",
                 input_hash=input_fp,
                 policy_reason=f"budget_exceeded: {e.reason}"[:500],
                 ledger_entry_id=decision.ledger_entry_id,
-                client_id=ctx.client_id,
             )
             payload = {
                 "ok": False,
@@ -521,15 +650,14 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             # Adapter failed — free the hold so a retry (same key) can
             # claim fresh cap instead of double-counting the estimate.
             await _safe_release(ctx.db, reservation.id)
-        att = _issue_attestation_safe(
-            user_id=ctx.user.id,
+        att = await _issue_and_persist_attestation(
+            ctx,
             tool_name=tool.name,
             action_type=tool.action_type,
             decision="authorized",
             input_hash=input_fp,
             policy_reason=f"adapter_error: {e.code}",
             ledger_entry_id=decision.ledger_entry_id,
-            client_id=ctx.client_id,
         )
         payload = {
             "ok": False,
@@ -558,15 +686,14 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         logger.exception("MCP tool %s raised", tool.name)
         if reservation is not None:
             await _safe_release(ctx.db, reservation.id)
-        att = _issue_attestation_safe(
-            user_id=ctx.user.id,
+        att = await _issue_and_persist_attestation(
+            ctx,
             tool_name=tool.name,
             action_type=tool.action_type,
             decision="authorized",
             input_hash=input_fp,
             policy_reason="adapter_exception",
             ledger_entry_id=decision.ledger_entry_id,
-            client_id=ctx.client_id,
         )
         payload = {
             "ok": False,
@@ -600,15 +727,14 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     if reservation is not None:
         await _safe_settle(ctx.db, reservation.id, cost)
 
-    att = _issue_attestation_safe(
-        user_id=ctx.user.id,
+    att = await _issue_and_persist_attestation(
+        ctx,
         tool_name=tool.name,
         action_type=tool.action_type,
         decision="authorized",
         input_hash=input_fp,
         policy_reason=decision.reason or "",
         ledger_entry_id=decision.ledger_entry_id,
-        client_id=ctx.client_id,
     )
 
     await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
