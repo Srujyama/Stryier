@@ -60,3 +60,15 @@ don't sprawl the focused work.
 
 - `conftest.py` overrides `event_loop` fixture — pytest-asyncio
   deprecation warning. Migrate to scope-argument pattern.
+
+## Flagged during billing go-live (2026-04-23)
+
+- **Full addon-system extraction.** `UserAddon` model, `feature_gates.get_user_addons` + `require_addon` decorator, `ADDON_FEATURES` dict in models.py, addon grant/revoke in `routes_admin.py`, addon reads in `routes_budget.py`, and all `metadata.addon_key` branches in `routes_billing.py::_handle_*` webhook handlers. Previously used for $19/$29/$49 add-ons ("advanced memory," "audit compliance," etc.) that the pre-pivot pricing page sold. No live customers use them (no UI to buy), the Stripe products are archived. Extraction is a five-file tangle; not blocking and not today's job. Scope: ~600 lines across 8 files + an Alembic migration to drop `user_addons`.
+
+- **Drop `governance_subscriptions` table + the remaining `gov_router` read paths.** Today's refactor left `GET /api/governance/billing/{subscription,usage,portal}` alive because `BillingPage.tsx` still calls them and because `channels/limits.py::resolve_user_plan` prefers `GovernanceSubscription.plan` over `User.plan`. Once the SPA switches to `/api/billing/subscription` for usage + `channels/limits.py` is simplified to just read `User.plan`, the whole `GovernanceSubscription` model can be Alembic-dropped. Scope: SPA touch + 30-line backend change + migration.
+
+- **Cancel/migrate the legacy $29/mo active sub** (`sub_1TJ5tkPMNLSlcOe4NylqN2HU`, customer `srujan@strydapay.com`, product `prod_UHeZ2b2M98ucNE` "Stryda Starter" — archived 2026-04-23). Still active in Stripe; will keep billing $29/mo until canceled or migrated to the new ladder. Since the owning customer is internal, safe to let run or cancel at any time.
+
+- **`marketing/src/content/landing.ts` pricing.ts mention.** Confirm the landing + pricing pages reflect the $99/$499/$1129 monthly (shown as "$79/$399/$899 billed annually") and that the "Starter 14-day free trial" callout matches the `trial_period_days=14` in `/api/billing/checkout` handling. Not verified in this session.
+
+- **Root AWS account is running ops as `arn:aws:iam::744574782424:root`.** Create an IAM admin user + MFA and stop using root for deploys. Security follow-up, not blocking.
