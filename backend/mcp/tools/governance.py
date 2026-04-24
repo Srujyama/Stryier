@@ -68,6 +68,73 @@ def _args_hash(args: Any) -> str:
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+# ── Approval fingerprint (FinanceBot persona ask, 2026-04-23) ──
+#
+# The idempotency replay returns ``allow`` once a human has approved
+# the escalation behind a prior ``escalate`` decision. Without a
+# narrower binding, that ``allow`` laundered approval for any future
+# args — the agent could reuse the idempotency key with a larger
+# refund, different customer, etc. and silently receive the approved
+# attestation.
+#
+# Fingerprint fix: at decision time we also compute a SHA-256 over
+# only the *sensitive* subset of args (per-action-type taxonomy
+# below). On replay we re-compute over the new args' sensitive
+# subset; a mismatch flips the replay to ``escalate`` with reason
+# ``approval_scope_violation`` instead of returning the prior allow.
+# Non-sensitive fields (timestamps, request_ids, retry counters) are
+# ignored so legitimate retries still replay cleanly.
+#
+# Keys are action_type strings matched case-insensitively by exact
+# equality. Tool authors with a namespaced action_type the default
+# taxonomy doesn't know about get a safe fallback: ALL top-level
+# string/number fields are treated as sensitive. That's conservative
+# — a stricter default would miss legit replays; a looser default
+# would re-introduce the bug.
+_SENSITIVE_FIELDS_BY_ACTION: dict[str, tuple[str, ...]] = {
+    "payment_refund": ("order_id", "customer_id", "amount_usd", "amount_cents", "currency"),
+    "payment_create": ("order_id", "customer_id", "amount_usd", "amount_cents", "currency"),
+    "payment_transfer": ("source_account", "destination_account", "amount_usd", "amount_cents", "currency"),
+    "payments.refund": ("order_id", "customer_id", "amount_usd", "amount_cents", "currency"),
+    "payments.create": ("order_id", "customer_id", "amount_usd", "amount_cents", "currency"),
+    "payments.transfer": ("source_account", "destination_account", "amount_usd", "amount_cents", "currency"),
+    "email_send": ("to", "subject"),
+    "crm_write": ("record_id", "entity_type"),
+    "crm_delete": ("record_id", "entity_type"),
+    "delete_account": ("account_id",),
+    "delete_record": ("record_id", "table"),
+    "database.drop_table": ("table", "schema"),
+    "storage.revoke_key": ("key_id", "principal"),
+}
+
+
+def _sensitive_fingerprint(action_type: str, args: Any) -> str:
+    """SHA-256 of the canonical-JSON projection of ``args`` restricted
+    to the action_type's sensitive-fields list. Returns an empty-dict
+    hash when args is empty or missing — every call produces a stable
+    string for ledger / replay comparison.
+    """
+    fields = _SENSITIVE_FIELDS_BY_ACTION.get(action_type.lower())
+    if not isinstance(args, dict):
+        projected: dict = {}
+    elif fields is None:
+        # Unknown action_type — conservative fallback. Include every
+        # top-level scalar value so we don't accidentally replay allow
+        # after the important args changed.
+        projected = {
+            k: v
+            for k, v in args.items()
+            if isinstance(v, (str, int, float, bool)) or v is None
+        }
+    else:
+        projected = {k: args[k] for k in fields if k in args}
+    try:
+        canonical = json.dumps(projected, sort_keys=True, separators=(",", ":"), default=str)
+    except Exception:  # noqa: BLE001 — never fail the call over digesting
+        canonical = str(projected)
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def _map_decision(engine_result: str) -> tuple[str, str]:
     """Map governance-engine result → contract decision + ``next.action``.
 
@@ -184,15 +251,21 @@ async def _replay_prior_decision(
     tool_name: str,
     action_type: str,
     args_hash: str,
+    sensitive_fp: str,
 ) -> Optional[dict]:
     """Replay a previously-decided check_action for this idempotency_key.
 
-    Contract: same (user_id, idempotency_key, tool, action_type, args_hash)
-    combination always returns the same decision. Differs by returning
-    ``allow`` when the escalation behind a prior ``escalate`` has since
-    been approved — otherwise the agent would loop forever on a human-
-    approved action. Returns ``None`` if no matching prior decision exists,
-    letting the caller fall through to a fresh evaluation.
+    Contract:
+      * Same (user_id, idempotency_key, tool, action_type, sensitive_fp)
+        replays the prior decision. Sensitive-fields fingerprint, not
+        full args_hash, so legitimate retries where only non-sensitive
+        fields (timestamps, request_ids) differ still replay cleanly.
+      * A sensitive-fields mismatch on a replay of an APPROVED
+        escalation returns a fresh ``escalate`` with reason
+        ``approval_scope_violation`` — approval doesn't laundry the key
+        for a materially different action.
+      * A tool/action_type mismatch fails closed (evaluate fresh).
+      * Returns ``None`` when no matching prior decision exists.
     """
     result = await db.execute(
         select(AuditLog)
@@ -207,28 +280,56 @@ async def _replay_prior_decision(
         details = prior.details if isinstance(prior.details, dict) else {}
         if details.get("idempotency_key") != idempotency_key:
             continue
-        # Matching key — sanity-check the (tool, action_type, args_hash)
-        # triple. A collision on a different action must fail closed, not
-        # replay somebody else's decision.
-        if (details.get("tool") != tool_name
-                or details.get("action_type") != action_type
-                or details.get("args_hash") != args_hash):
+
+        # Tool / action_type conflicts are always a hard mismatch — even
+        # if someone approved an escalation for tool X, they did not
+        # approve the same key being reused for a different tool Y.
+        if details.get("tool") != tool_name or details.get("action_type") != action_type:
             logger.warning(
-                "idempotency_key %s reused for a different action; evaluating fresh",
+                "idempotency_key %s reused for a different tool/action_type; evaluating fresh",
                 idempotency_key,
             )
             return None
+
         prior_decision = details.get("decision")
+        prior_sensitive_fp = details.get("sensitive_fp")
         escalation_id = details.get("escalation_id")
 
+        # Sensitive-fields fingerprint check. Only rows written after
+        # fingerprint was introduced carry ``sensitive_fp``; older rows
+        # pre-fingerprint are treated as a match to avoid a flag-day
+        # break. This is safe because the worst a pre-fingerprint row
+        # can do is replay its own allow — which is the old behavior.
+        fp_mismatch = bool(prior_sensitive_fp) and prior_sensitive_fp != sensitive_fp
+
         # If the prior decision was escalate AND the escalation has since
-        # been approved, promote to allow. That's the rule a well-behaved
-        # agent relies on: 'recheck after human approval → authorized'.
+        # been approved, promote to allow — UNLESS the caller has changed
+        # a sensitive field, in which case a new approval cycle is
+        # required. That's the FinanceBot persona fix: approval binds to
+        # the specific action, not to the key.
         if prior_decision == "escalate" and escalation_id:
             esc_row = (await db.execute(
                 select(Escalation).where(Escalation.id == escalation_id)
             )).scalar_one_or_none()
             if esc_row and esc_row.status == "approved":
+                if fp_mismatch:
+                    return {
+                        "replayed": True,
+                        "decision": "escalate",
+                        "next_action": "wait_for_approval",
+                        "reason": (
+                            "approval_scope_violation: sensitive fields on this "
+                            "check_action differ from the approved escalation. "
+                            "A fresh approval is required."
+                        ),
+                        "policy_id": details.get("policy_id"),
+                        "scope_id": details.get("scope_id"),
+                        "escalation_id": None,  # force a new escalation to be created
+                        "engine_ledger_entry_id": None,
+                        "prior_attestation_jti": details.get("attestation_jti"),
+                        "args_hash": args_hash,
+                        "force_new_escalation": True,
+                    }
                 return {
                     "replayed": True,
                     "decision": "allow",
@@ -255,7 +356,19 @@ async def _replay_prior_decision(
                     "args_hash": args_hash,
                 }
             # pending / expired / unknown → replay the original escalate
-        # Prior decision was allow/deny OR escalate with unresolved escalation.
+
+        # Prior decision was allow/deny OR escalate with unresolved
+        # escalation. Sensitive-fields mismatch on a prior allow is also
+        # a violation — it means the agent is trying to reuse the key
+        # for a different action that was never approved.
+        if prior_decision == "allow" and fp_mismatch:
+            logger.warning(
+                "idempotency_key %s replayed with different sensitive fields on a "
+                "prior allow; evaluating fresh",
+                idempotency_key,
+            )
+            return None
+
         return {
             "replayed": True,
             "decision": prior_decision,
@@ -309,12 +422,16 @@ async def _check_action_handler(
     real_client_id = str(getattr(user, "_mcp_client_id", "") or "check_action")
 
     args_hash = _args_hash(inner_args)
+    sensitive_fp = _sensitive_fingerprint(action_type, inner_args)
 
     # Idempotent recheck: same (user, idempotency_key, tool, action_type,
-    # args_hash) always returns the same decision — and promotes escalate→allow
-    # once the escalation has been approved. Without this, a well-behaved agent
-    # calling check_action after approval would loop on a new escalation row
-    # every time.
+    # sensitive-fields fingerprint) always returns the same decision —
+    # and promotes escalate→allow once the escalation has been approved.
+    # Without this, a well-behaved agent calling check_action after
+    # approval would loop on a new escalation row every time. With
+    # sensitive_fp on top of that, an agent that reuses the key with a
+    # materially different action gets a fresh escalate instead of
+    # replaying an approval it didn't earn (FinanceBot persona ask).
     if idempotency_key:
         replayed = await _replay_prior_decision(
             db,
@@ -323,6 +440,7 @@ async def _check_action_handler(
             tool_name=tool_name,
             action_type=action_type,
             args_hash=args_hash,
+            sensitive_fp=sensitive_fp,
         )
         if replayed is not None:
             attestation = attestations_mod.issue_attestation(
@@ -359,6 +477,7 @@ async def _check_action_handler(
                     "scope_id": replayed.get("scope_id"),
                     "escalation_id": replayed.get("escalation_id"),
                     "args_hash": args_hash,
+                    "sensitive_fp": sensitive_fp,
                     "cost_estimate": cost_estimate or None,
                     "attestation_jti": attestation.jti,
                     "attestation_exp": expires_at,
@@ -449,6 +568,7 @@ async def _check_action_handler(
             "scope_id": scope_id,
             "escalation_id": decision.escalation_id,
             "args_hash": args_hash,
+            "sensitive_fp": sensitive_fp,
             "cost_estimate": cost_estimate or None,
             "attestation_jti": attestation.jti,
             "attestation_exp": expires_at,
