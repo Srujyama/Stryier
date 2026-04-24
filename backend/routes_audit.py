@@ -73,7 +73,7 @@ from models import (
     new_id,
 )
 from auth import get_current_user, get_current_user_or_api_key
-from feature_gates import get_user_limits, get_user_addons
+from feature_gates import get_user_limits
 from audit_helpers import audit_log as audit_helper_log
 from budget_service import get_or_create_account_budget
 
@@ -330,17 +330,23 @@ async def verify_audit_entry(
     }
 
 
-async def _require_audit_addon(user: User, db: AsyncSession):
-    """Check that user has audit_compliance add-on, enterprise plan, or is admin."""
+_AUDIT_TIER_PLANS = {"governance", "compliance", "enterprise"}
+
+
+async def _require_audit_tier(user: User, db: AsyncSession):
+    """Audit export requires Governance tier or higher.
+
+    Why: matches the 2026-04-23 pricing ladder — Starter gets 30-day
+    retention + CSV export (already available without this gate);
+    PDF/JSON compliance export, integrity-verified rows, and the full
+    retention window are Governance+. Admins always pass.
+    """
     if getattr(user, "is_admin", False):
         return
-    if user.plan == "enterprise":
-        return
-    active = await get_user_addons(user.id, db)
-    if "audit_compliance" not in active:
+    if (user.plan or "").lower() not in _AUDIT_TIER_PLANS:
         raise HTTPException(
             status_code=403,
-            detail="This feature requires the Audit Trail & Compliance add-on ($29/mo). Upgrade in Settings > Billing.",
+            detail="Audit export is available on Governance ($399/mo) and Compliance ($899/mo) plans. Upgrade in Settings > Billing.",
         )
 
 
