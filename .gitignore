@@ -55,3 +55,6 @@ tools/stress/stress-runs/
 *.pyc
 *.pyo
 
+
+# improve_loop proposals accumulate locally — keep the dir, ignore contents
+tools/improve_loop/proposals/*.md
