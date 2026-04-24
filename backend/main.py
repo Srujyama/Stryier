@@ -355,6 +355,47 @@ async def _stryda_error_handler(request: Request, exc: StrydaError) -> JSONRespo
     return JSONResponse({"error": exc.to_dict()}, status_code=exc.status_code)
 
 
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Last-resort 500 handler. Previously any non-``StrydaError`` that
+    escaped a route (OperationalError under SQLite contention, a JSON
+    serializer edge case, a bug) became a bare 500 with no server-side
+    log line — our stress tests caught 42 of these and the ops log was
+    silent. The right default is to log the full traceback, record a
+    metric bucket, and still return a clean JSON body so the client can
+    reason about it.
+    """
+    import sys as _sys
+    import traceback as _tb
+    # Belt-and-suspenders: write to stderr directly AND via the logger.
+    # stderr is the lowest-level path that isn't blocked by a broken
+    # logger configuration, and having both means this handler also
+    # debugs itself — if the logger path goes silent we still see the
+    # trace in the container's stderr stream.
+    _tb_str = _tb.format_exc()
+    print(
+        f"[unhandled_exception] {request.method} {request.url.path}: {exc}\n{_tb_str}",
+        file=_sys.stderr,
+        flush=True,
+    )
+    logger.error(
+        "unhandled_exception path=%s method=%s error=%s\n%s",
+        request.url.path,
+        request.method,
+        exc,
+        _tb_str,
+    )
+    try:
+        from metrics import record_error
+        record_error("unhandled_exception")
+    except Exception:  # noqa: BLE001 — metric failure never escalates the original 500
+        pass
+    return JSONResponse(
+        {"error": {"code": "internal_error", "message": "Internal server error"}},
+        status_code=500,
+    )
+
+
 # ── /health + /metrics (loadbalancer + Prometheus targets) ──
 from health import router as health_router
 from metrics import metrics_endpoint

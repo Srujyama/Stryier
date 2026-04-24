@@ -264,12 +264,15 @@ async def _resolve_bearer(request: Request, db: AsyncSession) -> User:
     if not user:
         raise HTTPException(status_code=401, detail="MCP token is orphaned — reconnect the platform")
 
-    # Commit the last_used_at bump. Auth updates should be durable even on
-    # a dispatcher that crashes before touching the pipeline.
+    # last_used_at is updated fire-and-forget in a background session
+    # (see mcp_auth._schedule_last_used_bump) so the caller's session
+    # has nothing dirty to flush. Still commit — without it SQLite
+    # holds a shared lock for the duration of the request and
+    # serialises every downstream SELECT on the same session.
     try:
         await db.commit()
     except Exception:  # noqa: BLE001 — never 500 an authorized request on a touch failure
-        await db.rollback()
+        pass
 
     try:
         object.__setattr__(user, "_mcp_client_id", conn.id)

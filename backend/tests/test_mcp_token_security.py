@@ -83,7 +83,21 @@ async def test_resolve_token_happy_path(db_session):
     resolved = await mcp_auth.resolve_token(db_session, new.plaintext)
     assert resolved is not None
     assert resolved.id == row.id
-    assert resolved.last_used_at is not None  # bumped on success
+
+    # last_used_at is stamped by a fire-and-forget background task
+    # (see mcp_auth._schedule_last_used_bump). Give it a turn to run,
+    # then re-read from a fresh session — the test's own ``db_session``
+    # holds a snapshot that doesn't see the bump on the other session.
+    import asyncio
+    from database import async_session
+    for _ in range(20):
+        await asyncio.sleep(0.05)
+        async with async_session() as s:
+            refreshed = await s.get(MCPClientToken, row.id)
+            if refreshed is not None and refreshed.last_used_at is not None:
+                break
+    else:
+        raise AssertionError("last_used_at was not bumped within 1s")
 
 
 @pytest.mark.asyncio
