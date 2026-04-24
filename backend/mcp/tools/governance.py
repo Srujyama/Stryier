@@ -19,10 +19,10 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import AuditLog, User
+from models import AuditLog, Escalation, User
 
 from .. import attestations as attestations_mod
 from .. import policy as policy_mod
@@ -177,6 +177,108 @@ _CHECK_ACTION_SCHEMA = {
 }
 
 
+async def _replay_prior_decision(
+    db: AsyncSession,
+    user_id: str,
+    idempotency_key: str,
+    tool_name: str,
+    action_type: str,
+    args_hash: str,
+) -> Optional[dict]:
+    """Replay a previously-decided check_action for this idempotency_key.
+
+    Contract: same (user_id, idempotency_key, tool, action_type, args_hash)
+    combination always returns the same decision. Differs by returning
+    ``allow`` when the escalation behind a prior ``escalate`` has since
+    been approved — otherwise the agent would loop forever on a human-
+    approved action. Returns ``None`` if no matching prior decision exists,
+    letting the caller fall through to a fresh evaluation.
+    """
+    result = await db.execute(
+        select(AuditLog)
+        .where(
+            AuditLog.user_id == user_id,
+            AuditLog.action == "action_decided",
+        )
+        .order_by(desc(AuditLog.created_at))
+        .limit(50)
+    )
+    for prior in result.scalars():
+        details = prior.details if isinstance(prior.details, dict) else {}
+        if details.get("idempotency_key") != idempotency_key:
+            continue
+        # Matching key — sanity-check the (tool, action_type, args_hash)
+        # triple. A collision on a different action must fail closed, not
+        # replay somebody else's decision.
+        if (details.get("tool") != tool_name
+                or details.get("action_type") != action_type
+                or details.get("args_hash") != args_hash):
+            logger.warning(
+                "idempotency_key %s reused for a different action; evaluating fresh",
+                idempotency_key,
+            )
+            return None
+        prior_decision = details.get("decision")
+        escalation_id = details.get("escalation_id")
+
+        # If the prior decision was escalate AND the escalation has since
+        # been approved, promote to allow. That's the rule a well-behaved
+        # agent relies on: 'recheck after human approval → authorized'.
+        if prior_decision == "escalate" and escalation_id:
+            esc_row = (await db.execute(
+                select(Escalation).where(Escalation.id == escalation_id)
+            )).scalar_one_or_none()
+            if esc_row and esc_row.status == "approved":
+                return {
+                    "replayed": True,
+                    "decision": "allow",
+                    "next_action": "execute",
+                    "reason": f"idempotent replay: escalation {escalation_id} approved",
+                    "policy_id": details.get("policy_id"),
+                    "scope_id": details.get("scope_id"),
+                    "escalation_id": escalation_id,
+                    "engine_ledger_entry_id": details.get("engine_ledger_entry_id"),
+                    "prior_attestation_jti": details.get("attestation_jti"),
+                    "args_hash": args_hash,
+                }
+            if esc_row and esc_row.status == "rejected":
+                return {
+                    "replayed": True,
+                    "decision": "deny",
+                    "next_action": "abort",
+                    "reason": f"idempotent replay: escalation {escalation_id} rejected",
+                    "policy_id": details.get("policy_id"),
+                    "scope_id": details.get("scope_id"),
+                    "escalation_id": escalation_id,
+                    "engine_ledger_entry_id": details.get("engine_ledger_entry_id"),
+                    "prior_attestation_jti": details.get("attestation_jti"),
+                    "args_hash": args_hash,
+                }
+            # pending / expired / unknown → replay the original escalate
+        # Prior decision was allow/deny OR escalate with unresolved escalation.
+        return {
+            "replayed": True,
+            "decision": prior_decision,
+            "next_action": _next_action_for(prior_decision),
+            "reason": details.get("reason") or "",
+            "policy_id": details.get("policy_id"),
+            "scope_id": details.get("scope_id"),
+            "escalation_id": escalation_id,
+            "engine_ledger_entry_id": details.get("engine_ledger_entry_id"),
+            "prior_attestation_jti": details.get("attestation_jti"),
+            "args_hash": args_hash,
+        }
+    return None
+
+
+def _next_action_for(decision: Optional[str]) -> str:
+    if decision == "allow":
+        return "execute"
+    if decision == "escalate":
+        return "wait_for_approval"
+    return "abort"
+
+
 async def _check_action_handler(
     user: User,
     args: dict,
@@ -196,6 +298,7 @@ async def _check_action_handler(
     action_type = str(args["action_type"])
     inner_args = args.get("args") or {}
     cost_estimate = float(args.get("cost_estimate_usd") or 0.0)
+    idempotency_key = (args.get("idempotency_key") or "").strip()
 
     # Use the real MCP client_id (stashed on the user by _resolve_bearer)
     # instead of the legacy "check_action" placeholder — that way the
@@ -204,6 +307,97 @@ async def _check_action_handler(
     # to the human-friendly PlatformConnection.config['mcp_client_name'].
     # Falls back to "check_action" only when we can't read the real id.
     real_client_id = str(getattr(user, "_mcp_client_id", "") or "check_action")
+
+    args_hash = _args_hash(inner_args)
+
+    # Idempotent recheck: same (user, idempotency_key, tool, action_type,
+    # args_hash) always returns the same decision — and promotes escalate→allow
+    # once the escalation has been approved. Without this, a well-behaved agent
+    # calling check_action after approval would loop on a new escalation row
+    # every time.
+    if idempotency_key:
+        replayed = await _replay_prior_decision(
+            db,
+            user_id=user.id,
+            idempotency_key=idempotency_key,
+            tool_name=tool_name,
+            action_type=action_type,
+            args_hash=args_hash,
+        )
+        if replayed is not None:
+            attestation = attestations_mod.issue_attestation(
+                user_id=user.id,
+                tool_name=tool_name,
+                action_type=action_type,
+                decision=replayed["decision"],
+                input_hash=args_hash,
+                policy_reason=replayed["reason"] or "",
+                ledger_entry_id=replayed.get("engine_ledger_entry_id"),
+                escalation_id=replayed.get("escalation_id"),
+                client_id=real_client_id,
+            )
+            signed_at = datetime.fromtimestamp(
+                int(attestation.claims["iat"]), tz=timezone.utc
+            ).isoformat()
+            expires_at = datetime.fromtimestamp(
+                int(attestation.claims["exp"]), tz=timezone.utc
+            ).isoformat()
+
+            # Record an idempotent-replay audit row so the chain reflects
+            # reality — don't overwrite the original decision.
+            await _write_audit_row(
+                user_id=user.id,
+                action="action_decided",
+                resource_id=attestation.jti,
+                resource_name=tool_name,
+                details={
+                    "decision": replayed["decision"],
+                    "tool": tool_name,
+                    "action_type": action_type,
+                    "reason": replayed["reason"],
+                    "policy_id": replayed.get("policy_id"),
+                    "scope_id": replayed.get("scope_id"),
+                    "escalation_id": replayed.get("escalation_id"),
+                    "args_hash": args_hash,
+                    "cost_estimate": cost_estimate or None,
+                    "attestation_jti": attestation.jti,
+                    "attestation_exp": expires_at,
+                    "attestation_hash": attestation.hash_sha256,
+                    "attestation_kid": attestation.kid,
+                    "engine_ledger_entry_id": replayed.get("engine_ledger_entry_id"),
+                    "idempotency_key": idempotency_key,
+                    "replayed_from_jti": replayed.get("prior_attestation_jti"),
+                    "client_id": real_client_id,
+                    "source": "mcp",
+                },
+            )
+
+            approval_poll_url: Optional[str] = None
+            if replayed["next_action"] == "wait_for_approval" and replayed.get("escalation_id"):
+                approval_poll_url = f"/api/governance/escalations/{replayed['escalation_id']}"
+
+            return {
+                "decision": replayed["decision"],
+                "reason": replayed["reason"],
+                "policy_id": replayed.get("policy_id"),
+                "scope_id": replayed.get("scope_id"),
+                "escalation_id": replayed.get("escalation_id"),
+                "ledger_entry_id": replayed.get("engine_ledger_entry_id") or "",
+                "attestation": {
+                    "jwt": attestation.jwt,
+                    "jti": attestation.jti,
+                    "signed_at": signed_at,
+                    "expires_at": expires_at,
+                    "algorithm": "EdDSA",
+                    "kid": attestation.kid,
+                },
+                "next": {
+                    "action": replayed["next_action"],
+                    "approval_poll_url": approval_poll_url,
+                },
+                "_provider_ref": attestation.jti,
+                "_cost_usd": 0.0,
+            }
 
     decision = await policy_mod.evaluate(
         user=user,
@@ -218,7 +412,6 @@ async def _check_action_handler(
     )
 
     contract_decision, next_action = _map_decision(decision.result)
-    args_hash = _args_hash(inner_args)
 
     attestation = attestations_mod.issue_attestation(
         user_id=user.id,
@@ -266,6 +459,11 @@ async def _check_action_handler(
             # Governance-engine ledger row (separate from the audit row).
             # Present when the engine wrote a row for this decision.
             "engine_ledger_entry_id": decision.ledger_entry_id,
+            # Stored so a subsequent recheck with the same key can find
+            # this row via _replay_prior_decision above. Empty when the
+            # caller didn't pass one (idempotency is opt-in on read-only
+            # check_action, mandatory only for writes via the pipeline).
+            "idempotency_key": idempotency_key or None,
             "client_id": real_client_id,
             "source": "mcp",
         },
