@@ -75,14 +75,24 @@ async def get_db():
         yield session
 
 
-async def _run_alembic_upgrade() -> None:
+async def _run_alembic_upgrade(fresh: bool) -> None:
     """Apply all pending Alembic migrations to the live database.
 
-    Called from inside the async boot path. Because our ``alembic/env.py``
-    spins up its own asyncio loop (Alembic command entrypoints are sync
-    but our engine is async), we offload the whole upgrade onto a worker
-    thread. A single migration run is short-lived and blocks the loop
-    for well under a second.
+    On a ``fresh`` DB (no ``alembic_version`` row present at the moment
+    ``init_db`` started) we STAMP to head instead of upgrading. Rationale:
+    ``Base.metadata.create_all`` above already produced the latest schema
+    from ``models.py``, so re-running each historical migration would
+    re-add columns that now exist and crash the boot on a "duplicate
+    column" error. Stamp-to-head is the canonical Alembic pattern for
+    "the schema is already correct, just record that fact."
+
+    On an existing DB (alembic_version row present) we run ``upgrade head``
+    as normal — that's the path for incremental deploys where the prior
+    release was running and a new migration needs to land.
+
+    Because our ``alembic/env.py`` spins up its own asyncio loop (Alembic
+    command entrypoints are sync but our engine is async), we offload the
+    whole operation onto a worker thread.
     """
     import asyncio as _asyncio
 
@@ -94,10 +104,13 @@ async def _run_alembic_upgrade() -> None:
         cfg = Config(str(config_path))
         cfg.set_main_option("script_location", str(config_path.parent / "alembic"))
         cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
-        command.upgrade(cfg, "head")
+        if fresh:
+            command.stamp(cfg, "head")
+        else:
+            command.upgrade(cfg, "head")
 
     await _asyncio.to_thread(_do_upgrade)
-    logger.info("Alembic upgrade head: OK")
+    logger.info("Alembic %s head: OK", "stamp" if fresh else "upgrade")
 
 
 async def init_db() -> None:
@@ -117,6 +130,19 @@ async def init_db() -> None:
     ``backend/alembic/versions/`` — never touch this function to sneak
     in a hand-rolled ALTER TABLE.
     """
+    # Detect fresh DB BEFORE create_all runs (alembic_version doesn't
+    # exist yet on a fresh DB, and Alembic only inserts a row when
+    # upgrade/stamp runs). If the table exists with a row, the DB was
+    # already initialized by a prior boot.
+    async with engine.connect() as conn:
+        try:
+            ver_row = (
+                await conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1"))
+            ).first()
+            fresh_db = ver_row is None
+        except Exception:
+            fresh_db = True
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         if _is_sqlite:
@@ -125,12 +151,14 @@ async def init_db() -> None:
             await conn.execute(text("PRAGMA cache_size=-8000"))
             logger.info("SQLite WAL mode enabled")
 
-    # Alembic migrations run OUTSIDE the transaction above because the tool
-    # manages its own transactional boundaries.
+    # Alembic runs OUTSIDE the transaction above because the tool manages
+    # its own transactional boundaries. On a fresh DB we stamp-to-head
+    # (schema was just produced by create_all); on an existing DB we run
+    # normal upgrades for any forward-only deltas.
     try:
-        await _run_alembic_upgrade()
+        await _run_alembic_upgrade(fresh=fresh_db)
     except Exception as e:
-        logger.error("Alembic upgrade failed: %s", e, exc_info=True)
+        logger.error("Alembic init failed: %s", e, exc_info=True)
         raise
 
     # ── AccountabilityLedger hash-chain back-fill ──
