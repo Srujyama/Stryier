@@ -113,9 +113,24 @@ def main() -> int:
         print("\n  (interrupted — writing partial report)")
     except Exception as e:
         import traceback
+        import requests as _requests
         traceback.print_exc()
-        report.add("suite", "harness", "uncaught_exception",
-                   False, detail=str(e), severity_on_fail="critical")
+        # Classify: a client-side infra error (timeout, connection refused,
+        # DNS) is not a governance invariant — it's a harness or backend
+        # availability issue. Reserve "critical" for actual security /
+        # governance failures that an invariant assert caught. Network
+        # errors still warrant attention; mark them "warn" so the verdict
+        # doesn't lie.
+        is_infra = isinstance(e, (_requests.RequestException, ConnectionError, TimeoutError))
+        report.add(
+            "suite",
+            "harness",
+            "uncaught_exception",
+            False,
+            detail=str(e),
+            evidence={"error_type": type(e).__name__, "infra_error": is_infra},
+            severity_on_fail="warn" if is_infra else "critical",
+        )
 
     # ── Summary ────────────────────────────────────────────────────────
     section("Summary")
