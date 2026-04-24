@@ -127,7 +127,45 @@ async def resolve_token(
             if exp <= now:
                 continue
         if verify_token(plaintext, row.token_hash):
-            row.last_used_at = now
+            # Previously we'd set row.last_used_at here and let the session
+            # flush it inline. Under concurrent MCP load on SQLite that
+            # serialised every auth through the single-writer lock and
+            # produced 500s (OperationalError: database is locked). Now we
+            # schedule a fire-and-forget UPDATE on a fresh session so
+            # telemetry never blocks a request. A missed bump is cheaper
+            # than a rejected governed call.
+            _schedule_last_used_bump(row.id, now)
             return row
 
     return None
+
+
+def _schedule_last_used_bump(token_id: str, when: datetime) -> None:
+    """Fire-and-forget background write of ``last_used_at``.
+
+    Uses its own async session so we don't tangle with the caller's
+    transaction, and swallows any DB error — this is pure telemetry.
+    If a race drops one bump, the next request stamps it again."""
+    import asyncio
+
+    async def _bump() -> None:
+        from database import async_session
+        from models import MCPClientToken
+        from sqlalchemy import update
+
+        try:
+            async with async_session() as s:
+                await s.execute(
+                    update(MCPClientToken)
+                    .where(MCPClientToken.id == token_id)
+                    .values(last_used_at=when)
+                )
+                await s.commit()
+        except Exception:  # noqa: BLE001 — telemetry, not security
+            pass
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    loop.create_task(_bump())
