@@ -1,14 +1,14 @@
 """Billing API routes — Stripe checkout, portal, webhooks, subscription management.
 
-Consolidates standard billing (``/api/billing/*``) and governance-plan billing
-(``/api/governance/billing/*``) into a single module. Both webhooks dispatch
-through the same event router — the difference is just the Stripe webhook
-secret (each connected Stripe endpoint uses its own signing secret).
+Canonical checkout path is ``POST /api/billing/checkout`` backed by the
+2026-04-23 ladder ($79 / $399 / $899 annual-billed). The
+``/api/governance/billing`` sub-router still exists for two read endpoints
+the SPA calls (``GET /subscription`` and ``GET /usage``) but its
+purchase + webhook routes were removed 2026-04-23 when the duplicate
+Stripe product family was retired.
 
 The formerly-colocated agency-applications sub-router was removed
-2026-04-22 after the agency ICP was killed in MISSION.md. The
-AgencyApplication model in ``backend/models.py`` is retained as a
-harmless table definition only.
+2026-04-22 after the agency ICP was killed in MISSION.md.
 """
 
 import os
@@ -46,7 +46,6 @@ gov_router = APIRouter(prefix="/api/governance/billing", tags=["governance-billi
 # code.
 
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
-STRIPE_GOV_WEBHOOK_SECRET = os.getenv("STRIPE_GOV_WEBHOOK_SECRET", "")
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
 
 # ── Validation constants ──
@@ -1116,20 +1115,9 @@ GOVERNANCE_PLANS = {
     },
 }
 
-GOV_PRICE_IDS = {
-    "starter_monthly": os.getenv("STRIPE_GOV_PRICE_STARTER_MONTHLY", ""),
-    "starter_annual": os.getenv("STRIPE_GOV_PRICE_STARTER_ANNUAL", ""),
-    "governance_monthly": os.getenv("STRIPE_GOV_PRICE_GOVERNANCE_MONTHLY", ""),
-    "governance_annual": os.getenv("STRIPE_GOV_PRICE_GOVERNANCE_ANNUAL", ""),
-    "compliance_monthly": os.getenv("STRIPE_GOV_PRICE_COMPLIANCE_MONTHLY", ""),
-    "compliance_annual": os.getenv("STRIPE_GOV_PRICE_COMPLIANCE_ANNUAL", ""),
-}
-
-GOVERNANCE_VALID_PLANS = {"starter", "governance", "compliance"}
-
-
 def _gov_plan_limits(plan: str) -> dict:
-    """Return limits for a governance plan."""
+    """Return limits for a governance plan. Read-only; purchase flow moved
+    to ``/api/billing/checkout`` on the 2026-04-23 pivot."""
     defaults = {"ai_system_limit": 3, "scope_limit": 1, "audit_retention_days": 30}
     if plan in GOVERNANCE_PLANS:
         p = GOVERNANCE_PLANS[plan]
@@ -1139,17 +1127,6 @@ def _gov_plan_limits(plan: str) -> dict:
             "audit_retention_days": p["audit_retention_days"],
         }
     return defaults
-
-
-def _gov_plan_from_price_id(price_id: str) -> str:
-    for plan_key, pid in GOV_PRICE_IDS.items():
-        if pid and pid == price_id:
-            if plan_key.endswith("_monthly"):
-                return plan_key[:-len("_monthly")]
-            if plan_key.endswith("_annual"):
-                return plan_key[:-len("_annual")]
-            return plan_key
-    return "starter"
 
 
 async def _get_or_create_gov_sub(db: AsyncSession, user_id: str) -> GovernanceSubscription:
@@ -1168,281 +1145,12 @@ async def _get_or_create_gov_sub(db: AsyncSession, user_id: str) -> GovernanceSu
 # ── Governance plan listing ──
 
 
-@gov_router.get("/plans")
-async def gov_list_plans():
-    """List all governance plans with features and pricing."""
-    return {"plans": list(GOVERNANCE_PLANS.values())}
-
-
-# ── Governance checkout ──
-
-
-class GovernanceCheckoutBody(BaseModel):
-    plan_id: str
-    interval: str = "annual"
-    base_url: str = "https://stryda.ai"
-
-
-@gov_router.post("/checkout")
-async def gov_create_checkout(
-    body: GovernanceCheckoutBody,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Create a Stripe Checkout Session for a governance plan."""
-    if body.plan_id not in GOVERNANCE_VALID_PLANS:
-        raise HTTPException(status_code=400, detail=f"Invalid plan. Valid: {sorted(GOVERNANCE_VALID_PLANS)}")
-    if body.interval not in {"monthly", "annual"}:
-        raise HTTPException(status_code=400, detail="Invalid interval. Valid: monthly, annual")
-
-    base_url = _validate_redirect_url(body.base_url)
-
-    if not STRIPE_SECRET_KEY:
-        raise HTTPException(status_code=500, detail="Stripe is not configured. Set STRIPE_SECRET_KEY env var.")
-
-    import stripe
-    stripe.api_key = STRIPE_SECRET_KEY
-
-    price_key = f"{body.plan_id}_{body.interval}"
-    price_id = GOV_PRICE_IDS.get(price_key)
-    if not price_id:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Stripe price not configured for governance plan '{body.plan_id}' ({body.interval}). Set STRIPE_GOV_PRICE_{body.plan_id.upper()}_{body.interval.upper()} env var.",
-        )
-
-    sub = await _get_or_create_gov_sub(db, user.id)
-    customer_id = sub.stripe_customer_id
-
-    if not customer_id:
-        customer = stripe.Customer.create(
-            email=user.email,
-            name=user.name or user.email,
-            metadata={"stryda_user_id": user.id, "product": "governance"},
-        )
-        customer_id = customer.id
-        sub.stripe_customer_id = customer_id
-        await db.commit()
-
-    success_url = f"{base_url}/billing?session_id={{CHECKOUT_SESSION_ID}}"
-    cancel_url = f"{base_url}/billing?canceled=true"
-
-    try:
-        checkout_params: dict = {
-            "customer": customer_id,
-            "mode": "subscription",
-            "line_items": [{"price": price_id, "quantity": 1}],
-            "success_url": success_url,
-            "cancel_url": cancel_url,
-            "allow_promotion_codes": True,
-            "metadata": {"product": "governance", "plan": body.plan_id, "user_id": user.id},
-        }
-
-        # Starter plan gets a 14-day free trial — no card required
-        if body.plan_id == "starter":
-            checkout_params["subscription_data"] = {"trial_period_days": 14}
-            checkout_params["payment_method_collection"] = "if_required"
-
-        session = stripe.checkout.Session.create(**checkout_params)
-        return {"url": session.url}
-    except Exception as e:
-        logger.error(f"Governance checkout failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to create checkout session.")
-
-
-# ── Governance webhook ──
-
-
-@gov_router.post("/webhook")
-async def stripe_governance_webhook(request: Request):
-    """Handle Stripe webhook events for governance subscriptions.
-
-    Uses its own signing secret (``STRIPE_GOV_WEBHOOK_SECRET``) but shares the
-    dispatcher and handlers with /api/billing/webhook. Handlers inspect the
-    event payload's metadata to decide whether to update a GovernanceSubscription
-    (product=governance) or a standard Subscription / UserAddon.
-    """
-    if not STRIPE_GOV_WEBHOOK_SECRET:
-        logger.error("STRIPE_GOV_WEBHOOK_SECRET not set — cannot verify governance webhooks")
-        raise HTTPException(status_code=500, detail="Webhook secret not configured.")
-
-    event_type, data, event_id = await _verify_and_read_event(request, STRIPE_GOV_WEBHOOK_SECRET)
-
-    # Governance-specific handlers run first (update GovernanceSubscription records),
-    # then the shared dispatcher handles the standard-plan side-effects.
-    async with async_session() as db:
-        # Gov webhooks share the same event.id dedup table — Stripe
-        # guarantees event.id uniqueness across the account.
-        if not await _claim_event_id(db, event_id, event_type):
-            return {"status": "ok"}
-        try:
-            if event_type == "checkout.session.completed":
-                await _handle_gov_checkout(db, data)
-            elif event_type in (
-                "customer.subscription.created",
-                "customer.subscription.updated",
-            ):
-                await _handle_gov_sub_updated(db, data)
-            elif event_type in ("customer.subscription.deleted", "customer.subscription.paused"):
-                await _handle_gov_sub_deleted(db, data)
-            elif event_type == "charge.refunded":
-                await _handle_gov_charge_refunded(db, data)
-        except Exception as e:
-            logger.error(f"Error handling governance webhook {event_type}: {e}", exc_info=True)
-
-    return {"status": "ok"}
-
-
-async def _handle_gov_checkout(db: AsyncSession, session: dict):
-    customer_id = session.get("customer", "")
-    subscription_id = session.get("subscription", "")
-    metadata = session.get("metadata", {}) or {}
-    plan = metadata.get("plan", "starter")
-
-    if not customer_id:
-        return
-
-    result = await db.execute(
-        select(GovernanceSubscription).where(GovernanceSubscription.stripe_customer_id == customer_id)
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        logger.warning(f"Governance checkout for unknown customer {customer_id}")
-        return
-
-    limits = _gov_plan_limits(plan)
-    sub.plan = plan
-    sub.status = "active"
-    sub.stripe_subscription_id = subscription_id
-    sub.ai_system_limit = limits["ai_system_limit"]
-    sub.scope_limit = limits["scope_limit"]
-    sub.audit_retention_days = limits["audit_retention_days"]
-    sub.features = GOVERNANCE_PLANS.get(plan, {}).get("features", {})
-    sub.updated_at = datetime.now(timezone.utc)
-    await db.commit()
-    logger.info(f"Governance subscription activated: user={sub.user_id}, plan={plan}")
-
-
-async def _handle_gov_sub_updated(db: AsyncSession, subscription: dict):
-    subscription_id = subscription.get("id", "")
-    status = subscription.get("status", "")
-
-    result = await db.execute(
-        select(GovernanceSubscription).where(
-            GovernanceSubscription.stripe_subscription_id == subscription_id
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        return
-
-    sub.status = status
-    period_end = subscription.get("current_period_end")
-    if period_end:
-        sub.current_period_end = datetime.fromtimestamp(period_end, tz=timezone.utc)
-
-    items = subscription.get("items", {}).get("data", [])
-    if items:
-        price_id = items[0].get("price", {}).get("id", "")
-        if price_id:
-            new_plan = _gov_plan_from_price_id(price_id)
-            limits = _gov_plan_limits(new_plan)
-            sub.plan = new_plan
-            sub.ai_system_limit = limits["ai_system_limit"]
-            sub.scope_limit = limits["scope_limit"]
-            sub.audit_retention_days = limits["audit_retention_days"]
-            sub.features = GOVERNANCE_PLANS.get(new_plan, {}).get("features", {})
-
-    sub.updated_at = datetime.now(timezone.utc)
-    await db.commit()
-
-
-async def _handle_gov_sub_deleted(db: AsyncSession, subscription: dict):
-    subscription_id = subscription.get("id", "")
-
-    result = await db.execute(
-        select(GovernanceSubscription).where(
-            GovernanceSubscription.stripe_subscription_id == subscription_id
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        return
-
-    sub.plan = "free"
-    sub.status = "canceled"
-    sub.ai_system_limit = 3
-    sub.scope_limit = 1
-    sub.audit_retention_days = 30
-    sub.features = {}
-    sub.updated_at = datetime.now(timezone.utc)
-    await db.commit()
-    logger.info(f"Governance subscription canceled: user={sub.user_id}")
-
-
-async def _handle_gov_charge_refunded(db: AsyncSession, charge: dict):
-    """charge.refunded — full refund revokes governance plan access immediately.
-
-    Policy: any refund downgrades the user to free and cancels the Stripe
-    subscription on our side. Partial refunds (amount_refunded < amount) are
-    treated the same — if Stripe refunded money, the user loses access. If
-    you want partial-refund leniency later, gate on ``charge.get("refunded")``
-    which is only ``True`` for full refunds.
-    """
-    customer_id = charge.get("customer", "")
-    if not customer_id:
-        logger.warning(f"charge.refunded with no customer: {charge.get('id')}")
-        return
-
-    result = await db.execute(
-        select(GovernanceSubscription).where(
-            GovernanceSubscription.stripe_customer_id == customer_id
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        logger.info(
-            f"charge.refunded for customer {customer_id} — no governance sub (non-governance refund)"
-        )
-        return
-
-    refund_amount_cents = charge.get("amount_refunded", 0)
-
-    # Idempotent: if this gov sub is already canceled and on free, the
-    # refund webhook has already been processed (or the subscription was
-    # canceled by another path). Skip the redundant Stripe API call and the
-    # duplicate "downgrading to free" log line.
-    if sub.plan == "free" and sub.status == "canceled" and not sub.stripe_subscription_id:
-        logger.info(
-            f"_handle_gov_charge_refunded duplicate for {charge.get('id')}; already downgraded"
-        )
-        return
-
-    logger.info(
-        f"Governance refund for user {sub.user_id}: "
-        f"${refund_amount_cents / 100:.2f} — downgrading to free"
-    )
-
-    # Also try to cancel the active Stripe subscription immediately so renewals
-    # don't fire after a refund. Safe if already canceled.
-    if sub.stripe_subscription_id and STRIPE_SECRET_KEY:
-        try:
-            import stripe
-            stripe.api_key = STRIPE_SECRET_KEY
-            stripe.Subscription.cancel(sub.stripe_subscription_id)
-        except Exception as e:
-            # Already canceled, already deleted, etc. — log and continue.
-            logger.info(f"Stripe cancel skipped for {sub.stripe_subscription_id}: {e}")
-
-    sub.plan = "free"
-    sub.status = "canceled"
-    sub.stripe_subscription_id = ""
-    sub.ai_system_limit = 3
-    sub.scope_limit = 1
-    sub.audit_retention_days = 30
-    sub.features = {}
-    sub.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+# Governance purchase + webhook path removed 2026-04-23 — the canonical
+# ladder checkout lives at /api/billing/checkout. The GET /subscription
+# and GET /usage endpoints below still read GovernanceSubscription rows
+# that the standard-billing webhook populates as a side effect, so the
+# SPA's per-plan dashboard keeps rendering. The rows are read-only from
+# this point on.
 
 
 # ── Governance subscription status ──
