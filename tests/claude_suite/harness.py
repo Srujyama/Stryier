@@ -24,18 +24,41 @@ _TESTS_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_TESTS_DIR))
 import get_token  # noqa: E402
 
-API_KEY_FILE = Path("/Users/srujanyamali/Downloads/Stryda/API.txt")
+def _candidate_api_key_paths() -> list[Path]:
+    """Locations we'll scan for a `Claude = sk-ant-...` line.
+
+    Opt-in via ``STRYDA_CLAUDE_KEY_FILE`` for custom paths; otherwise we
+    check the developer's home dir. Previously this was hard-coded to
+    one absolute path on one laptop — portable enough that any dev + CI
+    can set ANTHROPIC_API_KEY instead.
+    """
+    paths: list[Path] = []
+    override = os.environ.get("STRYDA_CLAUDE_KEY_FILE")
+    if override:
+        paths.append(Path(override))
+    home = Path.home()
+    paths.extend([
+        home / "Downloads" / "Stryda" / "API.txt",
+        home / ".stryda" / "api-keys.txt",
+    ])
+    return paths
 
 
 def load_claude_key() -> str:
     env = os.environ.get("ANTHROPIC_API_KEY")
     if env:
         return env
-    if API_KEY_FILE.exists():
-        m = re.search(r"Claude\s*=\s*(sk-ant-\S+)", API_KEY_FILE.read_text())
-        if m:
-            return m.group(1)
-    raise RuntimeError("No Claude API key found")
+    for p in _candidate_api_key_paths():
+        if p.exists():
+            m = re.search(r"Claude\s*=\s*(sk-ant-\S+)", p.read_text())
+            if m:
+                return m.group(1)
+    raise RuntimeError(
+        "No Claude API key found. Set ANTHROPIC_API_KEY, or put "
+        "`Claude = sk-ant-...` in ~/Downloads/Stryda/API.txt, "
+        "~/.stryda/api-keys.txt, or the file named by "
+        "STRYDA_CLAUDE_KEY_FILE."
+    )
 
 
 # ── Evidence collector ──────────────────────────────────────────────────

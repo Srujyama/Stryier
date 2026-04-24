@@ -21,6 +21,8 @@ import time
 import uuid
 from typing import Any
 
+import requests
+
 from .harness import (
     Env, Report, UserEnv,
     http_json, mcp_call, section, subsection, unwrap_tool,
@@ -31,16 +33,32 @@ from .harness import (
 
 
 def _one_check(env: Env, user: UserEnv, i: int) -> tuple[int, float, str]:
+    """One stress-layer check_action call.
+
+    Returns ``(status, elapsed_ms, decision)``. A client-side error
+    (ReadTimeout, ConnectionError, etc.) is reported as status=0 so the
+    caller can bucket it alongside 200/429/5xx without blowing up the
+    whole futures batch. Raising from inside a futures worker would
+    propagate out of as_completed and land in run.py's outer catch-all,
+    which misclassifies infra issues as "CRITICAL governance
+    invariants violated."
+    """
     t0 = time.monotonic()
-    status, rpc = mcp_call(env, user, "tools/call", {
-        "name": "stryda.check_action",
-        "arguments": {
-            "tool": "loadgen.test",
-            "action_type": "crm_read",
-            "args": {"i": i},
-            "cost_estimate_usd": 0.0,
-        },
-    }, timeout=15.0)
+    try:
+        status, rpc = mcp_call(env, user, "tools/call", {
+            "name": "stryda.check_action",
+            "arguments": {
+                "tool": "loadgen.test",
+                "action_type": "crm_read",
+                "args": {"i": i},
+                "cost_estimate_usd": 0.0,
+            },
+        }, timeout=15.0)
+    except requests.RequestException:
+        # Timeout, ConnectionError, ReadTimeout, etc. Count as a
+        # client-side failure (status=0) not a governance violation.
+        return 0, (time.monotonic() - t0) * 1000, ""
+
     dt = (time.monotonic() - t0) * 1000
     decision = ""
     if status == 200:
@@ -133,11 +151,14 @@ def _stress_throughput(env: Env, report: Report,
 
 
 def _record_one(env: Env, user: UserEnv, jti: str, idem_key: str) -> tuple[int, Any]:
-    status, rpc = mcp_call(env, user, "tools/call", {
-        "name": "stryda.record_outcome",
-        "arguments": {"attestation_jti": jti, "status": "succeeded"},
-        "_meta": {"idempotency_key": idem_key},
-    }, timeout=15.0)
+    try:
+        status, rpc = mcp_call(env, user, "tools/call", {
+            "name": "stryda.record_outcome",
+            "arguments": {"attestation_jti": jti, "status": "succeeded"},
+            "_meta": {"idempotency_key": idem_key},
+        }, timeout=15.0)
+    except requests.RequestException:
+        return 0, None
     return status, rpc
 
 
@@ -245,8 +266,11 @@ def _stress_escalation_race(env: Env, report: Report) -> None:
     # Single-user, so single approver — we can't race two distinct approvers.
     # We DO race duplicate approvals from the same user: second must 400.
     def _approve() -> tuple[int, Any]:
-        return http_json("POST", f"{env.base_url}/api/governance/escalations/{esc_id}/approve",
-                         token=user.firebase_token, json_body={})[:2]
+        try:
+            return http_json("POST", f"{env.base_url}/api/governance/escalations/{esc_id}/approve",
+                             token=user.firebase_token, json_body={})[:2]
+        except requests.RequestException:
+            return 0, None
 
     with cf.ThreadPoolExecutor(max_workers=4) as ex:
         results = [f.result() for f in cf.as_completed([ex.submit(_approve) for _ in range(4)])]
@@ -283,10 +307,13 @@ def _stress_ratelimit(env: Env, report: Report) -> None:
     subsection("2d. Rate limit saturation")
     user = env.primary
     def _hit() -> tuple[int, dict]:
-        s, _body, headers = http_json(
-            "POST", f"{env.base_url}/api/auth/sync",
-            token=user.firebase_token, json_body={}, timeout=5.0,
-        )
+        try:
+            s, _body, headers = http_json(
+                "POST", f"{env.base_url}/api/auth/sync",
+                token=user.firebase_token, json_body={}, timeout=5.0,
+            )
+        except requests.RequestException:
+            return 0, {}
         return s, {k: v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}
 
     results: list[tuple[int, dict]] = []
