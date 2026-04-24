@@ -72,3 +72,9 @@ don't sprawl the focused work.
 - **`marketing/src/content/landing.ts` pricing.ts mention.** Confirm the landing + pricing pages reflect the $99/$499/$1129 monthly (shown as "$79/$399/$899 billed annually") and that the "Starter 14-day free trial" callout matches the `trial_period_days=14` in `/api/billing/checkout` handling. Not verified in this session.
 
 - **Root AWS account is running ops as `arn:aws:iam::744574782424:root`.** Create an IAM admin user + MFA and stop using root for deploys. Security follow-up, not blocking.
+
+## Flagged during agent-tester run (2026-04-23)
+
+- **claude_suite stress layer overpromotes a local SQLite timeout to "CRITICAL governance invariants violated."** Under the default 80-concurrent / 8-worker stress run against SQLite, one request hits the 15s client-side read timeout. The harness catches that as `uncaught_exception` severity `critical`, which flips the verdict to red. Either (a) the harness should classify client-side `ReadTimeout` as `warn` instead of `critical`, or (b) bump the timeout for stress requests, or (c) default stress concurrency down for SQLite backends. This is cosmetic — the real governance invariants all pass — but it makes the tester noisy for anyone running against local dev.
+
+- **Harness uses `API_KEY_FILE = /Users/srujanyamali/Downloads/Stryda/API.txt`** (a hard-coded absolute path). Anyone else running this locally will fail the claude-key lookup. Worth moving to an env-var-only path.
