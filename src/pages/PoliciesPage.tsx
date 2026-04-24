@@ -14,6 +14,7 @@ import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { PageHeader, Panel, MonoChip, EmptyState, LoadingRow, DecisionPill } from '../components/governance/Primitives';
+import { PolicyWizard } from '../components/governance/PolicyWizard';
 
 interface Policy {
   id: string;
@@ -48,6 +49,7 @@ export default function PoliciesPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   const { data: policies = [], isLoading } = useQuery({
     queryKey: ['governance', 'policies'],
@@ -102,13 +104,14 @@ export default function PoliciesPage() {
           subtitle="Enforcement rules applied to every check_action. Pick a type, define the condition, choose what to do when it fires."
           actions={
             <button
-              onClick={() => toast({ title: 'Policy builder coming soon', description: 'Use the API — POST /api/governance/policies — for now.' })}
+              onClick={() => setWizardOpen(true)}
               className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
             >
               <Plus size={14} /> New policy
             </button>
           }
         />
+        <PolicyWizard open={wizardOpen} onOpenChange={setWizardOpen} />
 
         <Panel padded={false}>
           <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
