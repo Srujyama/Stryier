@@ -42,6 +42,35 @@ FINANCIAL_KEYWORDS = {"payment", "refund", "transfer", "payout", "charge", "subs
 
 AGENT_SPAWN_KEYWORDS = {"create_agent", "spawn_agent"}
 
+# Server-default destructive action_type patterns. Any match forces
+# escalation with a multi-approver quorum on Compliance + Enterprise
+# plans, regardless of cost estimate or scope allow. Catches the class
+# of "one forgotten scope rule = one DROP TABLE with a valid
+# attestation" failures the MaliciousAgent persona flagged in the
+# 2026-04-23 interview.
+#
+# Matching uses a substring check (not an exact set) so tool-provided
+# action_type strings like "database.drop_table" or "storage.revoke_key"
+# both fire the rule. Keep patterns lowercase; action_type is normalised
+# to lowercase before comparison.
+DESTRUCTIVE_ACTION_KEYWORDS = {
+    "delete",
+    "drop",
+    "destroy",
+    "revoke",
+    "purge",
+    "wipe",
+    "truncate",
+    "terminate",
+    "transfer",
+}
+
+# How many approvers a destructive escalation requires on any plan
+# that has seen the MaliciousAgent ask shipped. Marketing pricing.ts
+# promises "Multi-approver workflows" on Compliance (line 107/154);
+# this is the enforcement.
+DESTRUCTIVE_MIN_APPROVERS = 2
+
 
 # ── Agent reputation ──
 
@@ -602,6 +631,18 @@ async def evaluate_action(
     # Hard rule 4: Agent self-spawning requires approval
     force_spawn_escalation = any(kw in action_type_lower for kw in AGENT_SPAWN_KEYWORDS)
 
+    # Hard rule 5: Destructive actions always escalate with a quorum.
+    # This fires AFTER rule 3 (which already denies destructive calls
+    # on non-Compliance plans) so it only applies to Compliance +
+    # Enterprise users whose action was allowed to reach this point.
+    # Rule 3's "delete"-only check misses drop/revoke/truncate/etc;
+    # this rule catches the broader class flagged by the MaliciousAgent
+    # persona. The required-approvals count on the escalation is set
+    # by _get_required_approvals, which returns
+    # DESTRUCTIVE_MIN_APPROVERS for destructive action_types regardless
+    # of plan features.
+    force_destructive_escalation = is_destructive_action(action_type)
+
     # ── 2. Find the agent's assigned scope (or user's default scope) ──
     scope = None
 
@@ -760,8 +801,19 @@ async def evaluate_action(
         )
 
     # ── 6b. Apply hard rule escalation overrides ──
-    if force_financial_escalation or force_spawn_escalation:
-        if force_financial_escalation:
+    if force_financial_escalation or force_spawn_escalation or force_destructive_escalation:
+        if force_destructive_escalation:
+            # Destructive escalation takes precedence — it carries the
+            # quorum requirement that the other two don't. Even if the
+            # action is also financial/spawn, we want the 2-approver
+            # gate that _get_required_approvals sets on a destructive
+            # action_type.
+            result = "escalated"
+            reason = (
+                f"Destructive action '{action_type}' requires multi-approver "
+                f"sign-off ({DESTRUCTIVE_MIN_APPROVERS} distinct approvers)"
+            )
+        elif force_financial_escalation:
             result = "escalated"
             reason = f"Financial money-movement action '{action_type}' always requires human approval"
         else:
@@ -852,12 +904,43 @@ async def evaluate_action(
 # ── Internal helpers ──
 
 
-async def _get_required_approvals(db: AsyncSession, user_id: str) -> int:
-    """Return how many approvers are required based on the user's governance plan.
+def is_destructive_action(action_type: str) -> bool:
+    """True if the action_type looks destructive per server defaults.
 
-    Compliance plan gets multi-approver (2 required).
-    All other plans default to single approver.
+    Substring match against :data:`DESTRUCTIVE_ACTION_KEYWORDS` — tool
+    authors using namespaced names like ``database.drop_table`` or
+    ``crm.revoke_permission`` get caught without needing an explicit
+    user-authored deny rule. The point of this gate is that it fires
+    on the class of actions a customer *forgot* to list.
     """
+    if not action_type:
+        return False
+    needle = action_type.lower()
+    return any(kw in needle for kw in DESTRUCTIVE_ACTION_KEYWORDS)
+
+
+async def _get_required_approvals(
+    db: AsyncSession,
+    user_id: str,
+    action_type: str = "",
+) -> int:
+    """Return how many distinct approvers must sign off before an
+    escalation flips to ``approved``.
+
+    Policy:
+      * Destructive actions (see :func:`is_destructive_action`) always
+        require :data:`DESTRUCTIVE_MIN_APPROVERS`. Closes the
+        "forgotten scope rule" gap the MaliciousAgent persona raised
+        in the 2026-04-23 interview — a destructive call that slipped
+        past user-authored policy still needs two humans.
+      * Compliance-tier accounts get multi-approver for everything
+        (matches marketing claim "Multi-approver workflows" on that
+        plan).
+      * Everything else: single approver.
+    """
+    if is_destructive_action(action_type):
+        return DESTRUCTIVE_MIN_APPROVERS
+
     from models import GovernanceSubscription
     result = await db.execute(
         select(GovernanceSubscription).where(GovernanceSubscription.user_id == user_id)
@@ -939,7 +1022,7 @@ async def _create_escalation(
 ) -> str:
     """Create an escalation record, send email notification, and return its ID."""
     esc_id = new_id()
-    required_approvals = await _get_required_approvals(db, user_id)
+    required_approvals = await _get_required_approvals(db, user_id, action_type)
 
     escalation = Escalation(
         id=esc_id,
