@@ -493,17 +493,20 @@ hr { border: 0; border-top: 1px solid var(--c-line); margin: 0; }
   width: 100%;
   max-width: var(--w);
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 28px;
 }
 .container-narrow { max-width: var(--w-text); }
 .container-wide   { max-width: var(--w-wide); }
 .container-prose  { max-width: var(--w-narrow); }
 
 @media (min-width: 720px) {
-  .container { padding: 0 40px; }
+  .container { padding: 0 48px; }
 }
 @media (min-width: 1080px) {
-  .container { padding: 0 56px; }
+  .container { padding: 0 64px; }
+}
+@media (min-width: 1440px) {
+  .container { padding: 0 80px; }
 }
 
 /* ── Section rhythm ─────────────────────────────────────────────────────── */

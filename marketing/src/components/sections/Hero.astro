@@ -1,19 +1,40 @@
 ---
 /**
- * Hero — homepage. Black canvas, abstract "live system" loop, four-line
- * headline, two CTAs, no jargon.
+ * Hero — homepage. Black canvas, abstract "live system" composition,
+ * four-line headline, two CTAs, no jargon.
  *
- * The loop is pure SVG + CSS:
- *   - Three nodes: agent → policy → record. Each pulses on its own beat.
- *   - A bead traces a continuous path between them, using CSS
- *     `offset-path` so we don't need a JS animation engine.
- *   - A subtle counter in the corner ticks +1 every loop completion via
- *     a CSS counter-style animation; this is decorative, not real data.
+ * The composition is pure SVG + CSS, no JS. Geometry:
  *
- * Content comes from `landing.ts::hero`. The SVG carries no copy beyond
- * the three node verbs (those are visual labels, not protocol terms).
+ *   ACTION (upper-left)            ┐
+ *      │                           │
+ *      └─── curved arc ───→  POLICY  (center-right, larger node, the gate)
+ *                                 │
+ *                                 └── curved arc ──→  RECEIPT (lower-left)
+ *                                                            ┐
+ *                                                            │
+ *                       feedback arc back to ACTION  ←───────┘
+ *
+ * Three asymmetric nodes (not equilateral). Two visible curved arcs
+ * (action→policy, policy→receipt) plus a faint feedback arc that
+ * closes the loop. Three beads travel staggered along the full loop
+ * so it reads as continuous traffic, not a single spinning dot.
+ * Around the policy node a thin "scanner" arc rotates so the gate
+ * visibly processes. The whole composition sits in front of a slow-
+ * rotating concentric ring grid that gives ambient depth without
+ * distracting motion.
+ *
+ * Sizing: the hero uses a CSS grid with two columns (copy + canvas).
+ * The composition column is constrained to a max-width and centered
+ * so it never crops at the right edge of the viewport, even at 1920+.
  */
 import { hero } from '../../content/landing';
+
+// The full loop path — used by the bead's `offset-path`. Coordinates
+// match the SVG coordinate system (480×480 viewBox). The path traces
+// action(120,140) → policy(360,240) → receipt(140,360) → back to action.
+// All three legs are quadratic beziers, with the control points pushed
+// off-axis so the curves read as fluid motion rather than circles.
+const LOOP_D = "M 120 140 Q 280 80 360 240 Q 320 380 140 360 Q 60 260 120 140";
 ---
 
 <section class="hero" aria-labelledby="hero-h">
@@ -22,7 +43,7 @@ import { hero } from '../../content/landing';
     <div class="hero-vignette"></div>
   </div>
 
-  <div class="hero-grid-layout container-wide">
+  <div class="container container-wide hero-grid-layout">
     <div class="hero-copy">
       <h1 id="hero-h" class="hero-title">
         <span class="hero-line" style="--i:0">The accountability</span>
@@ -42,60 +63,102 @@ import { hero } from '../../content/landing';
       </div>
     </div>
 
-    <div class="hero-loop" aria-hidden="true">
-      <svg viewBox="0 0 480 480" class="hero-svg" role="presentation">
-        <defs>
-          <radialGradient id="node-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%"  stop-color="rgba(107,123,255,0.55)"/>
-            <stop offset="60%" stop-color="rgba(107,123,255,0.10)"/>
-            <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
-          </radialGradient>
-          <linearGradient id="path-stroke" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%"   stop-color="rgba(242,239,231,0.04)"/>
-            <stop offset="50%"  stop-color="rgba(242,239,231,0.18)"/>
-            <stop offset="100%" stop-color="rgba(242,239,231,0.04)"/>
-          </linearGradient>
-        </defs>
+    <div class="hero-stage" aria-hidden="true">
+      <div class="hero-stage-inner">
+        <svg viewBox="0 0 480 480" class="hero-svg" role="presentation" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <radialGradient id="node-glow-a" cx="50%" cy="50%" r="50%">
+              <stop offset="0%"  stop-color="rgba(107,123,255,0.55)"/>
+              <stop offset="60%" stop-color="rgba(107,123,255,0.10)"/>
+              <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
+            </radialGradient>
+            <radialGradient id="node-glow-b" cx="50%" cy="50%" r="50%">
+              <stop offset="0%"  stop-color="rgba(180,190,255,0.55)"/>
+              <stop offset="60%" stop-color="rgba(180,190,255,0.10)"/>
+              <stop offset="100%" stop-color="rgba(180,190,255,0)"/>
+            </radialGradient>
+            <linearGradient id="path-stroke" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%"   stop-color="rgba(242,239,231,0.05)"/>
+              <stop offset="50%"  stop-color="rgba(242,239,231,0.22)"/>
+              <stop offset="100%" stop-color="rgba(242,239,231,0.05)"/>
+            </linearGradient>
+            <linearGradient id="bead-grad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%"   stop-color="rgba(107,123,255,0)"/>
+              <stop offset="100%" stop-color="rgba(107,123,255,1)"/>
+            </linearGradient>
+          </defs>
 
-        <!-- The triangle path the bead traces.
-             Three vertices: agent (top), policy (bottom-left), record (bottom-right). -->
-        <path
-          id="loop-path"
-          class="loop-path"
-          d="M 240 90
-             L 100 380
-             L 380 380
-             Z"
-          fill="none"
-          stroke="url(#path-stroke)"
-          stroke-width="1.25"
-          stroke-linejoin="round"
-        />
+          <!-- Slow concentric ring backdrop. Three rings, all centered
+               on the policy node, rotating subtly around it. -->
+          <g class="rings" transform="translate(360 240)">
+            <circle r="40"  class="ring ring-1"/>
+            <circle r="80"  class="ring ring-2"/>
+            <circle r="140" class="ring ring-3"/>
+          </g>
 
-        <!-- Node halos (large, soft) -->
-        <circle cx="240" cy="90"  r="48" fill="url(#node-glow)" class="node-glow node-glow-a"/>
-        <circle cx="100" cy="380" r="48" fill="url(#node-glow)" class="node-glow node-glow-b"/>
-        <circle cx="380" cy="380" r="48" fill="url(#node-glow)" class="node-glow node-glow-c"/>
+          <!-- The visible loop path. -->
+          <path
+            id="loop-path"
+            class="loop-path"
+            d={LOOP_D}
+            fill="none"
+            stroke="url(#path-stroke)"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
 
-        <!-- Node hard cores -->
-        <circle cx="240" cy="90"  r="6" class="node-core"/>
-        <circle cx="100" cy="380" r="6" class="node-core"/>
-        <circle cx="380" cy="380" r="6" class="node-core"/>
+          <!-- A second, brighter overlay path that gets a stroke-dash
+               sweep, giving the line a pulse of light traveling around it. -->
+          <path
+            class="loop-path-pulse"
+            d={LOOP_D}
+            fill="none"
+            stroke="rgba(107,123,255,0.55)"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+            pathLength="100"
+          />
 
-        <!-- The traveling bead. CSS animates offset-distance along #loop-path. -->
-        <circle r="4" class="loop-bead"/>
-      </svg>
+          <!-- Node halos -->
+          <circle cx="120" cy="140" r="44" fill="url(#node-glow-a)" class="node-glow node-glow-action"/>
+          <circle cx="360" cy="240" r="64" fill="url(#node-glow-b)" class="node-glow node-glow-policy"/>
+          <circle cx="140" cy="360" r="44" fill="url(#node-glow-a)" class="node-glow node-glow-receipt"/>
 
-      <!-- Node labels — short verbs, no protocol vocabulary -->
-      <span class="node-label node-label-a">action</span>
-      <span class="node-label node-label-b">policy</span>
-      <span class="node-label node-label-c">receipt</span>
+          <!-- The policy node gets an extra rotating "scanner" arc that
+               sweeps through it — visually, the gate is processing. -->
+          <g class="scanner" transform="translate(360 240)">
+            <circle r="22" class="scanner-ring"/>
+            <path d="M 0 -22 A 22 22 0 0 1 19 -11" class="scanner-arc"/>
+          </g>
 
-      <!-- Decorative counter in the corner. CSS counter-reset + animation
-           drives the visible number; nothing real. -->
-      <div class="loop-counter" aria-hidden="true">
-        <span class="loop-counter-label">decisions</span>
-        <span class="loop-counter-n">+ <span class="loop-counter-tick"></span></span>
+          <!-- Hard cores. Policy is slightly larger to read as the gate. -->
+          <circle cx="120" cy="140" r="5"   class="node-core"/>
+          <circle cx="360" cy="240" r="7.5" class="node-core node-core-policy"/>
+          <circle cx="140" cy="360" r="5"   class="node-core"/>
+
+          <!-- Three beads tracing the loop at staggered offsets so the
+               composition always has at least one in motion through a
+               leg. Each bead has a small comet-tail (rect with motion
+               blur) trailing it. -->
+          <circle r="3.5" class="loop-bead loop-bead-1"/>
+          <circle r="3.5" class="loop-bead loop-bead-2"/>
+          <circle r="3.5" class="loop-bead loop-bead-3"/>
+        </svg>
+
+        <!-- Node labels positioned at SVG-coordinate-percent so they
+             scale with the canvas. Pure CSS positioning. -->
+        <span class="node-label node-label-action">action</span>
+        <span class="node-label node-label-policy">policy</span>
+        <span class="node-label node-label-receipt">receipt</span>
+
+        <!-- Decorative counter — visually the "decisions per minute"
+             ticker. The number is a CSS animation; nothing real. -->
+        <div class="loop-counter" aria-hidden="true">
+          <span class="loop-counter-label">decisions / min</span>
+          <span class="loop-counter-n">
+            <span class="loop-counter-tick"></span>
+          </span>
+        </div>
       </div>
     </div>
   </div>
@@ -106,10 +169,12 @@ import { hero } from '../../content/landing';
     position: relative;
     background: var(--c-bg);
     color: var(--c-fg);
-    padding: clamp(96px, 14vw, 176px) 0 clamp(72px, 10vw, 128px);
+    padding: clamp(112px, 14vw, 192px) 0 clamp(80px, 10vw, 144px);
     overflow: hidden;
     isolation: isolate;
   }
+
+  /* ── Backdrop ──────────────────────────────────────────────────────── */
 
   .hero-bg {
     position: absolute; inset: 0;
@@ -119,8 +184,8 @@ import { hero } from '../../content/landing';
   .hero-grid {
     position: absolute; inset: 0;
     background-image:
-      linear-gradient(to right, rgba(242,239,231,0.035) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(242,239,231,0.035) 1px, transparent 1px);
+      linear-gradient(to right, rgba(242,239,231,0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242,239,231,0.04) 1px, transparent 1px);
     background-size: 64px 64px;
     mask-image: radial-gradient(ellipse 80% 70% at 70% 50%, black 30%, transparent 80%);
     -webkit-mask-image: radial-gradient(ellipse 80% 70% at 70% 50%, black 30%, transparent 80%);
@@ -128,9 +193,11 @@ import { hero } from '../../content/landing';
   .hero-vignette {
     position: absolute; inset: 0;
     background:
-      radial-gradient(ellipse 60% 50% at 75% 45%, rgba(107,123,255,0.10), transparent 70%),
-      linear-gradient(to bottom, transparent 65%, var(--c-bg) 100%);
+      radial-gradient(ellipse 50% 50% at 75% 45%, rgba(107,123,255,0.12), transparent 70%),
+      linear-gradient(to bottom, transparent 60%, var(--c-bg) 100%);
   }
+
+  /* ── Layout ────────────────────────────────────────────────────────── */
 
   .hero-grid-layout {
     position: relative;
@@ -143,7 +210,7 @@ import { hero } from '../../content/landing';
   @media (min-width: 1024px) {
     .hero-grid-layout {
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-      gap: var(--s-11);
+      gap: clamp(48px, 6vw, 96px);
     }
   }
 
@@ -154,20 +221,26 @@ import { hero } from '../../content/landing';
     flex-direction: column;
     gap: var(--s-7);
     max-width: 640px;
+    /* Don't let the copy column hug the left edge of a wide viewport. */
+    min-width: 0;
   }
 
   .hero-title {
     font-family: var(--t-serif);
-    font-size: var(--t-d-1);
+    /* Cap the headline so the longest line ("The accountability") never
+       crashes into the canvas at the breakpoint where the layout is
+       still two-column. The floor is sized to keep "accountability"
+       on one line on a 320px iPhone SE viewport. */
+    font-size: clamp(40px, 7.5vw, 96px);
     font-weight: 400;
-    line-height: 0.95;
+    line-height: 0.98;
     letter-spacing: var(--t-track-tight);
     color: var(--c-fg);
     margin: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding-bottom: 0.05em;
+    padding: 0.06em 0;
   }
   .hero-line {
     display: block;
@@ -200,7 +273,7 @@ import { hero } from '../../content/landing';
 
   .hero-sub {
     font-family: var(--t-sans);
-    font-size: var(--t-body-lg);
+    font-size: clamp(15px, 1.3vw, 18px);
     line-height: 1.55;
     color: var(--c-fg-1);
     max-width: 52ch;
@@ -214,20 +287,30 @@ import { hero } from '../../content/landing';
     flex-wrap: wrap;
   }
 
-  /* ── Loop column ───────────────────────────────────────────────────── */
+  /* ── Stage column ──────────────────────────────────────────────────── */
 
-  .hero-loop {
+  .hero-stage {
+    /* Outer column — claims the right half. Centers the inner stage so
+       it never butts against the viewport edge at any breakpoint. */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    width: 100%;
+  }
+  .hero-stage-inner {
+    /* Inner — the actual canvas + label slot. Capped so the composition
+       reads at the same scale on a 13" laptop and a 32" monitor. */
     position: relative;
     width: 100%;
+    max-width: 560px;
     aspect-ratio: 1;
-    max-width: 540px;
-    margin: 0 auto;
     opacity: 0;
     transform: translate3d(0, 24px, 0) scale(0.98);
-    animation: loop-in 1.2s var(--m-ease) forwards;
+    animation: stage-in 1.2s var(--m-ease) forwards;
     animation-delay: 0.3s;
   }
-  @keyframes loop-in {
+  @keyframes stage-in {
     to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   }
 
@@ -235,84 +318,157 @@ import { hero } from '../../content/landing';
     width: 100%;
     height: 100%;
     display: block;
+    overflow: visible;
   }
 
-  .loop-path {
+  /* ── SVG: rings backdrop ───────────────────────────────────────────── */
+
+  .rings {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: rings-rotate 60s linear infinite;
+  }
+  @keyframes rings-rotate {
+    from { transform: translate(360px, 240px) rotate(0deg); }
+    to   { transform: translate(360px, 240px) rotate(360deg); }
+  }
+  .ring {
     fill: none;
+    stroke: rgba(242, 239, 231, 0.06);
+    stroke-width: 1;
+    stroke-dasharray: 1 4;
+  }
+  .ring-1 { stroke-dasharray: 2 6; }
+  .ring-2 { stroke-dasharray: 1 8; }
+  .ring-3 { stroke-dasharray: 2 12; }
+
+  /* ── SVG: loop path + traveling pulse ──────────────────────────────── */
+
+  .loop-path { fill: none; }
+
+  .loop-path-pulse {
+    fill: none;
+    stroke-dasharray: 12 88;
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+    animation: pulse-sweep 6s linear infinite;
+    will-change: stroke-dashoffset;
+  }
+  @keyframes pulse-sweep {
+    from { stroke-dashoffset:    0; }
+    to   { stroke-dashoffset: -100; }
   }
 
-  .node-glow { opacity: 0; transform-origin: center; transform-box: fill-box; }
-  .node-glow-a { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 0s; }
-  .node-glow-b { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 1.5s; }
-  .node-glow-c { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 3.0s; }
+  /* ── SVG: nodes ────────────────────────────────────────────────────── */
 
+  .node-glow {
+    transform-origin: center;
+    transform-box: fill-box;
+    will-change: transform, opacity;
+  }
+  .node-glow-action  { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 0s; }
+  .node-glow-policy  { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 1.5s; }
+  .node-glow-receipt { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 3.0s; }
   @keyframes node-pulse {
-    0%   { opacity: 0;   transform: scale(0.5); }
-    20%  { opacity: 0.9; transform: scale(1);   }
-    60%  { opacity: 0.4; transform: scale(1.1); }
-    100% { opacity: 0;   transform: scale(1.4); }
+    0%   { opacity: 0.25; transform: scale(0.85); }
+    20%  { opacity: 1;    transform: scale(1.05); }
+    60%  { opacity: 0.4;  transform: scale(1.18); }
+    100% { opacity: 0.25; transform: scale(0.85); }
   }
 
   .node-core {
     fill: var(--c-fg);
-    filter: drop-shadow(0 0 6px rgba(107,123,255,0.7));
+    filter: drop-shadow(0 0 6px rgba(107,123,255,0.65));
+  }
+  .node-core-policy {
+    /* Slightly hotter — this is the gate. */
+    fill: #fff;
+    filter: drop-shadow(0 0 10px rgba(107,123,255,0.85));
   }
 
-  /* The bead traces the triangle path. We use offset-path with a path()
-     literal that mirrors the SVG `d`. */
+  /* ── SVG: policy-node "scanner" ─────────────────────────────────────── */
+
+  .scanner {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: scanner-spin 2.4s linear infinite;
+  }
+  @keyframes scanner-spin {
+    from { transform: translate(360px, 240px) rotate(0deg); }
+    to   { transform: translate(360px, 240px) rotate(360deg); }
+  }
+  .scanner-ring {
+    fill: none;
+    stroke: rgba(107, 123, 255, 0.18);
+    stroke-width: 1;
+  }
+  .scanner-arc {
+    fill: none;
+    stroke: var(--c-accent);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 4px var(--c-accent-glow));
+  }
+
+  /* ── SVG: traveling beads ──────────────────────────────────────────── */
+
   .loop-bead {
     fill: var(--c-accent);
-    filter: drop-shadow(0 0 10px var(--c-accent-glow));
-    /* offset-path needs the same coordinates as the visible path; SVG
-       circles ignore offset until we reset their cx/cy to 0. */
     cx: 0;
     cy: 0;
-    offset-path: path("M 240 90 L 100 380 L 380 380 Z");
+    /*
+      The path() literal must mirror LOOP_D from the frontmatter exactly.
+      If you change one, change the other.
+    */
+    offset-path: path("M 120 140 Q 280 80 360 240 Q 320 380 140 360 Q 60 260 120 140");
     offset-rotate: 0deg;
-    animation: bead-orbit 4.5s linear infinite;
+    animation: bead-orbit 7.5s linear infinite;
     will-change: offset-distance;
+    filter: drop-shadow(0 0 8px var(--c-accent-glow));
   }
+  .loop-bead-1 { animation-delay: 0s;   }
+  .loop-bead-2 { animation-delay: -2.5s; opacity: 0.85; }
+  .loop-bead-3 { animation-delay: -5.0s; opacity: 0.7;  }
   @keyframes bead-orbit {
     from { offset-distance:   0%; }
     to   { offset-distance: 100%; }
   }
 
-  /* Node labels positioned over the SVG. Each one is a small mono caption
-     just outside its node so the eye reads "agent → policy → receipt." */
+  /* ── Node labels (HTML, positioned over the SVG) ───────────────────── */
+
   .node-label {
     position: absolute;
     font-family: var(--t-mono);
     font-size: 11px;
-    color: var(--c-fg-1);
+    color: var(--c-fg);
     letter-spacing: 0.06em;
     text-transform: lowercase;
-    background: var(--c-bg);
+    background: color-mix(in srgb, var(--c-bg) 88%, transparent);
     padding: 4px 10px;
     border: 1px solid var(--c-line);
     border-radius: var(--r-1);
     transform: translate(-50%, -50%);
     pointer-events: none;
-    backdrop-filter: blur(4px);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    white-space: nowrap;
   }
-  .node-label-a {
-    top: calc(90 / 480 * 100%);
-    left: calc(240 / 480 * 100%);
-    transform: translate(-50%, calc(-50% - 28px));
-  }
-  .node-label-b {
-    top: calc(380 / 480 * 100%);
-    left: calc(100 / 480 * 100%);
-    transform: translate(-50%, calc(-50% + 28px));
-  }
-  .node-label-c {
-    top: calc(380 / 480 * 100%);
-    left: calc(380 / 480 * 100%);
-    transform: translate(-50%, calc(-50% + 28px));
-  }
+  /*
+    Each label sits just outside its node. SVG coordinates: 480×480 viewBox.
+    The label sits at the same percentage as cx/cy. The nudge that pushes
+    it off the node is also a percentage so the relationship holds at every
+    canvas size — a fixed pixel nudge would collide with the node core
+    when the canvas scales down on small viewports.
+  */
+  .node-label-action  { top: calc(140 / 480 * 100%); left: calc(120 / 480 * 100%); transform: translate(-50%, calc(-50% - 7%)); }
+  .node-label-policy  { top: calc(240 / 480 * 100%); left: calc(360 / 480 * 100%); transform: translate(calc(-50% + 12%), -50%); }
+  .node-label-receipt { top: calc(360 / 480 * 100%); left: calc(140 / 480 * 100%); transform: translate(-50%, calc(-50% + 7%)); }
+
+  /* ── Decorative counter ────────────────────────────────────────────── */
 
   .loop-counter {
     position: absolute;
-    bottom: -8px;
+    bottom: -4px;
     right: 0;
     display: flex;
     flex-direction: column;
@@ -328,43 +484,43 @@ import { hero } from '../../content/landing';
     letter-spacing: var(--t-track-wide);
   }
   .loop-counter-n {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--c-fg);
     display: inline-flex;
     align-items: baseline;
-    gap: 2px;
   }
   .loop-counter-tick {
     display: inline-block;
-    width: 1.6ch;
-    text-align: left;
+    min-width: 2.5ch;
+    text-align: right;
     font-feature-settings: 'tnum';
   }
-  /* CSS counter ticks the visible number every 4.5s, in sync with the bead. */
   .loop-counter-tick::before {
-    counter-reset: tick var(--tick, 0);
-    content: counter(tick);
-    animation: loop-tick 4.5s steps(1, end) infinite;
+    content: "12";
+    animation: loop-tick 7.5s steps(1, end) infinite;
   }
   @keyframes loop-tick {
-    /* Property-style counter via @property would be cleaner; this reads as a
-       brief flash from one number to the next which is what we want. */
-    0%   { content: "1"; }
-    20%  { content: "2"; }
-    40%  { content: "3"; }
-    60%  { content: "5"; }
-    80%  { content: "8"; }
-    100% { content: "13"; }
+    0%   { content: "12"; }
+    14%  { content: "18"; }
+    28%  { content: "27"; }
+    42%  { content: "31"; }
+    57%  { content: "44"; }
+    71%  { content: "52"; }
+    85%  { content: "63"; }
+    100% { content: "71"; }
   }
 
-  /* ── Reduced motion ───────────────────────────────────────────────── */
+  /* ── Reduced motion ────────────────────────────────────────────────── */
 
   @media (prefers-reduced-motion: reduce) {
     .hero-line,
     .hero-line-accent,
-    .hero-loop,
+    .hero-stage-inner,
     .loop-bead,
     .node-glow,
+    .scanner,
+    .rings,
+    .loop-path-pulse,
     .loop-counter-tick::before {
       animation: none !important;
       opacity: 1 !important;
@@ -374,5 +530,12 @@ import { hero } from '../../content/landing';
       color: var(--c-fg);
       -webkit-text-fill-color: var(--c-fg);
     }
+  }
+
+  /* Hide the stage on any width where the layout is single-column.
+     Below 1024px the headline wants the full row; the stage stretching
+     across the row at intermediate widths reads as a giant ornament. */
+  @media (max-width: 1023px) {
+    .hero-stage { display: none; }
   }
 </style>
