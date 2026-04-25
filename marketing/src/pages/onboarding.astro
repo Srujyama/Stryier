@@ -7,8 +7,11 @@
  * No demo theatre, no sales sequence. A short serif headline, a four-field
  * native form, and an honest description of what happens after submit.
  *
- * The POST target /api/onboarding-request is a placeholder — the backend
- * route does not exist yet. The form degrades cleanly until it does.
+ * The form posts to POST /api/onboarding-request as JSON via fetch().
+ * On success it swaps the form node for an inline thank-you state; on
+ * failure it surfaces the error inline without a full-page reload.
+ * If JS is disabled the form falls back to a native POST submit (the
+ * backend accepts both JSON and urlencoded bodies).
  */
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
@@ -30,70 +33,85 @@ import PageHero from '../components/ui/PageHero.astro';
       <h2 id="req-h" class="sr-only">Request access</h2>
 
       <div class="req-grid">
-        <form
-          class="req-form"
-          action="/api/onboarding-request"
-          method="post"
-          data-reveal
-        >
-          <div class="field">
-            <label for="email" class="field-label">Work email</label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              autocomplete="email"
-              placeholder="you@company.com"
-              class="field-input"
-            />
-          </div>
+        <div class="req-form-wrap" data-reveal>
+          <form
+            class="req-form"
+            action="/api/onboarding-request"
+            method="post"
+            data-onboarding-form
+            novalidate
+          >
+            <div class="field">
+              <label for="email" class="field-label">Work email</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                autocomplete="email"
+                placeholder="you@company.com"
+                class="field-input"
+              />
+            </div>
 
-          <div class="field">
-            <label for="company" class="field-label">Company</label>
-            <input
-              id="company"
-              name="company"
-              type="text"
-              required
-              autocomplete="organization"
-              placeholder="Company name"
-              class="field-input"
-            />
-          </div>
+            <div class="field">
+              <label for="company" class="field-label">Company</label>
+              <input
+                id="company"
+                name="company"
+                type="text"
+                autocomplete="organization"
+                placeholder="Company name"
+                class="field-input"
+              />
+            </div>
 
-          <div class="field">
-            <label for="agents" class="field-label">Tell us about your agents</label>
-            <textarea
-              id="agents"
-              name="agents"
-              required
-              rows="5"
-              placeholder="What do they do, where do they run, what's the action you're nervous about."
-              class="field-input field-textarea"
-            ></textarea>
-          </div>
+            <div class="field">
+              <label for="message" class="field-label">Tell us about your agents</label>
+              <textarea
+                id="message"
+                name="message"
+                rows="5"
+                placeholder="What do they do, where do they run, what's the action you're nervous about."
+                class="field-input field-textarea"
+                maxlength="4000"
+              ></textarea>
+            </div>
 
-          <div class="field">
-            <label for="agent_count" class="field-label">
-              Agents in production <span class="field-optional">(optional)</span>
-            </label>
-            <input
-              id="agent_count"
-              name="agent_count"
-              type="number"
-              min="0"
-              step="1"
-              inputmode="numeric"
-              placeholder="e.g. 3"
-              class="field-input"
-            />
-          </div>
+            <div class="field">
+              <label for="agent_count" class="field-label">
+                Agents in production <span class="field-optional">(optional)</span>
+              </label>
+              <input
+                id="agent_count"
+                name="agent_count"
+                type="number"
+                min="0"
+                max="100000"
+                step="1"
+                inputmode="numeric"
+                placeholder="e.g. 3"
+                class="field-input"
+              />
+            </div>
 
-          <div class="field-submit">
-            <button type="submit" class="btn">Send request</button>
+            <p class="form-error" data-onboarding-error hidden role="alert"></p>
+
+            <div class="field-submit">
+              <button type="submit" class="btn" data-onboarding-submit>Send request</button>
+            </div>
+          </form>
+
+          <div class="req-success" data-onboarding-success hidden role="status" aria-live="polite">
+            <span class="eyebrow req-success-eyebrow">Request received</span>
+            <h3 class="req-success-h">Thanks — we'll be in touch.</h3>
+            <p class="req-success-body">
+              You'll hear from a person at <span class="req-success-from">stryda</span>
+              within one business day. If you don't see a reply, check spam — we
+              send from a real address, not a marketing domain.
+            </p>
           </div>
-        </form>
+        </div>
 
         <aside class="req-aside" data-reveal style="transition-delay:0.1s">
           <div class="aside-block">
@@ -290,4 +308,151 @@ import PageHero from '../components/ui/PageHero.astro';
   .req-foot-link:hover {
     border-color: var(--c-fg);
   }
+
+  /* ── Inline error + success states ──────────────────────────────────── */
+
+  .form-error {
+    margin: 0;
+    font-size: var(--t-body-sm);
+    color: var(--c-err);
+    background: rgba(229, 116, 106, 0.06);
+    border: 1px solid rgba(229, 116, 106, 0.32);
+    border-radius: var(--r-2);
+    padding: 10px 12px;
+    line-height: 1.4;
+  }
+
+  .req-success {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-accent-line);
+    border-radius: var(--r-3);
+    padding: var(--s-7);
+    box-shadow: 0 0 0 1px var(--c-accent-soft) inset;
+  }
+  .req-success[hidden] { display: none; }
+  .req-success-eyebrow { color: var(--c-accent); margin: 0; }
+  .req-success-h {
+    font-family: var(--t-serif);
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--c-fg);
+    margin: 0;
+  }
+  .req-success-body {
+    margin: 0;
+    font-size: var(--t-body);
+    line-height: 1.6;
+    color: var(--c-fg-1);
+  }
+  .req-success-from {
+    font-family: var(--t-mono);
+    font-size: 14px;
+    color: var(--c-fg);
+  }
+
+  /* When the form is mid-submit: button shows a soft pulse and is disabled. */
+  .btn[disabled],
+  .btn[aria-busy="true"] {
+    opacity: 0.7;
+    cursor: progress;
+  }
 </style>
+
+<script>
+  // Submit-handler island for the request-access form. Hijacks the submit,
+  // posts JSON, swaps form node for an inline thank-you state on success
+  // and renders an inline error on failure. No framework, no react island.
+  (function () {
+    function init() {
+      const form = document.querySelector('[data-onboarding-form]');
+      if (!(form instanceof HTMLFormElement)) return;
+      const submit = form.querySelector('[data-onboarding-submit]');
+      const errEl = form.querySelector('[data-onboarding-error]');
+      const wrap = form.parentElement;
+      const success = wrap && wrap.querySelector('[data-onboarding-success]');
+      if (!submit || !errEl || !wrap || !success) return;
+
+      function showError(msg) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      }
+      function hideError() {
+        errEl.hidden = true;
+        errEl.textContent = '';
+      }
+
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        hideError();
+
+        // Read fields at submit time. Native required/min validation is
+        // already done by the browser via the input attributes; we still
+        // re-check email shape to surface a kinder error than "Please
+        // include an '@' in the email address."
+        const fd = new FormData(form);
+        const email = String(fd.get('email') || '').trim();
+        const company = String(fd.get('company') || '').trim();
+        const message = String(fd.get('message') || '').trim();
+        const agentCountRaw = String(fd.get('agent_count') || '').trim();
+        const agent_count = agentCountRaw === '' ? null : Number(agentCountRaw);
+
+        if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+          showError('Please enter a valid work email.');
+          return;
+        }
+        if (agent_count !== null && (!Number.isFinite(agent_count) || agent_count < 0)) {
+          showError("That number of agents doesn't look right.");
+          return;
+        }
+
+        submit.setAttribute('aria-busy', 'true');
+        submit.setAttribute('disabled', 'disabled');
+        const originalLabel = submit.textContent;
+        submit.textContent = 'Sending…';
+
+        try {
+          const resp = await fetch(form.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ email, company, message, agent_count }),
+          });
+
+          if (resp.status === 429) {
+            showError("Too many submissions from this network. Try again in a few minutes.");
+          } else if (!resp.ok) {
+            // 400 → API surfaced a validation message; 422 → pydantic error.
+            let detail = 'Something went wrong on our side. Please try again.';
+            try {
+              const data = await resp.json();
+              if (data && typeof data.detail === 'string') detail = data.detail;
+            } catch { /* fall through */ }
+            showError(detail);
+          } else {
+            // Success — swap the form node out for the thank-you state.
+            form.hidden = true;
+            success.hidden = false;
+            success.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            return;
+          }
+        } catch {
+          showError("Couldn't reach the server. Check your connection and try again.");
+        } finally {
+          submit.removeAttribute('aria-busy');
+          submit.removeAttribute('disabled');
+          if (originalLabel) submit.textContent = originalLabel;
+        }
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+    document.addEventListener('astro:page-load', init);
+  })();
+</script>
