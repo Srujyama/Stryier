@@ -69,6 +69,24 @@ export interface DashboardSummary {
   recent_violations?: unknown[];
 }
 
+// PLAN #1.6: matched-rule evidence captured at decision time. Shape mirrors
+// backend/governance_engine.py::_serialize_policy_evidence. `null` for rows
+// written before the 0006 migration (those rows verify under
+// payload_version=1 which doesn't include evidence in the chain hash).
+export interface PolicyEvidence {
+  schema_version: number;
+  matched: boolean;
+  matched_by: string;       // "scope_rule" | "hard_rule" | "policy_engine" | "cost_cap" | etc.
+  rule_id: string;
+  rule_name: string;
+  expression: string;
+  decision: string;          // "authorized" | "escalated" | "denied"
+  decision_reason: string;
+  inspected_inputs: Record<string, unknown>;
+  scope_id: string | null;
+  scope_name: string;
+}
+
 export interface LedgerEntry {
   id: string;
   user_id: string;
@@ -81,6 +99,9 @@ export interface LedgerEntry {
   created_at: string;
   integrity_hash?: string;
   previous_hash?: string;
+  // PLAN #1.6: optional — present on rows written at payload_version >= 2.
+  policy_evidence?: PolicyEvidence | null;
+  payload_version?: number;
 }
 
 export interface AiRegistryEntry {
