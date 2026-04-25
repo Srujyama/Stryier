@@ -119,6 +119,49 @@ async def test_check_action_requires_api_key(app):
     assert resp.status_code == 401
 
 
+async def test_check_action_returns_policy_evidence(app, api_user_and_key):
+    """PLAN #1.5/1.10 — the SDK response must surface matched-rule evidence
+    so Layer-3 callers can log/forensics-replay without an extra round-trip
+    to /api/governance/ledger. Asserted on the empty-state path because
+    that's the path most likely to regress (no scope = no_scope hard
+    rule, evidence still required).
+    """
+    _, api_key = api_user_and_key
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/v1/check-action",
+        headers={"x-api-key": api_key},
+        json={
+            "tool": "stripe.create_refund",
+            "action_type": "payment_refund",
+            "args": {"amount_cents": 500},
+            "cost_estimate": 5.0,
+            "agent_id": "billing-bot",
+        },
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["decision"] == "denied"
+    ev = body["policy_evidence"]
+    assert ev is not None, (
+        "policy_evidence must be present on every SDK decision response"
+    )
+    assert isinstance(ev, dict)
+    assert ev["matched_by"] == "no_scope"
+    assert ev["decision"] == "denied"
+    # Schema completeness: all canonical keys present.
+    expected = {
+        "schema_version", "matched", "matched_by", "rule_id", "rule_name",
+        "expression", "decision", "decision_reason", "inspected_inputs",
+        "scope_id", "scope_name",
+    }
+    assert expected.issubset(set(ev.keys())), (
+        f"missing keys in policy_evidence: {expected - set(ev.keys())}"
+    )
+
+
 async def test_record_outcome_writes_audit_and_signs_attestation(
     app, db_session, api_user_and_key
 ):

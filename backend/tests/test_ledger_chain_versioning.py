@@ -1,0 +1,237 @@
+"""PLAN #1.8 — chain integrity must survive the v1 → v2 schema bump.
+
+The 0006 migration adds ``policy_evidence`` to the ledger and includes
+it in the canonical-payload hash at ``payload_version=2``. Pre-0006
+rows stay at v1; new rows write at v2. The verifier must walk a mixed
+chain (some v1 rows, some v2 rows) and accept it. Tampering with a v2
+row's ``policy_evidence`` must be detected — that's the whole point of
+including it in the hash.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from models import AccountabilityLedger, User, new_id
+from ledger_verify import (
+    GENESIS_PREV_HASH,
+    CURRENT_PAYLOAD_VERSION,
+    compute_chain_hash,
+    entry_to_hash_dict,
+    next_previous_hash,
+    verify_user_chain,
+)
+
+
+# Most tests in this file hit the DB and are async; the sync sanity check
+# below is the lone exception and should not carry the asyncio mark.
+
+
+async def _mk_user(db, email="versioned-chain@test.local") -> User:
+    u = User(
+        id=new_id(),
+        email=email,
+        hashed_password="x" * 16,
+        name="Chain Tester",
+        plan="enterprise",
+    )
+    db.add(u)
+    await db.flush()
+    return u
+
+
+async def _append_v1_row(db, user, idx: int) -> AccountabilityLedger:
+    """Append a payload_version=1 row — pre-0006 shape."""
+    prev = await next_previous_hash(db, user.id)
+    created_at = datetime.now(timezone.utc) + timedelta(seconds=idx)
+    row = AccountabilityLedger(
+        id=new_id(),
+        user_id=user.id,
+        agent_id=f"agent-v1-{idx}",
+        run_id=f"run-{idx}",
+        agent_name=f"Agent v1 {idx}",
+        action_type="legacy_write",
+        action_detail={"index": idx},
+        authorization_result="authorized",
+        authorization_reason="",
+        scope_id=None,
+        policy_id=None,
+        cost_usd=0.0,
+        previous_hash=prev,
+        integrity_hash="",
+        policy_evidence=None,
+        payload_version=1,
+        created_at=created_at,
+    )
+    row.integrity_hash = compute_chain_hash(
+        entry_to_hash_dict(row), payload_version=1
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def _append_v2_row(
+    db, user, idx: int, *, evidence: dict | None = None
+) -> AccountabilityLedger:
+    """Append a payload_version=2 row — post-0006 shape with evidence."""
+    prev = await next_previous_hash(db, user.id)
+    created_at = datetime.now(timezone.utc) + timedelta(seconds=idx)
+    ev = evidence or {
+        "schema_version": 1,
+        "matched": True,
+        "matched_by": "scope_rule",
+        "rule_id": f"scope:test:rule-{idx}",
+        "rule_name": f"Test rule {idx}",
+        "expression": "action_type == 'modern_write'",
+        "decision": "authorized",
+        "decision_reason": "ok",
+        "inspected_inputs": {"action_type": "modern_write"},
+        "scope_id": None,
+        "scope_name": "default",
+    }
+    row = AccountabilityLedger(
+        id=new_id(),
+        user_id=user.id,
+        agent_id=f"agent-v2-{idx}",
+        run_id=f"run-{idx}",
+        agent_name=f"Agent v2 {idx}",
+        action_type="modern_write",
+        action_detail={"index": idx},
+        authorization_result="authorized",
+        authorization_reason="ok",
+        scope_id=None,
+        policy_id=None,
+        cost_usd=0.0,
+        previous_hash=prev,
+        integrity_hash="",
+        policy_evidence=ev,
+        payload_version=2,
+        created_at=created_at,
+    )
+    row.integrity_hash = compute_chain_hash(
+        entry_to_hash_dict(row), payload_version=2
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+# ── Sanity ────────────────────────────────────────────────────────────
+
+
+def test_current_payload_version_is_two():
+    assert CURRENT_PAYLOAD_VERSION == 2
+
+
+# ── Pure v1 chain (legacy state) ───────────────────────────────────────
+
+
+async def test_v1_only_chain_verifies(db_session):
+    user = await _mk_user(db_session, "v1@test.local")
+    [await _append_v1_row(db_session, user, i) for i in range(3)]
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
+    assert result.checked == 3
+
+
+# ── Pure v2 chain (post-migration steady state) ────────────────────────
+
+
+async def test_v2_only_chain_verifies(db_session):
+    user = await _mk_user(db_session, "v2@test.local")
+    [await _append_v2_row(db_session, user, i) for i in range(3)]
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
+    assert result.checked == 3
+
+
+# ── Mixed chain (the actual migration steady state) ───────────────────
+
+
+async def test_mixed_v1_then_v2_chain_verifies(db_session):
+    """Pre-0006 rows live at v1; rows written after the deploy live at v2.
+    The chain must verify across the boundary because the verifier picks
+    the canonical form per row.
+    """
+    user = await _mk_user(db_session, "mixed@test.local")
+    v1 = [await _append_v1_row(db_session, user, i) for i in range(2)]
+    v2 = [await _append_v2_row(db_session, user, i + 2) for i in range(2)]
+
+    # First v2 row's previous_hash points at last v1 row's integrity_hash.
+    assert v2[0].previous_hash == v1[-1].integrity_hash
+
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
+    assert result.checked == 4
+
+
+# ── Tamper detection ──────────────────────────────────────────────────
+
+
+async def test_tamper_v2_evidence_detected(db_session):
+    """Mutating policy_evidence on a v2 row breaks the chain at that row.
+    This is the whole reason to include evidence in the v2 canonical form
+    — without it, an admin with DB access could rewrite the matched rule
+    after the fact and the chain would still verify.
+    """
+    user = await _mk_user(db_session, "tamper-evidence@test.local")
+    [await _append_v2_row(db_session, user, i) for i in range(3)]
+
+    # Walk the user's rows in chain order so the assertion targets the
+    # known middle row.
+    from sqlalchemy import select
+    res = await db_session.execute(
+        select(AccountabilityLedger)
+        .where(AccountabilityLedger.user_id == user.id)
+        .order_by(AccountabilityLedger.created_at.asc())
+    )
+    rows = list(res.scalars().all())
+    middle = rows[1]
+    tampered = dict(middle.policy_evidence)
+    tampered["decision"] = "denied"  # rewrite history
+    tampered["decision_reason"] = "actually denied"
+    middle.policy_evidence = tampered
+    await db_session.flush()
+
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is False
+    assert result.first_bad_row_id == middle.id
+    assert "integrity_hash mismatch" in (result.reason or "")
+
+
+async def test_v1_row_unaffected_by_evidence_field(db_session):
+    """Adding policy_evidence to a v1 row in-place must NOT break the
+    chain (v1's canonical form ignores the field). This guards against
+    a subtle migration regression: if 0006 accidentally backfilled
+    evidence onto historical rows AND silently promoted them to v2,
+    every historical hash would be wrong.
+
+    The migration deliberately does neither — historical rows stay v1
+    with policy_evidence=NULL. This test pins that behaviour.
+    """
+    user = await _mk_user(db_session, "v1-untouched@test.local")
+    rows = [await _append_v1_row(db_session, user, i) for i in range(2)]
+
+    # Pretend a future code path mistakenly writes evidence onto a v1
+    # row without bumping payload_version. The chain must still verify
+    # because v1 canonical form excludes policy_evidence.
+    rows[0].policy_evidence = {
+        "schema_version": 1,
+        "matched": True,
+        "matched_by": "scope_rule",
+        "rule_id": "scope:fabricated",
+        "rule_name": "Should not enter v1 hash",
+        "expression": "fake",
+        "decision": "authorized",
+        "decision_reason": "fake",
+        "inspected_inputs": {},
+        "scope_id": None,
+        "scope_name": "",
+    }
+    await db_session.flush()
+
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
