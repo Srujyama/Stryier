@@ -504,6 +504,9 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             extra={
                 "action_type": tool.action_type,
                 "risk": tool.risk,
+                # PLAN #1.5: matched-rule evidence so the audit row is
+                # self-explaining without re-running the engine.
+                "policy_evidence": decision.policy_evidence,
                 **_attestation_extras(att),
             },
         ))
@@ -572,6 +575,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
                 "escalation_id": decision.escalation_id,
                 "action_type": tool.action_type,
                 "risk": tool.risk,
+                "policy_evidence": decision.policy_evidence,
                 **_attestation_extras(att),
             },
         ))
@@ -635,6 +639,27 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
                     "would_be_spend": e.amount,
                     "action_type": tool.action_type,
                     "risk": tool.risk,
+                    # Budget rejection happens *after* policy authorized — record
+                    # both the policy evidence and a synthetic budget-gate
+                    # evidence stub so the audit row explains both gates.
+                    "policy_evidence": decision.policy_evidence,
+                    "budget_evidence": {
+                        "schema_version": 1,
+                        "matched": True,
+                        "matched_by": "budget",
+                        "rule_id": f"budget:{e.scope}",
+                        "rule_name": f"Budget cap — {e.scope}",
+                        "expression": (
+                            f"would_be_spend > cap ({e.amount} > {e.cap})"
+                        ),
+                        "decision": "denied",
+                        "decision_reason": e.reason,
+                        "inspected_inputs": {
+                            "scope": e.scope,
+                            "cap": e.cap,
+                            "amount": e.amount,
+                        },
+                    },
                     **_attestation_extras(att),
                 },
             ))
@@ -676,6 +701,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             extra={
                 "adapter_code": e.code,
                 "action_type": tool.action_type,
+                "policy_evidence": decision.policy_evidence,
                 **_attestation_extras(att),
             },
         ))
@@ -710,6 +736,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             latency_ms=latency_ms, error=str(e),
             extra={
                 "action_type": tool.action_type,
+                "policy_evidence": decision.policy_evidence,
                 **_attestation_extras(att),
             },
         ))
@@ -744,6 +771,7 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
         extra={
             "action_type": tool.action_type,
             "risk": tool.risk,
+            "policy_evidence": decision.policy_evidence,
             **_attestation_extras(att),
         },
     ))

@@ -605,6 +605,10 @@ async def _check_action_handler(
         "scope_id": scope_id,
         "escalation_id": decision.escalation_id,
         "ledger_entry_id": decision.ledger_entry_id or "",
+        # PLAN #1.5: matched-rule evidence so SDK callers (Layer 3) can
+        # log/forensics-replay the decision without an extra round-trip
+        # to /api/governance/ledger. Always present from this version on.
+        "policy_evidence": decision.policy_evidence,
         "attestation": {
             "jwt": attestation.jwt,
             "jti": attestation.jti,
