@@ -1,23 +1,35 @@
-"""Hash-chain integrity for AccountabilityLedger (Session 2).
+"""Hash-chain integrity for AccountabilityLedger (Session 2 + PLAN #1.3).
 
 Each ledger row commits to the previous row in the same user's chain via
 ``previous_hash``. Walking the chain in (created_at, id) order lets us detect
 deletion, reordering, or in-place mutation of any row — ``integrity_hash``
 alone only catches in-place mutation of a single row.
 
-Canonical hash input (sorted-key JSON, UTF-8):
+Canonical hash input (sorted-key JSON, UTF-8) is **versioned per row** so
+the chain stays valid across schema bumps without retroactively rehashing
+historical entries.
+
+  v1 (rows written before the 0006 migration):
     {
-        "id", "user_id", "agent_id", "run_id",
-        "action_type", "action_detail", "authorization_result",
-        "created_at": ISO-8601 string,
-        "previous_hash": 64-hex,
+      "id", "user_id", "agent_id", "run_id",
+      "action_type", "action_detail", "authorization_result",
+      "created_at": ISO-8601 string,
+      "previous_hash": 64-hex,
     }
+
+  v2 (rows written after the 0006 migration):
+    v1 ∪ {"policy_evidence": dict | null}
 
 The genesis ``previous_hash`` for a user is ``"0" * 64``.
 
+The verifier picks the canonical form per row by reading ``payload_version``
+from the row. Older rows verify at v1; newer rows verify at v2. We never
+mutate the historical hash to migrate a row from v1 to v2 — that would
+defeat the tamper-evidence guarantee.
+
 The legacy ``governance_engine.compute_integrity_hash`` stays intact for
-backwards compatibility with rows written before this migration — those rows
-are detected by ``integrity_hash`` that matches the legacy canonical form.
+backwards compatibility with rows written before the original Session 2
+migration.
 """
 
 from __future__ import annotations
@@ -37,6 +49,11 @@ from models import AccountabilityLedger
 logger = logging.getLogger(__name__)
 
 GENESIS_PREV_HASH = "0" * 64
+
+# Canonical-payload schema version. Bump when the chain hash inputs change.
+# v1: original 9-field form (Session 2).
+# v2: adds ``policy_evidence`` (PLAN #1 — matched-rule capture).
+CURRENT_PAYLOAD_VERSION = 2
 
 
 # ── Canonical hashing ─────────────────────────────────────────────────
@@ -60,13 +77,8 @@ def _iso(value: Any) -> str:
     return str(value)
 
 
-def canonical_payload(entry: dict) -> dict:
-    """Return the canonical dict used for chain hashing.
-
-    Uses sorted-key JSON over a fixed field set so that adding unrelated
-    columns to the row does not invalidate the chain. Kept in sync with
-    ``compute_chain_hash``.
-    """
+def _canonical_v1(entry: dict) -> dict:
+    """Legacy 9-field canonical form. Locked — never edit, only verify."""
     return {
         "id": entry.get("id") or "",
         "user_id": entry.get("user_id") or "",
@@ -80,15 +92,46 @@ def canonical_payload(entry: dict) -> dict:
     }
 
 
-def compute_chain_hash(entry: dict) -> str:
-    """SHA-256 over the canonical payload JSON."""
-    payload = canonical_payload(entry)
+def _canonical_v2(entry: dict) -> dict:
+    """v2 canonical form — v1 plus ``policy_evidence``.
+
+    ``policy_evidence`` is included as the value the row commits to. Pre-v2
+    rows that have NULL policy_evidence at write time will hash differently
+    than they would if backfilled, so we never auto-migrate; the verifier
+    branches on payload_version per row.
+    """
+    payload = _canonical_v1(entry)
+    payload["policy_evidence"] = entry.get("policy_evidence")
+    return payload
+
+
+def canonical_payload(entry: dict, *, payload_version: int = 1) -> dict:
+    """Return the canonical dict for chain hashing at the given version.
+
+    Sorted-key JSON over a fixed field set so that adding unrelated columns
+    to the row does not invalidate the chain. Kept in sync with
+    ``compute_chain_hash``.
+    """
+    if payload_version == 1:
+        return _canonical_v1(entry)
+    if payload_version == 2:
+        return _canonical_v2(entry)
+    raise ValueError(f"Unknown payload_version: {payload_version!r}")
+
+
+def compute_chain_hash(entry: dict, *, payload_version: int = 1) -> str:
+    """SHA-256 over the canonical payload JSON at the given version."""
+    payload = canonical_payload(entry, payload_version=payload_version)
     raw = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
 
 def entry_to_hash_dict(e: AccountabilityLedger) -> dict:
-    """Extract the hash inputs from an ORM row."""
+    """Extract the hash inputs from an ORM row.
+
+    Always emits the v2 superset; the verifier picks which fields actually
+    enter the hash by passing ``payload_version`` to ``compute_chain_hash``.
+    """
     return {
         "id": e.id,
         "user_id": e.user_id,
@@ -99,7 +142,18 @@ def entry_to_hash_dict(e: AccountabilityLedger) -> dict:
         "authorization_result": e.authorization_result,
         "created_at": e.created_at,
         "previous_hash": e.previous_hash or GENESIS_PREV_HASH,
+        # v2-only — ignored by v1 canonical_payload, hashed by v2.
+        "policy_evidence": getattr(e, "policy_evidence", None),
     }
+
+
+def row_payload_version(e: AccountabilityLedger) -> int:
+    """Pick the canonical-payload version a row was written under.
+
+    The column defaults to 1 server-side, so rows that pre-date the 0006
+    migration verify under v1 even though they were never explicitly tagged.
+    """
+    return int(getattr(e, "payload_version", None) or 1)
 
 
 # ── Verification walker ───────────────────────────────────────────────
@@ -163,7 +217,10 @@ async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
                 ),
             )
 
-        expected_hash = compute_chain_hash(entry_to_hash_dict(row))
+        version = row_payload_version(row)
+        expected_hash = compute_chain_hash(
+            entry_to_hash_dict(row), payload_version=version
+        )
         if (row.integrity_hash or "") != expected_hash:
             return VerifyResult(
                 ok=False,
@@ -171,7 +228,7 @@ async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
                 checked=idx + 1,
                 first_bad_row_id=row.id,
                 reason=(
-                    f"integrity_hash mismatch at row {row.id}: "
+                    f"integrity_hash mismatch at row {row.id} (v{version}): "
                     f"stored={(row.integrity_hash or '')[:16]}… "
                     f"expected={expected_hash[:16]}…"
                 ),
@@ -193,7 +250,10 @@ async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
 def _needs_backfill(row: AccountabilityLedger, expected_prev: str) -> bool:
     if (row.previous_hash or "") != expected_prev:
         return True
-    expected_hash = compute_chain_hash(entry_to_hash_dict(row))
+    version = row_payload_version(row)
+    expected_hash = compute_chain_hash(
+        entry_to_hash_dict(row), payload_version=version
+    )
     return (row.integrity_hash or "") != expected_hash
 
 
@@ -204,14 +264,19 @@ async def backfill_chain_for_user(
 
     Returns (rows_scanned, rows_updated). Uses the session's transaction;
     caller is responsible for commit.
+
+    Each row is rehashed at *its own* payload_version. We never silently
+    promote a v1 row to v2 — that would invent evidence that wasn't
+    captured at write time, violating the seed-honesty rule in CLAUDE.md.
     """
     rows = await _fetch_user_rows(db, user_id)
     expected_prev = GENESIS_PREV_HASH
     updated = 0
     for row in rows:
+        version = row_payload_version(row)
         hash_dict = entry_to_hash_dict(row)
         hash_dict["previous_hash"] = expected_prev
-        new_hash = compute_chain_hash(hash_dict)
+        new_hash = compute_chain_hash(hash_dict, payload_version=version)
         if (row.previous_hash or "") != expected_prev or (row.integrity_hash or "") != new_hash:
             row.previous_hash = expected_prev
             row.integrity_hash = new_hash

@@ -1569,6 +1569,19 @@ class AccountabilityLedger(Base):
     source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, gumloop, elevenlabs, api, manual
     ip_address: Mapped[str] = mapped_column(String(45), default="")
     scope_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)  # snapshot of scope rules at evaluation time
+    # [PLAN #1.1/#1.4] Forensics evidence for the matched rule that drove this
+    # decision. Nullable: rows written before the 0006 migration carry NULL
+    # and are verified at payload_version=1; rows written after carry the full
+    # evidence dict and verify at payload_version=2.
+    # Schema: { rule_id, rule_name, matched, expression, decision,
+    #           decision_reason, inspected_inputs, scope_id, scope_name,
+    #           matched_by, payload_version }. See _serialize_policy_evidence.
+    policy_evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+    # [PLAN #1.3] Canonical-payload version. v1 = 9 fields (legacy),
+    # v2 = adds policy_evidence to the chain hash. Verifier branches on this
+    # so the chain stays valid across schema bumps without retroactively
+    # mutating historical hashes.
+    payload_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
