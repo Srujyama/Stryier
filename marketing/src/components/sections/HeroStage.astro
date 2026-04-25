@@ -1,0 +1,472 @@
+---
+/**
+ * HeroStage — the homepage hero canvas. Lives inside Hero.astro.
+ *
+ * The visual is three horizontal lanes stacked vertically — a top-to-
+ * bottom view of the agent-action-record system without naming any of
+ * the parts. Lanes:
+ *
+ *   ┌───────────────────────────────────────────────────────────────┐
+ *   │ AGENTS    ⦿────⦿────⦿────⦿────⦿────                          │
+ *   │            \    \   /     \    \                              │
+ *   │             ▼    ▼ ▼       ▼    ▼   action drops downward     │
+ *   ├ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┤
+ *   │   THE GATE    ┃     ┃     ┃     ┃     ┃     pulse markers    │
+ *   ├ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┤
+ *   │             ▼    ▼ (some die at the gate)  ▼                  │
+ *   │ RECEIPTS    #0a4 · #0a5 · #0a6 · #0a7 · #0a8 ─→               │
+ *   │                                                               │
+ *   │  last 60s  ✓ 47   ✕ 9   ⌀ 124 ms                              │
+ *   └───────────────────────────────────────────────────────────────┘
+ *
+ * Implementation:
+ *   - SVG-based lanes + nodes; tiny vanilla-JS island spawns "actions"
+ *     at deterministic-but-jittery intervals using a seeded Mulberry32
+ *     PRNG so the feed reads as real instead of looped.
+ *   - Each spawned action is a small <circle> appended to the SVG with
+ *     a CSS animation that drops it from agent → gate. At the gate it
+ *     either continues to the receipt lane (allowed) or fades (denied).
+ *   - On allow, a receipt chip is appended to the bottom lane and the
+ *     "last 60s" counters update. Denied actions update only the ✕
+ *     counter.
+ *   - All state lives in the DOM + a small in-module ring buffer; no
+ *     framework, no React.
+ *
+ * Sizing: the SVG is responsive (viewBox 800×400, aspect-ratio kept
+ * via the wrapper). Hides on viewports where the layout is single-
+ * column — Hero.astro handles that breakpoint at the wrapper level.
+ *
+ * Reduced motion: the spawn loop disables itself; a static "snapshot"
+ * with a few pre-placed dots and three example receipts renders in
+ * its place. No motion at all when the user opts out.
+ */
+---
+
+<div class="stage" aria-hidden="true">
+  <svg
+    viewBox="0 0 800 400"
+    class="stage-svg"
+    role="presentation"
+    preserveAspectRatio="xMidYMid meet"
+    data-hero-stage
+  >
+    <defs>
+      <radialGradient id="hs-agent-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%"  stop-color="rgba(242,239,231,0.22)"/>
+        <stop offset="100%" stop-color="rgba(242,239,231,0)"/>
+      </radialGradient>
+      <radialGradient id="hs-action-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%"  stop-color="rgba(107,123,255,0.85)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
+      </radialGradient>
+      <linearGradient id="hs-lane-line" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%"   stop-color="rgba(242,239,231,0.04)"/>
+        <stop offset="50%"  stop-color="rgba(242,239,231,0.18)"/>
+        <stop offset="100%" stop-color="rgba(242,239,231,0.04)"/>
+      </linearGradient>
+      <linearGradient id="hs-gate-line" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%"   stop-color="rgba(107,123,255,0.10)"/>
+        <stop offset="50%"  stop-color="rgba(107,123,255,0.45)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.10)"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Lane labels (mono, low-contrast) -->
+    <text x="20" y="36"  class="hs-label">agents</text>
+    <text x="20" y="200" class="hs-label hs-label-gate">policy</text>
+    <text x="20" y="370" class="hs-label">receipts</text>
+
+    <!-- Lane separators -->
+    <line x1="0"  y1="120" x2="800" y2="120" stroke="url(#hs-lane-line)" stroke-width="1"/>
+    <line x1="0"  y1="280" x2="800" y2="280" stroke="url(#hs-lane-line)" stroke-width="1"/>
+
+    <!-- THE GATE — a brighter line at y=200 + 7 pulse markers -->
+    <line x1="0" y1="200" x2="800" y2="200" stroke="url(#hs-gate-line)" stroke-width="1.5"/>
+    {[140, 230, 320, 410, 500, 590, 680].map((cx) => (
+      <g class="hs-gate-marker" data-gate-marker data-cx={cx} transform={`translate(${cx} 200)`}>
+        <line x1="0" y1="-6" x2="0" y2="6" stroke="rgba(107,123,255,0.6)" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    ))}
+
+    <!-- Five "agent" sources in the top lane. Each one drifts slowly
+         left↔right via CSS, and is the spawn origin for action drops.
+         The data-spawn-x attribute carries the agent's current x to JS. -->
+    {[120, 260, 400, 540, 680].map((cx, i) => (
+      <g class="hs-agent" style={`--i:${i}`}>
+        <circle cx={cx} cy="60" r="22" fill="url(#hs-agent-glow)"/>
+        <circle cx={cx} cy="60" r="4"  class="hs-agent-core" data-agent data-cx={cx}/>
+      </g>
+    ))}
+
+    <!-- Container groups the JS appends action-drops + receipt-chips into. -->
+    <g data-action-layer></g>
+    <g data-receipt-layer></g>
+  </svg>
+
+  <!-- "Last 60s" footer — three small counters that the JS updates. -->
+  <div class="stage-foot" aria-hidden="true">
+    <span class="stage-foot-label">last 60s</span>
+    <span class="stage-foot-stat">
+      <span class="stage-foot-glyph stage-foot-ok">✓</span>
+      <span class="stage-foot-n" data-stat-allowed>0</span>
+    </span>
+    <span class="stage-foot-stat">
+      <span class="stage-foot-glyph stage-foot-deny">✕</span>
+      <span class="stage-foot-n" data-stat-denied>0</span>
+    </span>
+    <span class="stage-foot-stat">
+      <span class="stage-foot-glyph">⌀</span>
+      <span class="stage-foot-n" data-stat-latency>—</span>
+      <span class="stage-foot-unit">ms</span>
+    </span>
+  </div>
+</div>
+
+<style>
+  .stage {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    aspect-ratio: 800 / 440;
+    /* extra 40px below the SVG for the stat footer that sits outside
+       the SVG coordinate system */
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+    animation: stage-in 1.2s var(--m-ease) forwards;
+    animation-delay: 0.3s;
+  }
+  @keyframes stage-in {
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  .stage-svg {
+    width: 100%;
+    flex: 1 1 auto;
+    display: block;
+    overflow: visible;
+  }
+
+  /* Lane labels — small, lowercase, mono. */
+  .hs-label {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    fill: var(--c-fg-2);
+    letter-spacing: 0.16em;
+    text-transform: lowercase;
+  }
+  .hs-label-gate {
+    fill: var(--c-fg);
+  }
+
+  /* Gate pulse markers brighten briefly when a bead crosses (JS toggles
+     the .is-active class). */
+  .hs-gate-marker { transition: opacity 0.4s var(--m-ease); opacity: 0.5; }
+  .hs-gate-marker.is-active { opacity: 1; filter: drop-shadow(0 0 4px var(--c-accent-glow)); }
+
+  /* Agents — slight horizontal drift so the sources feel alive. */
+  .hs-agent {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: agent-drift 11s var(--m-ease) infinite;
+    animation-delay: calc(var(--i, 0) * -2.2s);
+  }
+  @keyframes agent-drift {
+    0%, 100% { transform: translate3d(-6px, 0, 0); }
+    50%      { transform: translate3d( 6px, 0, 0); }
+  }
+  .hs-agent-core {
+    fill: var(--c-fg);
+    filter: drop-shadow(0 0 4px rgba(242,239,231,0.55));
+  }
+
+  /* JS-spawned action beads — fall from y=60 to y=200, then either
+     continue to y=340 or fade. Class names below are applied by JS. */
+  :global(.hs-action) {
+    fill: var(--c-accent);
+    r: 3.5;
+    filter: drop-shadow(0 0 6px var(--c-accent-glow));
+    will-change: transform, opacity;
+  }
+  :global(.hs-action-fall) {
+    animation: hs-fall 1.4s var(--m-ease) forwards;
+  }
+  :global(.hs-action-pass) {
+    animation: hs-pass 1.0s var(--m-ease) forwards;
+  }
+  :global(.hs-action-deny) {
+    animation: hs-deny 0.8s var(--m-ease) forwards;
+  }
+  @keyframes hs-fall {
+    from { transform: translate3d(0,   0px, 0); opacity: 1; }
+    to   { transform: translate3d(0, 140px, 0); opacity: 1; }
+  }
+  @keyframes hs-pass {
+    from { transform: translate3d(0,   0px, 0); opacity: 1; fill: var(--c-accent); }
+    to   { transform: translate3d(0, 140px, 0); opacity: 1; fill: var(--c-accent); }
+  }
+  @keyframes hs-deny {
+    from { transform: translate3d(0, 0px, 0) scale(1);   opacity: 1; }
+    50%  { transform: translate3d(0, 4px, 0) scale(1.4); opacity: 1; fill: rgba(229, 116, 106, 0.85); }
+    to   { transform: translate3d(0, 4px, 0) scale(0);   opacity: 0; }
+  }
+
+  /* JS-spawned receipt chips — appear at the bottom lane, drift right,
+     fade out as they leave the frame. Each chip is an SVG <text>. */
+  :global(.hs-receipt) {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    fill: var(--c-fg-1);
+    will-change: transform, opacity;
+    animation: hs-receipt 8s linear forwards;
+  }
+  @keyframes hs-receipt {
+    0%   { opacity: 0; transform: translate3d(0,    0, 0); }
+    8%   { opacity: 1; }
+    85%  { opacity: 1; }
+    100% { opacity: 0; transform: translate3d(440px, 0, 0); }
+  }
+
+  /* ── Stat footer ───────────────────────────────────────────────────── */
+
+  .stage-foot {
+    display: flex;
+    align-items: center;
+    gap: var(--s-6);
+    padding: var(--s-4) var(--s-3) 0;
+    font-family: var(--t-mono);
+    font-size: 11px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.06em;
+  }
+  .stage-foot-label {
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-3);
+  }
+  .stage-foot-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .stage-foot-glyph { color: var(--c-fg-2); font-size: 13px; line-height: 1; }
+  .stage-foot-ok    { color: var(--c-accent); }
+  .stage-foot-deny  { color: rgba(229, 116, 106, 0.85); }
+  .stage-foot-n {
+    color: var(--c-fg);
+    min-width: 2ch;
+    font-feature-settings: 'tnum';
+    text-align: right;
+  }
+  .stage-foot-unit { color: var(--c-fg-3); font-size: 10px; }
+
+  /* ── Reduced motion ────────────────────────────────────────────────── */
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage,
+    .hs-agent,
+    :global(.hs-action),
+    :global(.hs-receipt) {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+</style>
+
+<script>
+  /* ─────────────────────────────────────────────────────────────────────
+   * Hero stage event loop. Vanilla JS, ~140 lines, no framework.
+   *
+   * What it does:
+   *   1. Picks an "agent" source on a deterministic-but-jittery cadence
+   *      (Mulberry32 seeded by the page-load timestamp so each visit
+   *      sees a different feed but a single visit is repeatable).
+   *   2. Spawns an action bead under that agent. It falls to the gate.
+   *   3. With ~80% probability it passes through; with ~20% it stops
+   *      and fades (denial). The probability is held constant so the
+   *      ratio reads as a real policy, not noise.
+   *   4. On pass, a receipt chip is appended to the bottom lane and
+   *      the "last 60s" counters update.
+   *   5. Counters use a small ring buffer so they reflect the actual
+   *      last 60s, not a monotonic total.
+   * ──────────────────────────────────────────────────────────────────── */
+  (function () {
+    function init() {
+      const root = document.querySelector('[data-hero-stage]');
+      if (!(root instanceof SVGSVGElement)) return;
+
+      // Skip the loop entirely under reduced-motion. Render a static
+      // "snapshot" instead: three pre-placed receipt chips in the
+      // bottom lane and the counters set to a believable steady-state.
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        renderStaticSnapshot(root);
+        return;
+      }
+
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const actionLayer  = root.querySelector('[data-action-layer]');
+      const receiptLayer = root.querySelector('[data-receipt-layer]');
+      const agents = Array.from(root.querySelectorAll('[data-agent]'));
+      const markers = Array.from(root.querySelectorAll('[data-gate-marker]'));
+      const statAllowed = document.querySelector('[data-stat-allowed]');
+      const statDenied  = document.querySelector('[data-stat-denied]');
+      const statLatency = document.querySelector('[data-stat-latency]');
+      if (!actionLayer || !receiptLayer || agents.length === 0) return;
+
+      // Mulberry32 PRNG. Cheap, decent distribution, stable per seed.
+      function mulberry32(seed) {
+        let t = seed >>> 0;
+        return function () {
+          t = (t + 0x6D2B79F5) >>> 0;
+          let r = Math.imul(t ^ (t >>> 15), 1 | t);
+          r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+          return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rand = mulberry32((Date.now() & 0xFFFFFFFF) || 1);
+
+      // Last-60s ring buffer of decisions: { t: ms, ok: bool, latency: ms }
+      const window60 = [];
+      function pruneWindow() {
+        const cutoff = performance.now() - 60_000;
+        while (window60.length && window60[0].t < cutoff) window60.shift();
+      }
+      function refreshStats() {
+        pruneWindow();
+        let allowed = 0, denied = 0, sumLat = 0, nLat = 0;
+        for (const e of window60) {
+          if (e.ok) { allowed++; sumLat += e.latency; nLat++; }
+          else { denied++; }
+        }
+        if (statAllowed)  statAllowed.textContent  = String(allowed);
+        if (statDenied)   statDenied.textContent   = String(denied);
+        if (statLatency)  statLatency.textContent  = nLat ? String(Math.round(sumLat / nLat)) : '—';
+      }
+
+      // Receipt-id counter. Uses a base-16 string (3-4 chars) so the
+      // chips read as a real id, not "1, 2, 3."
+      let receiptSeq = Math.floor(rand() * 0xFFF);
+      function nextReceiptId() {
+        receiptSeq = (receiptSeq + 1 + Math.floor(rand() * 3)) & 0xFFFF;
+        return '#' + receiptSeq.toString(16).padStart(4, '0');
+      }
+
+      function nearestMarker(x) {
+        let best = markers[0]; let bestDx = Infinity;
+        for (const m of markers) {
+          const cx = Number(m.dataset.cx);
+          const dx = Math.abs(cx - x);
+          if (dx < bestDx) { bestDx = dx; best = m; }
+        }
+        return best;
+      }
+
+      function spawn() {
+        const agent = agents[Math.floor(rand() * agents.length)];
+        const cx = Number(agent.dataset.cx);
+
+        // Action bead — a circle that falls from the agent (y≈60) to
+        // the gate line (y=200).
+        const bead = document.createElementNS(SVG_NS, 'circle');
+        bead.setAttribute('class', 'hs-action hs-action-fall');
+        bead.setAttribute('cx', String(cx));
+        bead.setAttribute('cy', '60');
+        actionLayer.appendChild(bead);
+
+        // Decision: ~78% allow. The bead reaches the gate after the
+        // 1.4s `hs-fall` animation; we evaluate then.
+        const decideAt = performance.now() + 1400;
+        const allow = rand() < 0.78;
+        // Plausible synthetic latency for the receipt-counter: 60–220 ms,
+        // skewed toward the lower end. Never shown to claim a real number.
+        const latency = Math.round(60 + rand() * rand() * 160);
+
+        setTimeout(() => {
+          // Briefly highlight the gate marker the bead passed through.
+          const m = nearestMarker(cx);
+          m.classList.add('is-active');
+          setTimeout(() => m.classList.remove('is-active'), 300);
+
+          window60.push({ t: performance.now(), ok: allow, latency });
+          refreshStats();
+
+          if (allow) {
+            // Continue the bead through the gate to the receipt lane.
+            // We cheat a bit: the bead has already been transformed
+            // 140px down by the fall animation, so we apply the pass
+            // animation as an additive transform via a CSS variable.
+            bead.classList.remove('hs-action-fall');
+            bead.classList.add('hs-action-pass');
+            bead.setAttribute('cy', '200'); // anchor for the next stage
+            // Receipt chip in the bottom lane — positioned at a slot
+            // that drifts right and fades out after 8s.
+            const chip = document.createElementNS(SVG_NS, 'text');
+            chip.setAttribute('class', 'hs-receipt');
+            chip.setAttribute('x', String(80 + (window60.length * 14) % 480));
+            chip.setAttribute('y', '340');
+            chip.textContent = nextReceiptId();
+            receiptLayer.appendChild(chip);
+            setTimeout(() => chip.remove(), 8200);
+            // Pass-bead lifetime
+            setTimeout(() => bead.remove(), 1100);
+          } else {
+            bead.classList.remove('hs-action-fall');
+            bead.classList.add('hs-action-deny');
+            bead.setAttribute('cy', '200');
+            setTimeout(() => bead.remove(), 900);
+          }
+        }, decideAt - performance.now());
+      }
+
+      // Tick — schedules the next spawn at a jittered interval so the
+      // feed reads as activity, not metronome. Mean cadence 1.1s.
+      function nextDelay() { return 750 + rand() * 700; }
+      function loop() {
+        spawn();
+        setTimeout(loop, nextDelay());
+      }
+
+      // Initial 1.5s warm-up so the canvas isn't blank for the first frame.
+      setTimeout(loop, 600);
+
+      // Refresh stats periodically even if no events arrive (the 60s
+      // window slides forward and old events drop off).
+      setInterval(refreshStats, 1000);
+    }
+
+    function renderStaticSnapshot(root) {
+      // Three pre-placed receipt chips so a reduced-motion visitor still
+      // sees the "agents → gate → receipts" relationship.
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const layer = root.querySelector('[data-receipt-layer]');
+      if (!layer) return;
+      const ids = ['#0a4f', '#0a52', '#0a55'];
+      ids.forEach((id, i) => {
+        const t = document.createElementNS(SVG_NS, 'text');
+        t.setAttribute('class', 'hs-receipt');
+        t.setAttribute('x', String(80 + i * 90));
+        t.setAttribute('y', '340');
+        t.style.opacity = '1';
+        t.style.animation = 'none';
+        t.textContent = id;
+        layer.appendChild(t);
+      });
+      const a = document.querySelector('[data-stat-allowed]');
+      const d = document.querySelector('[data-stat-denied]');
+      const l = document.querySelector('[data-stat-latency]');
+      if (a) a.textContent = '47';
+      if (d) d.textContent = '9';
+      if (l) l.textContent = '124';
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+    document.addEventListener('astro:page-load', init);
+  })();
+</script>
