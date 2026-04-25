@@ -1,5 +1,7 @@
 ---
 import '../styles/tokens.css';
+import '../styles/motion.css';
+import { ClientRouter } from 'astro:transitions';
 import Nav from '../components/ui/Nav.astro';
 import Footer from '../components/ui/Footer.astro';
 
@@ -42,6 +44,8 @@ const canonicalUrl = new URL(canonical ?? Astro.url.pathname, Astro.site).toStri
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
+
+    <ClientRouter />
   </head>
   <body>
     <Nav />
@@ -49,5 +53,52 @@ const canonicalUrl = new URL(canonical ?? Astro.url.pathname, Astro.site).toStri
       <slot />
     </main>
     <Footer />
+
+    <!--
+      Reveal-on-scroll observer. Toggles `is-revealed` on every [data-reveal]
+      element when it enters the viewport. Tiny enough to inline; runs once
+      per page load and on every Astro view-transition (the swap event).
+      Honors prefers-reduced-motion (the CSS forces revealed state in that
+      mode anyway, so we just skip the observer entirely).
+    -->
+    <script is:inline>
+      (function () {
+        const reduce = window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        function setStaggerIndex(root) {
+          root.querySelectorAll('[data-reveal-stagger]').forEach((el) => {
+            Array.from(el.children).forEach((child, i) => {
+              child.style.setProperty('--i', String(i));
+            });
+          });
+        }
+
+        function reveal(root) {
+          root = root || document;
+          if (reduce || !('IntersectionObserver' in window)) {
+            root.querySelectorAll('[data-reveal]').forEach((el) =>
+              el.classList.add('is-revealed'),
+            );
+            return;
+          }
+          setStaggerIndex(root);
+          const io = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('is-revealed');
+                io.unobserve(entry.target);
+              }
+            }
+          }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+          root.querySelectorAll('[data-reveal]:not(.is-revealed)').forEach((el) =>
+            io.observe(el),
+          );
+        }
+
+        reveal(document);
+        document.addEventListener('astro:page-load', () => reveal(document));
+      })();
+    </script>
   </body>
 </html>

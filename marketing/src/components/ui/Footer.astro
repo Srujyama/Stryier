@@ -1,165 +1,154 @@
 ---
+/**
+ * Footer — minimal three-column close. Brand + tagline left, two short
+ * link columns right. No protocol chips, no fake metrics, no dead pages.
+ */
 import Logo from './Logo.astro';
 
-const sections = [
-  {
-    title: 'Platform',
-    links: [
-      { label: 'Architecture', href: '/architecture' },
-      { label: 'Integrations', href: '/integrations' },
-      { label: 'Onboarding', href: '/onboarding' },
-      { label: 'Pricing', href: '/pricing' },
-      { label: 'Docs', href: 'https://docs.stryda.ai', external: true },
-    ],
-  },
-  {
-    title: 'App',
-    links: [
-      { label: 'Sign in', href: '/login' },
-      { label: 'Start free', href: '/signup' },
-      { label: 'Register an agent', href: '/register-agent' },
-    ],
-  },
-  {
-    title: 'Connect',
-    links: [
-      { label: 'LinkedIn', href: 'https://www.linkedin.com/company/stryda-ai/', external: true },
-      { label: 'X (Twitter)', href: 'https://x.com/stryda_ai', external: true },
-      { label: 'Reddit', href: 'https://www.reddit.com/r/StrydaAI/', external: true },
-      { label: 'info@stryda.ai', href: 'mailto:info@stryda.ai' },
-    ],
-  },
+const product = [
+  { label: 'Platform',     href: '/platform' },
+  { label: 'Pricing',      href: '/pricing' },
+  { label: 'Security',     href: '/security' },
+  { label: 'Architecture', href: '/architecture' },
 ];
 
-const trust = [
-  'Hash-chained ledger',
-  'Argon2id MCP bearers',
-  'HMAC-signed callbacks',
-  'Schema-driven redaction',
+const company = [
+  { label: 'Request access', href: '/onboarding' },
+  { label: 'info@stryda.ai', href: 'mailto:info@stryda.ai' },
 ];
 
 const year = new Date().getFullYear();
 ---
 
-<footer class="footer" role="contentinfo" aria-label="Site footer">
-  <div class="footer-inner">
-    <div class="footer-marquee" aria-hidden="true">
-      <p class="footer-marquee-label">Posture in code</p>
-      <ul class="footer-marquee-list">
-        {trust.map((t) => <li class="footer-marquee-item">{t}</li>)}
-      </ul>
-    </div>
-
-    <div class="footer-cols">
+<footer class="footer surface-dark" role="contentinfo" aria-label="Site footer">
+  <div class="container container-wide footer-inner">
+    <div class="footer-grid">
       <div class="footer-brand">
         <a href="/" class="footer-brand-link" aria-label="Stryda home">
-          <Logo size={26} />
-          <span class="footer-wordmark">Stryda</span>
+          <Logo size={22} />
+          <span class="footer-wordmark">stryda</span>
         </a>
-        <p class="footer-desc">
-          The MCP-native governance control plane. Two tools:
-          <code>stryda.check_action</code> and <code>stryda.record_outcome</code>.
-          One pipeline. Every decision signed and hash-chained.
+        <p class="footer-tagline">
+          The accountability layer for AI agents.
         </p>
-        <div class="footer-cta-row">
-          <a href="/signup" class="btn-p">
-            Start free
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </a>
-          <a href="/architecture" class="btn-g">Read the architecture</a>
-        </div>
       </div>
 
-      {sections.map((s) => (
-        <div class="footer-col">
-          <h4 class="footer-h">{s.title}</h4>
-          <ul class="footer-list">
-            {s.links.map((l) => (
-              <li>
-                <a
-                  href={l.href}
-                  class="footer-link"
-                  {...(l.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                >
-                  {l.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <div class="footer-col">
+        <h4 class="footer-h">Product</h4>
+        <ul class="footer-list">
+          {product.map((l) => (
+            <li><a href={l.href} class="footer-link">{l.label}</a></li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="footer-h">Company</h4>
+        <ul class="footer-list">
+          {company.map((l) => (
+            <li><a href={l.href} class="footer-link">{l.label}</a></li>
+          ))}
+        </ul>
+      </div>
     </div>
 
     <div class="footer-bottom">
-      <p class="footer-fine">&copy; {year} Stryda. All rights reserved.</p>
-      <p class="footer-fine">Built for teams running agents on real production stacks.</p>
+      <p class="footer-fine">© {year} Stryda. All rights reserved.</p>
+      <p class="footer-fine">Built for teams running agents in production.</p>
     </div>
   </div>
 </footer>
 
 <style>
-  .footer { background: var(--lp-ink); color: var(--lp-on-ink); border-top: 1px solid var(--lp-ink-line); }
-  .footer-inner { max-width: 1180px; margin: 0 auto; padding: 3rem 1.5rem 2rem; }
-
-  .footer-marquee {
-    display: flex; align-items: center; gap: 18px;
-    padding-bottom: 1.5rem; margin-bottom: 2rem;
-    border-bottom: 1px solid var(--lp-ink-line);
-    overflow: hidden;
+  .footer {
+    background: var(--c-bg);
+    color: var(--c-fg);
+    border-top: 1px solid var(--c-line);
   }
-  .footer-marquee-label {
-    font-family: var(--lp-font-mono); font-size: 10.5px;
-    text-transform: uppercase; letter-spacing: 0.16em;
-    color: var(--lp-on-ink-faint); margin: 0; flex-shrink: 0;
-  }
-  .footer-marquee-list {
-    list-style: none; padding: 0; margin: 0;
-    display: flex; gap: 22px; flex-wrap: wrap;
-  }
-  .footer-marquee-item {
-    font-family: var(--lp-font-mono); font-size: 11.5px;
-    color: var(--lp-on-ink-soft);
-    display: inline-flex; align-items: center; gap: 6px;
-  }
-  .footer-marquee-item::before {
-    content: '✓'; color: var(--lp-cyan); font-size: 10px;
+  .footer-inner {
+    padding-top: var(--s-11);
+    padding-bottom: var(--s-9);
   }
 
-  .footer-cols {
+  .footer-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 2rem; margin-bottom: 2rem;
+    grid-template-columns: 1fr;
+    gap: var(--s-9);
+    margin-bottom: var(--s-9);
+    padding-bottom: var(--s-9);
+    border-bottom: 1px solid var(--c-line);
   }
-  @media (min-width: 768px) {
-    .footer-cols { grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 2.5rem; }
+  @media (min-width: 720px) {
+    .footer-grid {
+      grid-template-columns: 2fr 1fr 1fr;
+      gap: var(--s-11);
+    }
   }
-  .footer-brand { grid-column: span 2; }
-  @media (min-width: 768px) { .footer-brand { grid-column: auto; } }
-  .footer-brand-link { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .footer-wordmark { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--lp-on-ink); }
-  .footer-desc { font-size: 12.5px; line-height: 1.6; color: var(--lp-on-ink-soft); max-width: 360px; margin: 0 0 18px; }
-  .footer-cta-row { display: flex; gap: 10px; flex-wrap: wrap; }
-  .footer-cta-row .btn-p { background: var(--lp-on-ink); color: var(--lp-ink); }
-  .footer-cta-row .btn-g { color: var(--lp-on-ink); border-color: var(--lp-ink-line); }
-  .footer-cta-row .btn-g:hover { background: var(--lp-ink-elevated); color: var(--lp-on-ink); border-color: var(--lp-on-ink-faint); }
+
+  .footer-brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    color: var(--c-fg);
+  }
+  .footer-wordmark {
+    font-family: var(--t-mono);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--c-fg);
+  }
+  .footer-tagline {
+    font-family: var(--t-serif);
+    font-size: 18px;
+    line-height: 1.3;
+    color: var(--c-fg-1);
+    margin: var(--s-5) 0 0;
+    max-width: 28ch;
+  }
 
   .footer-h {
-    font-family: var(--lp-font-mono);
-    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em;
-    color: var(--lp-on-ink-faint); margin: 0 0 14px;
+    font-family: var(--t-mono);
+    font-size: var(--t-eyebrow);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    margin: 0 0 var(--s-4);
   }
-  .footer-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 9px; }
-  .footer-link { font-size: 13px; color: var(--lp-on-ink-soft); transition: color var(--lp-dur) var(--lp-ease-soft); }
-  .footer-link:hover { color: var(--lp-on-ink); }
+  .footer-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .footer-link {
+    font-family: var(--t-sans);
+    font-size: 14px;
+    color: var(--c-fg-1);
+    transition: color var(--m-base) var(--m-ease);
+  }
+  .footer-link:hover { color: var(--c-fg); }
 
   .footer-bottom {
-    padding-top: 1.5rem; border-top: 1px solid var(--lp-ink-line);
-    display: flex; flex-direction: column; gap: 8px; align-items: center;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    align-items: flex-start;
   }
   @media (min-width: 640px) {
-    .footer-bottom { flex-direction: row; justify-content: space-between; }
+    .footer-bottom {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
   }
-  .footer-fine { font-size: 11px; color: var(--lp-on-ink-faint); margin: 0; }
+  .footer-fine {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    color: var(--c-fg-2);
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
 </style>
