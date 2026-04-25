@@ -84,6 +84,7 @@ from routes_mcp_clients import (
 from routes_callbacks import router as callbacks_router
 from routes_sdk import router as sdk_router
 from routes_demo import router as public_demo_router
+from routes_onboarding import router as onboarding_router
 from routes_attestations import (
     public_router as attestations_public_router,
     router as attestations_router,
@@ -446,6 +447,7 @@ app.include_router(mcp_public_router)
 app.include_router(callbacks_router)
 app.include_router(sdk_router)
 app.include_router(public_demo_router)
+app.include_router(onboarding_router)
 
 app.include_router(ledger_verify_router)
 app.include_router(ledger_admin_verify_router)
