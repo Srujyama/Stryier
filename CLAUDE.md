@@ -136,6 +136,10 @@ When the user reports an `Internal Server Error`, the first action is to read th
 - Auth: `backend/auth.py`, `get_current_user` dependency.
 - MCP control plane: `backend/mcp/` (registry, pipeline, policy, audit, adapters, tools). Transport
   lives in `backend/mcp_server.py`. Architecture doc at `docs/mcp-architecture.md`.
+- SDK wrapper (Layer 3): `packages/stryda-sdk-js/`, `packages/stryda-sdk-python/`. Backing routes in
+  `backend/routes_sdk.py`.
+- Whole-system doc: `docs/system-architecture.md`. Read this first if you are touching governance,
+  attestation, or any path labelled "Layer 1/2/3".
 
 ## MCP guardrails
 
@@ -147,6 +151,52 @@ When the user reports an `Internal Server Error`, the first action is to read th
   does not expose, extend the pipeline, don't sidestep it.
 - **Onboarding is `/onboarding`, not `/connections/setup`.** The legacy pasted-API-key page stays
   around for workflow retrofits but is not the primary flow.
+
+## Enforcement-layer invariants (three layers, no fourth)
+
+Stryda governs calls at exactly three layers. Every new governance surface
+must fit into one of them; there is no fourth. See
+`docs/system-architecture.md` for the full mental model.
+
+- **Layer 1 — MCP-native.** `POST /api/mcp`. Full pipeline, adapter runs
+  inside Stryda. Preferred layer whenever the agent speaks MCP.
+- **Layer 2 — Non-MCP webhook.** `POST /api/governance/webhook/ingest`,
+  HMAC-signed. Platform runs the tool; Stryda governs via webhook. This
+  is compatibility-only — not the hero motion.
+- **Layer 3 — SDK wrapper.** `POST /api/v1/check-action` +
+  `POST /api/v1/record-outcome`, `x-api-key` auth. Caller runs the tool
+  locally; Stryda sits in front of the decision and behind the receipt.
+
+Invariants:
+
+- **Adapter execution happens only in Layer 1.** Layers 2 and 3 must
+  never gain a "Stryda-runs-the-tool" path — that is Layer 1 by another
+  name, and duplicating it guarantees drift.
+- **All three layers share the same ledger.** Every call goes through
+  `governance_engine.evaluate_action` and writes an `AccountabilityLedger`
+  row on the per-user hash chain. Do not add a governance surface that
+  writes somewhere else.
+- **All three layers produce the same attestation format.** EdDSA JWT,
+  signed by the active key in `backend/mcp/attestation_keys.py`,
+  verifiable via the JWKS at `/api/.well-known/jwks.json`. Do not invent
+  a second attestation format — `mcp.attestations.issue_attestation` is
+  the single entry point.
+
+## SDK guardrails
+
+- **Keep the SDK thin.** `packages/stryda-sdk-js` is a single `src/index.ts`;
+  `packages/stryda-sdk-python` is `client.py` + `exceptions.py` + `__init__.py`
+  and nothing else. Adding runtime dependencies, splitting into more
+  modules, or introducing config files is a design regression.
+- **Do not add an `execute()` endpoint to `routes_sdk.py`.** Layer 3 is
+  deliberately split into `check-action` and `record-outcome`. A
+  combined "govern this" endpoint that also runs the tool collapses
+  Layer 3 into Layer 1.
+- **Attestation verifiers must work offline.** The SDK README examples
+  must stay reproducible with just the JWKS and an off-the-shelf JWT
+  library — no required callback to Stryda. If a future change makes
+  offline verification impossible, stop and reconsider; it defeats the
+  compliance-sale argument.
 
 ## AGT compatibility
 
