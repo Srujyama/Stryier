@@ -2351,3 +2351,44 @@ class EscalationChannelMessage(Base):
     replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reply_payload_redacted: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class OnboardingRequest(Base):
+    """Inbound "Request access" submission from the marketing /onboarding form.
+
+    Public, unauthenticated POST /api/onboarding-request inserts one row
+    per submission. There is no UI for managing these inside the app yet
+    — they're surfaced by Slack webhook + email at submit time. The row
+    exists so a) we have a permanent record beyond the notification
+    medium, and b) we can bulk-export to a CRM later without losing the
+    backlog.
+
+    Anti-abuse: the route is rate-limited per-IP, and we store the
+    submitter's IP + UA so a future audit can spot bot floods. We do
+    NOT store any other request headers — no cookies, no referer,
+    nothing fingerprintable beyond what we need for abuse triage.
+    """
+
+    __tablename__ = "onboarding_requests"
+    __table_args__ = (
+        Index("ix_onboarding_requests_created", "created_at"),
+        Index("ix_onboarding_requests_email", "email"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    company: Mapped[str] = mapped_column(String(200), default="")
+    # Free-form "tell us about your agents" textarea. Capped server-side
+    # to 4000 chars so a single accidental paste of a JSON dump doesn't
+    # bloat the table.
+    message: Mapped[str] = mapped_column(Text, default="")
+    # Optional self-reported agent count. -1 means "not provided" so the
+    # column stays NOT NULL and can be safely indexed/grouped later.
+    agent_count: Mapped[int] = mapped_column(Integer, default=-1)
+    # For abuse triage only — never surfaced in any product UI.
+    source_ip: Mapped[str] = mapped_column(String(64), default="")
+    user_agent: Mapped[str] = mapped_column(String(500), default="")
+    # Lifecycle: new | reviewed | replied | spam. Default "new"; future
+    # internal tooling will move rows along the pipeline.
+    status: Mapped[str] = mapped_column(String(20), default="new")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
