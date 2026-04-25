@@ -8,11 +8,24 @@ If this plan disagrees with `MISSION.md`, MISSION wins. If a proposed feature do
 
 ---
 
+## Status (2026-04-25)
+
+**Phase 1 — SHIPPED.** All four items landed in 6 commits between
+`539037c` (this plan) and `5120b5f` (adapter-error tests). 418
+backend tests passing, +28 new tests covering matched-rule evidence,
+chain versioning, durability across policy mutation, principal hook,
+rate-limit gate, and adapter-failure paths. One xfailed test
+documents a pre-existing kill-switch engine bug found during PLAN #1
+implementation (kill-switch check lives inside the synthetic-MCP elif
+branch — fix is independent of PLAN scope).
+
+Phase 2 items below remain open.
+
 ## Phase 1 — Weekend hardening (substrate-grade today)
 
 These four close the gaps the audit flagged. Order matters: (1) is the prerequisite for any honest compliance-export claim and ships first.
 
-### 1. Capture the matched policy rule in the audit row
+### 1. Capture the matched policy rule in the audit row ✅ SHIPPED
 
 - **File:** `backend/mcp/pipeline.py` (audit-write path around line 502/569), `backend/mcp/policy.py` (the `evaluate()` return shape), `backend/models.py` (`AuditLog` / accountability ledger row).
 - **Change:** `policy_mod.evaluate()` already returns the decision (allow/deny/escalate). Extend the return to include the matched rule(s) — rule id, the boolean expression that fired, and the input fields it inspected. Persist that structure on the audit row (new JSON column, e.g. `policy_evidence`) and include its hash in the chained `integrity_hash` payload so tampering is detectable.
@@ -20,7 +33,7 @@ These four close the gaps the audit flagged. Order matters: (1) is the prerequis
 - **Acceptance test:** new test in `backend/tests/test_mcp_pipeline.py` that (a) configures a deny rule, (b) runs `stryda.check_action`, (c) asserts the audit row contains the rule id + matched expression + inspected field values, (d) mutates the policy, (e) re-walks the chain and confirms the historical row still tells the original story.
 - **Touches the chain format.** Bump `integrity_hash` payload version and write an Alembic backfill (set `policy_evidence` to `null` for pre-existing rows; chain re-verifies because `null` hashes deterministically).
 
-### 2. Pipeline-internal rate limiter
+### 2. Pipeline-internal rate limiter ✅ SHIPPED
 
 - **File:** `backend/mcp/pipeline.py` (new gate near the top of `run()`, before validation).
 - **Change:** in-process token bucket keyed on `(user_id, window)`; default 60 calls / 10s burst, configurable per-tier. On exceed: return a structured `rate_limited` result, write a single audit row marking the rejection, do NOT call policy/budget/adapter. Use the same lock primitive as `budget_service.py` (per-user asyncio.Lock) so the limiter and the reservation lock compose cleanly.
@@ -28,14 +41,14 @@ These four close the gaps the audit flagged. Order matters: (1) is the prerequis
 - **Acceptance test:** new pytest that fires N+1 calls under the limit in one second, asserts the (N+1)th returns `rate_limited`, and asserts exactly one audit row was written for the rejected call (not zero, not N+1).
 - **Out-of-scope (deliberately):** distributed rate limiting (Redis/dynamo). Single-process is the right default for current scale; revisit when the backend runs >1 ECS task concurrently for the same tenant. Mark as a Phase 2 item when that day comes.
 
-### 3. End-to-end pipeline tests covering adapter exceptions
+### 3. End-to-end pipeline tests covering adapter exceptions ✅ SHIPPED
 
 - **File:** `backend/tests/test_mcp_pipeline.py`.
 - **Change:** the existing 6 tests monkeypatch `policy_mod.evaluate()` but never make the stub adapter raise. Add tests for: (a) adapter raises `AdapterError` after budget reserve → assert reservation is `released` not `settled`, attestation still issued (the decision was `allow`), audit row records `adapter_error` outcome; (b) adapter raises generic `Exception` → same; (c) audit-write itself raises → assert pipeline does not return `ok=true` while the ledger is missing the row.
 - **Why:** these are the failure modes that hide in production. The audit found the multi-table write isn't all-or-nothing today; tests are the only thing that catches a regression here.
 - **Acceptance test:** the tests above, plus coverage assertion that every branch in `_safe_settle` / `_safe_release` / `_persist_attestation_on_ctx` is exercised at least once.
 
-### 4. Tenant-scope hook on the chain walker
+### 4. Tenant-scope hook on the chain walker ✅ SHIPPED
 
 - **File:** `backend/ledger_verify.py` (the per-user walker around line 138).
 - **Change:** the walker takes `user_id` today. Refactor the function signature to take a generic `principal` dict (`{"kind": "user", "id": ...}`) and route the SQL filter through a single helper. No behavior change today — but when `tenant_id` is added to the User model, the helper is the one place that needs to learn about it.
@@ -108,3 +121,4 @@ Phase 1 closes the audit gaps and makes the "system of record" claim honest toda
 ## Changelog
 
 - 2026-04-25 — Initial plan. Derived from the 2026-04-25 backend audit. Phase 1 = weekend; Phase 2 = north-star.
+- 2026-04-25 — Phase 1 shipped (commits `9573c43` → `5120b5f`). 28 new tests, 418 passing total. Phase 2 still open.
