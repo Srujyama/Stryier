@@ -1,66 +1,31 @@
 ---
+/**
+ * Homepage. Palantir-shape — five sections, no jargon, one CTA verb.
+ *
+ *   1. Hero          — category claim + abstract live-system loop.
+ *   2. TrustStrip    — quiet partner names, no fake logos.
+ *   3. Pillars       — Govern / Verify / Connect, three tiles.
+ *   4. Story         — one pull quote + one number, paper surface.
+ *   5. FinalCta      — single sentence, single CTA, dark close.
+ *
+ * Anything more substantial than this lives at /platform.
+ */
 import Base from '../layouts/Base.astro';
-import Hero from '../components/sections/Hero.astro';
-import StackPosition from '../components/sections/StackPosition.astro';
-import Logos from '../components/sections/Logos.astro';
-import FounderProof from '../components/sections/FounderProof.astro';
-import FounderScenarios from '../components/sections/FounderScenarios.astro';
-import LiveDemo from '../components/sections/LiveDemo.astro';
-import MetricsStrip from '../components/sections/MetricsStrip.astro';
-// LedgerPreview intentionally not imported — the previous version used
-// fabricated agent names ("Sales Outreach", "Support Bot", etc.) with a
-// "Live" badge, which misrepresents actual ledger activity. The LiveDemo
-// section above already shows real pipeline decisions on clearly-labeled
-// synthetic inputs; re-enable LedgerPreview only when it reads from a
-// real public SSE stream (see backend/routes_ledger.py GET /stream).
-import ProblemStatement from '../components/sections/ProblemStatement.astro';
-import DollarImpact from '../components/sections/DollarImpact.astro';
-import ControlPlaneOverview from '../components/sections/ControlPlaneOverview.astro';
-import RequestLifecycle from '../components/sections/RequestLifecycle.astro';
-import GovernanceGuarantees from '../components/sections/GovernanceGuarantees.astro';
-import ApprovalFlow from '../components/sections/ApprovalFlow.astro';
-import BudgetControls from '../components/sections/BudgetControls.astro';
-import CallbackSecurity from '../components/sections/CallbackSecurity.astro';
-import SecurityLayers from '../components/sections/SecurityLayers.astro';
-import IntegrationsSurface from '../components/sections/IntegrationsSurface.astro';
-import ArchitectureExplainer from '../components/sections/ArchitectureExplainer.astro';
-import Principles from '../components/sections/Principles.astro';
-import RoadmapBoundary from '../components/sections/RoadmapBoundary.astro';
-import DeepLinks from '../components/sections/DeepLinks.astro';
-import Comparison from '../components/sections/Comparison.astro';
-import Faq from '../components/sections/Faq.astro';
-import WhatWeDontClaim from '../components/sections/WhatWeDontClaim.astro';
-import FinalCta from '../components/sections/FinalCta.astro';
+import Hero       from '../components/sections/Hero.astro';
+import TrustStrip from '../components/sections/TrustStrip.astro';
+import Pillars    from '../components/sections/Pillars.astro';
+import Story      from '../components/sections/Story.astro';
+import FinalCta   from '../components/sections/FinalCta.astro';
 ---
 
 <Base
-  title="Stryda — MCP-native runtime governance for AI agent tool calls"
-  description="Stryda sits at Layer 3 of the agent stack — between your MCP-compatible agent and the tool it calls. One pipeline: validate, policy, idempotency, budget, audit, Ed25519 attestation. A bad tool call becomes a recorded 403, not a postmortem."
+  title="Stryda — the accountability layer for AI agents"
+  description="Stryda governs every action your AI agents take — before they happen, while they happen, and forever after."
   canonical="/"
 >
   <Hero />
-  <StackPosition />
-  <Logos />
-  <FounderProof />
-  <LiveDemo />
-  <FounderScenarios />
-  <MetricsStrip />
-  <ProblemStatement />
-  <DollarImpact />
-  <ControlPlaneOverview />
-  <RequestLifecycle />
-  <GovernanceGuarantees />
-  <ApprovalFlow />
-  <BudgetControls />
-  <CallbackSecurity />
-  <SecurityLayers />
-  <IntegrationsSurface />
-  <ArchitectureExplainer />
-  <Principles />
-  <RoadmapBoundary />
-  <Comparison />
-  <WhatWeDontClaim />
-  <Faq />
-  <DeepLinks />
+  <TrustStrip />
+  <Pillars />
+  <Story />
   <FinalCta />
 </Base>

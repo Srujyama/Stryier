@@ -1,0 +1,171 @@
+---
+/**
+ * Pillars — three tall tiles, one per product pillar (Govern / Verify /
+ * Connect). Each tile reveals a stylised "in practice" snippet on hover
+ * that hints at the shape of a flow without naming any protocol.
+ *
+ * Content from `landing.ts::pillars`.
+ *
+ * Visual rhythm:
+ *   - Section sits on the dark canvas with a thin top hairline.
+ *   - Tiles enter on a 90ms stagger as the section scrolls into view.
+ *   - Each tile has its own large numerical glyph (01/02/03) anchored
+ *     top-left in serif italic — Palantir often uses oversized index
+ *     numbers as the ornament; we borrow that.
+ */
+import { pillars } from '../../content/landing';
+---
+
+<section class="sec sec-lg pillars surface-dark" aria-labelledby="pillars-h">
+  <div class="container container-wide">
+    <header class="pillars-head" data-reveal>
+      <span class="eyebrow">The product</span>
+      <h2 id="pillars-h" class="h-display-2 pillars-title">
+        Three jobs.<br/>
+        <span class="pillars-title-accent">One system of record.</span>
+      </h2>
+    </header>
+
+    <ol class="pillars-grid" data-reveal data-reveal-stagger style="--stagger-step:0.09s">
+      {pillars.map((p, idx) => (
+        <li class="pillar" id={p.id}>
+          <span class="pillar-index" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
+          <span class="eyebrow pillar-eyebrow">{p.eyebrow}</span>
+          <h3 class="h-display-4 pillar-title">{p.title}</h3>
+          <p class="pillar-body">{p.body}</p>
+
+          <pre class="pillar-snippet" aria-hidden="true"><code>{p.snippet}</code></pre>
+
+          <a href={p.href} class="btn-link pillar-cta">{p.cta}</a>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .pillars {
+    border-top: 1px solid var(--c-line);
+    background:
+      radial-gradient(ellipse 80% 40% at 50% 0%, rgba(107,123,255,0.04), transparent 70%),
+      var(--c-bg);
+  }
+
+  .pillars-head {
+    max-width: 880px;
+    margin: 0 0 var(--s-11);
+  }
+  .pillars-title { margin: 0; }
+  .pillars-title-accent {
+    color: var(--c-fg-2);
+    font-style: italic;
+  }
+
+  .pillars-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-7);
+  }
+  @media (min-width: 880px) {
+    .pillars-grid {
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--s-7);
+    }
+  }
+
+  .pillar {
+    position: relative;
+    background: var(--c-bg-1);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    padding: var(--s-9) var(--s-7) var(--s-7);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+    overflow: hidden;
+    transition:
+      border-color var(--m-base) var(--m-ease),
+      transform var(--m-base) var(--m-ease),
+      background var(--m-base) var(--m-ease);
+    min-height: 460px;
+  }
+  .pillar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 110%, rgba(107,123,255,0.08), transparent 70%);
+    opacity: 0;
+    transition: opacity var(--m-slow) var(--m-ease);
+  }
+  .pillar:hover {
+    border-color: var(--c-line-strong);
+    transform: translate3d(0, -3px, 0);
+    background: var(--c-bg-2);
+  }
+  .pillar:hover::before { opacity: 1; }
+
+  .pillar-index {
+    position: absolute;
+    top: var(--s-5);
+    right: var(--s-6);
+    font-family: var(--t-serif);
+    font-style: italic;
+    font-size: 60px;
+    line-height: 1;
+    color: var(--c-fg-3);
+    opacity: 0.55;
+    transition: color var(--m-base) var(--m-ease), opacity var(--m-base) var(--m-ease);
+  }
+  .pillar:hover .pillar-index {
+    color: var(--c-accent);
+    opacity: 0.9;
+  }
+
+  .pillar-eyebrow { margin: 0 0 var(--s-4); }
+
+  .pillar-title { margin: 0; }
+
+  .pillar-body {
+    font-size: var(--t-body);
+    line-height: 1.6;
+    color: var(--c-fg-1);
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .pillar-snippet {
+    margin: auto 0 0;
+    background: rgba(6, 7, 10, 0.55);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-2);
+    padding: var(--s-4) var(--s-5);
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: var(--c-fg-1);
+    white-space: pre;
+    overflow: hidden;
+    transition:
+      border-color var(--m-base) var(--m-ease),
+      color var(--m-base) var(--m-ease);
+  }
+  .pillar:hover .pillar-snippet {
+    border-color: var(--c-accent-line);
+    color: var(--c-fg);
+  }
+
+  .pillar-cta {
+    margin-top: var(--s-2);
+    color: var(--c-fg);
+  }
+
+  @media (max-width: 600px) {
+    .pillar { padding: var(--s-8) var(--s-6) var(--s-6); min-height: 0; }
+    .pillar-index { font-size: 44px; }
+  }
+</style>

@@ -1,100 +1,96 @@
 ---
+/**
+ * FinalCta — homepage close. Single sentence, primary button, quiet
+ * secondary link for the engineering reader. Dark canvas with a soft
+ * accent halo behind the headline.
+ *
+ * Content from `landing.ts::finalCta`.
+ */
 import { finalCta } from '../../content/landing';
 ---
 
-<section class="cta surface-ink sec-lg" id="get-started">
+<section class="sec sec-lg final-cta surface-dark" aria-labelledby="cta-h" id="get-started">
   <div class="cta-bg" aria-hidden="true">
-    <div class="cta-orb cta-orb-blue"></div>
-    <div class="cta-orb cta-orb-violet"></div>
+    <div class="cta-halo"></div>
     <div class="cta-grid"></div>
   </div>
 
-  <div class="container cta-inner">
-    <p class="cta-eyebrow">Ready when you are</p>
-    <h2 class="cta-h">{finalCta.headline}</h2>
-    <p class="cta-sub">{finalCta.sub}</p>
-    <div class="cta-row">
-      <a href={finalCta.primaryCta.href} class="btn-p btn-p-lg cta-primary">
-        {finalCta.primaryCta.label}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </a>
-      {finalCta.secondaryCta && (
-        <a href={finalCta.secondaryCta.href} class="cta-secondary">{finalCta.secondaryCta.label}</a>
-      )}
-    </div>
+  <div class="container container-narrow cta-inner">
+    <h2 id="cta-h" class="h-display-2 cta-line" data-reveal>
+      {finalCta.line}
+    </h2>
 
-    <ul class="cta-bullets" aria-label="What you get">
-      <li>One MCP endpoint, two governance tools, three enforcement layers — no per-platform glue.</li>
-      <li>Hash-chained ledger from your first call.</li>
-      <li>Reservation-based budget you can rate-limit, pause, and resume.</li>
-      <li>HMAC-signed callbacks to a registered allowlist you control.</li>
-    </ul>
+    <div class="cta-buttons" data-reveal style="transition-delay:0.18s">
+      <a href={finalCta.primary.href} class="btn">{finalCta.primary.label}</a>
+      <a href={finalCta.secondary.href} class="btn btn-ghost">{finalCta.secondary.label}</a>
+    </div>
   </div>
 </section>
 
 <style>
-  .cta { position: relative; overflow: hidden; text-align: center; }
-  .cta-bg { position: absolute; inset: 0; pointer-events: none; }
+  .final-cta {
+    position: relative;
+    background: var(--c-bg);
+    text-align: center;
+    overflow: hidden;
+    isolation: isolate;
+    border-top: 1px solid var(--c-line);
+  }
+
+  .cta-bg {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .cta-halo {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 760px; height: 380px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse 60% 60% at 50% 50%, rgba(107,123,255,0.18), transparent 70%);
+    filter: blur(40px);
+    opacity: 0.85;
+    animation: cta-breathe 9s var(--m-ease) infinite;
+  }
+  @keyframes cta-breathe {
+    0%, 100% { opacity: 0.7; transform: translate(-50%, -50%) scale(1); }
+    50%      { opacity: 0.95; transform: translate(-50%, -50%) scale(1.06); }
+  }
   .cta-grid {
     position: absolute; inset: 0;
     background-image:
-      linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px);
-    background-size: 36px 36px;
-    mask-image: radial-gradient(circle at center 30%, black 30%, transparent 75%);
+      linear-gradient(to right, rgba(242,239,231,0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242,239,231,0.03) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, black, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 50%, black, transparent 80%);
   }
-  .cta-orb { position: absolute; border-radius: 50%; filter: blur(140px); opacity: 0.45; }
-  .cta-orb-blue { width: 480px; height: 480px; top: -180px; left: 0; background: radial-gradient(circle, #3b82f6, transparent 60%); }
-  .cta-orb-violet { width: 520px; height: 520px; bottom: -200px; right: -100px; background: radial-gradient(circle, #7c3aed, transparent 60%); }
 
   .cta-inner {
-    position: relative; z-index: 1;
-    display: flex; flex-direction: column; align-items: center; gap: 18px;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-8);
   }
-  .cta-eyebrow {
-    font-family: var(--lp-font-mono); font-size: 11px;
-    text-transform: uppercase; letter-spacing: 0.16em;
-    color: var(--lp-cyan); margin: 0; font-weight: 600;
-  }
-  .cta-h {
-    font-family: var(--lp-font-serif); font-weight: 400;
-    font-size: clamp(1.85rem, 4vw, 2.8rem);
-    line-height: 1.15; letter-spacing: -0.024em;
-    color: var(--lp-on-ink); margin: 0; max-width: 740px;
-  }
-  .cta-sub {
-    font-size: 14px; color: var(--lp-on-ink-soft); line-height: 1.7;
-    max-width: 600px; margin: 0;
-  }
-  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-  .cta-primary { background: var(--lp-on-ink); color: var(--lp-ink); }
-  .cta-primary:hover { box-shadow: 0 14px 40px rgba(255,255,255,0.18); }
-  .cta-secondary {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-family: var(--lp-font-mono); font-size: 13px; color: var(--lp-on-ink);
-    padding: 12px 20px; border-radius: 8px;
-    border: 1px solid var(--lp-ink-line);
-    transition: border-color var(--lp-dur) var(--lp-ease-soft),
-                background var(--lp-dur) var(--lp-ease-soft);
-  }
-  .cta-secondary:hover { border-color: var(--lp-on-ink-faint); background: var(--lp-ink-soft); }
 
-  .cta-bullets {
-    list-style: none; padding: 0; margin: 14px 0 0;
-    display: grid; gap: 10px;
-    grid-template-columns: 1fr;
-    max-width: 720px;
-    text-align: left;
+  .cta-line {
+    max-width: 24ch;
+    margin: 0;
+    font-style: italic;
+    color: var(--c-fg);
   }
-  @media (min-width: 720px) { .cta-bullets { grid-template-columns: repeat(2, 1fr); } }
-  .cta-bullets li {
-    font-size: 12.5px; color: var(--lp-on-ink-soft);
-    display: flex; gap: 8px; align-items: flex-start;
-    line-height: 1.55;
+
+  .cta-buttons {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    flex-wrap: wrap;
+    justify-content: center;
   }
-  .cta-bullets li::before {
-    content: '✓'; color: var(--lp-cyan); font-size: 12px; margin-top: 2px;
+
+  @media (prefers-reduced-motion: reduce) {
+    .cta-halo { animation: none; }
   }
 </style>

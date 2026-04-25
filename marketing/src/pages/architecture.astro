@@ -1,47 +1,330 @@
 ---
+/**
+ * /architecture — three movements, one boundary.
+ *
+ *  1. PageHero        — Stryda sits between the agent and the action.
+ *  2. Decision        — How an action is checked. (numbered steps)
+ *  3. Record          — How the receipt is recorded. (numbered properties, dark-1 surface)
+ *  4. Verify          — How a third party verifies it. (numbered bullets)
+ *  5. neverSee        — paper surface, refusal-glyph list of what we never see.
+ *  6. runsWhere       — dark surface, two-column platform/customer split.
+ *  7. footnote        — quiet sign-off pointing to docs.
+ *  8. cta             — italic close, mirroring /platform.
+ */
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
-import ControlPlaneOverview from '../components/sections/ControlPlaneOverview.astro';
-import RequestLifecycle from '../components/sections/RequestLifecycle.astro';
-import ArchitectureDeep from '../components/sections/ArchitectureDeep.astro';
-import DataStores from '../components/sections/DataStores.astro';
-import FailureModes from '../components/sections/FailureModes.astro';
-import CrossCutting from '../components/sections/CrossCutting.astro';
-import DualCta from '../components/sections/DualCta.astro';
-import CalloutBanner from '../components/ui/CalloutBanner.astro';
-import { meta, hero, cta } from '../content/architecture';
+import PillarSection from '../components/sections/PillarSection.astro';
+import {
+  meta,
+  hero,
+  decision,
+  record,
+  verify,
+  neverSee,
+  runsWhere,
+  footnote,
+  cta,
+} from '../content/architecture';
+
+// PillarSection expects { title, body } points. The architecture content
+// uses { label, d } for steps and { t, d } for properties / bullets. Map
+// at the page boundary so each section reads to the same component shape.
+const decisionPoints = decision.steps.map((s) => ({ title: s.label, body: s.d }));
+const recordPoints   = record.properties.map((p) => ({ title: p.t, body: p.d }));
+const verifyPoints   = verify.bullets.map((b) => ({ title: b.t, body: b.d }));
 ---
 
 <Base title={meta.title} description={meta.description} canonical="/architecture">
   <PageHero
-    tag={hero.tag}
+    eyebrow={hero.tag}
     headline={hero.headline}
-    headlineAccent={hero.headlineAccent}
     sub={hero.sub}
   />
 
-  <ControlPlaneOverview />
-  <RequestLifecycle />
-  <ArchitectureDeep />
-  <DataStores />
-  <FailureModes />
-  <CrossCutting />
-
-  <CalloutBanner tone="info" title="The diagrams are intentionally code-shaped.">
-    <p>
-      This page doesn't have hero illustrations. It has tile grids with file
-      pointers because the architecture is the files — the pictures would just
-      be a second source of truth to drift. Each phase above is a section of
-      <code>backend/mcp/pipeline.py::run</code>.
-    </p>
-  </CalloutBanner>
-
-  <DualCta
-    headline={cta.headline}
-    sub={cta.sub}
-    primaryLabel={cta.primaryCta.label}
-    primaryHref={cta.primaryCta.href}
-    secondaryLabel={cta.secondaryCta.label}
-    secondaryHref={cta.secondaryCta.href}
+  <PillarSection
+    id="decision"
+    eyebrow={decision.eyebrow}
+    headline={decision.headline}
+    intro={decision.body}
+    points={decisionPoints}
+    tone="dark"
   />
+
+  <PillarSection
+    id="record"
+    eyebrow={record.eyebrow}
+    headline={record.headline}
+    intro={record.body}
+    points={recordPoints}
+    tone="dark-1"
+  />
+
+  <PillarSection
+    id="verify"
+    eyebrow={verify.eyebrow}
+    headline={verify.headline}
+    intro={verify.body}
+    points={verifyPoints}
+    tone="dark"
+  />
+
+  <section class="sec sec-lg surface-paper never-see" aria-labelledby="never-see-h">
+    <div class="container container-wide">
+      <header class="never-see-head" data-reveal>
+        <span class="eyebrow">{neverSee.eyebrow}</span>
+        <h2 id="never-see-h" class="h-display-3">{neverSee.headline}</h2>
+        <p class="lede">{neverSee.body}</p>
+      </header>
+
+      <ul class="never-see-list" data-reveal data-reveal-stagger style="--stagger-step:0.07s">
+        {neverSee.bullets.map((b) => (
+          <li class="never-see-item">
+            <span class="never-see-glyph" aria-hidden="true">&#10005;</span>
+            <div class="never-see-body">
+              <h3 class="never-see-title">{b.t}</h3>
+              <p class="never-see-text">{b.d}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="sec sec-lg surface-dark runs-where" aria-labelledby="runs-where-h">
+    <div class="container container-wide">
+      <header class="runs-where-head" data-reveal>
+        <span class="eyebrow">{runsWhere.eyebrow}</span>
+        <h2 id="runs-where-h" class="h-display-3">{runsWhere.headline}</h2>
+      </header>
+
+      <div class="runs-where-grid" data-reveal data-reveal-stagger style="--stagger-step:0.1s">
+        {runsWhere.columns.map((col) => (
+          <div class="runs-where-col">
+            <h3 class="runs-where-col-title">{col.title}</h3>
+            <ul class="runs-where-items">
+              {col.items.map((item) => (
+                <li class="runs-where-item">
+                  <span class="runs-where-bullet" aria-hidden="true">—</span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="sec sec-sm surface-dark-1 footnote" aria-labelledby="footnote-h">
+    <div class="container container-narrow footnote-inner">
+      <h2 id="footnote-h" class="sr-only">For the engineering reader</h2>
+      <p class="footnote-body" data-reveal>{footnote.body}</p>
+      <ul class="footnote-links" data-reveal data-reveal-stagger style="--stagger-step:0.05s">
+        {footnote.links.map((l) => (
+          <li><a href={l.href} class="footnote-link">{l.label}</a></li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="sec sec-lg surface-dark close" aria-labelledby="close-h">
+    <div class="container container-narrow close-inner">
+      <h2 id="close-h" class="h-display-2 close-line" data-reveal>{cta.headline}</h2>
+      <p class="lede close-sub" data-reveal style="transition-delay:0.1s">{cta.sub}</p>
+      <div class="close-cta" data-reveal style="transition-delay:0.18s">
+        <a href={cta.primaryCta.href} class="btn">{cta.primaryCta.label}</a>
+        <a href={cta.secondaryCta.href} class="btn btn-ghost">{cta.secondaryCta.label}</a>
+      </div>
+    </div>
+  </section>
 </Base>
+
+<style>
+  /* ── Never-see (paper) ─────────────────────────────────────────────── */
+  .never-see-head {
+    max-width: 760px;
+    margin: 0 0 var(--s-10);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+  }
+  .never-see-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-7);
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 720px) {
+    .never-see-list { grid-template-columns: 1fr 1fr; gap: var(--s-9) var(--s-10); }
+  }
+  .never-see-item {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: var(--s-4);
+    align-items: start;
+    border-top: 1px solid var(--c-line-ink);
+    padding-top: var(--s-7);
+  }
+  .never-see-glyph {
+    font-family: var(--t-mono);
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--c-ink-2);
+    padding-top: 4px;
+  }
+  .never-see-body { display: flex; flex-direction: column; gap: var(--s-3); }
+  .never-see-title {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .never-see-text {
+    font-size: var(--t-body);
+    line-height: 1.6;
+    color: var(--c-ink-1);
+    margin: 0;
+    max-width: 56ch;
+  }
+
+  /* ── Runs where (dark, two-column boundary) ────────────────────────── */
+  .runs-where { border-top: 1px solid var(--c-line); }
+  .runs-where-head {
+    max-width: 760px;
+    margin: 0 0 var(--s-10);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+  }
+  .runs-where-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-9);
+    border-top: 1px solid var(--c-line-strong);
+  }
+  @media (min-width: 720px) {
+    .runs-where-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+    }
+  }
+  .runs-where-col {
+    padding: var(--s-9) 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-7);
+  }
+  @media (min-width: 720px) {
+    .runs-where-col {
+      padding: var(--s-9) var(--s-9) 0 0;
+    }
+    .runs-where-col + .runs-where-col {
+      padding: var(--s-9) 0 0 var(--s-9);
+      border-left: 1px solid var(--c-line-strong);
+    }
+  }
+  .runs-where-col-title {
+    font-family: var(--t-mono);
+    font-size: var(--t-eyebrow);
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+    margin: 0;
+  }
+  .runs-where-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+  }
+  .runs-where-item {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    gap: var(--s-3);
+    align-items: start;
+    font-family: var(--t-serif);
+    font-size: 20px;
+    line-height: 1.35;
+    color: var(--c-fg);
+  }
+  .runs-where-bullet {
+    color: var(--c-fg-3);
+    font-family: var(--t-mono);
+    font-size: 14px;
+    line-height: 1.6;
+    padding-top: 4px;
+  }
+
+  /* ── Footnote (small, quiet) ───────────────────────────────────────── */
+  .footnote { border-top: 1px solid var(--c-line); }
+  .footnote-inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+  }
+  .footnote-body {
+    font-family: var(--t-sans);
+    font-size: var(--t-body-sm);
+    line-height: 1.65;
+    color: var(--c-fg-2);
+    margin: 0;
+    max-width: 64ch;
+  }
+  .footnote-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    gap: var(--s-6);
+    flex-wrap: wrap;
+  }
+  .footnote-link {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-1);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-bottom: 1px solid var(--c-line-strong);
+    padding-bottom: 2px;
+    transition: color var(--m-base) var(--m-ease), border-color var(--m-base) var(--m-ease);
+  }
+  .footnote-link:hover {
+    color: var(--c-fg);
+    border-bottom-color: var(--c-fg-2);
+  }
+
+  /* ── Closing CTA (mirror /platform) ────────────────────────────────── */
+  .close {
+    text-align: center;
+    border-top: 1px solid var(--c-line);
+  }
+  .close-inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-7);
+    align-items: center;
+  }
+  .close-line {
+    font-style: italic;
+    max-width: 24ch;
+    margin: 0;
+  }
+  .close-sub {
+    margin: 0;
+    text-align: center;
+  }
+  .close-cta {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+</style>

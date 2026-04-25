@@ -1,554 +1,599 @@
 ---
+/**
+ * /pricing — three plans plus Enterprise. Spare and confident.
+ *
+ *  A. PageHero
+ *  B. Plans grid (4 cols: Starter / Governance / Compliance / Enterprise)
+ *  C. Enterprise strip
+ *  D. Compare table
+ *  E. Metering footnote (above FAQ)
+ *  F. FAQ (native <details>)
+ *  G. Closing CTA — homepage-shape close
+ */
 import Base from '../layouts/Base.astro';
-import { meta, hero, plans, compareRows, enterprise, faq, cta } from '../content/pricing';
+import PageHero from '../components/ui/PageHero.astro';
+import {
+  meta,
+  hero,
+  plans,
+  enterprise,
+  compareRows,
+  faq,
+  cta,
+  meteringNote,
+} from '../content/pricing';
+
+// PageHero accepts { eyebrow, headline, sub, primaryCta, secondaryCta }.
+// pricing.ts exposes { tag, headline, headlineAccent, sub } — map to the
+// new shape and synthesise CTAs from the closing block (the hero itself
+// has no CTAs in copy, so reuse the canonical primary/secondary pair).
+const heroEyebrow = hero.tag;
+const heroHeadline = `${hero.headline} ${hero.headlineAccent}`;
+const heroPrimary = { label: cta.primaryLabel, href: cta.primaryHref };
+const heroSecondary = { label: cta.secondaryLabel, href: cta.secondaryHref };
+
+// Enterprise renders as the 4th plan card alongside the three priced plans.
+const enterpriseCard = {
+  name: enterprise.name,
+  price: enterprise.price,
+  desc: enterprise.desc,
+  bullets: enterprise.bullets,
+  cta: enterprise.cta,
+  ctaHref: enterprise.ctaHref,
+};
 ---
 
-<Base
-  title={meta.title}
-  description={meta.description}
-  canonical="/pricing"
->
-  <section class="pp-hero">
-    <p class="h-tag">{hero.tag}</p>
-    <h1 class="pp-title">
-      {hero.headline}<br />
-      <span class="pp-accent">{hero.headlineAccent}</span>
-    </h1>
-    <p class="pp-sub">{hero.sub}</p>
-  </section>
+<Base title={meta.title} description={meta.description} canonical="/pricing">
+  <PageHero
+    eyebrow={heroEyebrow}
+    headline={heroHeadline}
+    sub={hero.sub}
+    primaryCta={heroPrimary}
+    secondaryCta={heroSecondary}
+  />
 
-  <section class="pp-toggle-section">
-    <div class="pp-toggle" role="radiogroup" aria-label="Billing frequency" data-pp-toggle>
-      <button
-        type="button"
-        role="radio"
-        aria-checked="false"
-        class="pp-toggle-btn"
-        data-freq="monthly"
-      >
-        Monthly
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked="true"
-        class="pp-toggle-btn pp-toggle-active"
-        data-freq="annual"
-      >
-        Annual
-        <span class="pp-save-badge">Save 20%</span>
-      </button>
-    </div>
-  </section>
+  {/* B. Plans grid ----------------------------------------------------- */}
+  <section class="sec surface-dark plans" aria-labelledby="plans-h">
+    <div class="container container-wide">
+      <h2 id="plans-h" class="sr-only">Plans</h2>
 
-  <section class="pp-plans">
-    <div class="pp-grid">
-      {plans.map((p) => (
-        <div class:list={['pp-card', `pp-card-${p.slug}`, { 'pp-hl': p.highlight }]}>
-          {p.highlight && <div class="pp-popular-badge">Most Popular</div>}
-          <div class="pp-name">{p.name}</div>
-          <div class="pp-price">
-            <span class="pp-price-num" data-monthly={p.monthlyPrice} data-annual={p.annualPrice}>
-              ${p.annualPrice}
-            </span>
-            <span class="pp-unit">/mo</span>
-          </div>
-          <p class="pp-billed" data-pp-billed>billed annually</p>
-          <p class="pp-desc">{p.desc}</p>
-          <button
-            type="button"
-            class:list={[p.highlight ? 'btn-p' : 'btn-g', 'pp-cta-btn']}
-            data-pp-cta
-          >
-            {p.cta}
-          </button>
-          {p.ctaNote && <p class="pp-cta-note">{p.ctaNote}</p>}
-          <ul class="pp-feat">
-            {p.features.map((f) => (
-              <li>
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" class="pp-ck" aria-hidden="true">
-                  <path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                <span>{f}</span>
-              </li>
+      <ul class="plans-grid" data-reveal data-reveal-stagger style="--stagger-step:0.06s">
+        {plans.map((p) => (
+          <li class={`plan ${p.highlight ? 'plan-featured' : ''}`}>
+            {p.highlight && <span class="plan-tag">Most popular</span>}
+            <header class="plan-head">
+              <h3 class="plan-name h-display-5">{p.name}</h3>
+              <div class="plan-price">
+                <span class="plan-price-amount">${p.annualPrice}</span>
+                <span class="plan-price-unit">/mo</span>
+              </div>
+              <p class="plan-price-note">
+                Billed annually. ${p.monthlyPrice}/mo monthly.
+              </p>
+              <p class="plan-desc">{p.desc}</p>
+            </header>
+
+            <ul class="plan-features">
+              {p.features.map((f) => (
+                <li class="plan-feature">{f}</li>
+              ))}
+            </ul>
+
+            <footer class="plan-foot">
+              <span class="plan-best">{p.bestFor}</span>
+              <a href="/onboarding" class={`btn ${p.highlight ? '' : 'btn-ghost'} plan-cta`}>
+                {p.cta}
+              </a>
+              {p.ctaNote && <span class="plan-cta-note">{p.ctaNote}</span>}
+            </footer>
+          </li>
+        ))}
+
+        <li class="plan plan-enterprise">
+          <header class="plan-head">
+            <h3 class="plan-name h-display-5">{enterpriseCard.name}</h3>
+            <div class="plan-price">
+              <span class="plan-price-amount plan-price-amount-text">{enterpriseCard.price}</span>
+            </div>
+            <p class="plan-price-note">Custom volume, custom terms.</p>
+            <p class="plan-desc">{enterpriseCard.desc}</p>
+          </header>
+
+          <ul class="plan-features">
+            {enterpriseCard.bullets.map((b) => (
+              <li class="plan-feature">{b}</li>
             ))}
           </ul>
-        </div>
-      ))}
+
+          <footer class="plan-foot">
+            <span class="plan-best">For organizations with procurement.</span>
+            <a href={enterpriseCard.ctaHref} class="btn btn-ghost plan-cta">
+              {enterpriseCard.cta}
+            </a>
+          </footer>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <section class="pp-compare">
-    <h2 class="sec-h">Compare plans</h2>
-    <div class="pp-compare-wrap">
-      <table class="pp-compare-tbl" aria-label="Feature comparison across plans">
-        <thead>
-          <tr>
-            <th scope="col" class="pp-cmp-th" style="width: 40%">Feature</th>
-            <th scope="col" class="pp-cmp-th pp-cmp-thc">Starter</th>
-            <th scope="col" class="pp-cmp-th pp-cmp-thc pp-cmp-ths">Governance</th>
-            <th scope="col" class="pp-cmp-th pp-cmp-thc">Compliance</th>
-          </tr>
-        </thead>
-        <tbody>
-          {compareRows.map((r) => (
-            <tr class="pp-cmp-tr">
-              <th scope="row" class="pp-cmp-td">{r.feature}</th>
-              {[r.starter, r.governance, r.compliance].map((val, ci) => (
-                <td class:list={['pp-cmp-td', 'pp-cmp-tdc', { 'pp-cmp-tds': ci === 1 }]}>
-                  {val === '✓' ? (
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class={ci === 1 ? 'pp-cmp-ck-hl' : 'pp-cmp-ck'} aria-label="Included">
-                      <path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  ) : val === '—' ? (
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" class="pp-cmp-dash" aria-label="Not included">
-                      <path d="M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-                    </svg>
-                  ) : (
-                    <span>{val}</span>
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="pp-enterprise">
-    <div class="pp-enterprise-card">
-      <div class="pp-enterprise-head">
-        <div>
-          <p class="h-tag">Enterprise</p>
-          <h2 class="pp-enterprise-title">{enterprise.name} — {enterprise.price}</h2>
-          <p class="pp-enterprise-desc">{enterprise.desc}</p>
-        </div>
-        <a href={enterprise.ctaHref} class="btn-p pp-enterprise-cta">
-          {enterprise.cta}
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </a>
+  {/* C. Enterprise strip ---------------------------------------------- */}
+  <section class="sec sec-sm surface-paper ent-strip" aria-labelledby="ent-h">
+    <div class="container container-wide ent-strip-inner" data-reveal>
+      <div class="ent-strip-text">
+        <span class="eyebrow">{enterpriseCard.name.toUpperCase()}</span>
+        <h2 id="ent-h" class="h-display-4 ent-strip-headline">
+          {enterpriseCard.desc}
+        </h2>
       </div>
-      <ul class="pp-enterprise-bullets">
-        {enterprise.bullets.map((b) => (
-          <li>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" class="pp-ck" aria-hidden="true">
-              <path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>{b}</span>
+      <a href={enterpriseCard.ctaHref} class="btn ent-strip-cta">
+        {enterpriseCard.cta}
+      </a>
+    </div>
+  </section>
+
+  {/* D. Compare table ------------------------------------------------- */}
+  <section class="sec surface-dark compare" aria-labelledby="compare-h">
+    <div class="container container-wide">
+      <header class="compare-head" data-reveal>
+        <span class="eyebrow">Compare</span>
+        <h2 id="compare-h" class="h-display-3">Every line, in one place.</h2>
+      </header>
+
+      <div class="compare-table-wrap" data-reveal style="transition-delay:0.1s">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th class="col-feature" scope="col">Feature</th>
+              <th scope="col">Starter</th>
+              <th class="col-featured" scope="col">Governance</th>
+              <th scope="col">Compliance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {compareRows.map((row) => (
+              <tr>
+                <th class="col-feature" scope="row">{row.feature}</th>
+                <td>{row.starter}</td>
+                <td class="col-featured">{row.governance}</td>
+                <td>{row.compliance}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  {/* E + F. Metering footnote and FAQ -------------------------------- */}
+  <section class="sec surface-paper faq" aria-labelledby="faq-h">
+    <div class="container container-narrow">
+      <p class="metering-note" data-reveal>{meteringNote}</p>
+
+      <header class="faq-head" data-reveal>
+        <span class="eyebrow">FAQ</span>
+        <h2 id="faq-h" class="h-display-3">Questions buyers actually ask.</h2>
+      </header>
+
+      <ul class="faq-list" data-reveal data-reveal-stagger style="--stagger-step:0.05s">
+        {faq.map((item) => (
+          <li class="faq-item">
+            <details class="faq-details">
+              <summary class="faq-summary">
+                <h3 class="faq-q">{item.q}</h3>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <p class="faq-a">{item.a}</p>
+            </details>
           </li>
         ))}
       </ul>
     </div>
   </section>
 
-  <section class="pp-faq">
-    <h2 class="sec-h">FAQ</h2>
-    <div class="pp-faq-list">
-      {faq.map((f) => (
-        <details class="pp-fq">
-          <summary class="pp-fq-q">
-            <span>{f.q}</span>
-            <svg class="pp-fq-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </summary>
-          <div class="pp-fq-a">
-            <p>{f.a}</p>
-          </div>
-        </details>
-      ))}
-    </div>
-  </section>
-
-  <section class="cta">
-    <h2 class="sec-h">{cta.headline}</h2>
-    <div class="h-c">
-      <button type="button" class="btn-p" data-pp-cta>
-        {cta.primaryLabel}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+  {/* G. Closing CTA -------------------------------------------------- */}
+  <section class="sec sec-lg surface-dark close" aria-labelledby="close-h">
+    <div class="container container-narrow close-inner">
+      <h2 id="close-h" class="h-display-2 close-line" data-reveal>{cta.headline}</h2>
+      <div class="close-cta" data-reveal style="transition-delay:0.18s">
+        <a href={cta.primaryHref} class="btn">{cta.primaryLabel}</a>
+        <a href={cta.secondaryHref} class="btn btn-ghost">{cta.secondaryLabel}</a>
+      </div>
     </div>
   </section>
 </Base>
 
-<script>
-  // Monthly / annual toggle — swaps the price text on each plan card and
-  // hides "billed annually" when monthly is active.
-  const toggle = document.querySelector<HTMLElement>('[data-pp-toggle]');
-  const buttons = toggle?.querySelectorAll<HTMLButtonElement>('button[data-freq]') ?? [];
-  const priceEls = document.querySelectorAll<HTMLElement>('.pp-price-num');
-  const billedEls = document.querySelectorAll<HTMLElement>('[data-pp-billed]');
-
-  function setFrequency(freq: 'monthly' | 'annual') {
-    buttons.forEach((b) => {
-      const active = b.dataset.freq === freq;
-      b.classList.toggle('pp-toggle-active', active);
-      b.setAttribute('aria-checked', String(active));
-    });
-    priceEls.forEach((el) => {
-      const v = freq === 'annual' ? el.dataset.annual : el.dataset.monthly;
-      if (v) el.textContent = `$${v}`;
-    });
-    billedEls.forEach((el) => {
-      el.style.visibility = freq === 'annual' ? 'visible' : 'hidden';
-    });
-  }
-
-  buttons.forEach((b) => {
-    b.addEventListener('click', () => {
-      const freq = b.dataset.freq as 'monthly' | 'annual';
-      setFrequency(freq);
-    });
-  });
-
-  // Plan CTA — stash the post-login intent so the React app's
-  // PostLoginRedirect lands the user on /billing after signup. Mirrors
-  // startBillingSignup() in src/pages/landing/PricingPage.tsx.
-  document.querySelectorAll<HTMLButtonElement>('[data-pp-cta]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      try {
-        sessionStorage.setItem('stryda_post_login_intent', '/billing');
-      } catch {
-        /* ignore storage errors (private mode, etc.) */
-      }
-      window.location.href = '/signup';
-    });
-  });
-</script>
-
 <style>
-  /* Hero */
-  .pp-hero {
-    max-width: 680px; margin: 0 auto;
-    padding: 6rem 1.25rem 2rem; text-align: center;
-  }
-  @media (min-width: 640px) { .pp-hero { padding: 7rem 2rem 2.5rem; } }
+  /* ── B. Plans grid ─────────────────────────────────────────────── */
 
-  .pp-title {
-    font-family: var(--lp-font-serif);
-    font-size: clamp(1.75rem, 4.5vw, 3rem);
-    font-weight: 400; line-height: 1.15; letter-spacing: -0.025em;
-    color: var(--lp-heading); margin: 0 0 1.2rem;
-  }
-  .pp-accent {
-    font-style: italic;
-    background: linear-gradient(135deg, #3b82f6, #06b6d4 60%, #7c3aed);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-  }
-  .pp-sub {
-    font-size: 15px; color: var(--lp-text);
-    max-width: 420px; margin: 0 auto;
-  }
-
-  /* Toggle */
-  .pp-toggle-section {
-    display: flex; justify-content: center;
-    padding: 0 2rem 2rem;
-  }
-  .pp-toggle {
-    display: inline-flex; align-items: center; gap: 2px;
-    background: var(--lp-bg-sunken);
-    border: 1px solid var(--lp-border);
-    border-radius: 10px; padding: 3px;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-  }
-  .pp-toggle-btn {
-    font-family: inherit; font-size: 13px; font-weight: 500;
-    padding: 8px 20px; border: 0; border-radius: 8px;
-    cursor: pointer; background: transparent;
-    color: var(--lp-text);
-    display: inline-flex; align-items: center; gap: 6px;
-    transition: all 0.2s;
-  }
-  .pp-toggle-active {
-    background: var(--lp-heading); color: var(--lp-bg);
-    font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-  }
-  .pp-save-badge {
-    font-size: 9px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.06em;
-    background: #22c55e; color: #fff;
-    padding: 2px 6px; border-radius: 4px; line-height: 1;
-  }
-
-  /* Plan grid */
-  .pp-plans {
-    max-width: 960px; margin: 0 auto;
-    padding: 1rem 2rem 3rem;
-  }
-  .pp-grid {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 16px; align-items: start;
-  }
-  @media (max-width: 700px) {
-    .pp-grid { grid-template-columns: 1fr; }
-    .pp-card-governance { order: -1; }
-  }
-
-  .pp-card {
-    position: relative;
-    border: 1px solid var(--lp-border);
-    border-radius: 10px;
-    padding: 20px 16px;
-    background: var(--lp-card-bg);
-    transition: transform 0.2s, box-shadow 0.2s;
-  }
-  .pp-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(0,0,0,0.06);
-  }
-  .pp-hl {
-    border-color: var(--lp-accent-border);
-    background: var(--lp-accent-soft);
-    transform: scale(1.02);
-    box-shadow: 0 8px 24px rgba(59,130,246,0.08);
-  }
-  .pp-hl:hover { transform: scale(1.02) translateY(-2px); }
-
-  .pp-popular-badge {
-    position: absolute; top: -10px; left: 50%;
-    transform: translateX(-50%);
-    font-size: 10px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.08em;
-    background: var(--lp-accent); color: #fff;
-    padding: 3px 12px; border-radius: 20px; white-space: nowrap;
-  }
-
-  .pp-name {
-    font-size: 14px; font-weight: 600;
-    color: var(--lp-heading); margin-bottom: 4px;
-  }
-  .pp-price {
-    font-size: 28px; font-weight: 700;
-    color: var(--lp-heading);
-    letter-spacing: -0.03em; margin-bottom: 0;
-  }
-  .pp-unit {
-    font-size: 13px; font-weight: 400;
-    color: var(--lp-text); margin-left: 2px;
-  }
-  .pp-billed {
-    font-size: 10px; color: var(--lp-subtle);
-    margin: 0 0 4px; min-height: 14px;
-  }
-  .pp-desc {
-    font-size: 11px; color: var(--lp-subtle);
-    margin-bottom: 12px; line-height: 1.4;
-  }
-  .pp-cta-btn {
-    display: block; width: 100%; text-align: center;
-    justify-content: center;
-    margin-bottom: 6px;
-    font-size: 12px; padding: 8px 14px;
-  }
-  .pp-cta-note {
-    font-size: 10px; color: var(--lp-subtle);
-    text-align: center; margin-bottom: 10px;
-  }
-
-  .pp-feat {
-    list-style: none; padding: 0; margin: 0;
-    display: flex; flex-direction: column; gap: 4px;
-  }
-  .pp-feat li {
-    display: flex; align-items: flex-start; gap: 6px;
-    font-size: 11px; color: var(--lp-text); line-height: 1.4;
-  }
-  .pp-ck {
-    color: #22c55e; margin-top: 2px; flex-shrink: 0;
-  }
-
-  /* Compare */
-  .pp-compare {
-    max-width: 1080px; margin: 0 auto;
-    padding: 3rem 2rem;
-  }
-  .pp-compare-wrap {
-    border: 1px solid var(--lp-border);
-    border-radius: 10px; overflow-x: auto;
-    background: var(--lp-card-bg);
-    margin-top: 1rem;
-    -webkit-overflow-scrolling: touch;
-  }
-  .pp-compare-tbl {
-    width: 100%; border-collapse: collapse;
-    font-size: 13px; min-width: 560px;
-  }
-  .pp-cmp-th {
-    padding: 10px 14px; font-size: 10px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.08em;
-    color: var(--lp-subtle);
-    border-bottom: 1px solid var(--lp-border);
-    text-align: left;
-  }
-  .pp-cmp-thc { text-align: center; width: 18%; }
-  .pp-cmp-ths {
-    color: var(--lp-heading);
-    background: rgba(59,130,246,0.04);
-  }
-  .pp-cmp-tr { transition: background 0.1s; }
-  .pp-cmp-tr:hover { background: rgba(59,130,246,0.02); }
-  .pp-cmp-td {
-    padding: 9px 14px;
-    border-bottom: 1px solid var(--lp-border);
-    color: var(--lp-heading);
-    font-size: 12px;
-  }
-  .pp-cmp-tdc { text-align: center; }
-  .pp-cmp-tdc svg { display: inline-block; vertical-align: middle; }
-  .pp-cmp-tds { background: rgba(59,130,246,0.03); }
-  .pp-cmp-tr:last-child .pp-cmp-td { border-bottom: 0; }
-  .pp-cmp-ck { color: #22c55e; }
-  .pp-cmp-ck-hl { color: var(--lp-accent); }
-  .pp-cmp-dash { color: var(--lp-subtle); opacity: 0.45; }
-
-  /* FAQ */
-  .pp-faq {
-    max-width: 1080px; margin: 0 auto;
-    padding: 3rem 2rem;
-  }
-  .pp-faq-list {
-    display: flex; flex-direction: column;
-    border: 1px solid var(--lp-border);
-    border-radius: var(--lp-radius-lg, 12px);
-    overflow: hidden;
-    background: var(--lp-card-bg);
-    margin-top: 1rem;
-  }
-  .pp-fq { border-bottom: 1px solid var(--lp-border-soft); }
-  .pp-fq:last-child { border-bottom: 0; }
-  .pp-fq-q {
-    cursor: pointer; list-style: none;
-    padding: 14px 18px;
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 14px;
-    font-family: var(--lp-font-serif);
-    font-size: 15px;
-    color: var(--lp-heading);
-    transition: background 0.2s;
-  }
-  .pp-fq-q::-webkit-details-marker { display: none; }
-  .pp-fq-q:hover { background: var(--lp-bg-sunken); }
-  .pp-fq-chev {
-    color: var(--lp-subtle); flex-shrink: 0;
-    transition: transform 0.25s;
-  }
-  .pp-fq[open] .pp-fq-chev {
-    transform: rotate(180deg);
-    color: var(--lp-accent);
-  }
-  .pp-fq-a {
-    padding: 0 18px 16px;
-  }
-  .pp-fq-a p {
+  .plans-grid {
+    list-style: none;
     margin: 0;
-    font-size: 13px; line-height: 1.65;
-    color: var(--lp-text);
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-6);
+  }
+  @media (min-width: 600px) {
+    .plans-grid { grid-template-columns: 1fr 1fr; gap: var(--s-6); }
+  }
+  @media (min-width: 960px) {
+    .plans-grid { grid-template-columns: repeat(4, 1fr); gap: var(--s-5); }
   }
 
-  /* Closing CTA */
-  .cta {
-    padding: 4rem 1.25rem; text-align: center;
-    border-top: 1px solid var(--lp-border);
+  .plan {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    padding: var(--s-7);
+    transition:
+      border-color var(--m-base) var(--m-ease),
+      transform var(--m-base) var(--m-ease),
+      box-shadow var(--m-base) var(--m-ease);
   }
-  @media (min-width: 640px) { .cta { padding: 5rem 2rem; } }
-  .h-c {
-    display: flex; align-items: center; justify-content: center;
-    gap: 10px; flex-wrap: wrap; margin-top: 1.5rem;
-  }
-
-  /* Buttons — match Base tokens used across other pages. */
-  .btn-p {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: var(--lp-btn-primary-bg); color: var(--lp-btn-primary-text);
-    font-weight: 500; font-size: 13px;
-    padding: 10px 22px; border-radius: 8px;
-    border: 0; cursor: pointer; font-family: inherit;
-    transition: all 0.2s;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-    text-decoration: none;
-  }
-  .btn-p:hover { opacity: 0.92; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-  .btn-g {
-    font-size: 13px; color: var(--lp-text);
-    padding: 10px 18px; border-radius: 8px;
-    border: 1px solid var(--lp-border);
-    background: transparent; font-family: inherit;
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    cursor: pointer; transition: all 0.2s;
-    text-decoration: none;
-  }
-  .btn-g:hover { border-color: var(--lp-heading); color: var(--lp-heading); background: var(--lp-card-bg); }
-
-  .h-tag {
-    font-size: 11px; text-transform: uppercase;
-    letter-spacing: 0.14em; color: var(--lp-subtle);
-    font-weight: 500; margin-bottom: 1.2rem;
+  .plan:hover {
+    border-color: var(--c-line-strong);
+    transform: translateY(-2px);
+    box-shadow: var(--e-hover);
   }
 
-  /* Enterprise strip — single card, flex-layout header + bullet grid. */
-  .pp-enterprise {
-    max-width: 1100px; margin: 0 auto 4rem;
-    padding: 0 1.25rem;
+  .plan-featured {
+    border-color: var(--c-accent-line);
+    box-shadow:
+      inset 0 1px 0 rgba(242,239,231,0.06),
+      0 0 0 1px var(--c-accent-line),
+      0 16px 40px -12px var(--c-accent-glow);
   }
-  @media (min-width: 640px) { .pp-enterprise { padding: 0 2rem; } }
-  .pp-enterprise-card {
-    background: var(--lp-card-bg);
-    border: 1px solid var(--lp-border-soft);
-    border-radius: var(--lp-radius-lg);
-    padding: 2rem 2rem 1.75rem;
+  @media (min-width: 960px) {
+    .plan-featured { transform: translateY(-6px); }
+    .plan-featured:hover { transform: translateY(-8px); }
   }
-  .pp-enterprise-head {
-    display: flex; flex-direction: column; gap: 1rem;
-    align-items: flex-start; justify-content: space-between;
-    margin-bottom: 1.25rem;
+  .plan-featured:hover {
+    border-color: var(--c-accent);
+    box-shadow:
+      inset 0 1px 0 rgba(242,239,231,0.08),
+      0 0 0 1px var(--c-accent),
+      0 24px 56px -14px var(--c-accent-glow);
+  }
+
+  .plan-tag {
+    position: absolute;
+    top: -10px;
+    left: var(--s-7);
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    background: var(--c-accent);
+    color: var(--c-accent-fg);
+    padding: 4px 10px;
+    border-radius: var(--r-pill);
+    font-weight: 600;
+  }
+
+  .plan-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding-bottom: var(--s-6);
+    border-bottom: 1px solid var(--c-line);
+    margin-bottom: var(--s-6);
+  }
+  .plan-name { margin: 0; }
+  .plan-price {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-2);
+    margin-top: var(--s-2);
+  }
+  .plan-price-amount {
+    font-family: var(--t-serif);
+    font-size: clamp(40px, 4vw, 56px);
+    line-height: 1;
+    color: var(--c-fg);
+    letter-spacing: var(--t-track-tight);
+  }
+  .plan-price-amount-text {
+    font-size: clamp(28px, 2.6vw, 36px);
+  }
+  .plan-price-unit {
+    font-family: var(--t-sans);
+    font-size: 14px;
+    color: var(--c-fg-2);
+  }
+  .plan-price-note {
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.02em;
+    margin: 0;
+  }
+  .plan-desc {
+    font-size: var(--t-body);
+    color: var(--c-fg-1);
+    line-height: 1.55;
+    margin: var(--s-2) 0 0;
+  }
+
+  .plan-features {
+    list-style: none;
+    margin: 0 0 var(--s-7);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    flex: 1 1 auto;
+  }
+  .plan-feature {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--c-fg-1);
+    padding-left: 18px;
+    position: relative;
+  }
+  .plan-feature::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-fg-2);
+  }
+  .plan-featured .plan-feature::before { background: var(--c-accent); }
+
+  .plan-foot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    margin-top: auto;
+  }
+  .plan-best {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.02em;
+    text-transform: none;
+    background: var(--c-bg-1);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-pill);
+    padding: 4px 10px;
+    align-self: flex-start;
+  }
+  .plan-cta {
+    width: 100%;
+    justify-content: center;
+  }
+  .plan-cta-note {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    color: var(--c-fg-2);
+    text-align: center;
+  }
+
+  /* ── C. Enterprise strip ──────────────────────────────────────── */
+
+  .ent-strip-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s-6);
+  }
+  .ent-strip-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    max-width: 64ch;
+  }
+  .ent-strip-headline {
+    margin: 0;
+  }
+  .ent-strip-cta {
+    flex-shrink: 0;
   }
   @media (min-width: 720px) {
-    .pp-enterprise-head {
-      flex-direction: row; align-items: center; gap: 2rem;
+    .ent-strip-inner {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s-9);
     }
   }
-  .pp-enterprise-title {
-    font-family: var(--lp-font-serif);
-    font-size: clamp(1.3rem, 2.2vw, 1.6rem);
-    font-weight: 400; letter-spacing: -0.01em;
-    color: var(--lp-heading);
-    margin: 0 0 0.4rem;
+
+  /* ── D. Compare table ─────────────────────────────────────────── */
+
+  .compare-head {
+    max-width: 680px;
+    margin: 0 0 var(--s-9);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
   }
-  .pp-enterprise-desc {
-    font-size: 14px; color: var(--lp-subtle);
-    line-height: 1.55; margin: 0; max-width: 620px;
+  .compare-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    background: var(--c-bg-1);
   }
-  .pp-enterprise-cta { flex-shrink: 0; }
-  .pp-enterprise-bullets {
-    list-style: none; padding: 0; margin: 0;
-    display: grid; gap: 10px 20px;
-    grid-template-columns: 1fr;
-    border-top: 1px solid var(--lp-border-soft);
-    padding-top: 1.25rem;
+  .compare-table {
+    width: 100%;
+    min-width: 720px;
+    border-collapse: collapse;
+    font-size: 14px;
   }
-  @media (min-width: 720px) {
-    .pp-enterprise-bullets { grid-template-columns: repeat(2, 1fr); }
+  .compare-table thead th {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+    text-align: left;
+    padding: var(--s-5) var(--s-6);
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-bg-2);
   }
-  .pp-enterprise-bullets li {
-    display: flex; align-items: start; gap: 8px;
-    font-size: 13px; color: var(--lp-text); line-height: 1.55;
+  .compare-table tbody th {
+    font-family: var(--t-sans);
+    font-weight: 500;
+    color: var(--c-fg);
+    text-align: left;
+    padding: var(--s-4) var(--s-6);
+    background: transparent;
+    border-bottom: 1px solid var(--c-line);
   }
-  .pp-enterprise-bullets .pp-ck {
-    color: var(--lp-accent, #8b5cf6); margin-top: 4px; flex-shrink: 0;
+  .compare-table tbody td {
+    padding: var(--s-4) var(--s-6);
+    color: var(--c-fg-1);
+    border-bottom: 1px solid var(--c-line);
+    vertical-align: top;
+  }
+  .compare-table tbody tr:last-child th,
+  .compare-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .compare-table .col-feature {
+    width: 32%;
+  }
+  .compare-table .col-featured {
+    background: var(--c-accent-soft);
+    color: var(--c-fg);
+    border-left: 1px solid var(--c-accent-line);
+    border-right: 1px solid var(--c-accent-line);
+  }
+  .compare-table tbody tr:hover td,
+  .compare-table tbody tr:hover th {
+    background: var(--c-bg-2);
+  }
+  .compare-table tbody tr:hover .col-featured {
+    background: var(--c-accent-soft);
   }
 
-  .sec-h {
-    font-family: var(--lp-font-serif);
-    font-size: clamp(1.4rem, 2.5vw, 1.8rem);
-    font-weight: 400; line-height: 1.2;
-    letter-spacing: -0.015em;
-    color: var(--lp-heading); text-align: center;
-    margin: 0 0 1.5rem;
+  /* ── E + F. Metering note + FAQ ───────────────────────────────── */
+
+  .metering-note {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-ink-2);
+    text-align: center;
+    margin: 0 0 var(--s-10);
+    padding: var(--s-4) var(--s-6);
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-pill);
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .faq-head {
+    margin: 0 0 var(--s-9);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+    text-align: left;
+  }
+
+  .faq-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-top: 1px solid var(--c-line-ink);
+  }
+  .faq-item {
+    border-bottom: 1px solid var(--c-line-ink);
+  }
+
+  .faq-details { width: 100%; }
+  .faq-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: var(--s-6) 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s-6);
+    transition: color var(--m-fast) var(--m-ease);
+  }
+  .faq-summary::-webkit-details-marker { display: none; }
+  .faq-summary:hover .faq-q { color: var(--c-ink); }
+
+  .faq-q {
+    font-family: var(--t-serif);
+    font-size: 19px;
+    line-height: 1.3;
+    font-weight: 400;
+    color: var(--c-ink);
+    margin: 0;
+    flex: 1 1 auto;
+  }
+  .faq-icon {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    position: relative;
+    margin-top: 8px;
+    transition: transform var(--m-base) var(--m-ease);
+  }
+  .faq-icon::before,
+  .faq-icon::after {
+    content: "";
+    position: absolute;
+    background: var(--c-ink-1);
+    border-radius: 1px;
+  }
+  .faq-icon::before {
+    top: 6px;
+    left: 0;
+    width: 14px;
+    height: 1.5px;
+  }
+  .faq-icon::after {
+    top: 0;
+    left: 6px;
+    width: 1.5px;
+    height: 14px;
+    transition: transform var(--m-base) var(--m-ease);
+  }
+  .faq-details[open] .faq-icon::after {
+    transform: scaleY(0);
+  }
+
+  .faq-a {
+    font-size: var(--t-body);
+    line-height: 1.6;
+    color: var(--c-ink-1);
+    margin: 0;
+    padding: 0 0 var(--s-6);
+    max-width: 64ch;
+  }
+
+  /* ── G. Closing CTA ───────────────────────────────────────────── */
+
+  .close {
+    text-align: center;
+    border-top: 1px solid var(--c-line);
+  }
+  .close-inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-7);
+    align-items: center;
+  }
+  .close-line {
+    font-style: italic;
+    max-width: 26ch;
+    margin: 0;
+  }
+  .close-cta {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    flex-wrap: wrap;
+    justify-content: center;
   }
 </style>
