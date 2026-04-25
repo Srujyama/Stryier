@@ -156,6 +156,49 @@ def row_payload_version(e: AccountabilityLedger) -> int:
     return int(getattr(e, "payload_version", None) or 1)
 
 
+# ── Principal abstraction (PLAN #4) ────────────────────────────────────
+#
+# The chain walker takes a "principal" — today always a user, but the
+# shape leaves room for tenant-scoped chains the day the User model
+# gains tenant_id. All scope-narrowing logic lives in
+# ``_principal_filter`` so the day that change lands, that's the one
+# place to teach about tenants. Verifier callers (routes_ledger,
+# backfill_chain_for_user, tests) construct a principal and hand it in;
+# the legacy ``user_id`` argument stays as a convenience wrapper that
+# constructs a user-kind principal for the caller.
+#
+# Cheap insurance per the audit: refactor today is five lines; refactor
+# under multi-tenant pressure later is a multi-week migration with
+# corrupted cross-tenant proofs as the failure mode.
+
+Principal = dict   # {"kind": "user", "id": str} for now; future: {"kind": "tenant", ...}
+
+
+def _user_principal(user_id: str) -> Principal:
+    """Construct the per-user principal — the only kind supported today."""
+    return {"kind": "user", "id": user_id}
+
+
+def _principal_filter(principal: Principal):
+    """Return the SQLAlchemy WHERE clause that scopes the chain walker
+    to one principal's rows. Centralised so the day a tenant-kind
+    principal is introduced, only this function needs to learn about it.
+    """
+    kind = principal.get("kind")
+    if kind == "user":
+        return AccountabilityLedger.user_id == principal["id"]
+    raise NotImplementedError(
+        f"Unknown principal kind {kind!r}. The chain walker today only "
+        f"supports user-kind principals; tenant-kind support lands when "
+        f"User gains tenant_id (PLAN Phase 2 #6)."
+    )
+
+
+def _principal_label(principal: Principal) -> str:
+    """Human label used in error reasons + result fields."""
+    return f"{principal.get('kind', '?')}:{principal.get('id', '?')}"
+
+
 # ── Verification walker ───────────────────────────────────────────────
 
 
@@ -177,30 +220,49 @@ class VerifyResult:
         }
 
 
-async def _fetch_user_rows(
-    db: AsyncSession, user_id: str
+async def _fetch_principal_rows(
+    db: AsyncSession, principal: Principal
 ) -> list[AccountabilityLedger]:
-    """Walk the user's rows in insertion order (created_at, id)."""
+    """Walk one principal's rows in insertion order (created_at, id)."""
     result = await db.execute(
         select(AccountabilityLedger)
-        .where(AccountabilityLedger.user_id == user_id)
+        .where(_principal_filter(principal))
         .order_by(AccountabilityLedger.created_at.asc(), AccountabilityLedger.id.asc())
     )
     return list(result.scalars().all())
 
 
-async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
-    """Walk one user's chain. Returns the first row where the chain breaks,
-    or ``ok=True`` if the whole chain verifies.
+async def _fetch_user_rows(
+    db: AsyncSession, user_id: str
+) -> list[AccountabilityLedger]:
+    """Backward-compat wrapper. Prefer ``_fetch_principal_rows``."""
+    return await _fetch_principal_rows(db, _user_principal(user_id))
+
+
+async def verify_principal_chain(
+    db: AsyncSession, principal: Principal
+) -> VerifyResult:
+    """Walk one principal's chain. Returns the first row where the chain
+    breaks, or ``ok=True`` if the whole chain verifies.
 
     A row is considered valid when:
       - ``previous_hash`` matches the previous row's ``integrity_hash``
         (or the genesis hash for the first row),
       - ``integrity_hash`` matches the recomputed canonical chain hash.
+
+    The legacy per-user entry point (``verify_user_chain``) wraps this
+    with a user-kind principal. New callers should pass a principal
+    directly.
     """
-    rows = await _fetch_user_rows(db, user_id)
+    rows = await _fetch_principal_rows(db, principal)
+    label = _principal_label(principal)
+    # VerifyResult.user_id stays a flat string for backward compat with
+    # the route response shape; callers reading ``user_id`` should treat
+    # it as "the principal's identifier" and not assume it's a user id.
+    pid = str(principal.get("id") or "")
+
     if not rows:
-        return VerifyResult(ok=True, user_id=user_id, checked=0)
+        return VerifyResult(ok=True, user_id=pid, checked=0)
 
     expected_prev = GENESIS_PREV_HASH
     for idx, row in enumerate(rows):
@@ -208,11 +270,11 @@ async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
         if stored_prev != expected_prev:
             return VerifyResult(
                 ok=False,
-                user_id=user_id,
+                user_id=pid,
                 checked=idx + 1,
                 first_bad_row_id=row.id,
                 reason=(
-                    f"previous_hash mismatch at row {row.id}: "
+                    f"previous_hash mismatch at row {row.id} ({label}): "
                     f"stored={stored_prev[:16]}… expected={expected_prev[:16]}…"
                 ),
             )
@@ -224,18 +286,28 @@ async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
         if (row.integrity_hash or "") != expected_hash:
             return VerifyResult(
                 ok=False,
-                user_id=user_id,
+                user_id=pid,
                 checked=idx + 1,
                 first_bad_row_id=row.id,
                 reason=(
-                    f"integrity_hash mismatch at row {row.id} (v{version}): "
+                    f"integrity_hash mismatch at row {row.id} ({label}, v{version}): "
                     f"stored={(row.integrity_hash or '')[:16]}… "
                     f"expected={expected_hash[:16]}…"
                 ),
             )
         expected_prev = expected_hash
 
-    return VerifyResult(ok=True, user_id=user_id, checked=len(rows))
+    return VerifyResult(ok=True, user_id=pid, checked=len(rows))
+
+
+async def verify_user_chain(db: AsyncSession, user_id: str) -> VerifyResult:
+    """Backward-compat wrapper. Prefer ``verify_principal_chain``.
+
+    Kept for callers (routes_ledger, tests, admin endpoints) that pass
+    a raw user_id; the wrapper constructs the user-kind principal so
+    the underlying walker only has to know about principals.
+    """
+    return await verify_principal_chain(db, _user_principal(user_id))
 
 
 # ── Back-fill at migration time ───────────────────────────────────────
@@ -313,8 +385,10 @@ async def backfill_all_chains(db: AsyncSession) -> dict:
 # ── Insert helper ─────────────────────────────────────────────────────
 
 
-async def next_previous_hash(db: AsyncSession, user_id: str) -> str:
-    """Return the integrity_hash of the most recent row for ``user_id``,
+async def next_previous_hash_for_principal(
+    db: AsyncSession, principal: Principal
+) -> str:
+    """Return the integrity_hash of the most recent row for the principal,
     falling back to the genesis hash for the first row in the chain.
 
     Callers must wrap this lookup + the subsequent insert in a
@@ -323,7 +397,7 @@ async def next_previous_hash(db: AsyncSession, user_id: str) -> str:
     """
     result = await db.execute(
         select(AccountabilityLedger.integrity_hash)
-        .where(AccountabilityLedger.user_id == user_id)
+        .where(_principal_filter(principal))
         .order_by(
             AccountabilityLedger.created_at.desc(),
             AccountabilityLedger.id.desc(),
@@ -332,3 +406,8 @@ async def next_previous_hash(db: AsyncSession, user_id: str) -> str:
     )
     prev = result.scalar_one_or_none()
     return prev or GENESIS_PREV_HASH
+
+
+async def next_previous_hash(db: AsyncSession, user_id: str) -> str:
+    """Backward-compat wrapper. Prefer ``next_previous_hash_for_principal``."""
+    return await next_previous_hash_for_principal(db, _user_principal(user_id))
