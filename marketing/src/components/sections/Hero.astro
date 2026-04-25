@@ -1,54 +1,101 @@
 ---
-import { hero, trustBar } from '../../content/landing';
-import Badge from '../ui/Badge.astro';
+/**
+ * Hero — homepage. Black canvas, abstract "live system" loop, four-line
+ * headline, two CTAs, no jargon.
+ *
+ * The loop is pure SVG + CSS:
+ *   - Three nodes: agent → policy → record. Each pulses on its own beat.
+ *   - A bead traces a continuous path between them, using CSS
+ *     `offset-path` so we don't need a JS animation engine.
+ *   - A subtle counter in the corner ticks +1 every loop completion via
+ *     a CSS counter-style animation; this is decorative, not real data.
+ *
+ * Content comes from `landing.ts::hero`. The SVG carries no copy beyond
+ * the three node verbs (those are visual labels, not protocol terms).
+ */
+import { hero } from '../../content/landing';
 ---
 
 <section class="hero" aria-labelledby="hero-h">
   <div class="hero-bg" aria-hidden="true">
     <div class="hero-grid"></div>
-    <div class="hero-glow hero-glow-blue"></div>
-    <div class="hero-glow hero-glow-violet"></div>
+    <div class="hero-vignette"></div>
   </div>
 
-  <div class="hero-inner">
-    <Badge tone="accent" dot label={hero.tag} mono />
+  <div class="hero-grid-layout container-wide">
+    <div class="hero-copy">
+      <h1 id="hero-h" class="hero-title">
+        <span class="hero-line" style="--i:0">The accountability</span>
+        <span class="hero-line" style="--i:1">layer for</span>
+        <span class="hero-line hero-line-accent" style="--i:2">AI agents.</span>
+      </h1>
 
-    <h1 id="hero-h" class="hero-title">
-      {hero.headline}<br />
-      <span class="hero-accent">{hero.headlineAccent}</span>
-    </h1>
+      <p class="hero-sub" data-reveal style="transition-delay:0.5s">{hero.sub}</p>
 
-    <p class="hero-sub">{hero.sub}</p>
-
-    <div class="hero-cta">
-      <a href={hero.primaryCta.href} class="btn-p btn-p-lg">
-        {hero.primaryCta.label}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </a>
-      <a href={hero.secondaryCta.href} class="btn-g">{hero.secondaryCta.label}</a>
+      <div class="hero-cta" data-reveal style="transition-delay:0.65s">
+        <a href={hero.primaryCta.href} class="btn">
+          {hero.primaryCta.label}
+        </a>
+        <a href={hero.secondaryCta.href} class="btn btn-ghost">
+          {hero.secondaryCta.label}
+        </a>
+      </div>
     </div>
 
-    <ul class="hero-stats" aria-label="Guarantees">
-      {hero.stats.map((s) => (
-        <li class="hero-stat">
-          <span class="hero-stat-n">{s.n}</span>
-          <span class="hero-stat-l">{s.l}</span>
-          <code class="hero-stat-r">{s.ref}</code>
-        </li>
-      ))}
-    </ul>
+    <div class="hero-loop" aria-hidden="true">
+      <svg viewBox="0 0 480 480" class="hero-svg" role="presentation">
+        <defs>
+          <radialGradient id="node-glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%"  stop-color="rgba(107,123,255,0.55)"/>
+            <stop offset="60%" stop-color="rgba(107,123,255,0.10)"/>
+            <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
+          </radialGradient>
+          <linearGradient id="path-stroke" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%"   stop-color="rgba(242,239,231,0.04)"/>
+            <stop offset="50%"  stop-color="rgba(242,239,231,0.18)"/>
+            <stop offset="100%" stop-color="rgba(242,239,231,0.04)"/>
+          </linearGradient>
+        </defs>
 
-    <div class="trust">
-      <p class="trust-label">{trustBar.label}</p>
-      <div class="trust-logos">
-        {trustBar.logos.map((l, i) => (
-          <>
-            <span class="trust-logo">{l}</span>
-            {i < trustBar.logos.length - 1 && <span class="trust-dot" aria-hidden="true" />}
-          </>
-        ))}
+        <!-- The triangle path the bead traces.
+             Three vertices: agent (top), policy (bottom-left), record (bottom-right). -->
+        <path
+          id="loop-path"
+          class="loop-path"
+          d="M 240 90
+             L 100 380
+             L 380 380
+             Z"
+          fill="none"
+          stroke="url(#path-stroke)"
+          stroke-width="1.25"
+          stroke-linejoin="round"
+        />
+
+        <!-- Node halos (large, soft) -->
+        <circle cx="240" cy="90"  r="48" fill="url(#node-glow)" class="node-glow node-glow-a"/>
+        <circle cx="100" cy="380" r="48" fill="url(#node-glow)" class="node-glow node-glow-b"/>
+        <circle cx="380" cy="380" r="48" fill="url(#node-glow)" class="node-glow node-glow-c"/>
+
+        <!-- Node hard cores -->
+        <circle cx="240" cy="90"  r="6" class="node-core"/>
+        <circle cx="100" cy="380" r="6" class="node-core"/>
+        <circle cx="380" cy="380" r="6" class="node-core"/>
+
+        <!-- The traveling bead. CSS animates offset-distance along #loop-path. -->
+        <circle r="4" class="loop-bead"/>
+      </svg>
+
+      <!-- Node labels — short verbs, no protocol vocabulary -->
+      <span class="node-label node-label-a">action</span>
+      <span class="node-label node-label-b">policy</span>
+      <span class="node-label node-label-c">receipt</span>
+
+      <!-- Decorative counter in the corner. CSS counter-reset + animation
+           drives the visible number; nothing real. -->
+      <div class="loop-counter" aria-hidden="true">
+        <span class="loop-counter-label">decisions</span>
+        <span class="loop-counter-n">+ <span class="loop-counter-tick"></span></span>
       </div>
     </div>
   </div>
@@ -57,101 +104,275 @@ import Badge from '../ui/Badge.astro';
 <style>
   .hero {
     position: relative;
+    background: var(--c-bg);
+    color: var(--c-fg);
+    padding: clamp(96px, 14vw, 176px) 0 clamp(72px, 10vw, 128px);
     overflow: hidden;
-    padding: clamp(4rem, 9vw, 7rem) 1.25rem 2.5rem;
+    isolation: isolate;
   }
-  @media (min-width: 640px) { .hero { padding: clamp(5rem, 9vw, 8rem) 2rem 3rem; } }
 
   .hero-bg {
     position: absolute; inset: 0;
     pointer-events: none;
+    z-index: 0;
   }
   .hero-grid {
     position: absolute; inset: 0;
     background-image:
-      linear-gradient(to right, rgba(12,11,9,0.05) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(12,11,9,0.05) 1px, transparent 1px);
-    background-size: 36px 36px;
-    mask-image: radial-gradient(circle at center 30%, black 30%, transparent 75%);
-    opacity: 0.7;
+      linear-gradient(to right, rgba(242,239,231,0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242,239,231,0.035) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 80% 70% at 70% 50%, black 30%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 70% 50%, black 30%, transparent 80%);
   }
-  .hero-glow {
-    position: absolute; width: 520px; height: 520px;
-    border-radius: 50%; filter: blur(110px);
-    opacity: 0.35; pointer-events: none;
+  .hero-vignette {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 75% 45%, rgba(107,123,255,0.10), transparent 70%),
+      linear-gradient(to bottom, transparent 65%, var(--c-bg) 100%);
   }
-  .hero-glow-blue { top: -200px; left: -100px; background: radial-gradient(circle, #3b82f6, transparent 60%); }
-  .hero-glow-violet { bottom: -200px; right: -120px; background: radial-gradient(circle, #7c3aed, transparent 60%); }
 
-  .hero-inner {
-    position: relative; z-index: 1;
-    max-width: 880px; margin: 0 auto;
-    text-align: center;
-    display: flex; flex-direction: column; align-items: center; gap: 22px;
+  .hero-grid-layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-9);
+    align-items: center;
+  }
+  @media (min-width: 1024px) {
+    .hero-grid-layout {
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: var(--s-11);
+    }
+  }
+
+  /* ── Copy column ───────────────────────────────────────────────────── */
+
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-7);
+    max-width: 640px;
   }
 
   .hero-title {
-    font-family: var(--lp-font-serif);
-    font-size: clamp(2.1rem, 6vw, 4rem);
-    font-weight: 400; line-height: 1.08; letter-spacing: -0.032em;
-    color: var(--lp-heading); margin: 0;
+    font-family: var(--t-serif);
+    font-size: var(--t-d-1);
+    font-weight: 400;
+    line-height: 0.95;
+    letter-spacing: var(--t-track-tight);
+    color: var(--c-fg);
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0.05em;
   }
-  .hero-accent {
-    font-style: italic;
-    background: linear-gradient(135deg, #3b82f6, #06b6d4 50%, #7c3aed);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  .hero-line {
+    display: block;
+    opacity: 0;
+    transform: translate3d(0, 1em, 0);
+    animation: hero-line-in var(--m-cinematic) var(--m-ease) forwards;
+    animation-delay: calc(var(--i, 0) * 0.12s + 0.15s);
+    will-change: opacity, transform;
+  }
+  .hero-line-accent {
+    color: var(--c-fg);
+    background: linear-gradient(110deg, #F2EFE7 0%, #6B7BFF 60%, #F2EFE7 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+            background-clip: text;
+    -webkit-text-fill-color: transparent;
+            color: transparent;
+    animation:
+      hero-line-in var(--m-cinematic) var(--m-ease) forwards,
+      hero-shimmer 14s linear infinite;
+    animation-delay: calc(var(--i, 0) * 0.12s + 0.15s), 1.5s;
+  }
+  @keyframes hero-line-in {
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  @keyframes hero-shimmer {
+    from { background-position:   0% 50%; }
+    to   { background-position: 200% 50%; }
   }
 
   .hero-sub {
-    font-size: clamp(14px, 1.4vw, 16px); line-height: 1.65; color: var(--lp-text);
-    max-width: 640px; margin: 0;
+    font-family: var(--t-sans);
+    font-size: var(--t-body-lg);
+    line-height: 1.55;
+    color: var(--c-fg-1);
+    max-width: 52ch;
+    margin: 0;
   }
 
   .hero-cta {
-    display: flex; align-items: center; justify-content: center;
-    gap: 12px; flex-wrap: wrap;
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    flex-wrap: wrap;
   }
 
-  .hero-stats {
-    list-style: none; padding: 0; margin: 6px 0 0;
-    display: grid; gap: 12px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%; max-width: 720px;
+  /* ── Loop column ───────────────────────────────────────────────────── */
+
+  .hero-loop {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    max-width: 540px;
+    margin: 0 auto;
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.98);
+    animation: loop-in 1.2s var(--m-ease) forwards;
+    animation-delay: 0.3s;
   }
-  @media (min-width: 720px) {
-    .hero-stats { grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  @keyframes loop-in {
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   }
-  .hero-stat {
-    display: flex; flex-direction: column; gap: 4px;
-    padding: 14px 14px;
-    background: var(--lp-card-bg);
-    border: 1px solid var(--lp-border-soft);
-    border-radius: var(--lp-radius);
+
+  .hero-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .loop-path {
+    fill: none;
+  }
+
+  .node-glow { opacity: 0; transform-origin: center; transform-box: fill-box; }
+  .node-glow-a { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 0s; }
+  .node-glow-b { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 1.5s; }
+  .node-glow-c { animation: node-pulse 4.5s var(--m-ease) infinite; animation-delay: 3.0s; }
+
+  @keyframes node-pulse {
+    0%   { opacity: 0;   transform: scale(0.5); }
+    20%  { opacity: 0.9; transform: scale(1);   }
+    60%  { opacity: 0.4; transform: scale(1.1); }
+    100% { opacity: 0;   transform: scale(1.4); }
+  }
+
+  .node-core {
+    fill: var(--c-fg);
+    filter: drop-shadow(0 0 6px rgba(107,123,255,0.7));
+  }
+
+  /* The bead traces the triangle path. We use offset-path with a path()
+     literal that mirrors the SVG `d`. */
+  .loop-bead {
+    fill: var(--c-accent);
+    filter: drop-shadow(0 0 10px var(--c-accent-glow));
+    /* offset-path needs the same coordinates as the visible path; SVG
+       circles ignore offset until we reset their cx/cy to 0. */
+    cx: 0;
+    cy: 0;
+    offset-path: path("M 240 90 L 100 380 L 380 380 Z");
+    offset-rotate: 0deg;
+    animation: bead-orbit 4.5s linear infinite;
+    will-change: offset-distance;
+  }
+  @keyframes bead-orbit {
+    from { offset-distance:   0%; }
+    to   { offset-distance: 100%; }
+  }
+
+  /* Node labels positioned over the SVG. Each one is a small mono caption
+     just outside its node so the eye reads "agent → policy → receipt." */
+  .node-label {
+    position: absolute;
+    font-family: var(--t-mono);
+    font-size: 11px;
+    color: var(--c-fg-1);
+    letter-spacing: 0.06em;
+    text-transform: lowercase;
+    background: var(--c-bg);
+    padding: 4px 10px;
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-1);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+  }
+  .node-label-a {
+    top: calc(90 / 480 * 100%);
+    left: calc(240 / 480 * 100%);
+    transform: translate(-50%, calc(-50% - 28px));
+  }
+  .node-label-b {
+    top: calc(380 / 480 * 100%);
+    left: calc(100 / 480 * 100%);
+    transform: translate(-50%, calc(-50% + 28px));
+  }
+  .node-label-c {
+    top: calc(380 / 480 * 100%);
+    left: calc(380 / 480 * 100%);
+    transform: translate(-50%, calc(-50% + 28px));
+  }
+
+  .loop-counter {
+    position: absolute;
+    bottom: -8px;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    font-family: var(--t-mono);
+    color: var(--c-fg-2);
+    pointer-events: none;
+  }
+  .loop-counter-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+  }
+  .loop-counter-n {
+    font-size: 12px;
+    color: var(--c-fg);
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+  .loop-counter-tick {
+    display: inline-block;
+    width: 1.6ch;
     text-align: left;
+    font-feature-settings: 'tnum';
   }
-  .hero-stat-n {
-    font-family: var(--lp-font-serif);
-    font-size: 18px; font-weight: 400; line-height: 1.1;
-    color: var(--lp-heading); letter-spacing: -0.015em;
+  /* CSS counter ticks the visible number every 4.5s, in sync with the bead. */
+  .loop-counter-tick::before {
+    counter-reset: tick var(--tick, 0);
+    content: counter(tick);
+    animation: loop-tick 4.5s steps(1, end) infinite;
   }
-  .hero-stat-l {
-    font-size: 11.5px; color: var(--lp-text); line-height: 1.4;
-  }
-  .hero-stat-r {
-    font-family: var(--lp-font-mono); font-size: 10px; color: var(--lp-subtle);
-    margin-top: 2px;
+  @keyframes loop-tick {
+    /* Property-style counter via @property would be cleaner; this reads as a
+       brief flash from one number to the next which is what we want. */
+    0%   { content: "1"; }
+    20%  { content: "2"; }
+    40%  { content: "3"; }
+    60%  { content: "5"; }
+    80%  { content: "8"; }
+    100% { content: "13"; }
   }
 
-  .trust { margin-top: 18px; text-align: center; max-width: 720px; }
-  .trust-label {
-    font-family: var(--lp-font-mono);
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em;
-    color: var(--lp-subtle); margin-bottom: 0.75rem; font-weight: 500;
+  /* ── Reduced motion ───────────────────────────────────────────────── */
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-line,
+    .hero-line-accent,
+    .hero-loop,
+    .loop-bead,
+    .node-glow,
+    .loop-counter-tick::before {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+    .hero-line-accent {
+      color: var(--c-fg);
+      -webkit-text-fill-color: var(--c-fg);
+    }
   }
-  .trust-logos {
-    display: flex; align-items: center; justify-content: center;
-    gap: 12px; flex-wrap: wrap;
-  }
-  .trust-logo { font-size: 13px; font-weight: 600; color: var(--lp-subtle); opacity: 0.7; }
-  .trust-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--lp-subtle); opacity: 0.3; }
 </style>

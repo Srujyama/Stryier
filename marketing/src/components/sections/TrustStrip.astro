@@ -1,0 +1,78 @@
+---
+/**
+ * TrustStrip — quiet horizontal partner strip directly under the hero.
+ * Says: "this thing is real, the agents in production already work
+ * with it." Names the AI tools we work with — no fabricated company
+ * logos, no fake metrics.
+ *
+ * Content from `landing.ts::trustBar`.
+ */
+import { trustBar } from '../../content/landing';
+---
+
+<section class="sec-sm trust-strip surface-dark" aria-labelledby="trust-h">
+  <div class="container container-wide trust-inner">
+    <p id="trust-h" class="trust-label" data-reveal>{trustBar.label}</p>
+    <ul class="trust-list" data-reveal data-reveal-stagger style="--stagger-step:0.1s">
+      {trustBar.partners.map((p) => (
+        <li class="trust-name">{p}</li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .trust-strip {
+    background: var(--c-bg);
+    border-top: 1px solid var(--c-line);
+    border-bottom: 1px solid var(--c-line);
+    padding: var(--s-8) 0;
+  }
+
+  .trust-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-5);
+    text-align: center;
+  }
+  @media (min-width: 880px) {
+    .trust-inner {
+      flex-direction: row;
+      justify-content: space-between;
+      gap: var(--s-9);
+      text-align: left;
+    }
+  }
+
+  .trust-label {
+    font-family: var(--t-mono);
+    font-size: var(--t-eyebrow);
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  .trust-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--s-9);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .trust-name {
+    font-family: var(--t-sans);
+    font-weight: 500;
+    font-size: 15px;
+    color: var(--c-fg-1);
+    letter-spacing: 0.01em;
+    transition: color var(--m-base) var(--m-ease);
+  }
+  .trust-name:hover { color: var(--c-fg); }
+</style>

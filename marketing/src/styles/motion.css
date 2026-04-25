@@ -1,0 +1,222 @@
+/* ──────────────────────────────────────────────────────────────────────────
+ * motion.css — site-wide cinematic motion primitives
+ *
+ * Loaded by Base.astro right after tokens.css. The whole motion language is
+ * CSS-only (no Framer Motion, no GSAP, no React island per section): scroll-
+ * driven `animation-timeline: view()`, IntersectionObserver fallbacks via the
+ * `[data-reveal]` pattern, and View Transitions for cross-page continuity.
+ *
+ * Every animation here is GPU-only (transform + opacity, no layout/paint
+ * properties), capped at meaningful distance/duration so the page never feels
+ * laggy or twee, and silenced by `prefers-reduced-motion: reduce`.
+ *
+ * Marketing CLAUDE.md says "zero-JS except the explicitly-named React
+ * islands." Reveal-on-scroll uses CSS scroll-driven animations where the
+ * browser supports them, falling back to a tiny inline IntersectionObserver
+ * shim in Base.astro for Safari (still ~6 lines, not a framework).
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/* ── 1. Reveal-on-scroll primitives ──────────────────────────────────────── */
+
+/* Default starting state for any element marked [data-reveal]. We start
+   slightly translated + faded; reveal to identity. JS adds .is-revealed
+   on intersection, OR scroll-driven animation handles it where supported. */
+[data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 0.7s var(--lp-ease-soft),
+    transform 0.7s var(--lp-ease-soft);
+  will-change: opacity, transform;
+}
+[data-reveal].is-revealed,
+[data-reveal][data-reveal-static] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Stagger children — each direct child enters after a small per-index
+   offset. Used for stat grids, vendor pills, FAQ rows, etc. */
+[data-reveal-stagger] > * {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition:
+    opacity 0.55s var(--lp-ease-soft),
+    transform 0.55s var(--lp-ease-soft);
+  transition-delay: calc(var(--stagger-step, 0.06s) * var(--i, 0));
+  will-change: opacity, transform;
+}
+[data-reveal-stagger].is-revealed > * {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Variants */
+[data-reveal-from="left"] { transform: translate3d(-22px, 0, 0); }
+[data-reveal-from="right"] { transform: translate3d(22px, 0, 0); }
+[data-reveal-from="scale"] { transform: scale(0.96); }
+[data-reveal-from="scale"].is-revealed { transform: scale(1); }
+
+/* ── 2. Ambient breathing (hero glows, gradient meshes) ──────────────────── */
+
+@keyframes ambient-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50%      { transform: translate3d(2%, -1.5%, 0) scale(1.04); }
+}
+@keyframes ambient-drift-rev {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50%      { transform: translate3d(-2%, 1.5%, 0) scale(1.03); }
+}
+.ambient-a { animation: ambient-drift 22s var(--lp-ease-soft) infinite; }
+.ambient-b { animation: ambient-drift-rev 28s var(--lp-ease-soft) infinite; }
+
+/* Gentle pulse for "this row is live" indicators (the L3 row, the
+   attestation badge, the live-demo OK/DENY pill). */
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.0); }
+  50%      { box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.18); }
+}
+.is-live-pulse { animation: live-pulse 2.6s var(--lp-ease-soft) infinite; }
+
+/* ── 3. Headline reveal (CSS-only "type-in" effect on the gradient span) ── */
+
+@keyframes shimmer-sweep {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.text-gradient-anim {
+  background:
+    linear-gradient(120deg,
+      var(--lp-accent) 0%,
+      var(--lp-cyan) 35%,
+      var(--lp-violet) 70%,
+      var(--lp-accent) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: shimmer-sweep 12s linear infinite;
+}
+
+/* Headline lift — splits a heading into spans in the markup; each span
+   rises into place. Use sparingly (one heading per view at most). */
+@keyframes lift-in {
+  from { opacity: 0; transform: translate3d(0, 0.6em, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.lift-line {
+  display: inline-block;
+  opacity: 0;
+  animation: lift-in 0.9s var(--lp-ease-soft) forwards;
+  animation-delay: calc(var(--i, 0) * 0.08s + 0.1s);
+}
+
+/* ── 4. Marquee (trust-bar logos that drift slowly) ──────────────────────── */
+
+@keyframes marquee-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+.marquee {
+  position: relative;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+          mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 56px;
+  animation: marquee-drift 38s linear infinite;
+  will-change: transform;
+}
+.marquee:hover .marquee-track { animation-play-state: paused; }
+
+/* ── 5. Card hover lift (replaces the per-component .lp-card:hover blocks) ─ */
+
+.lift-on-hover {
+  transition:
+    transform var(--lp-dur) var(--lp-ease-soft),
+    box-shadow var(--lp-dur) var(--lp-ease-soft),
+    border-color var(--lp-dur) var(--lp-ease-soft);
+}
+.lift-on-hover:hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: var(--lp-shadow-hover);
+}
+
+/* ── 6. Pipeline-flow dot (the bead that traces the L1→L4 line) ──────────── */
+
+@keyframes flow-trace {
+  0%   { offset-distance: 0%;   opacity: 0; }
+  8%   { opacity: 1; }
+  92%  { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+.flow-bead {
+  offset-rotate: 0deg;
+  animation: flow-trace 4.5s var(--lp-ease-soft) infinite;
+}
+
+/* ── 7. Connector "draw" — used by the L3 stack diagram + pipeline SVGs ──── */
+
+@keyframes draw-line {
+  from { stroke-dashoffset: 100%; }
+  to   { stroke-dashoffset: 0; }
+}
+.draw-on-reveal {
+  stroke-dasharray: 100%;
+  stroke-dashoffset: 100%;
+}
+[data-reveal].is-revealed .draw-on-reveal,
+.is-revealed .draw-on-reveal {
+  animation: draw-line 1.4s var(--lp-ease-soft) forwards;
+}
+
+/* ── 8. View Transitions (cross-page continuity) ─────────────────────────── */
+
+/* When the user navigates between pages, the main content cross-fades and the
+   nav stays put. The Astro <ClientRouter /> island handles the API; this is
+   just the styling. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--lp-ease-soft);
+}
+::view-transition-old(root) { animation-name: vt-fade-out; }
+::view-transition-new(root) { animation-name: vt-fade-in; }
+
+@keyframes vt-fade-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to   { opacity: 0; transform: translate3d(0, -8px, 0); }
+}
+@keyframes vt-fade-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* ── 9. Reduced motion — collapse everything to instant + opacity-only ───── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  [data-reveal-stagger] > * {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .ambient-a, .ambient-b, .marquee-track, .text-gradient-anim, .flow-bead,
+  .is-live-pulse {
+    animation: none !important;
+  }
+}

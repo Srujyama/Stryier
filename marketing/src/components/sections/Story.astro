@@ -1,0 +1,137 @@
+---
+/**
+ * Story — single full-bleed section. Paper surface (the "different room"
+ * beat between the dark hero/pillars and the dark CTA close). Pull-quote
+ * on the left, one large number on the right.
+ *
+ * Content from `landing.ts::story`.
+ *
+ * The number scrolls in via reveal-on-scroll; the quote is static. We
+ * intentionally do not auto-animate the quote — pull quotes that move
+ * read as content marketing, not editorial.
+ */
+import { story } from '../../content/landing';
+---
+
+<section class="sec sec-lg story surface-paper" aria-labelledby="story-h">
+  <div class="container container-wide story-grid">
+
+    <div class="story-quote-col">
+      <span class="eyebrow story-eyebrow">{story.eyebrow}</span>
+      <blockquote class="story-quote" data-reveal>
+        <p class="story-quote-p" id="story-h">{story.quote}</p>
+        <footer class="story-attribution">{story.attribution}</footer>
+      </blockquote>
+
+      <a href={story.cta.href} class="btn-link story-cta" data-reveal style="transition-delay:0.2s">
+        {story.cta.label}
+      </a>
+    </div>
+
+    <aside class="story-metric" data-reveal data-reveal-from="scale" aria-label="Headline metric">
+      <span class="story-metric-n">{story.metric.n}</span>
+      <span class="story-metric-l">{story.metric.label}</span>
+      <span class="story-metric-foot">{story.metric.footnote}</span>
+    </aside>
+  </div>
+</section>
+
+<style>
+  .story {
+    background: var(--c-paper);
+    color: var(--c-ink);
+    /* hairline divider on both sides; the quote is the bridge between
+       the dark pillars and the dark CTA */
+    border-top: 1px solid var(--c-line-ink);
+    border-bottom: 1px solid var(--c-line-ink);
+  }
+
+  .story-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-10);
+    align-items: center;
+  }
+  @media (min-width: 960px) {
+    .story-grid {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: var(--s-12);
+    }
+  }
+
+  .story-quote-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-7);
+    max-width: 640px;
+  }
+  .story-eyebrow { color: var(--c-ink-2); margin: 0; }
+
+  .story-quote {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .story-quote-p {
+    font-family: var(--t-serif);
+    font-size: clamp(28px, 3.6vw, 44px);
+    font-weight: 400;
+    line-height: 1.18;
+    letter-spacing: -0.018em;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .story-attribution {
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-ink-2);
+    margin-top: var(--s-5);
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+  }
+
+  .story-cta {
+    color: var(--c-ink);
+    width: max-content;
+  }
+  .story-cta::after { color: var(--c-ink); }
+
+  .story-metric {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: var(--s-9) var(--s-7);
+    background: rgba(6, 7, 10, 0.04);
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+    align-self: stretch;
+    justify-content: center;
+  }
+  .story-metric-n {
+    font-family: var(--t-serif);
+    font-size: clamp(96px, 12vw, 168px);
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .story-metric-l {
+    font-family: var(--t-sans);
+    font-size: var(--t-body-lg);
+    line-height: 1.4;
+    color: var(--c-ink-1);
+    max-width: 24ch;
+  }
+  .story-metric-foot {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    color: var(--c-ink-2);
+    margin-top: var(--s-4);
+    line-height: 1.5;
+    max-width: 36ch;
+  }
+
+  @media (max-width: 600px) {
+    .story-metric { padding: var(--s-7) var(--s-6); }
+  }
+</style>

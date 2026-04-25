@@ -1,46 +1,293 @@
 ---
+/**
+ * /onboarding — Request access.
+ *
+ * One screen. One form. The homepage's primary CTA points here, so this
+ * page's only job is to convert a curious reader into a real conversation.
+ * No demo theatre, no sales sequence. A short serif headline, a four-field
+ * native form, and an honest description of what happens after submit.
+ *
+ * The POST target /api/onboarding-request is a placeholder — the backend
+ * route does not exist yet. The form degrades cleanly until it does.
+ */
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
-import OnboardingSteps from '../components/sections/OnboardingSteps.astro';
-import ClientSample from '../components/sections/ClientSample.astro';
-import IntegrationSurfaces from '../components/sections/IntegrationSurfaces.astro';
-import IntegrationsSurface from '../components/sections/IntegrationsSurface.astro';
-import BudgetControls from '../components/sections/BudgetControls.astro';
-import CallbackSecurity from '../components/sections/CallbackSecurity.astro';
-import CalloutBanner from '../components/ui/CalloutBanner.astro';
-import DualCta from '../components/sections/DualCta.astro';
-import { meta, hero, cta } from '../content/onboarding';
 ---
 
-<Base title={meta.title} description={meta.description} canonical="/onboarding">
+<Base
+  title="Request access — Stryda"
+  description="Tell us about your agents. We respond within one business day. No demo theatre, no sales sequence."
+  canonical="/onboarding"
+>
   <PageHero
-    tag={hero.tag}
-    headline={hero.headline}
-    headlineAccent={hero.headlineAccent}
-    sub={hero.sub}
+    eyebrow="Request access"
+    headline="Tell us about your agents."
+    sub="We respond within one business day. No demo theatre, no sales sequence."
   />
 
-  <CalloutBanner tone="info" title="This is the tour. The flow runs inside the app.">
-    <p>
-      When you sign in, Stryda routes first-time users directly to the
-      authenticated <code>/onboarding</code> page. The sequence below mirrors the
-      actual flow — each step is one endpoint, each endpoint is in the codebase.
-    </p>
-  </CalloutBanner>
+  <section class="sec surface-dark-1 req" aria-labelledby="req-h">
+    <div class="container req-inner">
+      <h2 id="req-h" class="sr-only">Request access</h2>
 
-  <OnboardingSteps />
-  <ClientSample />
-  <IntegrationSurfaces />
-  <IntegrationsSurface />
-  <BudgetControls />
-  <CallbackSecurity />
+      <div class="req-grid">
+        <form
+          class="req-form"
+          action="/api/onboarding-request"
+          method="post"
+          data-reveal
+        >
+          <div class="field">
+            <label for="email" class="field-label">Work email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autocomplete="email"
+              placeholder="you@company.com"
+              class="field-input"
+            />
+          </div>
 
-  <DualCta
-    headline={cta.headline}
-    sub={cta.sub}
-    primaryLabel={cta.primaryCta.label}
-    primaryHref={cta.primaryCta.href}
-    secondaryLabel={cta.secondaryCta.label}
-    secondaryHref={cta.secondaryCta.href}
-  />
+          <div class="field">
+            <label for="company" class="field-label">Company</label>
+            <input
+              id="company"
+              name="company"
+              type="text"
+              required
+              autocomplete="organization"
+              placeholder="Company name"
+              class="field-input"
+            />
+          </div>
+
+          <div class="field">
+            <label for="agents" class="field-label">Tell us about your agents</label>
+            <textarea
+              id="agents"
+              name="agents"
+              required
+              rows="5"
+              placeholder="What do they do, where do they run, what's the action you're nervous about."
+              class="field-input field-textarea"
+            ></textarea>
+          </div>
+
+          <div class="field">
+            <label for="agent_count" class="field-label">
+              Agents in production <span class="field-optional">(optional)</span>
+            </label>
+            <input
+              id="agent_count"
+              name="agent_count"
+              type="number"
+              min="0"
+              step="1"
+              inputmode="numeric"
+              placeholder="e.g. 3"
+              class="field-input"
+            />
+          </div>
+
+          <div class="field-submit">
+            <button type="submit" class="btn">Send request</button>
+          </div>
+        </form>
+
+        <aside class="req-aside" data-reveal style="transition-delay:0.1s">
+          <div class="aside-block">
+            <span class="eyebrow">What we'll send back</span>
+            <p class="aside-body">
+              Within one business day you'll get a reply from a person, not
+              an automation. If your setup is a fit, we'll share a short
+              technical brief and propose a thirty-minute call. If it isn't
+              yet, we'll tell you that too — quickly, and without a sequence.
+            </p>
+          </div>
+
+          <div class="aside-block">
+            <span class="eyebrow">Please don't include</span>
+            <ul class="aside-list">
+              <li>No NDAs needed at this stage.</li>
+              <li>No credit card.</li>
+              <li>Don't paste production keys or secrets in the message.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+
+      <p class="req-foot" data-reveal style="transition-delay:0.2s">
+        If you'd rather read first, <a href="/platform" class="req-foot-link">see the platform</a>.
+      </p>
+    </div>
+  </section>
 </Base>
+
+<style>
+  .req {
+    border-top: 1px solid var(--c-line);
+  }
+
+  .req-inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-9);
+  }
+
+  .req-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-9);
+    align-items: start;
+  }
+  @media (min-width: 880px) {
+    .req-grid {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: var(--s-11);
+    }
+  }
+
+  /* ── Form ───────────────────────────────────────────────────────────── */
+
+  .req-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-6);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+
+  .field-label {
+    font-family: var(--t-mono);
+    font-size: var(--t-eyebrow);
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+  }
+
+  .field-optional {
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--c-fg-3);
+  }
+
+  .field-input {
+    width: 100%;
+    font-family: var(--t-sans);
+    font-size: var(--t-body);
+    line-height: 1.5;
+    color: var(--c-fg);
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-2);
+    padding: 12px 14px;
+    transition:
+      border-color var(--m-base) var(--m-ease),
+      box-shadow var(--m-base) var(--m-ease),
+      background var(--m-base) var(--m-ease);
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .field-input::placeholder {
+    color: var(--c-fg-3);
+  }
+
+  .field-input:hover {
+    border-color: var(--c-line-strong);
+  }
+
+  .field-input:focus {
+    outline: none;
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 3px var(--c-accent-soft);
+    background: var(--c-bg-3);
+  }
+
+  .field-textarea {
+    resize: vertical;
+    min-height: 120px;
+    font-family: var(--t-sans);
+  }
+
+  .field-submit {
+    margin-top: var(--s-2);
+  }
+
+  /* ── Aside ──────────────────────────────────────────────────────────── */
+
+  .req-aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-7);
+    padding: var(--s-7);
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+  }
+
+  .aside-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+
+  .aside-body {
+    margin: 0;
+    font-size: var(--t-body);
+    line-height: 1.65;
+    color: var(--c-fg-1);
+  }
+
+  .aside-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+
+  .aside-list li {
+    font-size: var(--t-body);
+    line-height: 1.55;
+    color: var(--c-fg-1);
+    padding-left: var(--s-4);
+    position: relative;
+  }
+
+  .aside-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.7em;
+    width: 6px;
+    height: 1px;
+    background: var(--c-fg-3);
+  }
+
+  /* ── Foot ───────────────────────────────────────────────────────────── */
+
+  .req-foot {
+    margin: 0;
+    font-size: var(--t-body-sm);
+    color: var(--c-fg-2);
+    text-align: center;
+  }
+
+  .req-foot-link {
+    color: var(--c-fg);
+    border-bottom: 1px solid var(--c-line-strong);
+    transition: border-color var(--m-base) var(--m-ease);
+  }
+
+  .req-foot-link:hover {
+    border-color: var(--c-fg);
+  }
+</style>
