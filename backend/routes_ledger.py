@@ -380,17 +380,24 @@ async def verify_chain_current_user(
 
 @admin_verify_router.get("/verify")
 async def verify_chain_admin(
-    user_id: str = Query(..., description="Target user whose chain to verify"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Admin-only: verify any user's ledger chain."""
+    """Admin-only: verify the caller's ledger chain.
+
+    This used to accept an arbitrary ``user_id`` query parameter, so any
+    user with ``is_admin=True`` could inspect any other tenant's ledger —
+    a multi-tenancy-isolation violation masquerading as an admin feature.
+    Cross-tenant verification is out of scope until a separate superadmin
+    flag exists; today an admin verifies themselves via this route and
+    uses GET /api/ledger/verify for the same result on the governance path.
+    """
     if not getattr(user, "is_admin", False):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     from ledger_verify import verify_user_chain
 
-    result = await verify_user_chain(db, user_id)
+    result = await verify_user_chain(db, user.id)
     return result.to_dict()
 
 
