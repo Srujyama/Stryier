@@ -56,6 +56,14 @@ def _entry_to_dict(e: AccountabilityLedger) -> dict:
         "integrity_hash": e.integrity_hash,
         # [SESSION-2] Hash chain — links this row to the previous row in the user's chain.
         "previous_hash": e.previous_hash or "",
+        # [PLAN #1.6] Forensics evidence + chain payload version. Pre-0006
+        # rows return policy_evidence=None and payload_version=1; rows
+        # written after the migration return the full evidence dict at
+        # version=2. The verifier branches on payload_version per row, so
+        # the API contract for older rows stays honest (no fabricated
+        # evidence).
+        "policy_evidence": getattr(e, "policy_evidence", None),
+        "payload_version": int(getattr(e, "payload_version", None) or 1),
         "human_reviewer": e.human_reviewer,
         "source_platform": e.source_platform,
         "ip_address": e.ip_address,
