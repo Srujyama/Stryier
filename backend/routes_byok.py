@@ -401,7 +401,10 @@ async def byok_usage(
             func.coalesce(func.sum(AccountabilityLedger.cost_usd), 0).label("total_cost"),
         ).where(*base_filter)
     )
-    totals = totals_q.one()
+    totals = totals_q.first()
+    total_calls = (totals.total_calls if totals else 0) or 0
+    total_tokens = (totals.total_tokens if totals else 0) or 0
+    total_cost = float((totals.total_cost if totals else 0) or 0)
 
     # Per-model breakdown (also used to derive per-provider stats)
     model_q = await db.execute(
@@ -457,9 +460,9 @@ async def byok_usage(
 
     return {
         "period_days": days,
-        "total_calls": totals.total_calls,
-        "total_tokens": totals.total_tokens,
-        "total_cost": round(totals.total_cost, 6),
+        "total_calls": total_calls,
+        "total_tokens": total_tokens,
+        "total_cost": round(total_cost, 6),
         "by_provider": by_provider,
         "by_model": by_model,
         "daily": daily,

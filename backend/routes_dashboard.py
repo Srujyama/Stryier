@@ -35,10 +35,14 @@ async def get_dashboard(
             (SELECT COALESCE(SUM(cl.cost), 0) FROM cost_logs cl JOIN workflow_runs wr ON cl.run_id = wr.id JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid AND cl.created_at >= :month_start) as spend
     """)
     result = await db.execute(counts_q, {"uid": uid, "today": today_start.isoformat(), "month_start": month_start.isoformat()})
-    row = result.one()
-    total_workflows, active_workflows, total_runs, runs_today, pending_approvals, total_spend = (
-        row[0] or 0, row[1] or 0, row[2] or 0, row[3] or 0, row[4] or 0, float(row[5] or 0),
-    )
+    row = result.first()
+    if row is None:
+        total_workflows = active_workflows = total_runs = runs_today = pending_approvals = 0
+        total_spend = 0.0
+    else:
+        total_workflows, active_workflows, total_runs, runs_today, pending_approvals, total_spend = (
+            row[0] or 0, row[1] or 0, row[2] or 0, row[3] or 0, row[4] or 0, float(row[5] or 0),
+        )
 
     # ── QUERY 2: Account-scope budget ──
     account = await get_or_create_account_budget(db, uid)
