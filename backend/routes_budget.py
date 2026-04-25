@@ -382,7 +382,11 @@ async def get_spend_summary(
     # this fixes.
     per_workflow = []
     for r in result.all():
-        wf_id, wf_name, wf_spend, wf_runs = r[0], r[1], float(r[2]), int(r[3])
+        if r is None:
+            continue
+        wf_id, wf_name = r[0], r[1]
+        wf_spend = float(r[2] or 0.0)
+        wf_runs = int(r[3] or 0)
         resolved = await resolve_budget(db, user.id, wf_id)
         enforcement = check_enforcement(resolved, wf_spend)
         per_workflow.append({
@@ -419,11 +423,12 @@ async def get_spend_summary(
         {
             "provider": r[0],
             "model": r[1],
-            "spend": round(r[2], 4),
-            "input_tokens": r[3],
-            "output_tokens": r[4],
+            "spend": round(float(r[2] or 0.0), 4),
+            "input_tokens": int(r[3] or 0),
+            "output_tokens": int(r[4] or 0),
         }
         for r in result.all()
+        if r is not None
     ]
 
     # Daily spend for the current month (for chart)
@@ -438,7 +443,11 @@ async def get_spend_summary(
         .group_by(func.date(CostLog.created_at))
         .order_by(func.date(CostLog.created_at))
     )
-    daily_spend = [{"date": str(r[0]), "spend": round(r[1], 4)} for r in result.all()]
+    daily_spend = [
+        {"date": str(r[0]), "spend": round(float(r[1] or 0.0), 4)}
+        for r in result.all()
+        if r is not None
+    ]
 
     # Account-scope budget (auto-created on first read).
     account = await get_or_create_account_budget(db, user.id)
