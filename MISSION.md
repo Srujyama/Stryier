@@ -52,6 +52,19 @@ Four-way intersection nobody else occupies:
 
 Any single leg exists elsewhere. All four together — empty.
 
+## Internal compass: "Palantir for AI agents"
+
+Use this framing **only inside the team — never in marketing copy, landing pages, decks, or sales calls.**
+
+Structurally, Stryda occupies the same position for agent tool calls that Palantir occupies for regulated enterprise decisions: the runtime substrate that mediates every consequential action and produces a verifiable record an auditor will accept. Both are vertically integrated runtime + system-of-record (not a BI layer reading someone else's logs); both monetize on being the chokepoint for regulated actions, not on seats. The shape of the moat is the same — own the substrate, own the record.
+
+**Why we don't say it externally:**
+- Palantir's posture is forward-deployed services + bespoke ontology per customer. We are the opposite: MCP-native, BYO-key, self-serve, one pipeline for everyone. The label drags FDE/services baggage that scares off the AI-native startup ICP.
+- Palantir owns the data model. We deliberately don't — the host executes, we never hold provider creds. Same shape, opposite posture.
+- "Palantir for X" pattern-matches to defense/intel buyers. Wrong segment.
+
+**How to use it internally:** when a proposed feature pulls us toward dashboard-only, observability-only, or post-hoc compliance, ask "does Palantir-for-agents do this?" If the answer is no — if it's not substrate, not record, not chokepoint — the feature is off-mission regardless of how good it looks. This is the same gut-check `CLAUDE.md` already encodes ("are we still L3?"), but with a sharper image.
+
 ## Competitors by layer
 
 | Layer | Product | Overlap |
@@ -110,3 +123,4 @@ Three tiers — Starter $49, Governance $199, Compliance $499. **Metering dimens
 ## Changelog
 
 - 2026-04-22 — Initial mission pin. Pivot away from Zapier/Make/n8n-as-primary-ICP codified. MCP-native positioning locked. Metering unit flagged for change.
+- 2026-04-25 — Added "Palantir for AI agents" as internal compass (substrate + system-of-record framing). Explicitly forbidden as external copy. Hardening plan tracked in `PLAN.md` at repo root.
