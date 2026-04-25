@@ -202,6 +202,50 @@ async def test_tamper_v2_evidence_detected(db_session):
     assert "integrity_hash mismatch" in (result.reason or "")
 
 
+# ── Principal hook (PLAN #4) ──────────────────────────────────────────
+
+
+def test_principal_filter_rejects_unknown_kind():
+    """The chain walker today only supports user-kind principals.
+    Asking for any other kind must raise NotImplementedError, not
+    silently fall through to a query that scans every row in the table.
+
+    This is the trip-wire for PLAN Phase 2 #6 (multi-tenant ledger
+    isolation): when User gains tenant_id, this test will start
+    failing on the new principal kind, forcing the implementer to
+    teach _principal_filter about tenants in *one* place.
+    """
+    from ledger_verify import _principal_filter
+    with pytest.raises(NotImplementedError) as exc:
+        _principal_filter({"kind": "tenant", "id": "tenant-abc"})
+    assert "tenant_id" in str(exc.value).lower()
+
+
+def test_user_principal_round_trips():
+    from ledger_verify import _user_principal, _principal_label
+    p = _user_principal("u-1")
+    assert p == {"kind": "user", "id": "u-1"}
+    assert _principal_label(p) == "user:u-1"
+
+
+async def test_verify_principal_chain_matches_legacy_user_chain(db_session):
+    """The new principal-kind walker and the legacy user_id wrapper must
+    return identical results — the wrapper is the only abstraction that
+    callers should be able to skip."""
+    from ledger_verify import (
+        _user_principal,
+        verify_principal_chain,
+        verify_user_chain,
+    )
+
+    user = await _mk_user(db_session, "principal-equiv@test.local")
+    [await _append_v2_row(db_session, user, i) for i in range(3)]
+
+    legacy = await verify_user_chain(db_session, user.id)
+    new = await verify_principal_chain(db_session, _user_principal(user.id))
+    assert legacy.to_dict() == new.to_dict()
+
+
 async def test_v1_row_unaffected_by_evidence_field(db_session):
     """Adding policy_evidence to a v1 row in-place must NOT break the
     chain (v1's canonical form ignores the field). This guards against
