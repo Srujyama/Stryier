@@ -38,6 +38,10 @@ class PolicyDecision:
     escalation_id: Optional[str] = None
     ledger_entry_id: Optional[str] = None
     details: dict = field(default_factory=dict)
+    # PLAN #1.5: matched-rule evidence as serialized by
+    # ``governance_engine._serialize_policy_evidence``. None when no
+    # evaluation ran (e.g. resume-marker rejected before engine call).
+    policy_evidence: Optional[dict] = None
 
 
 async def evaluate(
@@ -75,6 +79,22 @@ async def evaluate(
             db, user_id=user.id, escalation_id=resuming_from_escalation
         )
         if ok and escalation is not None:
+            evidence = {
+                "schema_version": 1,
+                "matched": True,
+                "matched_by": "approval_replay",
+                "rule_id": f"escalation:{escalation.id}",
+                "rule_name": "Approved escalation replay",
+                "expression": "escalation.status == 'approved' AND owner_match",
+                "decision": "authorized",
+                "decision_reason": f"Resumed by approval {escalation.id}",
+                "inspected_inputs": {
+                    "escalation_id": escalation.id,
+                    "decided_by": escalation.decided_by or "",
+                },
+                "scope_id": None,
+                "scope_name": "",
+            }
             return PolicyDecision(
                 allow=True,
                 result="authorized",
@@ -82,6 +102,7 @@ async def evaluate(
                 escalation_id=escalation.id,
                 ledger_entry_id=escalation.ledger_entry_id or None,
                 details={"resumed": True, "decided_by": escalation.decided_by or ""},
+                policy_evidence=evidence,
             )
         # Marker present but invalid — refuse rather than fall through to
         # normal evaluation. Falling through could escalate again, looping;
@@ -94,6 +115,22 @@ async def evaluate(
             allow=False,
             result="denied",
             reason=f"Escalation resume rejected: {reason}",
+            policy_evidence={
+                "schema_version": 1,
+                "matched": True,
+                "matched_by": "approval_replay",
+                "rule_id": f"escalation:{resuming_from_escalation}",
+                "rule_name": "Approved escalation replay — rejected",
+                "expression": "escalation invalid or unauthorized",
+                "decision": "denied",
+                "decision_reason": reason,
+                "inspected_inputs": {
+                    "escalation_id": resuming_from_escalation,
+                    "rejection_reason": reason,
+                },
+                "scope_id": None,
+                "scope_name": "",
+            },
         )
 
     # ── Per-user tool grant re-check (defense in depth) ──
@@ -110,6 +147,23 @@ async def evaluate(
             result="denied",
             reason="Tool is denied for this user by user_tool_grant.",
             details={"gate": "user_tool_grant", "mode": "deny"},
+            policy_evidence={
+                "schema_version": 1,
+                "matched": True,
+                "matched_by": "user_tool_grant",
+                "rule_id": f"grant:{user.id}:{tool_name}",
+                "rule_name": "User tool grant — deny",
+                "expression": "user_tool_grant.mode == 'deny'",
+                "decision": "denied",
+                "decision_reason": "Tool is denied for this user by user_tool_grant.",
+                "inspected_inputs": {
+                    "user_id": user.id,
+                    "tool_name": tool_name,
+                    "grant_mode": "deny",
+                },
+                "scope_id": None,
+                "scope_name": "",
+            },
         )
     if grant_mode == "require_approval":
         # Force escalation — the governance engine below would otherwise
@@ -152,7 +206,11 @@ async def evaluate(
         reason=decision.get("reason", ""),
         escalation_id=decision.get("escalation_id"),
         ledger_entry_id=decision.get("ledger_entry_id"),
-        details={k: v for k, v in decision.items() if k not in {"result", "reason", "escalation_id", "ledger_entry_id"}},
+        details={
+            k: v for k, v in decision.items()
+            if k not in {"result", "reason", "escalation_id", "ledger_entry_id", "policy_evidence"}
+        },
+        policy_evidence=decision.get("policy_evidence"),
     )
 
 

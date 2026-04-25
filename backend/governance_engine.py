@@ -72,6 +72,81 @@ DESTRUCTIVE_ACTION_KEYWORDS = {
 DESTRUCTIVE_MIN_APPROVERS = 2
 
 
+# ── Policy evidence (PLAN #1.1) ────────────────────────────────────────
+#
+# Every governance decision must record *why* it fired so an auditor (or
+# the Phase 2 #7 replay tool) can reconstruct the decision without
+# re-running the engine against a possibly-mutated current policy.
+#
+# Each decision branch in evaluate_action() builds an evidence dict via
+# this serializer and threads it through _finalize() onto the ledger row.
+# The dict lands in AccountabilityLedger.policy_evidence and is committed
+# to the per-user hash chain at payload_version=2.
+
+POLICY_EVIDENCE_SCHEMA_VERSION = 1
+
+
+def _serialize_policy_evidence(
+    *,
+    decision: str,
+    decision_reason: str,
+    matched_by: str,
+    rule_id: str = "",
+    rule_name: str = "",
+    expression: str = "",
+    inspected_inputs: Optional[dict] = None,
+    scope_id: Optional[str] = None,
+    scope_name: str = "",
+) -> dict:
+    """Build the canonical policy_evidence dict for one ledger row.
+
+    Pure function — no DB, no side effects. The caller passes in the
+    rule's identifying fields and the inputs it actually inspected so the
+    replay tool can re-evaluate the rule against the stored snapshot.
+
+    Field meanings:
+      * ``rule_id`` — GovernancePolicy.id, scope-rule synthetic id
+        ("scope:<scope_id>:<action_type>"), or hard-rule constant name
+        ("hard:DESTRUCTIVE", "hard:FINANCIAL", etc.). Stable across
+        time so the replay tool can dedupe.
+      * ``rule_name`` — human-readable label for dashboards.
+      * ``matched`` — always True for the rule that drove the decision.
+        (Future: may carry a list of all-evaluated rules; today, just
+        the one that fired.)
+      * ``expression`` — string form of the condition. For scope rules,
+        ``"<action_type_pattern> => <permission>"``. For hard rules, the
+        keyword set or substring rule. For policy-engine rules, the
+        violation_reason text. Human-readable; AST form is Phase 2 #7.
+      * ``decision`` — "authorized" | "escalated" | "denied". Mirrors
+        the row's ``authorization_result`` so the evidence is self-
+        consistent under inspection.
+      * ``decision_reason`` — same string as ``authorization_reason``.
+      * ``inspected_inputs`` — flat dict of fields the rule actually
+        looked at. Lets the replay tool re-evaluate without needing
+        the original action_detail (which may be redacted differently
+        at replay time).
+      * ``scope_id`` / ``scope_name`` — context, may be empty for hard
+        rules that fire before scope lookup.
+      * ``matched_by`` — taxonomy: "scope_rule" | "hard_rule" |
+        "policy_engine" | "cost_cap" | "reputation" | "no_scope" |
+        "no_rule" | "kill_switch" | "approval_replay". Tells the
+        replay tool which evaluator path to re-run.
+    """
+    return {
+        "schema_version": POLICY_EVIDENCE_SCHEMA_VERSION,
+        "matched": True,
+        "matched_by": matched_by,
+        "rule_id": rule_id,
+        "rule_name": rule_name,
+        "expression": expression,
+        "decision": decision,
+        "decision_reason": decision_reason,
+        "inspected_inputs": inspected_inputs or {},
+        "scope_id": scope_id,
+        "scope_name": scope_name,
+    }
+
+
 # ── Agent reputation ──
 
 
@@ -587,11 +662,23 @@ async def evaluate_action(
         # Check kill switch
         if getattr(agent, "kill_switch", False):
             result, reason = "denied", "Agent kill switch is active"
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="kill_switch",
+                rule_id="hard:KILL_SWITCH",
+                rule_name="Agent kill switch",
+                expression="agent.kill_switch == True",
+                inspected_inputs={
+                    "agent_id": agent_id,
+                    "kill_switch": True,
+                },
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
-                agent=agent, run_id=run_id,
+                agent=agent, run_id=run_id, policy_evidence=evidence,
             )
 
     # ── 1b. Hard rules (non-overridable, checked BEFORE scope evaluation) ──
@@ -599,11 +686,20 @@ async def evaluate_action(
     # Hard rule 1: Agents cannot modify their own scope
     if action_type in SELF_MODIFY_ACTIONS:
         result, reason = "denied", "An agent cannot modify its own authorization scope. This is a permanent architectural constraint."
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="hard_rule",
+            rule_id="hard:SELF_MODIFY",
+            rule_name="Agent self-modification block",
+            expression=f"action_type in {sorted(SELF_MODIFY_ACTIONS)}",
+            inspected_inputs={"action_type": action_type},
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, run_id=run_id,
+            agent=agent, run_id=run_id, policy_evidence=evidence,
         )
 
     # Hard rule 2: Financial money-movement always requires human approval
@@ -621,11 +717,26 @@ async def evaluate_action(
         user_plan = (user_obj.plan or "free").lower() if user_obj else "free"
         if user_plan not in ("enterprise", "compliance"):
             result, reason = "denied", "Destructive actions require Compliance tier or higher."
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="hard_rule",
+                rule_id="hard:DELETE_PLAN_GATE",
+                rule_name="Destructive action — plan gate",
+                expression=(
+                    "'delete' in action_type and user.plan not in "
+                    "('enterprise', 'compliance')"
+                ),
+                inspected_inputs={
+                    "action_type": action_type,
+                    "user_plan": user_plan,
+                },
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
-                agent=agent, run_id=run_id,
+                agent=agent, run_id=run_id, policy_evidence=evidence,
             )
 
     # Hard rule 4: Agent self-spawning requires approval
@@ -675,11 +786,23 @@ async def evaluate_action(
     # No scope at all — deny by default (secure-by-default)
     if not scope:
         result, reason = "denied", "No authorization scope configured for this agent"
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="no_scope",
+            rule_id="hard:NO_SCOPE",
+            rule_name="Secure-by-default — no scope configured",
+            expression="agent has no permission_scopes and user has no default scope",
+            inspected_inputs={
+                "agent_id": agent_id,
+                "user_id": user_id,
+            },
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
-            agent=agent, run_id=run_id,
+            agent=agent, run_id=run_id, policy_evidence=evidence,
         )
 
     scope_id = scope.id
@@ -692,22 +815,59 @@ async def evaluate_action(
     if not matched_rule:
         # No rule matches — deny by default
         result, reason = "denied", f"No rule found for action type '{action_type}'"
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="no_rule",
+            rule_id=f"scope:{scope_id}:no_match",
+            rule_name="Secure-by-default — no matching scope rule",
+            expression=f"no rule in scope.rules matches action_type={action_type!r}",
+            inspected_inputs={
+                "action_type": action_type,
+                "scope_rule_count": len(rules),
+                "scope_rule_patterns": [
+                    r.get("action_type", "") for r in rules
+                ],
+            },
+            scope_id=scope_id,
+            scope_name=scope.name or "",
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            policy_evidence=evidence,
         )
 
     permission = matched_rule.get("permission", "deny")
 
     if permission == "deny":
         result, reason = "denied", f"Action '{action_type}' is denied by scope rule"
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="scope_rule",
+            rule_id=f"scope:{scope_id}:{matched_rule.get('action_type', '')}",
+            rule_name=f"Scope rule: {matched_rule.get('action_type', '')} → deny",
+            expression=(
+                f"action_type matches {matched_rule.get('action_type', '')!r} "
+                f"=> permission=deny"
+            ),
+            inspected_inputs={
+                "action_type": action_type,
+                "matched_pattern": matched_rule.get("action_type", ""),
+                "permission": "deny",
+            },
+            scope_id=scope_id,
+            scope_name=scope.name or "",
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            policy_evidence=evidence,
         )
 
     # ── 4. Check per-rule cost limit ──
@@ -722,11 +882,31 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             reason, new_id(),
         )
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="cost_cap",
+            rule_id=f"scope:{scope_id}:{matched_rule.get('action_type', '')}:cost_limit",
+            rule_name=f"Per-rule cost limit on {matched_rule.get('action_type', '')}",
+            expression=(
+                f"cost_estimate > rule.cost_limit "
+                f"({cost_estimate:.4f} > {float(rule_cost_limit):.4f})"
+            ),
+            inspected_inputs={
+                "action_type": action_type,
+                "cost_estimate": cost_estimate,
+                "rule_cost_limit": float(rule_cost_limit),
+                "matched_pattern": matched_rule.get("action_type", ""),
+            },
+            scope_id=scope_id,
+            scope_name=scope.name or "",
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            policy_evidence=evidence,
         )
 
     # ── 5. Check cost caps (per-run, daily, monthly) ──
@@ -738,11 +918,29 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             reason, new_id(),
         )
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="cost_cap",
+            rule_id=f"scope:{scope_id}:cost_caps.per_run",
+            rule_name="Scope cost cap — per-run",
+            expression=(
+                f"cost_estimate > scope.cost_caps.per_run "
+                f"({cost_estimate:.4f} > {float(per_run_cap):.4f})"
+            ),
+            inspected_inputs={
+                "cost_estimate": cost_estimate,
+                "per_run_cap": float(per_run_cap),
+            },
+            scope_id=scope_id,
+            scope_name=scope.name or "",
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            policy_evidence=evidence,
         )
 
     daily_cap = cost_caps.get("daily")
@@ -758,11 +956,30 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 reason, new_id(),
             )
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="cost_cap",
+                rule_id=f"scope:{scope_id}:cost_caps.daily",
+                rule_name="Scope cost cap — daily",
+                expression=(
+                    f"daily_spend + cost_estimate > scope.cost_caps.daily "
+                    f"({daily_spend + cost_estimate:.4f} > {float(daily_cap):.4f})"
+                ),
+                inspected_inputs={
+                    "cost_estimate": cost_estimate,
+                    "daily_spend": float(daily_spend),
+                    "daily_cap": float(daily_cap),
+                },
+                scope_id=scope_id,
+                scope_name=scope.name or "",
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+                policy_evidence=evidence,
             )
 
     monthly_cap = cost_caps.get("monthly")
@@ -778,11 +995,30 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 reason, new_id(),
             )
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="cost_cap",
+                rule_id=f"scope:{scope_id}:cost_caps.monthly",
+                rule_name="Scope cost cap — monthly",
+                expression=(
+                    f"monthly_spend + cost_estimate > scope.cost_caps.monthly "
+                    f"({monthly_spend + cost_estimate:.4f} > {float(monthly_cap):.4f})"
+                ),
+                inspected_inputs={
+                    "cost_estimate": cost_estimate,
+                    "monthly_spend": float(monthly_spend),
+                    "monthly_cap": float(monthly_cap),
+                },
+                scope_id=scope_id,
+                scope_name=scope.name or "",
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+                policy_evidence=evidence,
             )
 
     # ── 6. Apply permission decision ──
@@ -793,11 +1029,30 @@ async def evaluate_action(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             reason, new_id(),
         )
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="scope_rule",
+            rule_id=f"scope:{scope_id}:{matched_rule.get('action_type', '')}",
+            rule_name=f"Scope rule: {matched_rule.get('action_type', '')} → require_approval",
+            expression=(
+                f"action_type matches {matched_rule.get('action_type', '')!r} "
+                f"=> permission=require_approval"
+            ),
+            inspected_inputs={
+                "action_type": action_type,
+                "matched_pattern": matched_rule.get("action_type", ""),
+                "permission": "require_approval",
+            },
+            scope_id=scope_id,
+            scope_name=scope.name or "",
+        )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            policy_evidence=evidence,
         )
 
     # ── 6b. Apply hard rule escalation overrides ──
@@ -813,21 +1068,64 @@ async def evaluate_action(
                 f"Destructive action '{action_type}' requires multi-approver "
                 f"sign-off ({DESTRUCTIVE_MIN_APPROVERS} distinct approvers)"
             )
+            evidence_rule_id = "hard:DESTRUCTIVE"
+            evidence_rule_name = "Destructive action — multi-approver"
+            evidence_expression = (
+                f"any(kw in action_type.lower() for kw in DESTRUCTIVE_ACTION_KEYWORDS) "
+                f"=> escalate, required_approvals={DESTRUCTIVE_MIN_APPROVERS}"
+            )
+            evidence_inputs = {
+                "action_type": action_type,
+                "destructive_keywords": sorted(DESTRUCTIVE_ACTION_KEYWORDS),
+            }
         elif force_financial_escalation:
             result = "escalated"
             reason = f"Financial money-movement action '{action_type}' always requires human approval"
+            evidence_rule_id = "hard:FINANCIAL"
+            evidence_rule_name = "Financial money-movement — escalate"
+            evidence_expression = (
+                f"action_detail.category == 'financial' AND "
+                f"any(kw in action_type.lower() for kw in FINANCIAL_KEYWORDS)"
+            )
+            evidence_inputs = {
+                "action_type": action_type,
+                "category": (action_detail.get("category") or "")
+                if isinstance(action_detail, dict) else "",
+                "financial_keywords": sorted(FINANCIAL_KEYWORDS),
+            }
         else:
             result = "escalated"
             reason = f"Agent spawning action '{action_type}' requires human approval"
+            evidence_rule_id = "hard:AGENT_SPAWN"
+            evidence_rule_name = "Agent spawning — escalate"
+            evidence_expression = (
+                f"any(kw in action_type.lower() for kw in AGENT_SPAWN_KEYWORDS)"
+            )
+            evidence_inputs = {
+                "action_type": action_type,
+                "spawn_keywords": sorted(AGENT_SPAWN_KEYWORDS),
+            }
         escalation_id = await _create_escalation(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             reason, new_id(),
+        )
+        evidence = _serialize_policy_evidence(
+            decision=result,
+            decision_reason=reason,
+            matched_by="hard_rule",
+            rule_id=evidence_rule_id,
+            rule_name=evidence_rule_name,
+            expression=evidence_expression,
+            inspected_inputs=evidence_inputs,
+            scope_id=scope_id,
+            scope_name=scope.name or "" if scope else "",
         )
         return await _finalize(
             db, user_id, agent_id, agent_name, action_type, action_detail,
             result, reason, scope_id, policy_id, cost_estimate, tokens,
             model, source_platform, ip_address, start_time, escalation_id,
             agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+            policy_evidence=evidence,
         )
 
     # ── 7. Evaluate governance policies ──
@@ -836,13 +1134,30 @@ async def evaluate_action(
     )
     if policy_result is not None:
         policy_id = policy_result.get("policy_id")
+        policy_name = policy_result.get("policy_name", "")
         if policy_result["result"] == "denied":
             result, reason = "denied", policy_result["reason"]
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="policy_engine",
+                rule_id=f"policy:{policy_id}",
+                rule_name=policy_name,
+                expression=f"policy '{policy_name}' violation_reason: {reason}",
+                inspected_inputs={
+                    "action_type": action_type,
+                    "cost_estimate": cost_estimate,
+                    "policy_id": policy_id,
+                },
+                scope_id=scope_id,
+                scope_name=scope.name or "" if scope else "",
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+                policy_evidence=evidence,
             )
         if policy_result["result"] == "escalated":
             result = "escalated"
@@ -851,11 +1166,27 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 reason, new_id(),
             )
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="policy_engine",
+                rule_id=f"policy:{policy_id}",
+                rule_name=policy_name,
+                expression=f"policy '{policy_name}' violation_reason: {reason}",
+                inspected_inputs={
+                    "action_type": action_type,
+                    "cost_estimate": cost_estimate,
+                    "policy_id": policy_id,
+                },
+                scope_id=scope_id,
+                scope_name=scope.name or "" if scope else "",
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+                policy_evidence=evidence,
             )
 
     # ── 8. Reputation-based enforcement ──
@@ -871,11 +1202,28 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 reason, new_id(),
             )
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="reputation",
+                rule_id="hard:NEW_AGENT_HIGH_COST",
+                rule_name="New agent — cost > $1 escalates",
+                expression="agent.reputation_tier == 'new' AND cost_estimate > 1.0",
+                inspected_inputs={
+                    "reputation_tier": tier,
+                    "compliance_score": score,
+                    "cost_estimate": cost_estimate,
+                    "threshold": 1.0,
+                },
+                scope_id=scope_id,
+                scope_name=scope.name or "",
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+                policy_evidence=evidence,
             )
         if score < 70:
             result = "escalated"
@@ -884,20 +1232,56 @@ async def evaluate_action(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 reason, new_id(),
             )
+            evidence = _serialize_policy_evidence(
+                decision=result,
+                decision_reason=reason,
+                matched_by="reputation",
+                rule_id="hard:LOW_COMPLIANCE_SCORE",
+                rule_name="Compliance score < 70 escalates",
+                expression="agent.compliance_score < 70",
+                inspected_inputs={
+                    "reputation_tier": tier,
+                    "compliance_score": score,
+                    "threshold": 70,
+                },
+                scope_id=scope_id,
+                scope_name=scope.name or "",
+            )
             return await _finalize(
                 db, user_id, agent_id, agent_name, action_type, action_detail,
                 result, reason, scope_id, policy_id, cost_estimate, tokens,
                 model, source_platform, ip_address, start_time, escalation_id,
                 agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+                policy_evidence=evidence,
             )
 
     # auto_approve — action is authorized (passed scope rules + all policies)
     result, reason = "authorized", "Action approved by scope rule"
+    evidence = _serialize_policy_evidence(
+        decision=result,
+        decision_reason=reason,
+        matched_by="scope_rule",
+        rule_id=f"scope:{scope_id}:{matched_rule.get('action_type', '')}",
+        rule_name=f"Scope rule: {matched_rule.get('action_type', '')} → auto_approve",
+        expression=(
+            f"action_type matches {matched_rule.get('action_type', '')!r} "
+            f"=> permission=auto_approve, cost_estimate within all caps"
+        ),
+        inspected_inputs={
+            "action_type": action_type,
+            "matched_pattern": matched_rule.get("action_type", ""),
+            "permission": "auto_approve",
+            "cost_estimate": cost_estimate,
+        },
+        scope_id=scope_id,
+        scope_name=scope.name or "",
+    )
     return await _finalize(
         db, user_id, agent_id, agent_name, action_type, action_detail,
         result, reason, scope_id, policy_id, cost_estimate, tokens,
         model, source_platform, ip_address, start_time, escalation_id,
         agent=agent, scope_rules=rules, scope_cost_caps=cost_caps, run_id=run_id,
+        policy_evidence=evidence,
     )
 
 
@@ -1118,8 +1502,14 @@ async def _finalize(
     scope_rules: Optional[list] = None,
     scope_cost_caps: Optional[dict] = None,
     run_id: str = "",
+    policy_evidence: Optional[dict] = None,
 ) -> dict:
-    """Write the ledger entry, compute integrity hash, update reputation, commit, and return."""
+    """Write the ledger entry, compute integrity hash, update reputation, commit, and return.
+
+    ``policy_evidence`` (PLAN #1) carries the matched rule + inspected
+    inputs that drove ``result``. Required for new code paths; defaults
+    to None for legacy callers (they verify under payload_version=1).
+    """
     duration_ms = int((time.monotonic() - start_time) * 1000)
     entry_id = new_id()
 
@@ -1166,7 +1556,15 @@ async def _finalize(
 
     previous_hash = await next_previous_hash(db, user_id)
 
-    # Canonical payload for the per-user hash chain (see ledger_verify.py)
+    # PLAN #1.3: write at the current canonical-payload version. New rows
+    # always commit policy_evidence to the chain hash; pre-existing rows
+    # stay on whatever version they were written at (verifier branches
+    # per row, no retroactive rehashing).
+    from ledger_verify import CURRENT_PAYLOAD_VERSION
+    payload_version = CURRENT_PAYLOAD_VERSION
+
+    # Canonical payload for the per-user hash chain (see ledger_verify.py).
+    # ``policy_evidence`` is hashed at payload_version=2.
     entry_dict = {
         "id": entry_id,
         "user_id": user_id,
@@ -1177,8 +1575,9 @@ async def _finalize(
         "authorization_result": result,
         "created_at": created_at,
         "previous_hash": previous_hash,
+        "policy_evidence": policy_evidence,
     }
-    integrity_hash = compute_chain_hash(entry_dict)
+    integrity_hash = compute_chain_hash(entry_dict, payload_version=payload_version)
 
     ledger_entry = AccountabilityLedger(
         id=entry_id,
@@ -1202,6 +1601,8 @@ async def _finalize(
         source_platform=source_platform,
         ip_address=ip_address,
         scope_snapshot=scope_snapshot,
+        policy_evidence=policy_evidence,
+        payload_version=payload_version,
         created_at=created_at,
     )
     db.add(ledger_entry)
@@ -1260,4 +1661,8 @@ async def _finalize(
         "ledger_entry_id": entry_id,
         "escalation_id": escalation_id,
         "duration_ms": duration_ms,
+        # PLAN #1.5: surface evidence to the policy adapter so it can flow
+        # through PolicyDecision → ToolCallRecord.extra → AuditLog.details
+        # without a second DB read.
+        "policy_evidence": policy_evidence,
     }

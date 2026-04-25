@@ -259,6 +259,10 @@ async def check_action(
         "escalation_id": inner.get("escalation_id"),
         "duration_ms": duration_ms,
         "attestation": inner.get("attestation") or result.get("attestation"),
+        # PLAN #1.5: matched-rule evidence flows back to the SDK so
+        # forensics callers don't need a second DB hop. Pre-0006 chains
+        # may return None on legacy rows; always present for new calls.
+        "policy_evidence": inner.get("policy_evidence"),
     }
 
 
