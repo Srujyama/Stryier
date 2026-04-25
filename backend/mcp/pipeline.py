@@ -390,6 +390,65 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     args = dict(args or {})
     started = time.monotonic()
 
+    # ── 0. Rate-limit gate (PLAN #2) ──
+    # Per-tenant rate limit on the pipeline itself — webhook (L2) already
+    # has one, but L1 (MCP) and L3 (SDK) callers were unbounded. Without
+    # this gate, an agent that loses its mind and spams tools/call only
+    # hits the wall at the budget layer, after spending CPU on validation
+    # and policy and growing the ledger with each attempt.
+    #
+    # Governance meta-tools (stryda.check_action / stryda.record_outcome)
+    # are exempt: rate-limiting THEM would mean compliance flows lock out
+    # under load, which is the opposite of what a rate limit is for. The
+    # action *they* govern is still rate-limited at its own pipeline call.
+    if tool.category != "governance":
+        from rate_limit import check_tenant_rate
+        rl = check_tenant_rate(client_id=ctx.client_id, user_id=ctx.user.id)
+        if not rl.allowed:
+            latency_ms = int((time.monotonic() - started) * 1000)
+            rl_evidence = {
+                "schema_version": 1,
+                "matched": True,
+                "matched_by": "rate_limit",
+                "rule_id": f"rate_limit:{rl.scope}",
+                "rule_name": f"Pipeline rate limit — {rl.scope}",
+                "expression": (
+                    f"requests in window > limit ({rl.limit}); "
+                    f"retry_after={rl.retry_after}s"
+                ),
+                "decision": "rate_limited",
+                "decision_reason": f"Rate limit exceeded for {rl.scope}",
+                "inspected_inputs": {
+                    "scope": rl.scope,
+                    "limit": rl.limit,
+                    "retry_after_seconds": rl.retry_after,
+                    "client_id": ctx.client_id,
+                },
+                "scope_id": None,
+                "scope_name": "",
+            }
+            await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
+                user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
+                input={}, decision="rate_limited", outcome="error",
+                latency_ms=latency_ms,
+                error=f"Rate limit exceeded for {rl.scope}",
+                extra={
+                    "action_type": tool.action_type,
+                    "policy_evidence": rl_evidence,
+                    "rate_limit_scope": rl.scope,
+                    "rate_limit_limit": rl.limit,
+                    "retry_after_seconds": rl.retry_after,
+                },
+            ))
+            await ctx.db.commit()
+            return {
+                "ok": False,
+                "status": "rate_limited",
+                "reason": f"Rate limit exceeded for {rl.scope}.",
+                "tool": tool.name,
+                "retry_after_seconds": rl.retry_after,
+            }
+
     # ── 1. Validate input ──
     _validate_args(tool.input_schema, args)
 
