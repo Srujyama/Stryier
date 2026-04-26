@@ -94,17 +94,42 @@ if not _is_sqlite:
     from sqlalchemy import event as sa_event
     from datetime import datetime as _dt, timezone as _tz
 
-    def _strip_tz(value):
-        """asyncpg type codec encoder for the no-tz ``timestamp`` type."""
+    def _strip_tz_to_pg_text(value):
+        """asyncpg ``timestamp`` codec encoder.
+
+        We registered the codec with ``format="text"``, which means the
+        encoder must return a STRING in Postgres TIMESTAMP text format
+        (``YYYY-MM-DD HH:MM:SS.ffffff``). Returning a datetime object
+        causes ``TypeError: expected str, got datetime`` from
+        asyncpg's text_encode.
+
+        Strip tz if present (matches the no-tz column type), then
+        ISO-format. Postgres parses this format natively for both
+        ``TIMESTAMP`` and ``TIMESTAMP WITHOUT TIME ZONE``.
+        """
         if value is None:
             return None
-        if isinstance(value, _dt) and value.tzinfo is not None:
-            return value.astimezone(_tz.utc).replace(tzinfo=None)
+        if isinstance(value, _dt):
+            if value.tzinfo is not None:
+                value = value.astimezone(_tz.utc).replace(tzinfo=None)
+            return value.isoformat(sep=" ", timespec="microseconds")
+        # Already a string (e.g. someone bound an ISO string directly) — let
+        # Postgres parse it.
         return value
 
-    def _identity(value):
-        """asyncpg already decodes timestamp values as naive datetime."""
-        return value
+    def _decode_pg_text_to_dt(value):
+        """Decode the Postgres text-format timestamp back to a naive datetime.
+
+        We registered ``format="text"`` so the decoder receives the raw
+        string from Postgres rather than asyncpg's binary->datetime path.
+        Parse with ``datetime.fromisoformat``; works for the formats
+        Postgres emits (``YYYY-MM-DD HH:MM:SS[.ffffff]``).
+        """
+        if value is None:
+            return None
+        if isinstance(value, _dt):
+            return value
+        return _dt.fromisoformat(value)
 
     @sa_event.listens_for(engine.sync_engine, "connect")
     def _register_pg_tz_codec(dbapi_conn, connection_record):  # noqa: ARG001
@@ -127,8 +152,8 @@ if not _is_sqlite:
                     lambda c: c.set_type_codec(
                         "timestamp",
                         schema="pg_catalog",
-                        encoder=_strip_tz,
-                        decoder=_identity,
+                        encoder=_strip_tz_to_pg_text,
+                        decoder=_decode_pg_text_to_dt,
                         format="text",
                     )
                 )
