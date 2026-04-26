@@ -7,8 +7,11 @@
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
 
-const APP_URL = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/$/, '');
-const target  = APP_URL ? `${APP_URL}/signup` : '/signup';
+// See login.astro for the full rationale on this resolution order.
+const explicit = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/$/, '');
+const isDev    = import.meta.env.DEV === true;
+const APP_URL  = explicit || (isDev ? 'http://localhost:5173' : '');
+const target   = APP_URL ? `${APP_URL}/signup` : '/signup';
 const willRedirect = !!APP_URL;
 ---
 
