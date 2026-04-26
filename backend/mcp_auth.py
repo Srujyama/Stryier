@@ -145,7 +145,17 @@ def _schedule_last_used_bump(token_id: str, when: datetime) -> None:
 
     Uses its own async session so we don't tangle with the caller's
     transaction, and swallows any DB error — this is pure telemetry.
-    If a race drops one bump, the next request stamps it again."""
+    If a race drops one bump, the next request stamps it again.
+
+    The double try/except is deliberate: the inner one catches
+    SQLAlchemy / aiosqlite errors from the body (e.g. row gone, txn
+    aborted), and the outer one catches errors raised by the context
+    manager's ``__aexit__`` itself — which happens under pytest when
+    the engine is disposed before this fire-and-forget task gets a
+    turn (manifests as ``OperationalError: no active connection``
+    during test teardown, which then surfaces as a teardown ERROR
+    cascading through subsequent tests in the same file).
+    """
     import asyncio
 
     async def _bump() -> None:
@@ -154,14 +164,17 @@ def _schedule_last_used_bump(token_id: str, when: datetime) -> None:
         from sqlalchemy import update
 
         try:
-            async with async_session() as s:
-                await s.execute(
-                    update(MCPClientToken)
-                    .where(MCPClientToken.id == token_id)
-                    .values(last_used_at=when)
-                )
-                await s.commit()
-        except Exception:  # noqa: BLE001 — telemetry, not security
+            try:
+                async with async_session() as s:
+                    await s.execute(
+                        update(MCPClientToken)
+                        .where(MCPClientToken.id == token_id)
+                        .values(last_used_at=when)
+                    )
+                    await s.commit()
+            except Exception:  # noqa: BLE001 — telemetry, not security
+                pass
+        except Exception:  # noqa: BLE001 — context-manager exit raised
             pass
 
     try:
