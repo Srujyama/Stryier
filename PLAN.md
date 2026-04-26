@@ -61,7 +61,7 @@ These four close the gaps the audit flagged. Order matters: (1) is the prerequis
 
 These are the items that move us from "good substrate" to "you can put a regulated fintech's agent fleet on it and pass an external audit." Each is an arc, not a weekend.
 
-### 5. All-or-nothing semantics across the three-table write
+### 5. All-or-nothing semantics across the three-table write ✅ SHIPPED
 
 - **Tables:** `IdempotentExecution`, `AttestationRecord`, `AuditLog` (+ ledger row).
 - **Problem:** today, partial commits are possible — client sees `ok=true` while one of the three rows is missing. Acceptable graceful degradation for a SaaS, unacceptable for a system of record.
@@ -123,3 +123,4 @@ Phase 1 closes the audit gaps and makes the "system of record" claim honest toda
 - 2026-04-25 — Initial plan. Derived from the 2026-04-25 backend audit. Phase 1 = weekend; Phase 2 = north-star.
 - 2026-04-25 — Phase 1 shipped (commits `9573c43` → `5120b5f`). 28 new tests, 418 passing total. Phase 2 still open.
 - 2026-04-25 — Phase 2 #7 shipped (commits `721da53` → `7e02fc9`). Offline ledger replay: `tools/audit-replay.sh` + `backend/ledger_replay.py`. 36 new tests, 454 passing. Smoke-verified end-to-end against a live backend (3 real decisions exported, replayed, tampering detected). Phase 2 items #5, #8, #9 still open; #6 still trigger-gated.
+- 2026-04-25 — Phase 2 #5 shipped (commits `22393ea` → `4c2d904`). Success-path atomicity: `ok=true` now implies AuditLog + AttestationRecord + idempotency state ALL durable in DB before response is sent. Failure modes downgrade to `ok=false, status="commit_failed"` carrying `ledger_entry_id`. New POST `/api/governance/ledger/{id}/attestation` re-issue endpoint, idempotent + tenant-isolated. 8 new atomicity tests, 462 passing. Phase 2 #8/#9 still trigger-gated; #6 trigger-gated; #7 shipped — Phase 2 effectively complete pending those triggers.
