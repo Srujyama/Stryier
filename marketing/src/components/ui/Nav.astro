@@ -1,8 +1,8 @@
 ---
 /**
- * Nav — minimal sticky nav. Black, hairline border, four links + a single
- * "Request access" CTA. The wordmark is the home link; everything else is
- * a Palantir-shape compact link.
+ * Nav — minimal sticky nav. Black, hairline border, four links + a quiet
+ * "Sign in" + a primary "Sign up" CTA. The wordmark is the home link;
+ * everything else is a Palantir-shape compact link.
  */
 import Logo from './Logo.astro';
 
@@ -39,15 +39,14 @@ const path = Astro.url.pathname;
 
     <div class="nav-cta">
       <!--
-        Two CTAs in the nav-right slot: a quiet "Sign in" text link
-        for existing users (routes to the SPA's /login page; the
-        Astro fallback at /login.astro handles the case where the
-        SPA isn't yet served on the same origin), and the primary
-        "Request access" button for new prospects who should land
-        on the marketing /onboarding form first.
+        "Sign in" for existing users; "Sign up" as the primary CTA for
+        new prospects. Both route to the SPA's auth pages (/login and
+        /signup). In production main.py routes them straight to React
+        via _REACT_ONLY_PREFIXES; in dev the marketing-side bridge
+        pages at /login.astro and /signup.astro redirect to the SPA.
       -->
       <a href="/login" class="nav-signin">Sign in</a>
-      <a href="/request-access" class="btn nav-cta-btn">Request access</a>
+      <a href="/signup" class="btn nav-cta-btn">Sign up</a>
     </div>
 
     <button class="nav-burger" aria-label="Open menu" aria-expanded="false" data-nav-burger>
@@ -61,7 +60,7 @@ const path = Astro.url.pathname;
         <a href={l.href} class="nav-mobile-link">{l.label}</a>
       ))}
       <a href="/login" class="nav-mobile-link">Sign in</a>
-      <a href="/request-access" class="btn nav-mobile-cta">Request access</a>
+      <a href="/signup" class="btn nav-mobile-cta">Sign up</a>
     </div>
   </div>
 </nav>

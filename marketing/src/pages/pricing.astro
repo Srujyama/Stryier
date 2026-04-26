@@ -1,59 +1,50 @@
 ---
 /**
- * /pricing — three plans plus Enterprise. Spare and confident.
+ * /pricing — three plans. Spare and confident, fits on one screen.
  *
- *  A. PageHero
- *  B. Plans grid (4 cols: Starter / Governance / Compliance / Enterprise)
- *  C. Enterprise strip
- *  D. Compare table
- *  E. Metering footnote (above FAQ)
- *  F. FAQ (native <details>)
- *  G. Closing CTA — homepage-shape close
+ *   A. PageHero (compact)        — short hero so the plans grid is in view above the fold
+ *   B. Plans grid                — Starter / Governance / Compliance
+ *   C. Compare table             — every line, in one place
+ *   D. Metering note + FAQ
+ *   E. Closing CTA
+ *
+ * Removed (this pass): Enterprise tier (no fourth card, no strip).
+ * Buyer-side ask was "go straight to signs" — every CTA on this page
+ * routes to /signup.
  */
 import Base from '../layouts/Base.astro';
-import PageHero from '../components/ui/PageHero.astro';
 import {
   meta,
   hero,
   plans,
-  enterprise,
   compareRows,
   faq,
   cta,
   meteringNote,
 } from '../content/pricing';
 
-// PageHero accepts { eyebrow, headline, sub, primaryCta, secondaryCta }.
-// pricing.ts exposes { tag, headline, headlineAccent, sub } — map to the
-// new shape and synthesise CTAs from the closing block (the hero itself
-// has no CTAs in copy, so reuse the canonical primary/secondary pair).
 const heroEyebrow = hero.tag;
 const heroHeadline = `${hero.headline} ${hero.headlineAccent}`;
-const heroPrimary = { label: cta.primaryLabel, href: cta.primaryHref };
-const heroSecondary = { label: cta.secondaryLabel, href: cta.secondaryHref };
-
-// Enterprise renders as the 4th plan card alongside the three priced plans.
-const enterpriseCard = {
-  name: enterprise.name,
-  price: enterprise.price,
-  desc: enterprise.desc,
-  bullets: enterprise.bullets,
-  cta: enterprise.cta,
-  ctaHref: enterprise.ctaHref,
-};
 ---
 
 <Base title={meta.title} description={meta.description} canonical="/pricing">
-  <PageHero
-    eyebrow={heroEyebrow}
-    headline={heroHeadline}
-    sub={hero.sub}
-    primaryCta={heroPrimary}
-    secondaryCta={heroSecondary}
-  />
+  {/* A. Compact page hero — inline so we can tune padding tighter than
+       the shared PageHero allows. The shared one is sized for /platform
+       and /security where the page below isn't a grid. */}
+  <section class="sec-sm pricing-hero surface-dark" aria-labelledby="pricing-h">
+    <div class="container container-wide pricing-hero-inner">
+      <span class="eyebrow">{heroEyebrow}</span>
+      <h1 id="pricing-h" class="h-display-3 pricing-hero-headline" data-reveal>
+        {heroHeadline}
+      </h1>
+      <p class="lede pricing-hero-sub" data-reveal style="transition-delay:0.1s">
+        {hero.sub}
+      </p>
+    </div>
+  </section>
 
-  {/* B. Plans grid ----------------------------------------------------- */}
-  <section class="sec surface-dark plans" aria-labelledby="plans-h">
+  {/* B. Plans grid — three cards, fit-to-screen. */}
+  <section class="sec-sm surface-dark plans" aria-labelledby="plans-h">
     <div class="container container-wide">
       <h2 id="plans-h" class="sr-only">Plans</h2>
 
@@ -62,7 +53,7 @@ const enterpriseCard = {
           <li class={`plan ${p.highlight ? 'plan-featured' : ''}`}>
             {p.highlight && <span class="plan-tag">Most popular</span>}
             <header class="plan-head">
-              <h3 class="plan-name h-display-5">{p.name}</h3>
+              <h3 class="plan-name">{p.name}</h3>
               <div class="plan-price">
                 <span class="plan-price-amount">${p.annualPrice}</span>
                 <span class="plan-price-unit">/mo</span>
@@ -81,57 +72,20 @@ const enterpriseCard = {
 
             <footer class="plan-foot">
               <span class="plan-best">{p.bestFor}</span>
-              <a href="/request-access" class={`btn ${p.highlight ? '' : 'btn-ghost'} plan-cta`}>
+              <a href="/signup" class={`btn ${p.highlight ? '' : 'btn-ghost'} plan-cta`}>
                 {p.cta}
               </a>
               {p.ctaNote && <span class="plan-cta-note">{p.ctaNote}</span>}
             </footer>
           </li>
         ))}
-
-        <li class="plan plan-enterprise">
-          <header class="plan-head">
-            <h3 class="plan-name h-display-5">{enterpriseCard.name}</h3>
-            <div class="plan-price">
-              <span class="plan-price-amount plan-price-amount-text">{enterpriseCard.price}</span>
-            </div>
-            <p class="plan-price-note">Custom volume, custom terms.</p>
-            <p class="plan-desc">{enterpriseCard.desc}</p>
-          </header>
-
-          <ul class="plan-features">
-            {enterpriseCard.bullets.map((b) => (
-              <li class="plan-feature">{b}</li>
-            ))}
-          </ul>
-
-          <footer class="plan-foot">
-            <span class="plan-best">For organizations with procurement.</span>
-            <a href={enterpriseCard.ctaHref} class="btn btn-ghost plan-cta">
-              {enterpriseCard.cta}
-            </a>
-          </footer>
-        </li>
       </ul>
+
+      <p class="metering-strip" data-reveal>{meteringNote}</p>
     </div>
   </section>
 
-  {/* C. Enterprise strip ---------------------------------------------- */}
-  <section class="sec sec-sm surface-paper ent-strip" aria-labelledby="ent-h">
-    <div class="container container-wide ent-strip-inner" data-reveal>
-      <div class="ent-strip-text">
-        <span class="eyebrow">{enterpriseCard.name.toUpperCase()}</span>
-        <h2 id="ent-h" class="h-display-4 ent-strip-headline">
-          {enterpriseCard.desc}
-        </h2>
-      </div>
-      <a href={enterpriseCard.ctaHref} class="btn ent-strip-cta">
-        {enterpriseCard.cta}
-      </a>
-    </div>
-  </section>
-
-  {/* D. Compare table ------------------------------------------------- */}
+  {/* C. Compare table */}
   <section class="sec surface-dark compare" aria-labelledby="compare-h">
     <div class="container container-wide">
       <header class="compare-head" data-reveal>
@@ -164,11 +118,9 @@ const enterpriseCard = {
     </div>
   </section>
 
-  {/* E + F. Metering footnote and FAQ -------------------------------- */}
+  {/* D. FAQ */}
   <section class="sec surface-paper faq" aria-labelledby="faq-h">
     <div class="container container-narrow">
-      <p class="metering-note" data-reveal>{meteringNote}</p>
-
       <header class="faq-head" data-reveal>
         <span class="eyebrow">FAQ</span>
         <h2 id="faq-h" class="h-display-3">Questions buyers actually ask.</h2>
@@ -190,7 +142,7 @@ const enterpriseCard = {
     </div>
   </section>
 
-  {/* G. Closing CTA -------------------------------------------------- */}
+  {/* E. Closing CTA */}
   <section class="sec sec-lg surface-dark close" aria-labelledby="close-h">
     <div class="container container-narrow close-inner">
       <h2 id="close-h" class="h-display-2 close-line" data-reveal>{cta.headline}</h2>
@@ -203,7 +155,31 @@ const enterpriseCard = {
 </Base>
 
 <style>
+  /* ── A. Compact page hero ──────────────────────────────────────────
+     Tighter than the shared PageHero — the plans grid below it is
+     the page's hero, not the headline. Padding sized so on a 1080p
+     display the headline + sub fit in the top ~25vh and the plans
+     grid starts at the fold or just below it. */
+
+  .pricing-hero {
+    position: relative;
+    background: var(--c-bg);
+    color: var(--c-fg);
+    padding: clamp(88px, 11vw, 132px) 0 clamp(24px, 3vw, 36px);
+    border-bottom: 1px solid var(--c-line);
+  }
+  .pricing-hero-inner {
+    max-width: 880px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+  }
+  .pricing-hero-headline { margin: 0; max-width: 14ch; }
+  .pricing-hero-sub      { margin: 0; max-width: 56ch; }
+
   /* ── B. Plans grid ─────────────────────────────────────────────── */
+
+  .plans { padding-top: var(--s-8); padding-bottom: var(--s-9); }
 
   .plans-grid {
     list-style: none;
@@ -211,13 +187,14 @@ const enterpriseCard = {
     padding: 0;
     display: grid;
     grid-template-columns: 1fr;
-    gap: var(--s-6);
+    gap: var(--s-5);
   }
-  @media (min-width: 600px) {
-    .plans-grid { grid-template-columns: 1fr 1fr; gap: var(--s-6); }
-  }
+  /* Three-up at desktop. Skip the awkward 2-up tablet step (3 plans
+     would leave Compliance alone in row 2 stretched to 100% width).
+     Stay vertically stacked until there's room for all three side by
+     side. */
   @media (min-width: 960px) {
-    .plans-grid { grid-template-columns: repeat(4, 1fr); gap: var(--s-5); }
+    .plans-grid { grid-template-columns: repeat(3, 1fr); gap: var(--s-5); }
   }
 
   .plan {
@@ -227,7 +204,7 @@ const enterpriseCard = {
     background: var(--c-bg-2);
     border: 1px solid var(--c-line);
     border-radius: var(--r-3);
-    padding: var(--s-7);
+    padding: var(--s-6);
     transition:
       border-color var(--m-base) var(--m-ease),
       transform var(--m-base) var(--m-ease),
@@ -252,23 +229,19 @@ const enterpriseCard = {
   }
   .plan-featured:hover {
     border-color: var(--c-accent);
-    box-shadow:
-      inset 0 1px 0 rgba(242,239,231,0.08),
-      0 0 0 1px var(--c-accent),
-      0 24px 56px -14px var(--c-accent-glow);
   }
 
   .plan-tag {
     position: absolute;
     top: -10px;
-    left: var(--s-7);
+    left: var(--s-6);
     font-family: var(--t-mono);
-    font-size: 10.5px;
+    font-size: 10px;
     text-transform: uppercase;
     letter-spacing: var(--t-track-wide);
     background: var(--c-accent);
     color: var(--c-accent-fg);
-    padding: 4px 10px;
+    padding: 3px 8px;
     border-radius: var(--r-pill);
     font-weight: 600;
   }
@@ -276,70 +249,74 @@ const enterpriseCard = {
   .plan-head {
     display: flex;
     flex-direction: column;
-    gap: var(--s-3);
-    padding-bottom: var(--s-6);
+    gap: var(--s-2);
+    padding-bottom: var(--s-5);
     border-bottom: 1px solid var(--c-line);
-    margin-bottom: var(--s-6);
+    margin-bottom: var(--s-5);
   }
-  .plan-name { margin: 0; }
+  .plan-name {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.15;
+    color: var(--c-fg);
+    margin: 0;
+  }
   .plan-price {
     display: flex;
     align-items: baseline;
     gap: var(--s-2);
-    margin-top: var(--s-2);
+    margin-top: var(--s-1);
   }
   .plan-price-amount {
     font-family: var(--t-serif);
-    font-size: clamp(40px, 4vw, 56px);
+    font-size: clamp(36px, 3.6vw, 44px);
     line-height: 1;
     color: var(--c-fg);
     letter-spacing: var(--t-track-tight);
   }
-  .plan-price-amount-text {
-    font-size: clamp(28px, 2.6vw, 36px);
-  }
   .plan-price-unit {
     font-family: var(--t-sans);
-    font-size: 14px;
+    font-size: 13px;
     color: var(--c-fg-2);
   }
   .plan-price-note {
     font-family: var(--t-mono);
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--c-fg-2);
     letter-spacing: 0.02em;
     margin: 0;
   }
   .plan-desc {
-    font-size: var(--t-body);
+    font-size: 13.5px;
     color: var(--c-fg-1);
-    line-height: 1.55;
+    line-height: 1.5;
     margin: var(--s-2) 0 0;
   }
 
   .plan-features {
     list-style: none;
-    margin: 0 0 var(--s-7);
+    margin: 0 0 var(--s-6);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--s-3);
+    gap: var(--s-2);
     flex: 1 1 auto;
   }
   .plan-feature {
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: 13px;
+    line-height: 1.45;
     color: var(--c-fg-1);
-    padding-left: 18px;
+    padding-left: 16px;
     position: relative;
   }
   .plan-feature::before {
     content: "";
     position: absolute;
     left: 0;
-    top: 9px;
-    width: 6px;
-    height: 6px;
+    top: 8px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--c-fg-2);
   }
@@ -348,62 +325,45 @@ const enterpriseCard = {
   .plan-foot {
     display: flex;
     flex-direction: column;
-    gap: var(--s-3);
+    gap: var(--s-2);
     margin-top: auto;
   }
   .plan-best {
     font-family: var(--t-mono);
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--c-fg-2);
     letter-spacing: 0.02em;
     text-transform: none;
     background: var(--c-bg-1);
     border: 1px solid var(--c-line);
     border-radius: var(--r-pill);
-    padding: 4px 10px;
+    padding: 3px 9px;
     align-self: flex-start;
   }
   .plan-cta {
     width: 100%;
     justify-content: center;
+    padding: 10px 16px;
+    font-size: 13px;
   }
   .plan-cta-note {
     font-family: var(--t-mono);
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--c-fg-2);
     text-align: center;
   }
 
-  /* ── C. Enterprise strip ──────────────────────────────────────── */
-
-  .ent-strip-inner {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--s-6);
-  }
-  .ent-strip-text {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-    max-width: 64ch;
-  }
-  .ent-strip-headline {
-    margin: 0;
-  }
-  .ent-strip-cta {
-    flex-shrink: 0;
-  }
-  @media (min-width: 720px) {
-    .ent-strip-inner {
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--s-9);
-    }
+  /* Metering note sits directly under the grid as a single quiet line. */
+  .metering-strip {
+    margin: var(--s-7) 0 0;
+    text-align: center;
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.02em;
   }
 
-  /* ── D. Compare table ─────────────────────────────────────────── */
+  /* ── C. Compare table ─────────────────────────────────────────── */
 
   .compare-head {
     max-width: 680px;
@@ -455,9 +415,7 @@ const enterpriseCard = {
   .compare-table tbody tr:last-child td {
     border-bottom: 0;
   }
-  .compare-table .col-feature {
-    width: 32%;
-  }
+  .compare-table .col-feature { width: 32%; }
   .compare-table .col-featured {
     background: var(--c-accent-soft);
     color: var(--c-fg);
@@ -472,20 +430,7 @@ const enterpriseCard = {
     background: var(--c-accent-soft);
   }
 
-  /* ── E + F. Metering note + FAQ ───────────────────────────────── */
-
-  .metering-note {
-    font-family: var(--t-mono);
-    font-size: 12px;
-    color: var(--c-ink-2);
-    text-align: center;
-    margin: 0 0 var(--s-10);
-    padding: var(--s-4) var(--s-6);
-    border: 1px solid var(--c-line-ink);
-    border-radius: var(--r-pill);
-    width: 100%;
-    box-sizing: border-box;
-  }
+  /* ── D. FAQ ────────────────────────────────────────────────────── */
 
   .faq-head {
     margin: 0 0 var(--s-9);
@@ -504,9 +449,7 @@ const enterpriseCard = {
     gap: 0;
     border-top: 1px solid var(--c-line-ink);
   }
-  .faq-item {
-    border-bottom: 1px solid var(--c-line-ink);
-  }
+  .faq-item { border-bottom: 1px solid var(--c-line-ink); }
 
   .faq-details { width: 100%; }
   .faq-summary {
@@ -546,22 +489,10 @@ const enterpriseCard = {
     background: var(--c-ink-1);
     border-radius: 1px;
   }
-  .faq-icon::before {
-    top: 6px;
-    left: 0;
-    width: 14px;
-    height: 1.5px;
-  }
-  .faq-icon::after {
-    top: 0;
-    left: 6px;
-    width: 1.5px;
-    height: 14px;
-    transition: transform var(--m-base) var(--m-ease);
-  }
-  .faq-details[open] .faq-icon::after {
-    transform: scaleY(0);
-  }
+  .faq-icon::before { top: 6px; left: 0; width: 14px; height: 1.5px; }
+  .faq-icon::after  { top: 0; left: 6px; width: 1.5px; height: 14px;
+                      transition: transform var(--m-base) var(--m-ease); }
+  .faq-details[open] .faq-icon::after { transform: scaleY(0); }
 
   .faq-a {
     font-size: var(--t-body);
@@ -572,23 +503,16 @@ const enterpriseCard = {
     max-width: 64ch;
   }
 
-  /* ── G. Closing CTA ───────────────────────────────────────────── */
+  /* ── E. Closing CTA ───────────────────────────────────────────── */
 
-  .close {
-    text-align: center;
-    border-top: 1px solid var(--c-line);
-  }
+  .close { text-align: center; border-top: 1px solid var(--c-line); }
   .close-inner {
     display: flex;
     flex-direction: column;
     gap: var(--s-7);
     align-items: center;
   }
-  .close-line {
-    font-style: italic;
-    max-width: 26ch;
-    margin: 0;
-  }
+  .close-line { font-style: italic; max-width: 26ch; margin: 0; }
   .close-cta {
     display: flex;
     align-items: center;
