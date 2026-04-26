@@ -111,20 +111,26 @@ import HeroStage from './HeroStage.astro';
 
   .hero-title {
     font-family: var(--t-serif);
-    /* Cap the headline so the longest line ("The accountability") never
-       crashes into the canvas at the breakpoint where the layout is
-       still two-column. The floor is sized to keep "accountability"
-       on one line on a 320px iPhone SE viewport. */
-    font-size: clamp(40px, 7vw, 88px);
+    /*
+      The longest headline word is "accountability" (14 chars). At the
+      desktop two-column breakpoint the headline column is roughly
+      (container - gap) / 2 ≈ 580–620px. Empirically a serif "y" tail
+      at 88px clips the column edge at exactly that width, hence the
+      report from screenshot review. Cap the upper bound at 76px so the
+      word always sits cleanly inside its column at every breakpoint
+      from 1024 → 1920+, and let the floor stay at 40px for 320px
+      iPhone SE.
+    */
+    font-size: clamp(40px, 6.2vw, 76px);
     font-weight: 400;
-    line-height: 0.98;
+    line-height: 1.02;
     letter-spacing: var(--t-track-tight);
     color: var(--c-fg);
     margin: 0;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    padding: 0.06em 0;
+    overflow: visible;     /* allow descenders to render fully */
+    padding: 0.08em 0;
   }
   .hero-line {
     display: block;
