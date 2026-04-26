@@ -72,10 +72,12 @@ const docsActive = path === '/docs' || path.startsWith('/docs/');
         </div>
       </li>
 
-      <!-- Docs (last, accented) ─────────────────────────────────── -->
+      <!-- Docs (last, accented) ───────────────────────────────────
+           Point directly at the docs subdomain so we skip the
+           backend 301 from /docs → docs.stryda.ai/. -->
       <li>
         <a
-          href="/docs"
+          href="https://docs.stryda.ai/"
           class:list={['nav-link', 'nav-link-docs', { 'nav-link-active': docsActive }]}
           aria-current={docsActive ? 'page' : undefined}
         >
@@ -102,7 +104,7 @@ const docsActive = path === '/docs' || path.startsWith('/docs/');
       {productLinks.map((l) => (
         <a href={l.href} class="nav-mobile-link nav-mobile-sub">{l.label}</a>
       ))}
-      <a href="/docs" class="nav-mobile-link nav-mobile-docs">
+      <a href="https://docs.stryda.ai/" class="nav-mobile-link nav-mobile-docs">
         <span class="nav-dot" aria-hidden="true"></span>
         Docs
       </a>

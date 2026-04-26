@@ -1,0 +1,110 @@
+---
+/**
+ * Docs changelog — same content as the marketing changelog but in
+ * the docs chrome (sidebar, sticky topbar). SWE audience tends to
+ * stay inside the docs once they're there.
+ *
+ * Reads from the same content module so we don't fork the source.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { entries, type Tag } from '../../content/changelog';
+
+const TAG_LABEL: Record<Tag, string> = {
+  launch: 'Launch',
+  feature: 'Feature',
+  fix: 'Fix',
+  security: 'Security',
+  docs: 'Docs',
+};
+
+function fmtDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${months[m - 1]} ${d}, ${y}`;
+}
+---
+
+<DocsLayout
+  title="Changelog — Stryda Docs"
+  description="What shipped, when. Newest first. Append-only."
+  current="/changelog"
+  prev={{ href: '/verify', label: 'Verify receipts' }}
+>
+  <h1>Changelog</h1>
+  <p class="lede">
+    What shipped, when. Newest first.
+  </p>
+
+  <ol class="dx-cl-list">
+    {entries.map((entry) => (
+      <li class="dx-cl-entry">
+        <header class="dx-cl-head">
+          <time class="dx-cl-date" datetime={entry.date}>{fmtDate(entry.date)}</time>
+          <span class="dx-cl-tag">{TAG_LABEL[entry.tag]}</span>
+        </header>
+        <h2 class="dx-cl-t" id={entry.date}>{entry.title}</h2>
+        <div class="dx-cl-body">
+          {entry.body.map((para) => (
+            <p>{para}</p>
+          ))}
+        </div>
+      </li>
+    ))}
+  </ol>
+</DocsLayout>
+
+<style>
+  .dx-cl-list {
+    list-style: none;
+    margin: 24px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+    max-width: 70ch;
+  }
+  .dx-cl-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dx-cl-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .dx-cl-date {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+  }
+  .dx-cl-tag {
+    font-family: var(--t-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-accent);
+    background: var(--c-accent-soft);
+    border: 1px solid var(--c-accent-line);
+    border-radius: var(--r-pill);
+    padding: 2px 8px;
+    font-weight: 500;
+  }
+  .dx-cl-t {
+    font-family: var(--t-sans) !important;
+    font-size: 20px !important;
+    font-weight: 600 !important;
+    color: var(--c-fg);
+    margin: 4px 0 0 !important;
+    padding-top: 0 !important;
+    line-height: 1.3 !important;
+  }
+  .dx-cl-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+  }
+</style>

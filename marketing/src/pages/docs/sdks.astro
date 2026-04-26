@@ -1,0 +1,151 @@
+---
+/**
+ * SDKs — install + minimal example for each language and adapter.
+ *
+ * Code blocks hoisted into frontmatter. Astro's JSX parser eats `{`
+ * if you leave them in the body.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const pyInstall = `pip install stryda-sdk`;
+const pyExample = `from stryda import StrydaClient
+
+stryda = StrydaClient()  # reads STRYDA_API_KEY
+
+decision = stryda.check_action(
+    action="email.send",
+    args={"to": "user@example.com", "subject": "Welcome"},
+)
+
+if decision.allow:
+    send_email(...)
+    stryda.record_outcome(decision.id, success=True)`;
+
+const tsInstall = `npm install @stryda/sdk`;
+const tsExample = `import { StrydaClient } from "@stryda/sdk";
+
+const stryda = new StrydaClient({
+  apiKey: process.env.STRYDA_API_KEY!,
+});
+
+const decision = await stryda.checkAction({
+  action: "email.send",
+  args: { to: "user@example.com", subject: "Welcome" },
+});
+
+if (decision.allow) {
+  await sendEmail();
+  await stryda.recordOutcome(decision.id, { success: true });
+}`;
+
+const lcInstall = `pip install stryda-langchain`;
+const lcExample = `from langchain.tools import Tool
+from stryda_langchain import govern
+
+raw_refund = Tool.from_function(
+    func=stripe_refund,
+    name="refunds.create",
+    description="Refund a Stripe charge.",
+)
+
+governed_refund = govern(raw_refund)
+
+agent = create_agent(tools=[governed_refund])`;
+
+const lgInstall = `pip install stryda-langgraph`;
+const lgExample = `from langgraph.graph import StateGraph
+from stryda_langgraph import StrydaPolicyNode
+
+graph = StateGraph(AgentState)
+graph.add_node("model", model_node)
+graph.add_node("policy", StrydaPolicyNode())
+graph.add_node("tools", tool_node)
+
+graph.add_edge("model", "policy")
+graph.add_conditional_edges(
+    "policy",
+    lambda s: s["stryda_decision"],
+    {"allow": "tools", "deny": "model", "escalate": "human"},
+)`;
+---
+
+<DocsLayout
+  title="SDKs — Stryda Docs"
+  description="Python, TypeScript, LangChain, LangGraph. Thin clients in the languages people actually run agents in."
+  current="/sdks"
+  prev={{ href: '/api-reference', label: 'API reference' }}
+  next={{ href: '/verify', label: 'Verify receipts' }}
+>
+  <h1>SDKs</h1>
+  <p class="lede">
+    Thin clients in the languages people actually run agents in. Same
+    two calls. Same signed receipt. The verifier is the same too — and
+    it runs offline.
+  </p>
+
+  <h2 id="python">Python</h2>
+  <pre data-lang="bash"><code>{pyInstall}</code></pre>
+  <pre data-lang="Python"><code>{pyExample}</code></pre>
+
+  <p>
+    Sync and async clients. <code>StrydaClient</code> is sync;
+    <code>AsyncStrydaClient</code> is async. Both expose the same two
+    methods.
+  </p>
+
+  <h3>Configuration</h3>
+  <table>
+    <thead><tr><th>Env var</th><th>Default</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>STRYDA_API_KEY</code></td><td>required</td><td>Generate in Settings.</td></tr>
+      <tr><td><code>STRYDA_BASE_URL</code></td><td><code>https://api.stryda.ai</code></td><td>Override for self-hosted.</td></tr>
+      <tr><td><code>STRYDA_TIMEOUT</code></td><td><code>10</code></td><td>Seconds. Per-call.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="typescript">TypeScript</h2>
+  <pre data-lang="bash"><code>{tsInstall}</code></pre>
+  <pre data-lang="TypeScript"><code>{tsExample}</code></pre>
+
+  <p>
+    Works in Node, Bun, and Deno. The verifier is pure-JS — no native
+    modules, no WASM. Bundles to under 8KB gzipped.
+  </p>
+
+  <h2 id="langchain">LangChain</h2>
+  <p>
+    Wrap any tool you already pass to an agent. The wrapper handles
+    the check before and the record after — about three lines of
+    wiring per tool.
+  </p>
+  <pre data-lang="bash"><code>{lcInstall}</code></pre>
+  <pre data-lang="Python"><code>{lcExample}</code></pre>
+
+  <p>
+    On <code>deny</code>, the agent receives the policy reason as the
+    tool output and can re-plan. On <code>escalate</code>, the agent
+    sees a <code>StrydaEscalation</code> exception and can either wait
+    for the approval (sync) or surface it to the operator (async).
+  </p>
+
+  <h2 id="langgraph">LangGraph</h2>
+  <p>
+    A node you drop between the model and the tool executor. Allow
+    routes through; deny routes back to the model with the reason;
+    escalate halts the graph.
+  </p>
+  <pre data-lang="bash"><code>{lgInstall}</code></pre>
+  <pre data-lang="Python"><code>{lgExample}</code></pre>
+
+  <h2 id="other">Other languages</h2>
+  <p>
+    The HTTP API is small enough to call directly from any language.
+    See the <a href="/api-reference">API reference</a> for request and
+    response shapes.
+  </p>
+  <p>
+    Native clients for Go, Ruby, and Java are on the roadmap. If you
+    need one urgently, email <a href="mailto:support@stryda.ai">support@stryda.ai</a>
+    — we can usually accelerate based on customer pull.
+  </p>
+</DocsLayout>

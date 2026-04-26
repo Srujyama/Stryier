@@ -1,0 +1,116 @@
+---
+/**
+ * Concepts — vocabulary. The words used everywhere else in the docs.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+---
+
+<DocsLayout
+  title="Concepts — Stryda Docs"
+  description="The six words used everywhere else in Stryda: action, policy, scope, escalation, receipt, verifier."
+  current="/concepts"
+  prev={{ href: '/', label: 'Quickstart' }}
+  next={{ href: '/policies', label: 'Writing policies' }}
+>
+  <h1>Concepts</h1>
+  <p class="lede">
+    Six words used everywhere else in the docs. If you only read one
+    page on this site, read this one.
+  </p>
+
+  <h2 id="action">Action</h2>
+  <p>
+    One thing your agent wants to do — refund a charge, send an email,
+    write a row, call an external API. Each action is checked once and
+    recorded once.
+  </p>
+  <p>
+    An action has a <strong>name</strong> (a dotted string, like
+    <code>refunds.create</code> or <code>email.send</code>) and
+    <strong>arguments</strong>. The name is what your policies match
+    against. Pick names that are stable and obvious.
+  </p>
+
+  <h2 id="policy">Policy</h2>
+  <p>
+    A rule about what an agent is allowed to do, when, and within what
+    limit. Policies layer on top of each other; the strictest one wins.
+  </p>
+  <p>
+    A policy answers exactly one of three questions:
+  </p>
+  <ul>
+    <li><strong>Allow</strong> — let the action through, record it.</li>
+    <li><strong>Deny</strong> — block the action, record the refusal.</li>
+    <li><strong>Escalate</strong> — pause the action and ask a human.</li>
+  </ul>
+
+  <h2 id="scope">Scope</h2>
+  <p>
+    The set of action names an agent is allowed to <em>attempt</em> at
+    all. A scope is the floor; policies are the ceiling.
+  </p>
+  <p>
+    Most teams start with a permissive scope (<code>refunds.*</code>,
+    <code>email.send</code>) and lean on policies to control the limits.
+    Some teams flip it — locked scope, no policies — because the
+    action surface is small.
+  </p>
+
+  <h2 id="escalation">Escalation</h2>
+  <p>
+    A pause. The action does not run until a human approves it. The
+    agent gets the answer back through the same call it asked with.
+  </p>
+  <p>
+    Escalations are durable — the agent can crash, the network can
+    blip, and the approval still lands. Stryda holds the question;
+    the agent picks up where it left off.
+  </p>
+  <p>
+    Approvers see the full action context: what was asked, why the
+    policy escalated, the previous receipts in the chain.
+  </p>
+
+  <h2 id="receipt">Receipt</h2>
+  <p>
+    A short, signed record of one decision. Verifiable offline by
+    anyone who has the public key. Linked to the receipt before it.
+  </p>
+  <p>
+    Each receipt contains:
+  </p>
+  <ul>
+    <li>The action name and the arguments hashed for privacy.</li>
+    <li>The decision and the policy that produced it.</li>
+    <li>A signature.</li>
+    <li>The hash of the previous receipt in the chain.</li>
+  </ul>
+  <p>
+    The chain is what makes deletion detectable. If a receipt is
+    removed, the chain breaks at that link. The verifier flags it.
+  </p>
+
+  <h2 id="verifier">Verifier</h2>
+  <p>
+    A tiny program that reads a stack of receipts and confirms the
+    chain is intact. Runs in your CI; takes seconds.
+  </p>
+  <p>
+    The verifier is open-source and has no runtime dependency on
+    Stryda. Hand a stack of receipts to your auditor; they verify
+    them with our public key, on their laptop, no network.
+  </p>
+
+  <h2 id="how-they-fit">How they fit together</h2>
+  <p>
+    Your agent picks an <strong>action</strong>. The action is allowed
+    by your <strong>scope</strong> (or it gets denied at the door).
+    Your <strong>policies</strong> evaluate it — allow, deny, or
+    <strong>escalate</strong> for human approval. The decision is
+    written to a <strong>receipt</strong>, linked into the chain, and
+    returned to the agent. Later, anyone with the public key can run
+    the <strong>verifier</strong> against your receipts and confirm
+    none of them have been altered.
+  </p>
+</DocsLayout>
