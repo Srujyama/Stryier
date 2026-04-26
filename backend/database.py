@@ -63,6 +63,76 @@ if _is_sqlite:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
+# Postgres tz-naivety adapter:
+#
+# Every model column declared as ``Mapped[datetime] = mapped_column(DateTime, ...)``
+# (no ``timezone=True``) maps to ``TIMESTAMP WITHOUT TIME ZONE`` on Postgres.
+# Production code (159 sites at last audit) constructs datetimes via
+# ``datetime.now(timezone.utc)`` — tz-aware. asyncpg raises
+# ``can't subtract offset-naive and offset-aware datetimes`` when binding
+# a tz-aware value to a no-tz column. SQLite never cared (it stores
+# datetimes as ISO strings) so this only surfaced on the 2026-04-26
+# Postgres cutover.
+#
+# Two structurally-coherent fixes:
+#   (1) flip every column to ``DateTime(timezone=True)`` — invasive,
+#       requires a schema migration on every datetime column on the live
+#       RDS instance.
+#   (2) strip tz on the way out so Python keeps tz-aware semantics in
+#       business code while the wire format stays naive UTC. This is what
+#       the codebase already does for hash-chain canonicalisation in
+#       ``ledger_verify._iso``. Same pattern, just at the engine boundary.
+#
+# Going with (2): a single adapter, no schema change, matches the
+# existing ``_iso`` convention. If the team later decides to standardise
+# on TIMESTAMPTZ end-to-end, the adapter is one delete + a migration.
+if not _is_sqlite:
+    from sqlalchemy import event as sa_event
+    from datetime import datetime as _dt, timezone as _tz
+
+    @sa_event.listens_for(engine.sync_engine, "do_connect")
+    def _set_pg_tz(dialect, conn_rec, cargs, cparams):  # noqa: ARG001
+        # No-op hook — kept symmetrical to the SQLite branch above so a
+        # future per-connection setting (search_path, statement_timeout,
+        # etc.) has an obvious home.
+        pass
+
+    @sa_event.listens_for(engine.sync_engine, "before_cursor_execute")
+    def _strip_tz_from_params(  # noqa: ARG001
+        conn, cursor, statement, parameters, context, executemany,
+    ):
+        """Strip tzinfo from any tz-aware datetime in the bind parameters,
+        normalising to naive UTC. Matches the column type
+        (``TIMESTAMP WITHOUT TIME ZONE``) so asyncpg can encode the value
+        without raising ``can't subtract offset-naive and offset-aware``.
+
+        Safe in both directions:
+        - Tz-aware UTC (the production case) → naive UTC, byte-stable.
+        - Tz-aware non-UTC → converted to UTC then made naive, so we
+          never silently drop a non-UTC timezone offset.
+        - Naive (already correct) → passed through.
+        """
+        if parameters is None:
+            return statement, parameters
+
+        def _normalise(v):
+            if isinstance(v, _dt) and v.tzinfo is not None:
+                return v.astimezone(_tz.utc).replace(tzinfo=None)
+            return v
+
+        if executemany and isinstance(parameters, (list, tuple)):
+            parameters = [
+                {k: _normalise(v) for k, v in p.items()} if isinstance(p, dict)
+                else tuple(_normalise(v) for v in p)
+                for p in parameters
+            ]
+        elif isinstance(parameters, dict):
+            parameters = {k: _normalise(v) for k, v in parameters.items()}
+        elif isinstance(parameters, (list, tuple)):
+            parameters = type(parameters)(_normalise(v) for v in parameters)
+
+        return statement, parameters
+
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
