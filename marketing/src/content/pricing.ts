@@ -19,7 +19,7 @@
 export const meta = {
   title: 'Pricing — Stryda',
   description:
-    'Three plans, plus Enterprise. Metered on tool calls per month. Annual pricing shown.',
+    'Three plans. Metered on tool calls per month. Annual pricing shown.',
 } as const;
 
 export const hero = {
@@ -52,18 +52,19 @@ export const plans: Plan[] = [
     desc:
       'For the first agents you put in front of real users.',
     bestFor: 'Best for solo builders and small teams.',
-    cta: 'Start free trial',
+    cta: 'Sign up',
     ctaNote: '14-day trial. No card required.',
     highlight: false,
     features: [
+      // Trimmed to 6 most-differentiating items so the three cards fit
+      // on one screen at a 768p laptop. The full feature surface lives
+      // in the compare table immediately below the grid.
       '1 agent connection',
-      '50,000 actions per month',
-      '$2 per additional 10,000 actions',
+      '50,000 actions / month',
       '1 seat',
       'Policies and approval rules',
       'Per-run and daily cost caps',
       '30-day history',
-      'CSV export',
     ],
   },
   {
@@ -74,21 +75,16 @@ export const plans: Plan[] = [
     desc:
       'For teams running agents in production every day.',
     bestFor: 'Best for AI-native startups past their first deploy.',
-    cta: 'Get started',
+    cta: 'Sign up',
     highlight: true,
     features: [
       'Everything in Starter',
       'Up to 5 agent connections',
-      '500,000 actions per month',
-      '$1.50 per additional 10,000 actions',
+      '500,000 actions / month',
       'Up to 10 seats with roles',
-      'Dev, staging, and production environments',
-      'Slack and email approvals with severity routing',
-      'Per-run, daily, and monthly cost caps',
-      'Bring your own model keys',
+      'Slack and email approvals',
       '1-year history',
       'Signed compliance report',
-      'Business-hours support',
     ],
   },
   {
@@ -99,43 +95,19 @@ export const plans: Plan[] = [
     desc:
       'For teams with auditors, regulators, or legal deadlines on the calendar.',
     bestFor: 'Best for healthcare, financial services, legal, and insurance.',
-    cta: 'Get started',
+    cta: 'Sign up',
     highlight: false,
     features: [
       'Everything in Governance',
       'Unlimited agent connections',
-      '5,000,000 actions per month',
-      '$1 per additional 10,000 actions',
+      '5,000,000 actions / month',
       'Unlimited seats',
-      'Multi-approver sign-off for high-risk actions',
-      'Per-agent governance record',
-      'Industry policy templates',
+      'Multi-approver sign-off',
       '3-year history',
       'Audit-ready export bundle',
-      'Priority support, 4-hour response',
     ],
   },
 ];
-
-/**
- * Enterprise — custom shape, custom price. Quiet strip below the grid.
- */
-export const enterprise = {
-  name: 'Enterprise',
-  price: 'Talk to us',
-  desc:
-    'For organizations with custom volume, dedicated deployment, or procurement on the other side of the table.',
-  bullets: [
-    'Custom action volume and pricing',
-    'Single-tenant or in your own cloud',
-    'Named customer success contact',
-    'Negotiated SLAs and uptime',
-    'Security review and procurement support',
-    'Multi-year terms',
-  ],
-  cta: 'Talk to us',
-  ctaHref: 'mailto:sales@stryda.ai?subject=Enterprise%20inquiry',
-} as const;
 
 export type CompareRow = {
   feature: string;
@@ -179,7 +151,7 @@ export const faq: { q: string; a: string }[] = [
   },
   {
     q: 'Can we self-host?',
-    a: 'Single-tenant and bring-your-own-cloud deployments are available on Enterprise. The standard plans are hosted by us.',
+    a: 'Standard plans are hosted by us. Single-tenant and bring-your-own-cloud arrangements are case-by-case — get in touch if that\'s a hard requirement.',
   },
   {
     q: 'Do you take our model keys?',
@@ -204,10 +176,10 @@ export const faq: { q: string; a: string }[] = [
  */
 export const cta = {
   headline: 'Bring your agents. Bring your policies. Stryda handles the receipts.',
-  primaryLabel: 'Request access',
-  primaryHref: '/request-access',
-  secondaryLabel: 'Talk to us',
-  secondaryHref: 'mailto:sales@stryda.ai?subject=Pricing%20inquiry',
+  primaryLabel: 'Sign up',
+  primaryHref: '/signup',
+  secondaryLabel: 'See the platform',
+  secondaryHref: '/platform',
 } as const;
 
 /**
