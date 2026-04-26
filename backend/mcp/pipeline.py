@@ -238,14 +238,27 @@ async def _issue_and_persist_attestation(
     policy_reason: str = "",
     ledger_entry_id: Optional[str] = None,
     escalation_id: Optional[str] = None,
+    strict: bool = False,
 ) -> Optional[attestations_mod.Attestation]:
     """One-call helper: sign + persist on the caller's transaction.
 
     Every call site inside ``run()`` / ``resume()`` uses this so the
-    attestation persistence stays consistent. Persistence failures are
+    attestation persistence stays consistent.
+
+    ``strict=False`` (default — failure paths): persistence failures are
     swallowed inside ``_persist_attestation_on_ctx`` — a missing row
     downgrades the export to a ``missing_attestation_row_ids`` note
-    rather than failing the tool call.
+    rather than failing the tool call. The response is already
+    ``ok=false``, so the contract isn't violated.
+
+    ``strict=True`` (PLAN #5 — success path only): persistence failures
+    raise :class:`AttestationPersistError`. The success-path caller
+    catches it and downgrades the response to
+    ``ok=false, status="commit_failed"``. A signing failure
+    (``att is None``) also raises in strict mode. The ledger row
+    remains durable (it committed earlier in
+    ``governance_engine._finalize``); the re-issue endpoint can mint a
+    fresh attestation for the recovered row.
     """
     att = _issue_attestation_safe(
         user_id=ctx.user.id,
@@ -258,16 +271,20 @@ async def _issue_and_persist_attestation(
         escalation_id=escalation_id,
         client_id=ctx.client_id,
     )
-    if att is not None:
-        await _persist_attestation_on_ctx(
-            ctx.db,
-            att,
-            user_id=ctx.user.id,
-            tool_name=tool_name,
-            action_type=action_type,
-            decision=decision,
-            ledger_entry_id=ledger_entry_id,
-        )
+    if att is None:
+        if strict:
+            raise AttestationPersistError("attestation_sign_failed")
+        return None
+    await _persist_attestation_on_ctx(
+        ctx.db,
+        att,
+        user_id=ctx.user.id,
+        tool_name=tool_name,
+        action_type=action_type,
+        decision=decision,
+        ledger_entry_id=ledger_entry_id,
+        strict=strict,
+    )
     return att
 
 
@@ -280,14 +297,25 @@ async def _persist_attestation_on_ctx(
     action_type: str,
     decision: str,
     ledger_entry_id: Optional[str],
+    strict: bool = False,
 ) -> None:
     """Persist the JWT + its signing key using the caller's session.
 
     Runs in the same transaction as the caller so the write lands on the
-    same DB a downstream export will read. Failures are swallowed — this
-    feeds compliance evidence, which we cannot let take down a tool
-    call's authorization path if the new tables are missing or the
-    session has already been rolled back.
+    same DB a downstream export will read.
+
+    ``strict=False`` (the default, used on failure paths): persistence
+    failures are swallowed — this feeds compliance evidence, which we
+    cannot let take down a tool call's authorization path if the new
+    tables are missing or the session has already been rolled back.
+
+    ``strict=True`` (used on the SUCCESS path, PLAN #5): persistence
+    failures raise :class:`AttestationPersistError`. The success-path
+    contract is ``ok=true`` ⇒ AttestationRecord exists, so the caller
+    MUST roll back and downgrade the response to ``ok=false`` if this
+    fails. The ledger row is still durable (it committed earlier in
+    governance_engine._finalize); only the attestation row is missing,
+    and the re-issue endpoint can recover it.
     """
     try:
         from models import AttestationRecord, JWKSArchiveKey
@@ -344,12 +372,25 @@ async def _persist_attestation_on_ctx(
                 row.last_seen_at = _dt.now(_tz.utc)
 
         await db.flush()
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        if strict:
+            raise AttestationPersistError(
+                f"attestation_persist_failed: {exc}"
+            ) from exc
         logger.debug(
             "Attestation persistence skipped for %s (best-effort)",
             att.jti,
             exc_info=True,
         )
+
+
+class AttestationPersistError(RuntimeError):
+    """Strict-mode persistence failure. See :func:`_persist_attestation_on_ctx`.
+
+    Caller (success path in :func:`run`) catches this and downgrades
+    the response to ``ok=false, status="commit_failed"`` so the
+    contract "ok=true ⇒ AttestationRecord exists" holds.
+    """
 
 
 def _attestation_extras(att: Optional[attestations_mod.Attestation]) -> dict:
@@ -813,27 +854,99 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
     if reservation is not None:
         await _safe_settle(ctx.db, reservation.id, cost)
 
-    att = await _issue_and_persist_attestation(
-        ctx,
-        tool_name=tool.name,
-        action_type=tool.action_type,
-        decision="authorized",
-        input_hash=input_fp,
-        policy_reason=decision.reason or "",
-        ledger_entry_id=decision.ledger_entry_id,
-    )
-
-    await audit_mod.record(ctx.db, audit_mod.ToolCallRecord(
-        user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
-        input=audit_args, decision="authorized", outcome="success",
-        latency_ms=latency_ms, provider_ref=provider_ref, cost_usd=cost,
-        extra={
-            "action_type": tool.action_type,
-            "risk": tool.risk,
-            "policy_evidence": decision.policy_evidence,
-            **_attestation_extras(att),
-        },
-    ))
+    # ── PLAN #5: atomic post-adapter writes ──
+    #
+    # The success path is the only path that returns ``ok=true``. Every
+    # downstream consumer (compliance export, replay tool, dashboard)
+    # treats ``ok=true`` as an implicit promise that the audit row +
+    # attestation row + idempotency state are ALL durable in the DB by
+    # the time the response is sent. Without atomicity, this promise was
+    # honored on the happy path but quietly broken on the
+    # audit-write-fails or attestation-persist-fails paths — exactly the
+    # gap the 2026-04-25 forensics flagged.
+    #
+    # The fix: use strict-mode attestation persistence + atomic audit
+    # write. If either fails, raise, downgrade the response to
+    # ``status="commit_failed"`` (carrying the persisted ledger_entry_id
+    # so the caller can re-fetch a fresh attestation), and let the
+    # request transaction roll back the idempotency mutation.
+    #
+    # The ledger row stays durable — it committed earlier in
+    # ``governance_engine._finalize`` and is the authoritative record of
+    # the decision. The attestation is just a portable receipt; the
+    # re-issue endpoint can mint a fresh one against the same row.
+    try:
+        att = await _issue_and_persist_attestation(
+            ctx,
+            tool_name=tool.name,
+            action_type=tool.action_type,
+            decision="authorized",
+            input_hash=input_fp,
+            policy_reason=decision.reason or "",
+            ledger_entry_id=decision.ledger_entry_id,
+            strict=True,
+        )
+        await audit_mod.record_atomic(ctx.db, audit_mod.ToolCallRecord(
+            user_id=ctx.user.id, client_id=ctx.client_id, tool_name=tool.name,
+            input=audit_args, decision="authorized", outcome="success",
+            latency_ms=latency_ms, provider_ref=provider_ref, cost_usd=cost,
+            extra={
+                "action_type": tool.action_type,
+                "risk": tool.risk,
+                "policy_evidence": decision.policy_evidence,
+                **_attestation_extras(att),
+            },
+        ))
+    except (AttestationPersistError, audit_mod.AuditAtomicWriteError) as exc:
+        logger.error(
+            "Success-path commit aborted (ledger_entry=%s): %s",
+            decision.ledger_entry_id, exc,
+        )
+        # Roll back the in-memory idempotency + attestation staging so
+        # the request transaction is clean. Settle is already committed
+        # (budget_service.settle commits independently); ledger row is
+        # already committed (governance_engine._finalize). Both are
+        # intentional: the decision IS recorded, only the audit/attest
+        # row didn't make it. The caller can recover via the re-issue
+        # endpoint with the ledger_entry_id we hand back.
+        try:
+            await ctx.db.rollback()
+        except Exception:  # noqa: BLE001 — rollback failure is a hard problem; log + continue
+            logger.exception(
+                "Failed to roll back request session after commit_failed; downstream state may be partial"
+            )
+        commit_failed_payload = {
+            "ok": False,
+            "status": "commit_failed",
+            "reason": (
+                "Decision was recorded but the audit/attestation write failed. "
+                "Re-fetch the attestation via the ledger entry id."
+            ),
+            "tool": tool.name,
+            "ledger_entry_id": decision.ledger_entry_id,
+            "latency_ms": latency_ms,
+        }
+        # Idempotency row was claimed earlier; mark it failed so a retry
+        # with the same key gets a clean re-execution rather than
+        # replaying this commit_failed payload forever. We use a fresh
+        # session for this — the request session was just rolled back.
+        if claim is not None:
+            try:
+                from database import async_session as _async_session
+                async with _async_session() as _recovery_session:
+                    from models import IdempotentExecution as _IE
+                    _row = (await _recovery_session.execute(
+                        select(_IE).where(_IE.id == claim.row.id)
+                    )).scalar_one_or_none()
+                    if _row is not None:
+                        _row.status = "failed"
+                        _row.result_json = commit_failed_payload
+                        await _recovery_session.commit()
+            except Exception:  # noqa: BLE001 — last-resort
+                logger.exception(
+                    "Failed to mark idempotency row failed after commit_failed"
+                )
+        return commit_failed_payload
 
     final_payload = {
         "ok": True,

@@ -191,6 +191,18 @@ async def record(db: AsyncSession | None, rec: ToolCallRecord) -> None:
     The ``db`` argument is kept for signature compatibility with callers that
     were passing the request session, but is intentionally ignored so a
     caller-side rollback cannot erase the audit row.
+
+    Use this on the **failure paths** (denied, escalated, budget exceeded,
+    adapter error, generic exception). On those paths the response is
+    already ``ok=false`` or an exception, so the dedicated-session
+    "audit-survives-rollback" property is what we want.
+
+    For the **success path**, use :func:`record_atomic` instead — it
+    writes on the caller's transaction so the audit row is part of the
+    same commit as idempotency state and the attestation persistence.
+    Without that, the success path can return ``ok=true`` while the
+    AuditLog row is still queued on disk (PLAN #5 — the audit gap the
+    2026-04-25 forensics flagged).
     """
     details = _build_details(rec)
     try:
@@ -229,6 +241,72 @@ async def record(db: AsyncSession | None, rec: ToolCallRecord) -> None:
     # is still a trail in CloudWatch / the in-memory log buffer.
     logger.info(
         "mcp_tool_call tool=%s user=%s client=%s decision=%s outcome=%s latency_ms=%d cost=%.4f",
+        rec.tool_name, rec.user_id, rec.client_id, rec.decision,
+        rec.outcome, rec.latency_ms, rec.cost_usd,
+    )
+
+
+# ── Atomic write (PLAN #5 — success-path audit must commit with the rest) ──
+
+
+class AuditAtomicWriteError(RuntimeError):
+    """Raised by :func:`record_atomic` when the audit row cannot be
+    persisted in the caller's transaction. Caller MUST treat this as a
+    request-level failure (return ``ok=false`` to the client and let the
+    transaction roll back) — that's the entire point of the atomic
+    write: ``ok=true`` must imply the audit row is durable.
+
+    The dedicated-session retry queue is NOT used as a fallback here.
+    Falling back to the queue would defeat atomicity: the client would
+    see ``ok=true`` while the audit row sits in a JSONL file on disk,
+    which is exactly the gap PLAN #5 closes.
+    """
+
+
+async def record_atomic(db: AsyncSession, rec: ToolCallRecord) -> None:
+    """Write the audit row on the caller's session.
+
+    The caller controls the commit boundary; we just stage the row.
+    A staged row that the caller subsequently rolls back is gone — that
+    is the trade. The dedicated-session retry queue (used by
+    :func:`record`) is intentionally bypassed here because falling back
+    to it would re-introduce the partial-commit risk this function
+    exists to eliminate.
+
+    Use this on the success path (where the response is ``ok=true`` and
+    the contract is "audit row exists by the time the client sees this
+    response"). For failure paths use :func:`record`.
+
+    Raises :class:`AuditAtomicWriteError` on any failure. The caller must
+    catch it, return ``ok=false`` with a recoverable status, and let the
+    enclosing transaction roll back.
+    """
+    details = _build_details(rec)
+    try:
+        from routes_audit import log_audit
+
+        await log_audit(
+            db=db,
+            user_id=rec.user_id,
+            action=f"mcp_tool_call:{rec.decision}",
+            resource_type="mcp_tool",
+            resource_id=rec.tool_name,
+            resource_name=rec.tool_name,
+            details=details,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error(
+            "atomic audit write failed for tool=%s user=%s: %s",
+            rec.tool_name, rec.user_id, exc,
+        )
+        raise AuditAtomicWriteError(
+            f"audit_atomic_write_failed: {exc}"
+        ) from exc
+
+    # Structured log line stays consistent with record() so analytics
+    # downstream don't have to differentiate the two modes.
+    logger.info(
+        "mcp_tool_call tool=%s user=%s client=%s decision=%s outcome=%s latency_ms=%d cost=%.4f atomic=1",
         rec.tool_name, rec.user_id, rec.client_id, rec.decision,
         rec.outcome, rec.latency_ms, rec.cost_usd,
     )
