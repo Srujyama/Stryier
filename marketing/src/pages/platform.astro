@@ -12,11 +12,23 @@ import PageHero from '../components/ui/PageHero.astro';
 import PillarSection from '../components/sections/PillarSection.astro';
 import { meta, hero, govern, verify, connect, boundaries, finalCta } from '../content/platform';
 
-// PillarSection expects { title, lines } for its inPractice block; the
-// content file uses { label, lines }. Map at the page boundary.
-const govPractice    = { title: govern.inPractice.label,  lines: govern.inPractice.lines };
-const verPractice    = { title: verify.inPractice.label,  lines: verify.inPractice.lines };
-const conPractice    = { title: connect.inPractice.label, lines: connect.inPractice.lines };
+// PillarSection now renders an animated abstract diagram instead of a
+// log-line preview — the previous shape leaked developer vocabulary
+// (action: refund, → policy:, → decision:) into the marketing surface.
+// Each pillar passes { kind, caption } where the kind selects which
+// PillarDiagram variant to render.
+const govPractice = {
+  kind: 'govern' as const,
+  caption: 'Most actions pass straight through. A few stop at the gate.',
+};
+const verPractice = {
+  kind: 'verify' as const,
+  caption: 'Each action is stamped on its way through. The record grows.',
+};
+const conPractice = {
+  kind: 'connect' as const,
+  caption: 'Different agents, different shapes — one path through us.',
+};
 ---
 
 <Base title={meta.title} description={meta.description} canonical="/platform">

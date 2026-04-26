@@ -1,0 +1,310 @@
+---
+/**
+ * PillarDiagram — the abstract "in practice" visual that lives in the
+ * sticky aside of each PillarSection on /platform.
+ *
+ * Three variants, one per pillar. Each one is a small, deliberate,
+ * animated diagram that demonstrates the pillar's single idea — not
+ * a log preview, not a dashboard, not generic motion.
+ *
+ *   "govern"  → A stream of payloads enters from the left. Most flow
+ *               through a vertical accent line on the right; a few stop
+ *               at the line and dissolve. The visual story: the gate
+ *               selects.
+ *
+ *   "verify"  → Payloads flow left-to-right, passing under a vertical
+ *               line that "stamps" each one (a small mark appears on
+ *               the payload as it crosses). Stamped payloads accumulate
+ *               in a stack on the right that grows. The visual story:
+ *               we mark each one permanently.
+ *
+ *   "connect" → Three differently-shaped sources on the left (circle,
+ *               square, triangle). Each emits a payload of its own
+ *               shape. All three streams converge through a single
+ *               vertical "join" point in the middle and emerge as a
+ *               unified line of identical payloads on the right. The
+ *               visual story: many shapes, one path.
+ *
+ * Pure SVG + CSS. Zero JavaScript. Each diagram uses 5–8 staggered
+ * elements with per-element animation-delays so the motion appears
+ * continuous without a spawn loop.
+ */
+
+interface Props {
+  kind: 'govern' | 'verify' | 'connect';
+}
+const { kind } = Astro.props;
+---
+
+{kind === 'govern' && (
+  <svg viewBox="0 0 360 220" class="pd pd-govern" role="presentation" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <linearGradient id="pd-payload-g" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"  stop-color="rgba(107,123,255,0)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.95)"/>
+      </linearGradient>
+      <linearGradient id="pd-edge-fade-g" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"   stop-color="#000"/>
+        <stop offset="8%"   stop-color="#fff"/>
+        <stop offset="92%"  stop-color="#fff"/>
+        <stop offset="100%" stop-color="#000"/>
+      </linearGradient>
+      <mask id="pd-mask-g"><rect width="360" height="220" fill="url(#pd-edge-fade-g)"/></mask>
+    </defs>
+
+    <!-- The gate — a vertical accent line on the right where payloads
+         either pass through or are stopped. -->
+    <line x1="280" y1="40" x2="280" y2="180" stroke="rgba(107,123,255,0.55)" stroke-width="1.25"/>
+    <!-- Accent caps that mark the gate's extent -->
+    <circle cx="280" cy="40"  r="3" fill="rgba(107,123,255,0.85)"/>
+    <circle cx="280" cy="180" r="3" fill="rgba(107,123,255,0.85)"/>
+
+    <!-- 7 payloads on staggered tracks. ~78% pass; ~22% stop and dissolve.
+         The pass/stop pattern is fixed (not random) so the visual story
+         repeats predictably. -->
+    <g mask="url(#pd-mask-g)">
+      <circle r="3.5" cy="60"  fill="url(#pd-payload-g)" class="pd-pass" style="--delay:0.0s"/>
+      <circle r="3.5" cy="80"  fill="url(#pd-payload-g)" class="pd-pass" style="--delay:0.6s"/>
+      <circle r="3.5" cy="100" fill="url(#pd-payload-g)" class="pd-stop" style="--delay:1.2s"/>
+      <circle r="3.5" cy="120" fill="url(#pd-payload-g)" class="pd-pass" style="--delay:1.8s"/>
+      <circle r="3.5" cy="140" fill="url(#pd-payload-g)" class="pd-pass" style="--delay:2.4s"/>
+      <circle r="3.5" cy="160" fill="url(#pd-payload-g)" class="pd-stop" style="--delay:3.0s"/>
+      <circle r="3.5" cy="180" fill="url(#pd-payload-g)" class="pd-pass" style="--delay:3.6s"/>
+    </g>
+
+    <!-- Tiny eyebrow label so the diagram is self-explanatory at a glance -->
+    <text x="20" y="22" class="pd-label">policy</text>
+    <text x="294" y="106" class="pd-label">→</text>
+  </svg>
+)}
+
+{kind === 'verify' && (
+  <svg viewBox="0 0 360 220" class="pd pd-verify" role="presentation" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <linearGradient id="pd-payload-v" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"  stop-color="rgba(107,123,255,0)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.95)"/>
+      </linearGradient>
+      <linearGradient id="pd-edge-fade-v" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"   stop-color="#000"/>
+        <stop offset="8%"   stop-color="#fff"/>
+        <stop offset="92%"  stop-color="#fff"/>
+        <stop offset="100%" stop-color="#000"/>
+      </linearGradient>
+      <mask id="pd-mask-v"><rect width="360" height="220" fill="url(#pd-edge-fade-v)"/></mask>
+    </defs>
+
+    <!-- The stamp — a vertical accent line in the centre. Payloads
+         that cross it get a small mark appended (rendered as a second
+         element that fades in just to the right of the crosspoint). -->
+    <line x1="180" y1="40" x2="180" y2="180" stroke="rgba(107,123,255,0.55)" stroke-width="1.25"/>
+    <text x="186" y="32" class="pd-label">stamp</text>
+
+    <!-- Stack column on the right — accumulates "stamped receipts" as
+         a growing vertical column of small horizontal lines. The bottom
+         line is the oldest; the top line is the most recent. The whole
+         column slowly shifts up as new entries arrive at the bottom. -->
+    <g class="pd-stack">
+      <line x1="290" y1="178" x2="334" y2="178" stroke="rgba(242,239,231,0.55)" stroke-width="1"/>
+      <line x1="290" y1="170" x2="334" y2="170" stroke="rgba(242,239,231,0.50)" stroke-width="1"/>
+      <line x1="290" y1="162" x2="334" y2="162" stroke="rgba(242,239,231,0.45)" stroke-width="1"/>
+      <line x1="290" y1="154" x2="334" y2="154" stroke="rgba(242,239,231,0.40)" stroke-width="1"/>
+      <line x1="290" y1="146" x2="334" y2="146" stroke="rgba(242,239,231,0.35)" stroke-width="1"/>
+      <line x1="290" y1="138" x2="334" y2="138" stroke="rgba(242,239,231,0.30)" stroke-width="1"/>
+      <line x1="290" y1="130" x2="334" y2="130" stroke="rgba(242,239,231,0.25)" stroke-width="1"/>
+      <line x1="290" y1="122" x2="334" y2="122" stroke="rgba(242,239,231,0.20)" stroke-width="1"/>
+    </g>
+
+    <!-- 5 payloads passing through the stamp -->
+    <g mask="url(#pd-mask-v)">
+      <circle r="3.5" cy="70"  fill="url(#pd-payload-v)" class="pd-stamp-pass" style="--delay:0.0s"/>
+      <circle r="3.5" cy="100" fill="url(#pd-payload-v)" class="pd-stamp-pass" style="--delay:0.9s"/>
+      <circle r="3.5" cy="130" fill="url(#pd-payload-v)" class="pd-stamp-pass" style="--delay:1.8s"/>
+      <circle r="3.5" cy="160" fill="url(#pd-payload-v)" class="pd-stamp-pass" style="--delay:2.7s"/>
+      <circle r="3.5" cy="100" fill="url(#pd-payload-v)" class="pd-stamp-pass" style="--delay:3.6s"/>
+    </g>
+
+    <text x="20" y="22" class="pd-label">arriving</text>
+  </svg>
+)}
+
+{kind === 'connect' && (
+  <svg viewBox="0 0 360 220" class="pd pd-connect" role="presentation" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <linearGradient id="pd-payload-c" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"  stop-color="rgba(107,123,255,0)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.95)"/>
+      </linearGradient>
+      <linearGradient id="pd-edge-fade-c" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"   stop-color="#000"/>
+        <stop offset="8%"   stop-color="#fff"/>
+        <stop offset="92%"  stop-color="#fff"/>
+        <stop offset="100%" stop-color="#000"/>
+      </linearGradient>
+      <mask id="pd-mask-c"><rect width="360" height="220" fill="url(#pd-edge-fade-c)"/></mask>
+    </defs>
+
+    <!-- Three differently-shaped sources on the left -->
+    <g class="pd-source">
+      <circle cx="40" cy="60"  r="9" fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25"/>
+      <circle cx="40" cy="60"  r="2.5" fill="var(--c-fg)"/>
+    </g>
+    <g class="pd-source">
+      <rect x="31" y="101" width="18" height="18" fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25" rx="1"/>
+      <rect x="37.5" y="107.5" width="5" height="5" fill="var(--c-fg)"/>
+    </g>
+    <g class="pd-source">
+      <path d="M 40 152 l 9 16 l -18 0 z" fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25" stroke-linejoin="round"/>
+      <circle cx="40" cy="163" r="2.5" fill="var(--c-fg)"/>
+    </g>
+
+    <!-- Convergence join point in the middle -->
+    <circle cx="180" cy="110" r="6" fill="none" stroke="rgba(107,123,255,0.55)" stroke-width="1.25"/>
+    <circle cx="180" cy="110" r="2" fill="rgba(107,123,255,0.95)"/>
+
+    <!-- Three flow lines from each source converging into the join,
+         and one line continuing right out of it. -->
+    <path d="M 50 60  Q 120 60  180 110" stroke="rgba(242,239,231,0.10)" stroke-width="1" fill="none"/>
+    <path d="M 50 110 L 174 110" stroke="rgba(242,239,231,0.10)" stroke-width="1" fill="none"/>
+    <path d="M 50 160 Q 120 160 180 110" stroke="rgba(242,239,231,0.10)" stroke-width="1" fill="none"/>
+    <path d="M 186 110 L 340 110" stroke="rgba(242,239,231,0.10)" stroke-width="1" fill="none"/>
+
+    <!-- 6 traveling beads — two from each source, staggered. Each
+         rides its source's flow line via offset-path. After the join
+         point a single output stream of beads flows right. -->
+    <g mask="url(#pd-mask-c)">
+      <circle r="3" fill="url(#pd-payload-c)" class="pd-flow pd-flow-top"    style="--delay:0.0s"/>
+      <circle r="3" fill="url(#pd-payload-c)" class="pd-flow pd-flow-top"    style="--delay:1.5s"/>
+      <circle r="3" fill="url(#pd-payload-c)" class="pd-flow pd-flow-mid"    style="--delay:0.5s"/>
+      <circle r="3" fill="url(#pd-payload-c)" class="pd-flow pd-flow-mid"    style="--delay:2.0s"/>
+      <circle r="3" fill="url(#pd-payload-c)" class="pd-flow pd-flow-bot"    style="--delay:1.0s"/>
+      <circle r="3" fill="url(#pd-payload-c)" class="pd-flow pd-flow-bot"    style="--delay:2.5s"/>
+    </g>
+
+    <text x="20" y="22"  class="pd-label">sources</text>
+    <text x="270" y="22" class="pd-label">one path</text>
+  </svg>
+)}
+
+<style>
+  .pd {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 360 / 220;
+    display: block;
+  }
+
+  .pd-label {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    fill: var(--c-fg-2);
+    letter-spacing: 0.16em;
+    text-transform: lowercase;
+  }
+
+  /* ── GOVERN ──────────────────────────────────────────────────────────
+     Two sub-classes of payload: pd-pass continues across the gate;
+     pd-stop stops at the gate and dissolves. Both share the same
+     left-to-right entry — only the final phase differs.
+     -------------------------------------------------------------------- */
+  .pd-pass, .pd-stop {
+    will-change: transform, opacity;
+    animation: pd-govern-base 5s linear infinite;
+    animation-delay: var(--delay, 0s);
+    transform: translate3d(20px, 0, 0);
+    opacity: 0;
+  }
+  .pd-pass { animation-name: pd-govern-pass; }
+  .pd-stop { animation-name: pd-govern-stop; }
+
+  @keyframes pd-govern-pass {
+    0%   { transform: translate3d(20px,  0, 0); opacity: 0; }
+    8%   { opacity: 1; }
+    50%  { transform: translate3d(280px, 0, 0); opacity: 1; }
+    62%  { transform: translate3d(330px, 0, 0); opacity: 1; }
+    78%  { opacity: 0.8; }
+    100% { transform: translate3d(380px, 0, 0); opacity: 0; }
+  }
+  @keyframes pd-govern-stop {
+    0%   { transform: translate3d(20px,  0, 0)   scale(1);   opacity: 0; }
+    8%   { opacity: 1; }
+    44%  { transform: translate3d(270px, 0, 0)   scale(1);   opacity: 1; }
+    52%  { transform: translate3d(275px, 0, 0)   scale(1.5); opacity: 1; fill: rgba(229,116,106,0.85); }
+    70%  { transform: translate3d(275px, 0, 0)   scale(0);   opacity: 0; }
+    100% { transform: translate3d(275px, 0, 0)   scale(0);   opacity: 0; }
+  }
+
+  /* ── VERIFY ──────────────────────────────────────────────────────────
+     Payloads cross the stamp line at x=180. As they cross, the bottom-
+     of-stack line briefly brightens (visual cue that the new entry
+     has been added).
+     -------------------------------------------------------------------- */
+  .pd-stamp-pass {
+    will-change: transform, opacity;
+    animation: pd-verify-pass 4.5s linear infinite;
+    animation-delay: var(--delay, 0s);
+    opacity: 0;
+  }
+  @keyframes pd-verify-pass {
+    0%   { transform: translate3d(20px,  0, 0); opacity: 0; }
+    8%   { opacity: 1; }
+    44%  { transform: translate3d(180px, 0, 0); opacity: 1; }
+    52%  { transform: translate3d(186px, 0, 0); opacity: 1; }
+    78%  { transform: translate3d(290px, 0, 0); opacity: 1; }
+    88%  { transform: translate3d(310px, 0, 0); opacity: 0.5; }
+    100% { transform: translate3d(330px, 0, 0); opacity: 0; }
+  }
+
+  /* The stack on the right slowly shifts up as new entries arrive,
+     creating the impression of accumulating receipts. */
+  .pd-stack {
+    will-change: transform;
+    animation: pd-stack-shift 9s linear infinite;
+  }
+  @keyframes pd-stack-shift {
+    0%   { transform: translate3d(0,  8px, 0); }
+    100% { transform: translate3d(0, -8px, 0); }
+  }
+
+  /* ── CONNECT ─────────────────────────────────────────────────────────
+     Three flow paths converge into the centre join, then a single
+     output flow continues right.
+     -------------------------------------------------------------------- */
+  .pd-flow {
+    will-change: offset-distance, opacity;
+    opacity: 0;
+    animation: pd-flow 4s linear infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes pd-flow {
+    0%   { offset-distance: 0%;   opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
+  .pd-flow-top { offset-path: path("M 50 60  Q 120 60  180 110 L 340 110"); }
+  .pd-flow-mid { offset-path: path("M 50 110 L 180 110 L 340 110"); }
+  .pd-flow-bot { offset-path: path("M 50 160 Q 120 160 180 110 L 340 110"); }
+
+  /* Source-shape pulses */
+  .pd-source {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pd-source-pulse 3.6s var(--m-ease) infinite;
+  }
+  .pd-source:nth-of-type(2) { animation-delay: 1.2s; }
+  .pd-source:nth-of-type(3) { animation-delay: 2.4s; }
+  @keyframes pd-source-pulse {
+    0%, 100% { opacity: 0.7; }
+    50%      { opacity: 1; }
+  }
+
+  /* ── Reduced motion ────────────────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .pd-pass, .pd-stop, .pd-stamp-pass, .pd-flow, .pd-source, .pd-stack {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+</style>

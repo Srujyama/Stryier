@@ -3,16 +3,26 @@
  * PillarSection — the deep treatment of one pillar on /platform.
  *
  * Layout: two-column. Left column is the eyebrow + headline + intro
- * paragraph + numbered sub-points. Right column is a sticky "in practice"
- * card showing a stylised flow that hints at shape without naming any
- * protocol noun.
+ * paragraph + numbered sub-points. Right column is a sticky "in
+ * practice" card holding a small abstract animated diagram tied to
+ * the pillar (govern / verify / connect) — see PillarDiagram.astro.
  *
- * Accepts a content object: { id, eyebrow, headline, intro, points,
- * inPractice }. The inPractice block is { title, lines } where lines
- * is an array of plain strings — pre-rendered with monospace.
+ * The previous shape rendered `inPractice.lines` as a `<pre>` of
+ * log-line vocabulary ("agent: support-bot · action: refund · → policy:
+ * refund.over_500_requires_review · → decision: review_required") which
+ * was the same technical-vocabulary register the homepage is supposed
+ * to avoid. Diagrams replace text now; the prop carries a kind + a
+ * one-line caption.
  */
+import PillarDiagram from './PillarDiagram.astro';
+
 interface Point { title: string; body: string; }
-interface InPractice { title: string; lines: readonly string[]; }
+interface InPractice {
+  /** Which diagram variant to render. */
+  kind: 'govern' | 'verify' | 'connect';
+  /** Short caption under the diagram. ~6–9 words; no jargon. */
+  caption: string;
+}
 interface Props {
   id: string;
   eyebrow: string;
@@ -53,8 +63,10 @@ const surfaceClass = tone === 'dark-1' ? 'surface-dark-1' : 'surface-dark';
       <aside class="pillar-aside" aria-label="In practice">
         <div class="pillar-card" data-reveal data-reveal-from="scale">
           <span class="eyebrow pillar-card-eyebrow">In practice</span>
-          <h3 class="pillar-card-title">{inPractice.title}</h3>
-          <pre class="pillar-card-pre"><code>{inPractice.lines.join('\n')}</code></pre>
+          <div class="pillar-card-diagram">
+            <PillarDiagram kind={inPractice.kind} />
+          </div>
+          <p class="pillar-card-caption">{inPractice.caption}</p>
         </div>
       </aside>
     )}
@@ -143,25 +155,25 @@ const surfaceClass = tone === 'dark-1' ? 'surface-dark-1' : 'surface-dark';
     gap: var(--s-4);
   }
   .pillar-card-eyebrow { color: var(--c-fg-2); margin: 0; }
-  .pillar-card-title {
-    font-family: var(--t-serif);
-    font-size: 20px;
-    font-weight: 400;
-    line-height: 1.25;
-    color: var(--c-fg);
-    margin: 0;
-  }
-  .pillar-card-pre {
-    margin: var(--s-2) 0 0;
+
+  /* Diagram slot — bordered surface that lets the SVG breathe. The
+     diagram itself is responsive (aspect-ratio kept at 360/220 by
+     PillarDiagram), so the slot just needs to bound it horizontally. */
+  .pillar-card-diagram {
+    margin: var(--s-3) 0 0;
     background: rgba(6, 7, 10, 0.55);
     border: 1px solid var(--c-line);
     border-radius: var(--r-2);
     padding: var(--s-5);
-    font-family: var(--t-mono);
-    font-size: 12px;
-    line-height: 1.7;
+    overflow: hidden;
+  }
+
+  /* One-line caption directly under the diagram. ~6–9 words; the
+     visual story is in the diagram, the caption only confirms it. */
+  .pillar-card-caption {
+    margin: 0;
+    font-size: var(--t-body-sm);
+    line-height: 1.55;
     color: var(--c-fg-1);
-    white-space: pre-wrap;
-    overflow: auto;
   }
 </style>
