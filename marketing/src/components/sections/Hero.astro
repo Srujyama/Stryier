@@ -123,14 +123,27 @@ import HeroStage from './HeroStage.astro';
     */
     font-size: clamp(40px, 6.2vw, 76px);
     font-weight: 400;
-    line-height: 1.02;
+    /*
+      Line-height has to be tall enough to fully contain the Instrument
+      Serif descender on "g" / "y" — at 1.02 the bottom of the "g" in
+      "agents" was clipping. 1.15 gives the descender ~25% extra room
+      and reads as the same visual rhythm. Pair with a final-line
+      bottom padding on the wrapper so even the most aggressive
+      browser font-metric quirk doesn't shave the descender.
+    */
+    line-height: 1.15;
     letter-spacing: var(--t-track-tight);
     color: var(--c-fg);
     margin: 0;
     display: flex;
     flex-direction: column;
-    overflow: visible;     /* allow descenders to render fully */
-    padding: 0.08em 0;
+    overflow: visible;
+    /* Top + bottom padding on the headline block. Bottom padding is
+       intentionally generous (0.18em) — the last line is the accent
+       line ("AI agents.") and it has the longest descender + the
+       gradient-shimmer background that's slightly more sensitive to
+       clipping than a flat colour. */
+    padding: 0.04em 0 0.18em;
   }
   .hero-line {
     display: block;

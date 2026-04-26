@@ -1,162 +1,195 @@
 ---
 /**
- * HeroStage — homepage canvas, take 3.
+ * HeroStage — homepage canvas, take 4.
  *
- * Brief: abstract; about where we sit in the stack; not a developer
- * dashboard; not a triangle; not log lines; not counters; not receipt
- * IDs. Feel like a tall window onto a slowly-moving system, not a
- * product demo.
+ * Brief (synthesised from three rounds of feedback):
+ *   - About where we sit in the stack — the L3 / "between thought and
+ *     action" position.
+ *   - Abstract, not log-line vocabulary. No receipt IDs, no counters,
+ *     no "agent: support-bot · action: refund · …" preview.
+ *   - Eye-catching. Not generic ambient drift.
  *
- * Composition: a vertical column of horizontal strata, like sedimentary
- * layers seen from the side. Each stratum is a band of repeating
- * abstract marks drifting horizontally. Speeds and directions vary so
- * the parallax conveys "live."
+ * Composition — three vertically-stacked, clearly-labeled zones:
  *
  *   ┌─────────────────────────────────────────────────────────┐
- *   │  ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░  ←  drifting  │
- *   │  · · · · · · · · · · · · · · · · · · · ·  →           │
- *   │═════════════════════════════════════════════════════════│  ← bright accent band
- *   │      stryda  ◢  scan-line sweeps left to right          │   (us — the layer that mediates)
- *   │═════════════════════════════════════════════════════════│
- *   │  · · · · · · · · · · · · · · · · · · · ·  ←           │
- *   │  ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░ ░  →           │
+ *   │ agents     ◯    ◯    ◯    ◯    ◯                        │  ← circles
+ *   │            │    │    │    │    │                        │
+ *   │            ▼    ▼    ▼    ▼    ▼                        │  ← payloads drop
+ *   ├═══════════════════════════════════════════════════════════│  ← bright top edge
+ *   │ stryda                                                  │
+ *   │              ┌───────────────────────────┐              │  ← the gate
+ *   │              │      ◊ pause · check ◊    │              │
+ *   │              └───────────────────────────┘              │
+ *   ├═══════════════════════════════════════════════════════════│  ← bright bottom edge
+ *   │            ▼    ▼         ▼    ▼                        │  ← authorized payloads continue
+ *   │            ▼    ▼         ▼    ▼                        │
+ *   │ tools      ▢    ▢         ▢    ▢                        │  ← squares (different shape!)
  *   └─────────────────────────────────────────────────────────┘
  *
- * The middle band is the brightest, slightly thicker, and the only one
- * with a label — the wordmark "stryda" floats beside it. That single
- * visual pun delivers "where we fit in the stack" without an arrow,
- * a callout, or a single piece of jargon.
+ * Design choices defended:
+ *   - Three zones, three labels (agents / stryda / tools). The label
+ *     trio is the entire "where we fit in the stack" message — said
+ *     by position alone, no arrows, no jargon.
+ *   - Shape change (circle → square) crossing the middle zone is the
+ *     visual representation of "transformed by stryda." Same payload,
+ *     a different shape — meaning different thing — comes out the
+ *     bottom. That's the L3 story in one frame.
+ *   - The middle zone is bordered by two bright accent hairlines so
+ *     the eye lands on it first. The gate rectangle inside the middle
+ *     zone is the visual anchor for "this is where it happens."
+ *   - Payloads emerge from random agents, drop into the gate, briefly
+ *     pause inside it (long enough to read as deliberation, not glitch),
+ *     and continue down to a tool slot. The pause is the visual story.
+ *   - No JavaScript event bookkeeping. The previous take had a vanilla-
+ *     JS spawn loop with PRNG-driven counters; that was the wrong
+ *     register. This is pure SVG + CSS, with five staggered "payload"
+ *     elements that each animate on a 6s loop with a per-element
+ *     animation-delay so they appear to spawn independently.
  *
- * Implementation:
- *   - Pure SVG + CSS. NO JavaScript at all (the previous version's
- *     spawn loop and stat counters were the wrong register — abstract
- *     means no bookkeeping).
- *   - Each stratum is a <g> containing repeated marks. The whole
- *     stratum translates horizontally via CSS `@keyframes`. Marks loop
- *     by being duplicated 2× — when the first copy slides off, the
- *     second is already in view; the animation resets cleanly at the
- *     halfway point.
- *   - The middle band has a single horizontal "scan-line" rectangle
- *     that sweeps left-to-right at its own pace, evoking "actively
- *     reviewing" without any explicit denied/allowed semantics.
- *   - Reduced-motion: all drift animations stop; the scan-line stops at
- *     the centre. The composition is still legible as a stack of layers
- *     — just static.
+ * Sizing: 800×520 viewBox, aspect-ratio kept on the wrapper. Wrapper
+ * caps at 720px on desktop. Hides at <1024px (handled by Hero.astro).
  */
+
+// Five "agent" sources, evenly spaced across the agents zone. Each
+// is the origin for one payload that animates on a staggered delay.
+// The columns are off-grid (not equally spaced) so the composition
+// reads as organic instead of a metronome.
+const AGENT_X = [140, 270, 400, 530, 660];
+const TOOL_X  = [180, 310, 470, 600, 700]; // intentionally different x's so the diagonal isn't dead-straight
+
+// Per-payload animation phase: each payload runs the same 6s loop
+// with a different delay so we see one mid-pass while another is
+// dropping and another is exiting.
+const DELAYS = [0, -1.2, -2.4, -3.6, -4.8];
 ---
 
 <div class="stage" aria-hidden="true">
   <svg
-    viewBox="0 0 800 480"
+    viewBox="0 0 800 520"
     class="stage-svg"
     role="presentation"
     preserveAspectRatio="xMidYMid meet"
   >
     <defs>
-      <!--
-        Edge masks — the bands fade to transparent at the left and right
-        edges so the looping marks never appear/disappear with a hard
-        cut at the canvas edge.
-      -->
-      <mask id="band-mask" maskUnits="userSpaceOnUse">
-        <rect x="0" y="0" width="800" height="480" fill="url(#band-fade)"/>
-      </mask>
-      <linearGradient id="band-fade" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0%"   stop-color="#000"/>
-        <stop offset="10%"  stop-color="#fff"/>
-        <stop offset="90%"  stop-color="#fff"/>
-        <stop offset="100%" stop-color="#000"/>
-      </linearGradient>
-
-      <!--
-        The middle band gets a slightly different fade so the bright
-        accent reaches a little closer to the edges — it should feel
-        like the dominant layer.
-      -->
-      <linearGradient id="band-fade-strong" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0%"   stop-color="#000"/>
-        <stop offset="6%"   stop-color="#fff"/>
-        <stop offset="94%"  stop-color="#fff"/>
-        <stop offset="100%" stop-color="#000"/>
-      </linearGradient>
-      <mask id="band-mask-strong" maskUnits="userSpaceOnUse">
-        <rect x="0" y="0" width="800" height="480" fill="url(#band-fade-strong)"/>
-      </mask>
-
-      <linearGradient id="middle-band-grad" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0%"   stop-color="rgba(107,123,255,0.04)"/>
-        <stop offset="50%"  stop-color="rgba(107,123,255,0.18)"/>
-        <stop offset="100%" stop-color="rgba(107,123,255,0.04)"/>
-      </linearGradient>
-
-      <linearGradient id="scan-grad" x1="0" x2="1" y1="0" y2="0">
+      <radialGradient id="hs-agent-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%"  stop-color="rgba(242,239,231,0.25)"/>
+        <stop offset="100%" stop-color="rgba(242,239,231,0)"/>
+      </radialGradient>
+      <radialGradient id="hs-tool-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%"  stop-color="rgba(242,239,231,0.18)"/>
+        <stop offset="100%" stop-color="rgba(242,239,231,0)"/>
+      </radialGradient>
+      <linearGradient id="hs-zone-grad" x1="0" x2="0" y1="0" y2="1">
         <stop offset="0%"   stop-color="rgba(107,123,255,0)"/>
-        <stop offset="50%"  stop-color="rgba(107,123,255,0.85)"/>
+        <stop offset="50%"  stop-color="rgba(107,123,255,0.10)"/>
         <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
       </linearGradient>
-
-      <!--
-        A single repeating "tick" pattern. Used to fill the agent +
-        provider strata with a recognisable but abstract texture.
-        Spacing is wider on the upper/lower outer strata, denser on the
-        inner ones, giving the composition visual rhythm.
-      -->
-      <pattern id="ticks-sparse" x="0" y="0" width="44" height="20" patternUnits="userSpaceOnUse">
-        <rect x="0" y="9" width="2" height="2" fill="rgba(242,239,231,0.32)"/>
-      </pattern>
-      <pattern id="ticks-dense" x="0" y="0" width="22" height="10" patternUnits="userSpaceOnUse">
-        <circle cx="2" cy="5" r="0.9" fill="rgba(242,239,231,0.42)"/>
-      </pattern>
+      <linearGradient id="hs-zone-edge" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"   stop-color="rgba(107,123,255,0.10)"/>
+        <stop offset="50%"  stop-color="rgba(107,123,255,0.55)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.10)"/>
+      </linearGradient>
+      <linearGradient id="hs-payload" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0%"  stop-color="rgba(180,190,255,0.95)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.65)"/>
+      </linearGradient>
     </defs>
 
-    <!-- ── Stratum 1: outer "intent" layer (top) — slow leftward drift ── -->
-    <g mask="url(#band-mask)" class="band band-out band-drift-l-slow">
-      <rect x="-800" y="60"  width="2400" height="22" fill="url(#ticks-sparse)"/>
+    <!-- ── Zone 1: AGENTS (top) ──────────────────────────────────────── -->
+
+    <text x="20" y="36" class="hs-zone-label">agents</text>
+
+    {AGENT_X.map((cx) => (
+      <g>
+        <!-- Soft halo per agent — each is a slowly-pulsing source -->
+        <circle cx={cx} cy="78" r="28" fill="url(#hs-agent-glow)" class="hs-agent-halo"/>
+        <!-- Circle outline (agent visual: ring) -->
+        <circle cx={cx} cy="78" r="9" fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25"/>
+        <!-- Inner dot -->
+        <circle cx={cx} cy="78" r="2.5" fill="var(--c-fg)"/>
+      </g>
+    ))}
+
+    <!-- Faint divider so the agents zone reads as bounded -->
+    <line x1="0" y1="170" x2="800" y2="170"
+          stroke="rgba(242,239,231,0.06)" stroke-width="1" stroke-dasharray="3 6"/>
+
+    <!-- ── Zone 2: STRYDA (middle, the gate) ────────────────────────── -->
+
+    <text x="20" y="210" class="hs-zone-label hs-zone-label-bright">stryda</text>
+
+    <!-- Zone background fill -->
+    <rect x="0" y="220" width="800" height="100" fill="url(#hs-zone-grad)"/>
+
+    <!-- Top + bottom bright edges that bound the stryda zone. These
+         are the visual cue for "this layer is different from above
+         and below." -->
+    <line x1="0" y1="220" x2="800" y2="220" stroke="url(#hs-zone-edge)" stroke-width="1.25"/>
+    <line x1="0" y1="320" x2="800" y2="320" stroke="url(#hs-zone-edge)" stroke-width="1.25"/>
+
+    <!-- The gate — a rectangle with rounded corners in the middle
+         of the stryda zone. Its inner area is where payloads pause. -->
+    <g class="hs-gate">
+      <rect x="220" y="248" width="360" height="44" rx="6" ry="6"
+            fill="rgba(107,123,255,0.07)"
+            stroke="rgba(107,123,255,0.45)"
+            stroke-width="1"/>
+      <!-- Two diamond endcaps so the gate has visual weight -->
+      <path d="M 220 270 l -8 -8 l 8 -8 l 8 8 z" fill="rgba(107,123,255,0.65)"/>
+      <path d="M 580 270 l  8 -8 l -8 -8 l -8 8 z" fill="rgba(107,123,255,0.65)"/>
+      <!-- Centred mono caption inside the gate. Two short verbs only —
+           "pause" and "check" are the only words on the canvas. They
+           describe what stryda DOES, in plain English. -->
+      <text x="400" y="275" class="hs-gate-caption" text-anchor="middle">pause · check</text>
     </g>
 
-    <!-- ── Stratum 2: agents — moderate rightward drift, denser ── -->
-    <g mask="url(#band-mask)" class="band band-mid band-drift-r-fast">
-      <rect x="-800" y="120" width="2400" height="14" fill="url(#ticks-dense)"/>
-    </g>
+    <!-- A scan-line that sweeps across the gate periodically, telling
+         the eye "this is active, not static." -->
+    <rect class="hs-scan" x="220" y="248" width="60" height="44"
+          fill="rgba(107,123,255,0.20)"/>
 
-    <!--
-      ── Stratum 3: STRYDA — the bright middle band. ──
-      Thicker, brighter, with a horizontal scan-line that sweeps across
-      it. This is the only band with a label.
-    -->
-    <g mask="url(#band-mask-strong)">
-      <!-- The band fill itself -->
-      <rect x="0" y="200" width="800" height="80" fill="url(#middle-band-grad)"/>
-      <!-- Top + bottom hairlines that bound the band -->
-      <line x1="0" y1="200" x2="800" y2="200" stroke="rgba(107,123,255,0.45)" stroke-width="1"/>
-      <line x1="0" y1="280" x2="800" y2="280" stroke="rgba(107,123,255,0.45)" stroke-width="1"/>
-      <!-- Inner hairline at centre, just below the wordmark anchor -->
-      <line x1="0" y1="240" x2="800" y2="240" stroke="rgba(107,123,255,0.16)" stroke-width="0.75" stroke-dasharray="2 6"/>
-      <!--
-        Scan-line — a vertical bar that drifts left-to-right at the band
-        height, with a soft horizontal gradient so it reads as a sweep
-        rather than a hard line.
-      -->
-      <rect class="scan-line" x="-160" y="200" width="160" height="80" fill="url(#scan-grad)"/>
-    </g>
+    <!-- ── Zone 3: TOOLS (bottom) ───────────────────────────────────── -->
 
-    <!-- ── Stratum 4: providers — moderate leftward drift, dense ── -->
-    <g mask="url(#band-mask)" class="band band-mid band-drift-l-fast">
-      <rect x="-800" y="346" width="2400" height="14" fill="url(#ticks-dense)"/>
-    </g>
+    <text x="20" y="360" class="hs-zone-label">tools</text>
 
-    <!-- ── Stratum 5: outer "outcome" layer (bottom) — slow rightward drift ── -->
-    <g mask="url(#band-mask)" class="band band-out band-drift-r-slow">
-      <rect x="-800" y="402" width="2400" height="22" fill="url(#ticks-sparse)"/>
-    </g>
+    <!-- Faint divider so the tools zone reads as bounded above -->
+    <line x1="0" y1="370" x2="800" y2="370"
+          stroke="rgba(242,239,231,0.06)" stroke-width="1" stroke-dasharray="3 6"/>
 
-    <!--
-      Wordmark — placed inside the SVG so it scales with the canvas and
-      stays glued to the middle band at every viewport size. Anchored
-      slightly inside the left edge of the band; size matches the band's
-      visual weight without overpowering it.
-    -->
-    <text x="40" y="247" class="band-mark">stryda</text>
+    {TOOL_X.map((cx) => (
+      <g>
+        <!-- Halo -->
+        <rect x={cx - 28} y="430" width="56" height="56" fill="url(#hs-tool-glow)" rx="2"/>
+        <!-- Square outline (tool visual: square — explicitly NOT a circle) -->
+        <rect x={cx - 9} y="449" width="18" height="18"
+              fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25" rx="1"/>
+        <!-- Inner dot -->
+        <rect x={cx - 2.5} y="455.5" width="5" height="5" fill="var(--c-fg)" rx="0.5"/>
+      </g>
+    ))}
+
+    <!-- ── Payloads ────────────────────────────────────────────────────
+         Five payloads, each on its own animation track. Each track
+         lasts 6s and consists of:
+           1. emerge from one agent (small bright dot, drops 0 → 168px)
+           2. enter the gate, pause for ~1.2s (visible inside the
+              gate rectangle)
+           3. exit the gate, drop to the tools zone (168 → 376px) —
+              and TRANSFORM in shape from circle to square en route
+           4. fade as it lands at a tool slot
+         The transform-shape step is implemented as two stacked
+         elements per payload (a circle that fades out, a square
+         that fades in) at the same y-position so the transition
+         reads as a metamorphosis, not a swap.
+         -------------------------------------------------------------- */}
+    {AGENT_X.map((sx, i) => (
+      <g class="hs-payload" style={`--src-x:${sx}px;--dst-x:${TOOL_X[i]}px;--delay:${DELAYS[i]}s`}>
+        <!-- Phase A: circle (agent-shaped) — visible during top drop + gate pause -->
+        <circle r="4" cx="0" cy="78" fill="url(#hs-payload)" class="hs-payload-circle"/>
+        <!-- Phase B: square (tool-shaped) — visible during exit + bottom drop -->
+        <rect width="7" height="7" x="-3.5" y="74.5" fill="url(#hs-payload)" rx="0.5" class="hs-payload-square"/>
+      </g>
+    ))}
   </svg>
 </div>
 
@@ -166,7 +199,7 @@
     width: 100%;
     max-width: 720px;
     margin: 0 auto;
-    aspect-ratio: 800 / 480;
+    aspect-ratio: 800 / 520;
     opacity: 0;
     transform: translate3d(0, 24px, 0);
     animation: stage-in 1.2s var(--m-ease) forwards;
@@ -183,63 +216,133 @@
     overflow: visible;
   }
 
-  /* ── Stratum drift ────────────────────────────────────────────────────
-     Each band's <rect> is 2400 wide (3× the canvas). The animation
-     translates by exactly -800 so the seam between two pattern repeats
-     lands at a tile boundary — no visible stutter at the wrap.
-     -------------------------------------------------------------------- */
-  .band { will-change: transform; }
-
-  /* Outer strata — slow, sparse */
-  .band-drift-l-slow { animation: band-l 90s linear infinite; }
-  .band-drift-r-slow { animation: band-r 90s linear infinite; }
-  /* Inner strata — faster, denser */
-  .band-drift-l-fast { animation: band-l 38s linear infinite; }
-  .band-drift-r-fast { animation: band-r 38s linear infinite; }
-
-  @keyframes band-l {
-    from { transform: translate3d(   0px, 0, 0); }
-    to   { transform: translate3d(-800px, 0, 0); }
+  /* ── Zone labels ───────────────────────────────────────────────────── */
+  .hs-zone-label {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    fill: var(--c-fg-2);
+    letter-spacing: 0.18em;
+    text-transform: lowercase;
   }
-  @keyframes band-r {
-    from { transform: translate3d(-800px, 0, 0); }
-    to   { transform: translate3d(   0px, 0, 0); }
+  .hs-zone-label-bright {
+    fill: var(--c-fg);
+    font-weight: 500;
   }
 
-  /* The middle band's scan-line — a 160-wide gradient bar that drifts
-     across the 800-wide canvas and wraps. The motion is slow so it
-     reads as "deliberate," not frantic. */
-  .scan-line {
-    will-change: transform;
-    animation: scan 9s var(--m-ease) infinite;
+  /* ── Agent halos pulse subtly out of phase ─────────────────────────── */
+  .hs-agent-halo {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: agent-pulse 5.5s var(--m-ease) infinite;
+  }
+  .hs-agent-halo:nth-of-type(1) { animation-delay: 0s; }
+  .hs-agent-halo:nth-of-type(2) { animation-delay: 1.1s; }
+  .hs-agent-halo:nth-of-type(3) { animation-delay: 2.2s; }
+  .hs-agent-halo:nth-of-type(4) { animation-delay: 3.3s; }
+  .hs-agent-halo:nth-of-type(5) { animation-delay: 4.4s; }
+  @keyframes agent-pulse {
+    0%, 100% { opacity: 0.5; transform: scale(0.92); }
+    50%      { opacity: 1;   transform: scale(1.06); }
+  }
+
+  /* ── Gate caption ──────────────────────────────────────────────────── */
+  .hs-gate-caption {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: lowercase;
+    fill: var(--c-fg-1);
+    dominant-baseline: middle;
+  }
+
+  /* ── Gate scan-line sweeps left-to-right inside the gate ───────────── */
+  .hs-scan {
+    will-change: transform, opacity;
+    animation: scan 4s var(--m-ease) infinite;
   }
   @keyframes scan {
     0%   { transform: translate3d(0px,    0, 0); opacity: 0; }
-    8%   { opacity: 1; }
-    92%  { opacity: 1; }
-    100% { transform: translate3d(960px,  0, 0); opacity: 0; }
+    8%   { opacity: 0.7; }
+    92%  { opacity: 0.7; }
+    100% { transform: translate3d(360px,  0, 0); opacity: 0; }
   }
 
-  /* Wordmark inside the bright band — small, lowercase, mono. */
-  .band-mark {
-    font-family: var(--t-mono);
-    font-size: 13px;
-    fill: var(--c-fg);
-    letter-spacing: 0.08em;
-    text-transform: lowercase;
-    /* A subtle glow so the wordmark sits visually inside the bright
-       band rather than on top of it. */
-    filter: drop-shadow(0 0 6px rgba(107, 123, 255, 0.45));
+  /*
+    ── Payload animation ─────────────────────────────────────────────────
+    Each .hs-payload element carries CSS custom properties --src-x and
+    --dst-x for its agent and tool positions. The two children
+    (.hs-payload-circle and .hs-payload-square) ride a 6s timeline:
+
+       0%   →  emerge at (src-x, 78)         [circle visible, square hidden]
+       18%  →  drop into the gate top (264)   [still circle, halo brighter]
+       30%  →  fully inside the gate          [pause begins]
+       50%  →  pause complete, transformation [crossfade circle→square]
+       62%  →  begin exit at gate bottom       [square visible, circle hidden]
+       82%  →  reach tool y (456)             [still square]
+      100%  →  fade out at tool slot
+    --------------------------------------------------------------------- */
+
+  .hs-payload {
+    will-change: transform;
+    animation: payload-x 6s var(--m-ease) infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes payload-x {
+    /*
+      The bead carries x from agent-source to tool-destination over
+      the lifetime of the loop. The y-axis is animated separately on
+      each child. Using transform on the parent group keeps both
+      children locked together horizontally.
+    */
+    0%   { transform: translate3d(var(--src-x), 0, 0); }
+    50%  { transform: translate3d(calc((var(--src-x) + var(--dst-x)) / 2), 0, 0); } /* pause near gate centre */
+    100% { transform: translate3d(var(--dst-x), 0, 0); }
+  }
+
+  .hs-payload-circle {
+    will-change: transform, opacity;
+    animation: payload-circle 6s var(--m-ease) infinite;
+    animation-delay: var(--delay, 0s);
+    filter: drop-shadow(0 0 6px rgba(107, 123, 255, 0.65));
+  }
+  @keyframes payload-circle {
+    0%   { transform: translate3d(0,    0, 0); opacity: 0; }
+    8%   { opacity: 1; }
+    18%  { transform: translate3d(0, 186px, 0); opacity: 1; } /* arrive at gate */
+    50%  { transform: translate3d(0, 192px, 0); opacity: 1; } /* still pulsing inside gate */
+    58%  { transform: translate3d(0, 192px, 0); opacity: 0; } /* fade as transformation completes */
+    100% { transform: translate3d(0, 192px, 0); opacity: 0; }
+  }
+
+  .hs-payload-square {
+    will-change: transform, opacity;
+    animation: payload-square 6s var(--m-ease) infinite;
+    animation-delay: var(--delay, 0s);
+    filter: drop-shadow(0 0 6px rgba(107, 123, 255, 0.65));
+  }
+  @keyframes payload-square {
+    0%   { transform: translate3d(0, 196px, 0); opacity: 0; } /* hidden while circle is dropping */
+    50%  { transform: translate3d(0, 196px, 0); opacity: 0; } /* still hidden during the pause */
+    58%  { transform: translate3d(0, 196px, 0); opacity: 1; } /* materialise as circle fades */
+    82%  { transform: translate3d(0, 386px, 0); opacity: 1; } /* arrive at tool */
+    100% { transform: translate3d(0, 386px, 0); opacity: 0; } /* fade at tool */
   }
 
   /* ── Reduced motion ────────────────────────────────────────────────── */
   @media (prefers-reduced-motion: reduce) {
     .stage,
-    .band,
-    .scan-line {
+    .hs-agent-halo,
+    .hs-scan,
+    .hs-payload,
+    .hs-payload-circle,
+    .hs-payload-square {
       animation: none !important;
       opacity: 1 !important;
       transform: none !important;
     }
+    /* Hide the moving payloads in static mode — without animation they'd
+       all stack at the same x position. The three labeled zones + gate
+       are still legible as the L3 story. */
+    .hs-payload { display: none; }
   }
 </style>
