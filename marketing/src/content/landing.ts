@@ -37,10 +37,11 @@ export const trustBar = {
 /**
  * Three Pillars — the entire product, told three ways.
  *
- * Each pillar is a verb the buyer already uses. Each body is one sentence.
- * Each "snippet" is a stylised, sanitised line that hints at the shape
- * without naming any protocol or path. The snippet's job is mood, not
- * documentation; documentation is at /platform.
+ * Each pillar is a verb the buyer already uses. Each body is one
+ * sentence. No "in practice" snippets — those read as a developer log
+ * preview ("receipt #0a4f… · signed · chain-verified") which is
+ * exactly the technical-vocabulary register the homepage is supposed
+ * to avoid. The reader earns those details by clicking through.
  */
 export const pillars = [
   {
@@ -49,7 +50,6 @@ export const pillars = [
     title: 'Stop bad actions before they happen.',
     body:
       'Every agent action runs through the policies you set. High-value moves wait for a human. Anything outside the lines never reaches the system on the other side.',
-    snippet: 'action: refund   amount: $4,200\n→ review_required · waiting on @finance',
     href: '/platform#govern',
     cta: 'How approvals work',
   },
@@ -59,7 +59,6 @@ export const pillars = [
     title: 'Prove what your agents did.',
     body:
       'Every decision becomes a permanent receipt — signed, timestamped, and impossible to quietly edit. Your auditors verify the receipts themselves; you do not have to be trusted.',
-    snippet: 'receipt #0a4f… · signed · chain-verified ✓\nissued 14:02:17 — exported to your auditor',
     href: '/platform#verify',
     cta: 'How proof works',
   },
@@ -69,7 +68,6 @@ export const pillars = [
     title: 'Works with the agents you already run.',
     body:
       'Drop Stryda in front of Claude, Cursor, or any agent that speaks the open standard. Bring your own keys; we never hold them. No rewrites, no proprietary SDK to adopt.',
-    snippet: 'connected · 3 agents · 2 hosts\nno code change · keys stay yours',
     href: '/platform#connect',
     cta: 'How it connects',
   },
