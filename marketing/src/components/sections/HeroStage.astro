@@ -106,25 +106,22 @@ const LOG_ENTRIES = [
         <rect x="0" y="0" width="800" height="360" fill="url(#hs-edge-fade)"/>
       </mask>
 
-      <!-- Audit-track mask. CRITICAL: must use userSpaceOnUse on both
-           the mask and the gradient so the masked region stays fixed
-           in canvas coordinates. The previous version used the default
-           objectBoundingBox, which moved the mask WITH the scrolling
-           track — defeating the whole purpose. The fade hides any
-           track entry whose canvas x is < 160px (the label gutter)
-           and > 760px (the right edge). -->
-      <linearGradient id="hs-track-fade"
-                      gradientUnits="userSpaceOnUse"
-                      x1="0" y1="0" x2="800" y2="0">
-        <stop offset="0"    stop-color="#000"/>
-        <stop offset="0.18" stop-color="#000"/>
-        <stop offset="0.22" stop-color="#fff"/>
-        <stop offset="0.95" stop-color="#fff"/>
-        <stop offset="1"    stop-color="#000"/>
-      </linearGradient>
-      <mask id="hs-track-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="360">
-        <rect x="0" y="0" width="800" height="360" fill="url(#hs-track-fade)"/>
-      </mask>
+      <!-- Audit-track CLIP. This is the bulletproof version.
+           Two attempts with masks failed because masks-on-CSS-translated-
+           elements end up scoped to the moving bounding box even with
+           userSpaceOnUse declared — different browsers resolve the
+           order of (translate, mask) inconsistently. A clipPath with
+           clipPathUnits="userSpaceOnUse" is the unambiguous way to
+           pin the visible region to canvas coordinates: no matter how
+           much the scrolling group is translated, anything painted
+           outside the clip rect is physically not rendered.
+
+           The visible scrolling region is x=160 to x=760, y=296 to
+           y=360 — i.e. everything to the right of the label gutter
+           and inside the right edge. -->
+      <clipPath id="hs-track-clip" clipPathUnits="userSpaceOnUse">
+        <rect x="160" y="296" width="600" height="64"/>
+      </clipPath>
     </defs>
 
     <!-- ── Time-flow legend (top) ──────────────────────────────────── -->
@@ -185,45 +182,50 @@ const LOG_ENTRIES = [
 
     <!-- ── Audit strip (bottom) ───────────────────────────────────── -->
     <!--
-      Layout:
-        x=0       300       800
-        │  label  │  scrolling entries (masked to fade left of x=300)  │
-        │  region │
-        │  140px  │
-      The label sits in its own gutter on the left. A dedicated mask
-      ("hs-track-mask") fades the scrolling track to zero opacity in
-      the leftmost 140px so entries dissolve before they could ever
-      reach the label area. A vertical hairline at x=140 marks the
-      boundary visually so the eye reads "label · live data."
+      Layout (canvas units):
+        x=0           160                     760           800
+        │ label gutter │ scrolling visible region │ right margin │
+        │   0..140px   │      160..760px           │              │
+        │ + 20px gap   │  (clipped, can't overflow)│              │
+                       └ vertical divider at x=140
+
+      The scrolling track is wrapped in a <g clip-path="url(#hs-track-clip)">.
+      The clip is in canvas coordinates (clipPathUnits=userSpaceOnUse),
+      so anything the track tries to render outside the 160..760 band
+      is physically not painted — regardless of how much CSS translates
+      the track group. This is unambiguous in every browser.
     -->
 
     <!-- Top hairline of the strip -->
     <line x1="0" y1="296" x2="800" y2="296" stroke="rgba(242,239,231,0.08)" stroke-width="1"/>
 
-    <!-- Label gutter — opaque background so any subpixel slip from the
-         scrolling track can't bleed through visually. -->
-    <rect x="0" y="297" width="140" height="63" fill="var(--c-bg)"/>
-    <!-- Vertical hairline separating label gutter from the scrolling region -->
-    <line x1="140" y1="296" x2="140" y2="360" stroke="rgba(242,239,231,0.10)" stroke-width="1"/>
+    <!-- Scrolling entries — wrapped in the clipPath. Rendered FIRST so
+         even if a future change accidentally lets the gutter-rect not
+         cover, the entries are already physically clipped to x≥160. -->
+    <g clip-path="url(#hs-track-clip)">
+      <g class="hs-log-track">
+        {[...LOG_ENTRIES, ...LOG_ENTRIES].map((e, i) => (
+          <g class="hs-log-entry" transform={`translate(${160 + i * 90} 324)`}>
+            <text x="0" y="0" class={`hs-log-mark ${e.ok ? 'hs-log-ok' : 'hs-log-block'}`}>
+              {e.ok ? '✓' : '✕'}
+            </text>
+            <text x="14" y="0" class="hs-log-time">{e.t}</text>
+          </g>
+        ))}
+      </g>
+    </g>
 
-    <!-- Strip label + pulsing live dot, anchored in the gutter -->
+    <!-- Label gutter, rendered AFTER the scrolling entries (so it's on
+         top in z-order). The opaque background rect physically covers
+         any sub-pixel overspill from the clip. Even if a browser's
+         clipPath is slightly inexact at the boundary, this gutter rect
+         erases anything below x=160. -->
+    <rect x="0" y="297" width="160" height="63" fill="var(--c-bg)"/>
+    <line x1="160" y1="296" x2="160" y2="360" stroke="rgba(242,239,231,0.10)" stroke-width="1"/>
+
+    <!-- Strip label + pulsing live dot, on top of the gutter rect -->
     <text x="20" y="324" class="hs-log-label">audit log</text>
     <circle cx="106" cy="320" r="3" class="hs-log-live"/>
-
-    <!-- Scrolling entries. The track is duplicated so the loop wraps
-         seamlessly. Both the left-gutter mask AND the existing edge-
-         fade are applied so entries fade out before reaching either
-         the label or the canvas edge. -->
-    <g class="hs-log-track" mask="url(#hs-track-mask)">
-      {[...LOG_ENTRIES, ...LOG_ENTRIES].map((e, i) => (
-        <g class="hs-log-entry" transform={`translate(${160 + i * 90} 324)`}>
-          <text x="0" y="0" class={`hs-log-mark ${e.ok ? 'hs-log-ok' : 'hs-log-block'}`}>
-            {e.ok ? '✓' : '✕'}
-          </text>
-          <text x="14" y="0" class="hs-log-time">{e.t}</text>
-        </g>
-      ))}
-    </g>
   </svg>
 </div>
 

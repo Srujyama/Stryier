@@ -23,9 +23,23 @@
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
 
-// Read at build time. Empty string if unset — see the conditional below.
-const APP_URL = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/$/, '');
-const target  = APP_URL ? `${APP_URL}/login` : '/login';
+// Resolution order:
+//   1. PUBLIC_APP_URL — explicit env override (production deploys
+//      where the marketing site is on a separate origin from the SPA).
+//   2. http://localhost:5173 — Vite default, used in dev when the SPA
+//      runs alongside this Astro server. Letting this default kick in
+//      means `astro dev` + `npm run dev` (Vite) are a working pair
+//      with zero extra env config.
+//   3. /login — same-origin fallback for production deploys where
+//      FastAPI serves both Astro + SPA (the current shipping topology).
+//
+// If we're DEV and APP_URL didn't get explicitly overridden we use the
+// Vite default. If we're PROD we use whatever PUBLIC_APP_URL resolves
+// to — empty in single-origin deploys, set in cross-origin deploys.
+const explicit = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/$/, '');
+const isDev    = import.meta.env.DEV === true;
+const APP_URL  = explicit || (isDev ? 'http://localhost:5173' : '');
+const target   = APP_URL ? `${APP_URL}/login` : '/login';
 const willRedirect = !!APP_URL;
 ---
 
