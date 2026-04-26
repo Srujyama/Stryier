@@ -8,14 +8,21 @@ import Logo from './Logo.astro';
 const product = [
   { label: 'Platform',     href: '/platform' },
   { label: 'Pricing',      href: '/pricing' },
+  { label: 'Docs',         href: '/docs' },
   { label: 'Security',     href: '/security' },
   { label: 'Architecture', href: '/architecture' },
+  { label: 'Changelog',    href: '/changelog' },
 ];
 
 const company = [
   { label: 'Sign up',        href: '/signup' },
   { label: 'Sign in',        href: '/login' },
   { label: 'info@stryda.ai', href: 'mailto:info@stryda.ai' },
+];
+
+const legal = [
+  { label: 'Terms',   href: '/terms' },
+  { label: 'Privacy', href: '/privacy' },
 ];
 
 const year = new Date().getFullYear();
@@ -54,8 +61,15 @@ const year = new Date().getFullYear();
     </div>
 
     <div class="footer-bottom">
-      <p class="footer-fine">© {year} Stryda. All rights reserved.</p>
-      <p class="footer-fine">Built for teams running agents in production.</p>
+      <div class="footer-fine-block">
+        <p class="footer-fine">© {year} Stryda Inc. Delaware. All rights reserved.</p>
+        <p class="footer-fine">Built for teams running agents in production.</p>
+      </div>
+      <ul class="footer-legal">
+        {legal.map((l) => (
+          <li><a href={l.href} class="footer-link footer-legal-link">{l.label}</a></li>
+        ))}
+      </ul>
     </div>
   </div>
 </footer>
@@ -135,7 +149,7 @@ const year = new Date().getFullYear();
   .footer-bottom {
     display: flex;
     flex-direction: column;
-    gap: var(--s-2);
+    gap: var(--s-5);
     align-items: flex-start;
   }
   @media (min-width: 640px) {
@@ -145,6 +159,11 @@ const year = new Date().getFullYear();
       align-items: center;
     }
   }
+  .footer-fine-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
   .footer-fine {
     font-family: var(--t-mono);
     font-size: 11px;
@@ -152,4 +171,18 @@ const year = new Date().getFullYear();
     margin: 0;
     letter-spacing: 0.02em;
   }
+  .footer-legal {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    gap: var(--s-5);
+  }
+  .footer-legal-link {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: var(--c-fg-2);
+  }
+  .footer-legal-link:hover { color: var(--c-fg); }
 </style>
