@@ -24,7 +24,7 @@ Idempotent: ``ALTER TABLE ... ALTER COLUMN ... TYPE VARCHAR(64)`` is a
 no-op on Postgres if the column is already that width. SQLite is
 unaffected because it doesn't enforce VARCHAR length.
 
-Revision ID: 0007_widen_agent_id_for_mcp_synthetic
+Revision ID: 0007_widen_agent_id_mcp
 Revises: 0006_audit_policy_evidence
 Create Date: 2026-04-26
 """
@@ -37,13 +37,25 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "0007_widen_agent_id_for_mcp_synthetic"
+revision: str = "0007_widen_agent_id_mcp"
 down_revision: Union[str, None] = "0006_audit_policy_evidence"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # ── Widen alembic_version.version_num to 64 chars ──
+    # Default Alembic version_table column is VARCHAR(32). This migration's
+    # ORIGINAL name (``0007_widen_agent_id_for_mcp_synthetic``, 37 chars)
+    # was rejected when alembic tried to ``UPDATE alembic_version SET
+    # version_num='...'``. Naming was shortened to 23 chars so this
+    # migration could land, but a future migration with a longer name
+    # would hit the same wall — so widen the column too. Postgres-only
+    # (SQLite ignores VARCHAR length).
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(64)")
+
     # Widen escalations.agent_id (currently VARCHAR(36))
     op.alter_column(
         "escalations", "agent_id",
