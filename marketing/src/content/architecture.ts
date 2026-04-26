@@ -191,8 +191,13 @@ export const runsWhere = {
 export const footnote = {
   body:
     'For the engineering reader: the request and response shapes, the verifier source, and the integration guides for the major agent runtimes are in the docs.',
+  // The architecture page footnote links to docs subpages. Each href
+  // must resolve — broken docs links from /architecture were a F9.7
+  // finding caught by the autonomous loop (2026-04-26). The
+  // /docs/integrations page never shipped; the SDKs page covers the
+  // same buyer need so the link points there.
   links: [
-    { label: 'Integration guides', href: '/docs/integrations' },
+    { label: 'SDKs and language bindings', href: '/docs/sdks' },
     { label: 'Verification walkthrough', href: '/docs/verify' },
     { label: 'Policy reference', href: '/docs/policies' },
   ],
