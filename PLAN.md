@@ -75,7 +75,7 @@ These are the items that move us from "good substrate" to "you can put a regulat
 - **Direction:** tenant-scoped chains (one chain per tenant, not one per user) with per-user sub-chains rooted in the tenant chain. JWKS publishes the tenant's active key. Verify endpoint takes `tenant_id` and walks both levels. Cross-tenant reads explicitly forbidden in SQL (RLS policy or query-builder guard).
 - **Why now-ish:** the moment one customer asks for "we have three business units, separate compliance exports per unit," the per-user-only chain forces a painful migration. Phase 1 item #4 lays the groundwork; this is the full build-out.
 
-### 7. Audit-replay tooling
+### 7. Audit-replay tooling ✅ SHIPPED
 
 - **What:** a CLI in `tools/` that, given a ledger row, reconstructs the policy state at that instant, replays the decision, and asserts the historical decision matches the replayed one. If they diverge, surface what changed in the policy between then and now.
 - **Why:** this is the difference between "we have a record" and "we can prove the record." It is also the artifact regulated buyers actually ask for during procurement. Builds on Phase 1 item #1 (the row already contains the matched rule, so replay is a local computation, no engine state needed).
@@ -122,3 +122,4 @@ Phase 1 closes the audit gaps and makes the "system of record" claim honest toda
 
 - 2026-04-25 — Initial plan. Derived from the 2026-04-25 backend audit. Phase 1 = weekend; Phase 2 = north-star.
 - 2026-04-25 — Phase 1 shipped (commits `9573c43` → `5120b5f`). 28 new tests, 418 passing total. Phase 2 still open.
+- 2026-04-25 — Phase 2 #7 shipped (commits `721da53` → `7e02fc9`). Offline ledger replay: `tools/audit-replay.sh` + `backend/ledger_replay.py`. 36 new tests, 454 passing. Smoke-verified end-to-end against a live backend (3 real decisions exported, replayed, tampering detected). Phase 2 items #5, #8, #9 still open; #6 still trigger-gated.
