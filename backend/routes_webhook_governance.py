@@ -37,7 +37,10 @@ from mcp.pipeline import CallContext, ToolCallError
 # Single source of truth — config.validate_config() refuses to boot in prod
 # when STRYDA_WEBHOOK_SECRET is unset, so by the time a request arrives here
 # we're guaranteed either a real secret or a dev environment.
-from config import STRYDA_WEBHOOK_SECRET as WEBHOOK_SECRET
+from config import (
+    STRYDA_WEBHOOK_SECRET as WEBHOOK_SECRET,
+    STRYDA_WEBHOOK_PREVIOUS_SECRET as WEBHOOK_PREVIOUS_SECRET,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -174,12 +177,26 @@ async def _verify_webhook_signature(request: Request, body_bytes: bytes):
         if not WEBHOOK_SECRET:
             logger.warning("X-Stryda-Signature provided but STRYDA_WEBHOOK_SECRET not configured")
             raise HTTPException(status_code=500, detail="Webhook signature verification not configured")
-        expected = hmac.new(
+        expected_current = hmac.new(
             WEBHOOK_SECRET.encode(),
             body_bytes,
             hashlib.sha256,
         ).hexdigest()
-        if not hmac.compare_digest(expected, signature_header):
+        if hmac.compare_digest(expected_current, signature_header):
+            pass
+        elif WEBHOOK_PREVIOUS_SECRET and hmac.compare_digest(
+            hmac.new(WEBHOOK_PREVIOUS_SECRET.encode(), body_bytes, hashlib.sha256).hexdigest(),
+            signature_header,
+        ):
+            # Caller has not cut over yet. Accept, but log so we can see who.
+            logger.warning(
+                "webhook.signature.using_previous_secret",
+                extra={
+                    "client_ip": getattr(request.client, "host", "unknown"),
+                    "user_agent": request.headers.get("User-Agent", ""),
+                },
+            )
+        else:
             raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
 router = APIRouter(prefix="/api/governance/webhook", tags=["governance-webhook"])

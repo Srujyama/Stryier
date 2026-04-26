@@ -60,6 +60,10 @@ if not ENCRYPTION_KEY and IS_PRODUCTION:
 # backend/routes_webhook_governance.py; the companion-commit drift that added
 # the import without this export crash-looped the prod container.
 STRYDA_WEBHOOK_SECRET = os.getenv("STRYDA_WEBHOOK_SECRET", "")
+# Optional second HMAC secret accepted during rotation. When set, the webhook
+# verifier matches against either current OR previous secret and emits a
+# structured warning on previous-secret hits so we can see who hasn't cut over.
+STRYDA_WEBHOOK_PREVIOUS_SECRET = os.getenv("STRYDA_WEBHOOK_PREVIOUS_SECRET", "")
 
 # SMTP for notifications (optional)
 SMTP_HOST = os.getenv("SMTP_HOST", "")

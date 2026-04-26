@@ -519,6 +519,107 @@ def test_governance_webhook_correct_signature_accepted(monkeypatch):
     )
 
 
+def test_governance_webhook_previous_secret_accepted_during_rotation(monkeypatch, caplog):
+    """During rotation: a request signed with the PREVIOUS secret must still
+    verify, AND must emit a structured warning so the operator can see who
+    hasn't cut over to the new secret yet."""
+    import asyncio
+    import hashlib
+    import hmac
+    import logging
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", "new-secret")
+    monkeypatch.setattr(rwg, "WEBHOOK_PREVIOUS_SECRET", "old-secret")
+
+    body = b'{"foo":"bar"}'
+    now = int(time.time())
+    sig = hmac.new(b"old-secret", body, hashlib.sha256).hexdigest()
+    request = MagicMock()
+    request.headers = {
+        "X-Stryda-Timestamp": str(now),
+        "X-Stryda-Signature": sig,
+        "User-Agent": "legacy-caller/1.0",
+    }
+    request.client.host = "1.2.3.4"
+
+    with caplog.at_level(logging.WARNING, logger="routes_webhook_governance"):
+        asyncio.get_event_loop().run_until_complete(
+            rwg._verify_webhook_signature(request, body)
+        )
+
+    assert any(
+        "webhook.signature.using_previous_secret" in r.getMessage()
+        for r in caplog.records
+    ), "expected previous-secret usage warning in logs"
+
+
+def test_governance_webhook_unknown_secret_still_rejected(monkeypatch):
+    """A request signed with neither current nor previous secret must 401,
+    even when the previous-secret feature is enabled."""
+    import asyncio
+    import hashlib
+    import hmac
+    from fastapi import HTTPException
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", "new-secret")
+    monkeypatch.setattr(rwg, "WEBHOOK_PREVIOUS_SECRET", "old-secret")
+
+    body = b'{"foo":"bar"}'
+    now = int(time.time())
+    bogus = hmac.new(b"some-other-secret", body, hashlib.sha256).hexdigest()
+    request = MagicMock()
+    request.headers = {
+        "X-Stryda-Timestamp": str(now),
+        "X-Stryda-Signature": bogus,
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.get_event_loop().run_until_complete(
+            rwg._verify_webhook_signature(request, body)
+        )
+    assert exc.value.status_code == 401
+
+
+def test_governance_webhook_current_secret_does_not_log_previous(monkeypatch, caplog):
+    """The previous-secret warning is for previous-secret hits ONLY — a
+    correctly-signed (current-secret) request must not pollute the log."""
+    import asyncio
+    import hashlib
+    import hmac
+    import logging
+    from unittest.mock import MagicMock
+
+    import routes_webhook_governance as rwg
+
+    monkeypatch.setattr(rwg, "WEBHOOK_SECRET", "new-secret")
+    monkeypatch.setattr(rwg, "WEBHOOK_PREVIOUS_SECRET", "old-secret")
+
+    body = b'{"foo":"bar"}'
+    now = int(time.time())
+    sig = hmac.new(b"new-secret", body, hashlib.sha256).hexdigest()
+    request = MagicMock()
+    request.headers = {
+        "X-Stryda-Timestamp": str(now),
+        "X-Stryda-Signature": sig,
+    }
+
+    with caplog.at_level(logging.WARNING, logger="routes_webhook_governance"):
+        asyncio.get_event_loop().run_until_complete(
+            rwg._verify_webhook_signature(request, body)
+        )
+
+    assert not any(
+        "webhook.signature.using_previous_secret" in r.getMessage()
+        for r in caplog.records
+    ), "current-secret hits must not emit the previous-secret warning"
+
+
 def test_governance_webhook_replay_window_enforced(monkeypatch):
     """A 10-minute-old timestamp falls outside the 5-minute skew → 401."""
     import asyncio
