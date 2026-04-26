@@ -82,7 +82,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const initializing = useAuthStore((s) => s.initializing);
   if (initializing) return <Spinner />;
-  if (!user) return <Navigate to="/" replace />;
+  // Send unauthenticated visitors to the SPA's /login (a registered
+  // route) — NOT to "/" (owned by the marketing site, not in the SPA
+  // router; would land on NotFoundPage).
+  if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 

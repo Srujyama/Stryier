@@ -271,11 +271,11 @@ export default function AuthPage({ variant }: AuthPageProps = {}) {
       <div className="hidden lg:flex flex-col justify-between w-1/2 p-14 relative z-10">
         <div className="left-panel-grid" />
 
-        {/* Logo */}
-        <Link to="/" className="flex items-center gap-3">
+        {/* Logo — hard nav to marketing home (see "Back to home" comment above). */}
+        <a href="/" className="flex items-center gap-3">
           <LogoIcon size={30} />
           <span className="text-lg font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
-        </Link>
+        </a>
 
         {/* Center content */}
         <div>
@@ -317,9 +317,17 @@ export default function AuthPage({ variant }: AuthPageProps = {}) {
             <span className="text-lg font-semibold tracking-tight" style={{ color: 'var(--lp-heading)' }}>Stryda</span>
           </div>
 
-          <Link to="/" className="inline-flex items-center gap-2 text-xs transition-colors mb-6" style={{ color: 'var(--lp-subtle)' }}>
+          {/*
+            Hard nav, not React Router <Link>. The SPA does not register
+            "/" — that path belongs to the marketing site (Astro) and is
+            served by the FastAPI fallback. A SPA <Link> would in-app
+            navigate to a path the router doesn't know, hit the "*" catch
+            in App.tsx, and render NotFoundPage. Browsers loading <a> do
+            a full request, hit the marketing index.html, render correctly.
+          */}
+          <a href="/" className="inline-flex items-center gap-2 text-xs transition-colors mb-6" style={{ color: 'var(--lp-subtle)' }}>
             <ArrowLeft size={12} /> Back to home
-          </Link>
+          </a>
 
           {/* Tagline with icon */}
           <div className="auth-tagline">
@@ -631,9 +639,10 @@ export default function AuthPage({ variant }: AuthPageProps = {}) {
 
           <p className="text-center text-[11px] mt-6" style={{ color: 'var(--lp-subtle)' }}>
             By continuing you agree to our{' '}
-            <Link to="/" className="transition-colors" style={{ color: 'var(--lp-text)' }}>Terms</Link>
+            {/* Hard nav: /terms and /privacy live on the marketing site, not in the SPA router. */}
+            <a href="/terms" className="transition-colors" style={{ color: 'var(--lp-text)' }}>Terms</a>
             {' '}and{' '}
-            <Link to="/" className="transition-colors" style={{ color: 'var(--lp-text)' }}>Privacy Policy</Link>
+            <a href="/privacy" className="transition-colors" style={{ color: 'var(--lp-text)' }}>Privacy Policy</a>
           </p>
         </div>
       </div>
