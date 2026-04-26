@@ -233,3 +233,186 @@ async def test_record_outcome_rejects_bad_outcome(app, api_user_and_key):
         json={"tool": "x.y", "outcome": "not-a-real-outcome"},
     )
     assert resp.status_code == 422
+
+
+# ── Inner-attestation persistence (post-2026-04-25 fix) ───────────────
+
+
+async def test_check_action_inner_attestation_persists_with_ledger_entry_id(
+    app, db_session, api_user_and_key,
+):
+    """The JWT returned in the SDK response payload must also land in
+    AttestationRecord with the right ledger_entry_id. Pre-fix, the
+    inner attestation was returned to the caller but never persisted —
+    only the outer meta-tool attestation (with empty ledger_entry_id)
+    landed in the DB, so compliance exports were missing the binding.
+
+    Drives a denied check_action (empty-state — no scope = no_scope
+    hard rule fires, secure-by-default deny) and asserts the
+    persisted row exists with the same JTI as the JWT in the response
+    AND with the correct ledger_entry_id pointing at the engine's
+    AccountabilityLedger row.
+    """
+    from models import AccountabilityLedger, AttestationRecord
+    from sqlalchemy import select as _select
+
+    user, api_key = api_user_and_key
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/v1/check-action",
+        headers={"x-api-key": api_key},
+        json={
+            "tool": "stripe.create_refund",
+            "action_type": "payment_refund",
+            "args": {"charge_id": "ch_test", "amount_cents": 500},
+            "cost_estimate": 5.0,
+            "agent_id": "billing-bot",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["decision"] == "denied"
+    assert body["check_id"], "check_id must be in the response"
+
+    # ── The ledger row (from the engine) exists ──
+    ledger_id = body["check_id"]
+    ledger_row = (await db_session.execute(
+        _select(AccountabilityLedger).where(AccountabilityLedger.id == ledger_id)
+    )).scalar_one_or_none()
+    assert ledger_row is not None, (
+        "engine ledger row must exist; check_id is its id"
+    )
+    assert ledger_row.user_id == user.id
+
+    # ── The INNER attestation (the JWT in the response) must be
+    #    persisted as an AttestationRecord with this ledger_entry_id ──
+    jwt_token = body["attestation"]["jwt"]
+    # Decode unverified to get the JTI we need to look up. We trust
+    # the signature elsewhere (PLAN #1 + JWKS); here we only need the
+    # claim payload.
+    import base64 as _b64
+    import json as _json
+    payload_b64 = jwt_token.split(".")[1]
+    payload_b64 += "=" * (-len(payload_b64) % 4)
+    claims = _json.loads(_b64.urlsafe_b64decode(payload_b64))
+    inner_jti = claims["jti"]
+    assert claims["ledger_entry_id"] == ledger_id, (
+        "the JWT itself must claim the engine ledger_entry_id"
+    )
+
+    # The persisted row must exist AND bind to the same ledger.
+    persisted = (await db_session.execute(
+        _select(AttestationRecord).where(AttestationRecord.jti == inner_jti)
+    )).scalar_one_or_none()
+    assert persisted is not None, (
+        "inner attestation must be persisted as AttestationRecord — "
+        "this was the gap discovered while smoke-testing PLAN #5"
+    )
+    assert persisted.ledger_entry_id == ledger_id, (
+        "persisted row must bind to the engine's ledger row, not be empty"
+    )
+    assert persisted.user_id == user.id
+    # check_action persists the contract-decision form ("deny"/"allow"/
+    # "escalate") not the engine form ("denied"/"authorized"/"escalated").
+    # See _map_decision in mcp/tools/governance.py.
+    assert persisted.decision == "deny"
+    # The persisted JWT round-trips byte-for-byte with what we returned.
+    assert persisted.jwt == jwt_token
+
+
+async def test_check_action_persists_inner_attestation_for_authorized_too(
+    app, db_session, api_user_and_key,
+):
+    """Same contract for the authorized branch — adding a wildcard
+    auto_approve scope so the engine returns ``authorized`` instead
+    of secure-by-default denying. The INNER attestation must still
+    be persisted with the right ledger_entry_id.
+    """
+    from models import AccountabilityLedger, AttestationRecord, AuthorizationScope, new_id
+    from sqlalchemy import select as _select
+
+    user, api_key = api_user_and_key
+
+    # Seed a wildcard auto_approve scope so the engine authorizes.
+    db_session.add(AuthorizationScope(
+        id=new_id(),
+        user_id=user.id,
+        name="default",
+        is_default=True,
+        rules=[{"action_type": "*", "permission": "auto_approve"}],
+        cost_caps={},
+    ))
+    await db_session.commit()
+
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/check-action",
+        headers={"x-api-key": api_key},
+        json={
+            "tool": "any.tool",
+            "action_type": "harmless_thing",
+            "args": {},
+            "cost_estimate": 0.0,
+            "agent_id": "any-bot",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["decision"] == "authorized", body
+    ledger_id = body["check_id"]
+
+    # Persisted row with right ledger_entry_id.
+    import base64 as _b64
+    import json as _json
+    jwt_token = body["attestation"]["jwt"]
+    payload_b64 = jwt_token.split(".")[1]
+    payload_b64 += "=" * (-len(payload_b64) % 4)
+    inner_jti = _json.loads(_b64.urlsafe_b64decode(payload_b64))["jti"]
+
+    persisted = (await db_session.execute(
+        _select(AttestationRecord).where(AttestationRecord.jti == inner_jti)
+    )).scalar_one_or_none()
+    assert persisted is not None
+    assert persisted.ledger_entry_id == ledger_id
+    # Contract-decision form (see _map_decision).
+    assert persisted.decision == "allow"
+
+
+async def test_inner_attestation_helper_swallows_persistence_errors(
+    db_session, api_user_and_key, monkeypatch,
+):
+    """The helper's contract: a downstream persistence failure is
+    swallowed so the SDK call's response is unaffected. Compliance
+    exports lose this row, but the re-issue endpoint can backfill.
+    """
+    from mcp.tools.governance import _persist_inner_attestation
+    from mcp import attestations as a
+
+    user, _ = api_user_and_key
+
+    # Mint a real attestation so the helper has something to persist.
+    att = a.issue_attestation(
+        user_id=user.id,
+        tool_name="test.tool",
+        action_type="test_action",
+        decision="authorized",
+        ledger_entry_id="test-ledger-id",
+    )
+
+    # Monkeypatch the inner persister to raise.
+    async def _exploding(*args, **kwargs):
+        raise RuntimeError("simulated persistence failure")
+    import mcp.pipeline as _pipeline
+    monkeypatch.setattr(_pipeline, "_persist_attestation_on_ctx", _exploding)
+
+    # Must NOT raise — helper swallows.
+    await _persist_inner_attestation(
+        db_session,
+        att,
+        user_id=user.id,
+        tool_name="test.tool",
+        action_type="test_action",
+        decision="authorized",
+        ledger_entry_id="test-ledger-id",
+    )
