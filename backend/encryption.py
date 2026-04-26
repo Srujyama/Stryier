@@ -5,8 +5,8 @@ import binascii
 import hashlib
 import logging
 import os
-from cryptography.fernet import Fernet
-from config import ENCRYPTION_KEY
+from cryptography.fernet import Fernet, MultiFernet
+from config import ENCRYPTION_KEY, ENCRYPTION_PREVIOUS_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +79,20 @@ def _get_key() -> bytes:
     return _cached_key
 
 
-def _fernet() -> Fernet:
-    return Fernet(base64.urlsafe_b64encode(_get_key()))
+def _fernet():
+    """Return a Fernet (single-key) or MultiFernet (rotation overlap).
+
+    MultiFernet.encrypt always uses the FIRST key in the ring; .decrypt walks
+    the ring in order until one succeeds. So the active key encrypts new
+    writes; any ENCRYPTION_PREVIOUS_KEY is only ever a decrypt fallback for
+    legacy ciphertexts. Drop ENCRYPTION_PREVIOUS_KEY once the bulk re-encrypt
+    migration completes.
+    """
+    primary = Fernet(base64.urlsafe_b64encode(_get_key()))
+    if ENCRYPTION_PREVIOUS_KEY:
+        previous = Fernet(base64.urlsafe_b64encode(_derive_key(ENCRYPTION_PREVIOUS_KEY)))
+        return MultiFernet([primary, previous])
+    return primary
 
 
 def encrypt_value(plaintext: str) -> str:
@@ -91,3 +103,17 @@ def encrypt_value(plaintext: str) -> str:
 def decrypt_value(ciphertext: str) -> str:
     """Decrypt a base64-encoded ciphertext back to plaintext."""
     return _fernet().decrypt(ciphertext.encode()).decode()
+
+
+def reencrypt_value(ciphertext: str) -> str:
+    """Decrypt with whichever key wins, then re-encrypt with the active key.
+
+    Use this in the bulk migration script so legacy ciphertexts get rewritten
+    with the new key one-by-one. No-op (idempotent) for ciphertexts already
+    using the active key — MultiFernet.rotate handles both cases.
+    """
+    f = _fernet()
+    if isinstance(f, MultiFernet):
+        return f.rotate(ciphertext.encode()).decode()
+    # Single-key mode: nothing to rotate to. Decrypt+re-encrypt for sanity.
+    return f.encrypt(f.decrypt(ciphertext.encode())).decode()
