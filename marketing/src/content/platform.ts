@@ -91,22 +91,10 @@ export const govern = {
         'Stryda ships with two starter policies you can keep, edit, or replace. Tier boundaries, redaction patterns, callback allowlists — every lever is yours. We enforce; you decide what to enforce.',
     },
   ],
-  // Stylised. Reads top-to-bottom like a request log a buyer would
-  // recognise from any internal tool. No protocol nouns.
-  inPractice: {
-    label: 'In practice',
-    lines: [
-      'agent: support-bot         action: refund',
-      'amount: $4,200             customer: acct_91f',
-      '',
-      '→ policy: refund.over_500_requires_review',
-      '→ decision: review_required',
-      '→ waiting on: @finance',
-      '',
-      '(approval lands)',
-      '→ same request, replayed, executed once',
-    ],
-  },
+  // The "in practice" block (a stylised log preview) used to live here.
+  // It's now an animated abstract diagram rendered by PillarDiagram.astro
+  // — see /platform.astro for the kind+caption that drives the right
+  // variant. No log-line vocabulary survives in any user-visible string.
 } as const;
 
 /**
@@ -149,19 +137,9 @@ export const verify = {
         'Pull the full receipt history as a single bundle — every decision, every signature, every linkage. Hand it to your auditor, your security team, or your customer. They check it themselves. You do not have to be in the loop.',
     },
   ],
-  inPractice: {
-    label: 'In practice',
-    lines: [
-      'receipt #0a4f9c2e   signed   timestamp 14:02:17',
-      '  decision: allow   policy: refund.standard',
-      '  links to: receipt #0a4f9c2d',
-      '',
-      'verify run by your auditor:',
-      '→ signature: valid',
-      '→ chain: intact (4,182 receipts)',
-      '→ first bad row: none',
-    ],
-  },
+  // See /platform.astro — the "verify" diagram replaces the prior
+  // log-line preview here. No more "receipt #0a4f9c2e · signed · …"
+  // text in the rendered HTML.
 } as const;
 
 /**
@@ -203,19 +181,8 @@ export const connect = {
         'Your agent calls one tool to ask for permission and one tool to report what happened. That is it. No marketplace of integrations to maintain, no per-provider library to chase versions on.',
     },
   ],
-  inPractice: {
-    label: 'In practice',
-    lines: [
-      'connected agents: 3      hosts: Claude, Cursor, custom',
-      'keys held by Stryda: none',
-      '',
-      'agent: "may I refund $4,200 for acct_91f?"',
-      'stryda: review_required, waiting on @finance',
-      '',
-      'agent (after approval): "done — provider ref re_18f2…"',
-      'stryda: receipt #0a4f9c2e, signed, recorded',
-    ],
-  },
+  // See /platform.astro — the "connect" diagram replaces the prior
+  // log-line preview here.
 } as const;
 
 /**
