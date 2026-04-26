@@ -205,7 +205,7 @@ export const faq: { q: string; a: string }[] = [
 export const cta = {
   headline: 'Bring your agents. Bring your policies. Stryda handles the receipts.',
   primaryLabel: 'Request access',
-  primaryHref: '/onboarding',
+  primaryHref: '/request-access',
   secondaryLabel: 'Talk to us',
   secondaryHref: 'mailto:sales@stryda.ai?subject=Pricing%20inquiry',
 } as const;
