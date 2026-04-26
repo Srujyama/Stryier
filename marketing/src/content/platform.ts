@@ -40,7 +40,7 @@ export const hero = {
   // No protocol names — the buyer can read this aloud at a standup.
   sub:
     'Stryda sits in front of your agents. Every action your agents try to take is checked against the policies you set, recorded as a permanent receipt, and returned to the agent with an answer it can act on. You bring the agents and the keys. We never hold either.',
-  primaryCta: { label: 'Request access', href: '/onboarding' },
+  primaryCta: { label: 'Request access', href: '/request-access' },
   // The engineering reader gets a quiet escape hatch into the docs the
   // moment we have a real public reference. Until then it points at the
   // pricing page so a buyer can self-qualify.
@@ -226,6 +226,6 @@ export const boundaries = {
  */
 export const finalCta = {
   line: 'Bring your agents. Bring your keys. Stryda handles the gate and the receipts.',
-  primary: { label: 'Request access', href: '/onboarding' },
+  primary: { label: 'Request access', href: '/request-access' },
   secondary: { label: 'See pricing', href: '/pricing' },
 } as const;

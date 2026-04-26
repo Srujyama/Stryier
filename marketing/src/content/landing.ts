@@ -21,7 +21,7 @@ export const hero = {
   // One sentence. Three beats: before, during, after.
   sub:
     'Stryda governs every action your AI agents take — before they happen, while they happen, and forever after.',
-  primaryCta: { label: 'Request access', href: '/onboarding' },
+  primaryCta: { label: 'Request access', href: '/request-access' },
   // One CTA per page is the rule. Secondary exists only to give the
   // engineering reader an honest shortcut to detail.
   secondaryCta: { label: 'See the platform', href: '/platform' },
@@ -100,7 +100,7 @@ export const story = {
 export const finalCta = {
   // One sentence the buyer can read aloud without flinching.
   line: 'Bring your agents. Bring your policies. Stryda handles the receipts.',
-  primary: { label: 'Request access', href: '/onboarding' },
+  primary: { label: 'Request access', href: '/request-access' },
   // Quiet escape hatch for the engineering reader.
   secondary: { label: 'Read the platform brief', href: '/platform' },
 } as const;

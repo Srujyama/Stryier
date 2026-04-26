@@ -1,6 +1,13 @@
 ---
 /**
- * /onboarding — Request access.
+ * /request-access — marketing-side "tell us about your agents" form.
+ *
+ * Renamed from /onboarding (2026-04-25) because the SPA owns the
+ * /onboarding route — see `_REACT_ONLY_PREFIXES` in backend/main.py.
+ * Two different things at two different URLs:
+ *
+ *   /request-access   marketing prospect-qualification form (this page)
+ *   /onboarding       SPA post-signup product tour (React, authed)
  *
  * One screen. One form. The homepage's primary CTA points here, so this
  * page's only job is to convert a curious reader into a real conversation.
@@ -8,10 +15,11 @@
  * native form, and an honest description of what happens after submit.
  *
  * The form posts to POST /api/onboarding-request as JSON via fetch().
+ * (The backend route name keeps the legacy "/onboarding-request" string
+ * because OnboardingRequest is the model name — renaming the route
+ * would force a model + migration churn for no behavioural gain.)
  * On success it swaps the form node for an inline thank-you state; on
  * failure it surfaces the error inline without a full-page reload.
- * If JS is disabled the form falls back to a native POST submit (the
- * backend accepts both JSON and urlencoded bodies).
  */
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
@@ -20,7 +28,7 @@ import PageHero from '../components/ui/PageHero.astro';
 <Base
   title="Request access — Stryda"
   description="Tell us about your agents. We respond within one business day. No demo theatre, no sales sequence."
-  canonical="/onboarding"
+  canonical="/request-access"
 >
   <PageHero
     eyebrow="Request access"

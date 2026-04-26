@@ -201,6 +201,6 @@ export const footnote = {
 export const cta = {
   headline: 'Put it in front of your agents.',
   sub: 'A working integration takes an afternoon. The decision path is the same in staging and in production.',
-  primaryCta: { label: 'Request access', href: '/onboarding' },
+  primaryCta: { label: 'Request access', href: '/request-access' },
   secondaryCta: { label: 'Read the security posture', href: '/security' },
 } as const;
