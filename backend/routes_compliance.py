@@ -254,48 +254,13 @@ async def list_frameworks(
     return {"frameworks": [_framework_to_dict(f) for f in frameworks]}
 
 
-@router.get("/export-options")
-async def list_export_options(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Lightweight framework list for the export-job dropdown.
-
-    The CompliancePage exports tab populates a "framework" select with
-    the user's tracked frameworks. The full ``GET /api/governance/compliance``
-    payload includes per-framework progress, deadlines, and timestamps —
-    none of which the dropdown needs. This endpoint returns the minimal
-    shape the SPA's ``ExportFramework`` interface declares
-    (``id, name, version, controls[]``), matched on framework_key as the
-    stable identifier the export-job submission uses.
-
-    Added 2026-04-26 to close a CLAUDE.md rule #1 violation: the SPA at
-    src/pages/CompliancePage.tsx:232 was calling this path and getting a
-    bare 404, leaving the export dropdown empty for every user.
-    """
-    result = await db.execute(
-        select(ComplianceFramework)
-        .where(ComplianceFramework.user_id == user.id)
-        .order_by(ComplianceFramework.name)
-    )
-    frameworks = result.scalars().all()
-    return {
-        "frameworks": [
-            {
-                "id": f.framework_key,
-                "name": f.name,
-                # ComplianceFramework doesn't carry a version column today; the
-                # framework_key is the stable identifier (e.g. "soc2_2017",
-                # "hipaa"). Surfaced as "version" for SPA-shape compatibility.
-                "version": f.framework_key,
-                # Controls list isn't materialized on the framework row;
-                # the SPA shows it as a count or hover, not iterated.
-                # Empty list matches the type contract without inventing data.
-                "controls": [],
-            }
-            for f in frameworks
-        ]
-    }
+# NOTE: ``/export-options`` is defined later in this file (line ~838) and
+# returns the CATALOG of available frameworks via list_available_frameworks().
+# An earlier iteration of this loop added a duplicate handler here that
+# returned ONLY user-tracked frameworks — that shadowed the correct one and
+# would have broken the SPA's export dropdown (a fresh user would see no
+# options instead of the available framework list). Removed before deploy
+# during F5 audit. Do NOT add a second ``/export-options`` handler here.
 
 
 @router.post("/initialize")
