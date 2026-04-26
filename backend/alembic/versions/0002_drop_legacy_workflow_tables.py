@@ -8,8 +8,14 @@ read paths that treat the tables as ghosts (empty rows, counts of
 zero). Phase 5 or later can finish the prune once those queries are
 reworked to exclude legacy scope.
 
-Idempotent: each DROP is wrapped in a try/except so re-running against
-a Postgres database that never had these tables is harmless.
+Idempotent on BOTH dialects via DROP TABLE IF EXISTS — the prior
+implementation used op.drop_table() in a try/except, which works on
+SQLite (each DDL is its own implicit txn) but breaks on Postgres
+because a failed DDL poisons the surrounding transaction; the next
+DROP would then fail with ``InFailedSQLTransactionError``. The
+SQL-level IF EXISTS clause sidesteps that — no exception is raised,
+the transaction stays clean, and re-runs against a Postgres DB that
+never held the legacy schema are harmless.
 
 Revision ID: 0002_drop_legacy_workflow_tables
 Revises: 0001_baseline
@@ -21,7 +27,6 @@ from __future__ import annotations
 from typing import Sequence, Union
 
 from alembic import op
-from sqlalchemy.exc import OperationalError, ProgrammingError
 
 revision: str = "0002_drop_legacy_workflow_tables"
 down_revision: Union[str, None] = "0001_baseline"
@@ -78,13 +83,15 @@ _LEGACY_TABLES: tuple[str, ...] = (
 
 
 def upgrade() -> None:
+    # DROP TABLE IF EXISTS is supported by both SQLite and Postgres and
+    # is the dialect-portable way to express "drop if it's there." Using
+    # op.drop_table() with a try/except worked on SQLite but on Postgres
+    # the failed DDL poisoned the surrounding transaction (every
+    # subsequent DROP raised InFailedSQLTransactionError). IF EXISTS
+    # produces no exception when the table is missing, so the
+    # transaction stays clean.
     for table in _LEGACY_TABLES:
-        try:
-            op.drop_table(table)
-        except (OperationalError, ProgrammingError):
-            # Table didn't exist on this DB (fresh Postgres, or a SQLite that
-            # never held the legacy schema). Harmless.
-            pass
+        op.execute(f'DROP TABLE IF EXISTS "{table}" CASCADE')
 
 
 def downgrade() -> None:
