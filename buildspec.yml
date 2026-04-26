@@ -1,4 +1,45 @@
 version: 0.2
+
+# CodeBuild pipeline for Stryda backend.
+#
+# Source comes from s3://stryda-deploy/stryda-source.zip (uploaded by
+# the GHA deploy workflow on every push to main).
+#
+# Phases:
+#   1. pre_build  — install backend deps, run pytest gate, log in to ECR
+#   2. build      — docker build + tag with both :latest AND :<commit-sha>
+#   3. post_build — push both tags to ECR, register a new ECS task
+#                   definition revision pointing at :<commit-sha>, and
+#                   update the service to roll the deploy.
+#
+# The post-build deploy automation (added 2026-04-26 during the AWS
+# audit) closes the manual-tag-and-register dance that previously
+# required hand-running aws ecr put-image + ecs register-task-definition
+# + ecs update-service after each successful build. Without it, every
+# new image went to ECR but ECS never picked it up — the service kept
+# re-rolling the old commit-tagged image. Discovered tonight when 5
+# consecutive force-new-deployment calls all silently re-rolled
+# stryda:98915d2.
+#
+# Required IAM (on the CodeBuild service role stryda-codebuild-role):
+#   - ecr:* (scoped to repository/stryda)        — push images
+#   - ecs:RegisterTaskDefinition                  — register new td revs
+#   - ecs:DescribeTaskDefinition                  — read prior rev
+#   - ecs:UpdateService                           — roll the deploy
+#   - iam:PassRole on stryda-ecs-execution-role   — task def needs it
+#   - logs:*  (scoped to /aws/codebuild/stryda-*) — own logs
+#   - s3:GetObject + GetBucketAcl + ListBucket on stryda-deploy/* —
+#                                                    source download
+
+env:
+  variables:
+    AWS_REGION: us-east-1
+    ECR_REGISTRY: 744574782424.dkr.ecr.us-east-1.amazonaws.com
+    ECR_REPO: stryda
+    ECS_CLUSTER: stryda
+    ECS_SERVICE: stryda-web
+    TASK_FAMILY: stryda
+
 phases:
   pre_build:
     commands:
@@ -19,14 +60,56 @@ phases:
         ANTHROPIC_API_KEY=sk-ant-ci-dummy \
         python -m pytest backend/tests/ -q --maxfail=5
       - echo Logging in to Amazon ECR...
-      - aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 744574782424.dkr.ecr.us-east-1.amazonaws.com
+      - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY
+
   build:
     commands:
-      - echo Building Docker image...
-      - docker build -t stryda:latest .
-      - docker tag stryda:latest 744574782424.dkr.ecr.us-east-1.amazonaws.com/stryda:latest
+      # CODEBUILD_RESOLVED_SOURCE_VERSION is the full git SHA when the
+      # source is from CodeCommit/GitHub. For S3 source it's the
+      # ETag/version of the zip — not a git SHA. Use it as a fallback.
+      # Best path: have the GHA workflow embed the commit SHA into the
+      # zip name or pass it as an env var. For now, derive a short tag
+      # from the build id which is monotonic + unique per build.
+      - SHORT_SHA=${CODEBUILD_RESOLVED_SOURCE_VERSION:-build-${CODEBUILD_BUILD_NUMBER}}
+      - SHORT_SHA=$(echo "$SHORT_SHA" | cut -c1-12)
+      - echo "Building image with tag $SHORT_SHA"
+      - docker build -t $ECR_REPO:$SHORT_SHA .
+      - docker tag $ECR_REPO:$SHORT_SHA $ECR_REGISTRY/$ECR_REPO:$SHORT_SHA
+      - docker tag $ECR_REPO:$SHORT_SHA $ECR_REGISTRY/$ECR_REPO:latest
+
   post_build:
     commands:
-      - echo Pushing to ECR...
-      - docker push 744574782424.dkr.ecr.us-east-1.amazonaws.com/stryda:latest
-      - echo Build completed
+      - echo Pushing both tags to ECR...
+      - docker push $ECR_REGISTRY/$ECR_REPO:$SHORT_SHA
+      - docker push $ECR_REGISTRY/$ECR_REPO:latest
+      # Register a new task definition revision pointing at the SHA tag.
+      # Source the existing task def, swap the image, register the new
+      # rev. Inline jq because CodeBuild standard images have it.
+      - |
+        echo "Registering new task definition revision..."
+        aws ecs describe-task-definition \
+          --region $AWS_REGION \
+          --task-definition $TASK_FAMILY \
+          --query taskDefinition \
+          > /tmp/td-current.json
+        # Strip system-managed fields, swap image, register
+        cat /tmp/td-current.json | jq \
+          --arg img "$ECR_REGISTRY/$ECR_REPO:$SHORT_SHA" \
+          'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+           | .containerDefinitions[0].image = $img' \
+          > /tmp/td-new.json
+        NEW_REV=$(aws ecs register-task-definition \
+          --region $AWS_REGION \
+          --cli-input-json file:///tmp/td-new.json \
+          --query 'taskDefinition.revision' --output text)
+        echo "Registered $TASK_FAMILY:$NEW_REV with image $ECR_REGISTRY/$ECR_REPO:$SHORT_SHA"
+      - |
+        echo "Triggering ECS rolling deploy..."
+        aws ecs update-service \
+          --region $AWS_REGION \
+          --cluster $ECS_CLUSTER \
+          --service $ECS_SERVICE \
+          --task-definition $TASK_FAMILY:$NEW_REV \
+          --query 'service.deployments[*].{status:status, td:taskDefinition, rollout:rolloutState}' \
+          --output json
+      - echo "Build + deploy queued. ECS rollout proceeds asynchronously."
