@@ -187,7 +187,7 @@ def _compute_integrity_hash(
 
 @router.get("")
 async def list_audit_logs(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
     resource_type: str | None = Query(None),
     action: str | None = Query(None),
@@ -242,7 +242,7 @@ async def list_audit_logs(
 
 @router.get("/stats")
 async def audit_stats(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Get audit summary stats."""
@@ -424,7 +424,7 @@ async def export_audit_logs(
 
 @router.get("/anomalies")
 async def detect_anomalies(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Detect anomalous activity patterns in the AuditLog (CRUD trail).
@@ -577,7 +577,7 @@ async def detect_anomalies(
 @router.get("/compliance-report")
 async def compliance_report(
     period: str = Query("month", regex="^(week|month|quarter|year)$"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Generate compliance summary report from AuditLog over a rolling period.

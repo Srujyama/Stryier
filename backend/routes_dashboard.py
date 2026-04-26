@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from database import get_db
 from models import User, Workflow, WorkflowRun, Approval, Budget, CostLog
 from budget_service import get_or_create_account_budget
-from auth import get_current_user
+from auth import get_current_user_or_api_key
 from schemas import DashboardStats, RunOut, ApprovalOut
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 @router.get("", response_model=DashboardStats)
 async def get_dashboard(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
