@@ -36,7 +36,7 @@ if SENTRY_DSN:
     logging.getLogger(__name__).info("Sentry initialized")
 from fastapi.responses import FileResponse
 from database import init_db
-from auth import get_current_user
+from auth import get_current_user, get_current_user_or_api_key
 # ── Active routes ──
 from routes_auth import router as auth_router
 from routes_budget import router as budget_router
@@ -495,7 +495,7 @@ logging.getLogger().addHandler(_buf_handler)
 logger.addHandler(_buf_handler)
 
 @app.get("/api/logs")
-async def get_logs(n: int = 100, _user=Depends(get_current_user)):
+async def get_logs(n: int = 100, _user=Depends(get_current_user_or_api_key)):
     """View recent server logs (authenticated). Use ?n=200 for more lines."""
     return {"logs": list(_log_buffer)[-n:]}
 

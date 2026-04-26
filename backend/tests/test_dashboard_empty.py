@@ -46,6 +46,10 @@ def _build_app(db_session, user):
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[auth_mod.get_current_user] = _override_user
+    # The dashboard route now depends on get_current_user_or_api_key after
+    # F2 (auth unification). Override that too so this fixture keeps
+    # working when MCP-token users authenticate.
+    app.dependency_overrides[auth_mod.get_current_user_or_api_key] = _override_user
     return app
 
 

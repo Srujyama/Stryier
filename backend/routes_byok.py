@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth import get_current_user
+from auth import get_current_user, get_current_user_or_api_key
 from database import get_db
 from encryption import decrypt_value
 from models import User, UserProviderKey, AccountabilityLedger, new_id
@@ -374,7 +374,7 @@ async def byok_validate(
 async def byok_usage(
     days: int = 30,
     request: Request = None,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Return usage statistics for the user's BYOK calls from the accountability ledger.

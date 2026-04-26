@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import User, Budget, CostLog, WorkflowRun, Workflow
-from auth import get_current_user
+from auth import get_current_user, get_current_user_or_api_key
 from feature_gates import get_user_addons
 from schemas import (
     CostLogOut,
@@ -65,7 +65,7 @@ class LegacyBudgetUpdate(BaseModel):
 
 @router.get("")
 async def get_budget_config(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     account = await get_or_create_account_budget(db, user.id)
@@ -112,7 +112,7 @@ async def update_budget_config(
 
 @router.get("/budgets", response_model=list[BudgetOut])
 async def list_budgets_endpoint(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     rows = await list_budgets(db, user.id)
@@ -339,7 +339,7 @@ async def resume_all_budgets(
 
 @router.get("/spend")
 async def get_spend_summary(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Get detailed spend breakdown."""
@@ -533,7 +533,7 @@ async def list_reservations(
     budget_id: str | None = Query(None, description="Filter to one budget"),
     status: str | None = Query(None, description="held|settled|released|expired"),
     limit: int = Query(100, ge=1, le=500),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """List budget reservations for the current user.
@@ -579,7 +579,7 @@ async def get_cost_logs(
     workflow_id: str | None = Query(None, description="Filter by workflow ID"),
     limit: int = Query(100, ge=1, le=MAX_LOG_LIMIT),
     offset: int = Query(0, ge=0),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Get cost log entries with filters, pagination, and total count."""
@@ -633,7 +633,7 @@ async def _require_analytics(user: User, db: AsyncSession):
 
 @router.get("/analytics")
 async def get_analytics(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Advanced analytics: forecasting, trends, ROI, model comparison."""
@@ -846,7 +846,7 @@ async def get_analytics(
 async def export_costs(
     format: str = Query("csv", regex="^(csv|json)$"),
     days: int = Query(30, ge=1, le=365),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
     """Export cost logs as CSV or JSON."""
