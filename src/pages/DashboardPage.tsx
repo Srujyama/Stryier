@@ -1,7 +1,7 @@
 /**
  * Dashboard — governance overview.
  *
- * Top: live decision feed from /api/audit/recent (polled every 5s).
+ * Top: live decision feed from /api/governance/ledger (polled every 5s).
  * Cards: governance score · pending escalations · spend MTD · active policies.
  * Below: per-agent risk bar + signal cards.
  *
@@ -88,11 +88,17 @@ export default function DashboardPage() {
   const { data: feed } = useQuery({
     queryKey: ['dashboard', 'decision-feed'],
     queryFn: async (): Promise<DecisionFeedRow[]> => {
+      // Live decision feed = the per-user accountability ledger, newest first.
+      // Earlier code pointed at ``/api/audit/recent`` which (a) didn't exist on the
+      // backend (the closest real route is ``/api/audit`` — different shape) and
+      // (b) wouldn't have surfaced MCP decisions even if it did, since AuditLog
+      // tracks CRUD operations on the user's own resources, not agent tool calls.
+      // The right source is the AccountabilityLedger, surfaced at /api/governance/ledger.
       try {
-        const r = await authedFetch<{ entries?: DecisionFeedRow[]; items?: DecisionFeedRow[] }>(
-          '/api/audit/recent?limit=25',
+        const r = await authedFetch<{ entries?: DecisionFeedRow[] }>(
+          '/api/governance/ledger?limit=25',
         );
-        return r.entries ?? r.items ?? [];
+        return r.entries ?? [];
       } catch {
         return [];
       }

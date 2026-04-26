@@ -48,13 +48,13 @@ export default function CompliancePage() {
   const { data: frameworks = [], isLoading } = useQuery({
     queryKey: ['governance', 'compliance', 'frameworks'],
     queryFn: async () => {
-      const r = await authedFetch<{ frameworks: Framework[] }>('/api/compliance/frameworks');
+      const r = await authedFetch<{ frameworks: Framework[] }>('/api/governance/compliance');
       return r.frameworks || [];
     },
   });
 
   const recheck = useMutation({
-    mutationFn: async (id: string) => authedFetch(`/api/compliance/${id}/recheck`, { method: 'POST' }),
+    mutationFn: async (id: string) => authedFetch(`/api/governance/compliance/${id}/recheck`, { method: 'POST' }),
     onSuccess: () => {
       toast({ title: 'Framework rechecked', variant: 'success' });
       qc.invalidateQueries({ queryKey: ['governance', 'compliance', 'frameworks'] });
