@@ -5,24 +5,24 @@
  */
 import Logo from './Logo.astro';
 
+// Footer mirrors the Nav. Product groups everything that lives under
+// the Nav's Product dropdown (Platform · Pricing · Security ·
+// Architecture · Changelog · Terms · Privacy). Docs is the standalone
+// developer-onboarding entry — same accent treatment as the nav.
 const product = [
   { label: 'Platform',     href: '/platform' },
   { label: 'Pricing',      href: '/pricing' },
-  { label: 'Docs',         href: '/docs' },
   { label: 'Security',     href: '/security' },
   { label: 'Architecture', href: '/architecture' },
   { label: 'Changelog',    href: '/changelog' },
+  { label: 'Terms',        href: '/terms' },
+  { label: 'Privacy',      href: '/privacy' },
 ];
 
 const company = [
   { label: 'Sign up',        href: '/signup' },
   { label: 'Sign in',        href: '/login' },
   { label: 'info@stryda.ai', href: 'mailto:info@stryda.ai' },
-];
-
-const legal = [
-  { label: 'Terms',   href: '/terms' },
-  { label: 'Privacy', href: '/privacy' },
 ];
 
 const year = new Date().getFullYear();
@@ -58,6 +58,20 @@ const year = new Date().getFullYear();
           ))}
         </ul>
       </div>
+
+      <div class="footer-col footer-col-docs">
+        <h4 class="footer-h">Developers</h4>
+        <a href="/docs" class="footer-docs-cta">
+          <span class="footer-dot" aria-hidden="true"></span>
+          <span class="footer-docs-label">
+            <span class="footer-docs-t">Docs</span>
+            <span class="footer-docs-d">Govern your first agent in five minutes.</span>
+          </span>
+          <svg class="footer-docs-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M3 7h8m-3-3 3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      </div>
     </div>
 
     <div class="footer-bottom">
@@ -65,11 +79,6 @@ const year = new Date().getFullYear();
         <p class="footer-fine">© {year} Stryda Inc. Delaware. All rights reserved.</p>
         <p class="footer-fine">Built for teams running agents in production.</p>
       </div>
-      <ul class="footer-legal">
-        {legal.map((l) => (
-          <li><a href={l.href} class="footer-link footer-legal-link">{l.label}</a></li>
-        ))}
-      </ul>
     </div>
   </div>
 </footer>
@@ -95,7 +104,13 @@ const year = new Date().getFullYear();
   }
   @media (min-width: 720px) {
     .footer-grid {
-      grid-template-columns: 2fr 1fr 1fr;
+      grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
+      gap: var(--s-9);
+    }
+  }
+  @media (min-width: 1080px) {
+    .footer-grid {
+      grid-template-columns: 1.8fr 1fr 1fr 1.4fr;
       gap: var(--s-11);
     }
   }
@@ -146,6 +161,64 @@ const year = new Date().getFullYear();
   }
   .footer-link:hover { color: var(--c-fg); }
 
+  /* ── Developers / Docs callout ───────────────────────────────────
+     Mirrors the Nav's Docs treatment: a periwinkle accent dot, an
+     underline-style border that lifts on hover. Two-line composition
+     so it reads as a destination, not a flat link. */
+  .footer-col-docs { display: flex; flex-direction: column; }
+  .footer-docs-cta {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--s-3);
+    padding: var(--s-5) var(--s-5);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    background: var(--c-bg-1);
+    color: var(--c-fg);
+    transition:
+      border-color var(--m-base) var(--m-ease),
+      background var(--m-base) var(--m-ease),
+      transform var(--m-base) var(--m-ease);
+  }
+  .footer-docs-cta:hover {
+    border-color: var(--c-accent-line);
+    background: var(--c-bg-2);
+    transform: translateY(-1px);
+  }
+  .footer-docs-cta:hover .footer-docs-arrow { transform: translateX(2px); color: var(--c-accent); }
+  .footer-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c-accent);
+    box-shadow: 0 0 12px var(--c-accent-glow);
+    flex-shrink: 0;
+  }
+  .footer-docs-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .footer-docs-t {
+    font-family: var(--t-sans);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--c-fg);
+  }
+  .footer-docs-d {
+    font-family: var(--t-sans);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    line-height: 1.4;
+  }
+  .footer-docs-arrow {
+    color: var(--c-fg-2);
+    flex-shrink: 0;
+    transition: transform var(--m-base) var(--m-ease), color var(--m-base) var(--m-ease);
+  }
+
   .footer-bottom {
     display: flex;
     flex-direction: column;
@@ -171,18 +244,4 @@ const year = new Date().getFullYear();
     margin: 0;
     letter-spacing: 0.02em;
   }
-  .footer-legal {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    gap: var(--s-5);
-  }
-  .footer-legal-link {
-    font-family: var(--t-mono);
-    font-size: 11px;
-    letter-spacing: 0.02em;
-    color: var(--c-fg-2);
-  }
-  .footer-legal-link:hover { color: var(--c-fg); }
 </style>
