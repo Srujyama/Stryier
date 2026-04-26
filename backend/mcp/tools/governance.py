@@ -192,6 +192,58 @@ async def _write_audit_row(
         return None
 
 
+async def _persist_inner_attestation(
+    db: AsyncSession,
+    attestation: attestations_mod.Attestation,
+    *,
+    user_id: str,
+    tool_name: str,
+    action_type: str,
+    decision: str,
+    ledger_entry_id: Optional[str],
+) -> None:
+    """Persist the inner attestation issued from inside a check_action call.
+
+    The check_action meta-tool signs an EdDSA JWT and returns it to the
+    SDK caller in the response payload. Pre-2026-04-25, that JWT was
+    never written to ``AttestationRecord`` — only the OUTER pipeline-
+    level attestation (issued for the meta-tool itself, with empty
+    ledger_entry_id) was persisted. Compliance exports were therefore
+    missing the rows that bind to the actual governance decisions.
+
+    This helper runs after every ``issue_attestation`` call site in
+    check_action so the inner JWT lands in the DB with its real
+    ledger_entry_id. We use ``strict=False`` because the response is
+    already committed by the outer pipeline by the time this runs;
+    the persistence is best-effort and a missing row downgrades to a
+    compliance note rather than failing the SDK call. The Phase 2 #5
+    re-issue endpoint can backfill on demand if the persistence ever
+    misses.
+
+    Lazy-imported because ``mcp.pipeline`` itself imports the tools
+    registry at module-load time, which would create a cycle if we
+    pulled the helper in at the top of this file.
+    """
+    try:
+        from ..pipeline import _persist_attestation_on_ctx
+        await _persist_attestation_on_ctx(
+            db,
+            attestation,
+            user_id=user_id,
+            tool_name=tool_name,
+            action_type=action_type,
+            decision=decision,
+            ledger_entry_id=ledger_entry_id,
+            strict=False,
+        )
+    except Exception:  # noqa: BLE001 — best-effort, never fails the meta-tool
+        logger.debug(
+            "Inner attestation persistence skipped for %s",
+            attestation.jti,
+            exc_info=True,
+        )
+
+
 # ── stryda.check_action ────────────────────────────────────────────────
 
 
@@ -454,6 +506,20 @@ async def _check_action_handler(
                 escalation_id=replayed.get("escalation_id"),
                 client_id=real_client_id,
             )
+            # Persist the inner attestation so compliance exports
+            # see the JWT bound to the engine's ledger row, not just
+            # the outer meta-tool attestation with empty
+            # ledger_entry_id. Best-effort — the response is already
+            # produced; the re-issue endpoint can backfill misses.
+            await _persist_inner_attestation(
+                db,
+                attestation,
+                user_id=user.id,
+                tool_name=tool_name,
+                action_type=action_type,
+                decision=replayed["decision"],
+                ledger_entry_id=replayed.get("engine_ledger_entry_id"),
+            )
             signed_at = datetime.fromtimestamp(
                 int(attestation.claims["iat"]), tz=timezone.utc
             ).isoformat()
@@ -542,6 +608,19 @@ async def _check_action_handler(
         ledger_entry_id=decision.ledger_entry_id,
         escalation_id=decision.escalation_id,
         client_id=real_client_id,
+    )
+    # Persist the inner attestation in-band — see _persist_inner_attestation
+    # docstring. Without this, AttestationRecord rows for SDK-issued
+    # decisions had empty ledger_entry_id and compliance exports were
+    # missing the binding.
+    await _persist_inner_attestation(
+        db,
+        attestation,
+        user_id=user.id,
+        tool_name=tool_name,
+        action_type=action_type,
+        decision=contract_decision,
+        ledger_entry_id=decision.ledger_entry_id,
     )
 
     signed_at = datetime.fromtimestamp(
