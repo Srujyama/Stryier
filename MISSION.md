@@ -111,6 +111,10 @@ Three tiers — Starter $49, Governance $199, Compliance $499. **Metering dimens
 
 2029 target: $8–15M ARR, Series A done, ~25 people, default governance layer for MCP-native agents on the SMB → mid-market tier. Vertical SKUs (fintech, healthtech) on the Compliance tier. Not the F500 winner — Zenity or a model vendor takes that — but a profitable, acquired-or-IPO-path business.
 
+## Why now (legal ground)
+
+The 2026-03-10 ruling in *Amazon v. Perplexity* (N.D. Cal., Judge Chesney) — granting Amazon a preliminary injunction against Comet's agentic shopping access, on the theory that user authorization does not override platform authorization under the CFAA — moves the legal ground in our direction. The complaint isn't "AI agents are bad"; it's "this AI agent logged in *as the user without identifying as AI*, with no record platforms could verify." The structural fix the court is sketching out — agents must be identifiable, authorized, and recorded at the action layer — is exactly the L3 substrate we ship: signed Ed25519 attestations per call, BYO-key (we never log in *as* the user), verifiable ledger with hash-chained matched-rule evidence, an offline replay tool a regulator can run themselves. **Internal use only — do not turn this into marketing copy or a "compliance" campaign.** This is positioning ground for sales conversations with regulated buyers (fintech, healthtech) and a tailwind for the runtime-reliability framing, not a pivot. We stay L3.
+
 ## Existential risks (ranked)
 
 1. **Microsoft AGT goes hosted** (Azure AI Governance). Counter: our verifiable ledger + BYO-key story Microsoft can't ship cleanly.
@@ -124,3 +128,4 @@ Three tiers — Starter $49, Governance $199, Compliance $499. **Metering dimens
 
 - 2026-04-22 — Initial mission pin. Pivot away from Zapier/Make/n8n-as-primary-ICP codified. MCP-native positioning locked. Metering unit flagged for change.
 - 2026-04-25 — Added "Palantir for AI agents" as internal compass (substrate + system-of-record framing). Explicitly forbidden as external copy. Hardening plan tracked in `PLAN.md` at repo root.
+- 2026-04-25 — Added "Why now (legal ground)" capturing the *Amazon v. Perplexity* ruling. Internal positioning ground; not a pivot, not a marketing campaign.
