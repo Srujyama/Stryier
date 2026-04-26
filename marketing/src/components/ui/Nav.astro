@@ -2,14 +2,20 @@
 /**
  * Nav — minimal sticky nav. Black, hairline border.
  *
- * Topology:
- *   - Product (dropdown) — Platform · Pricing · Security · Architecture
- *                          · Changelog · Terms · Privacy
- *   - Docs (last, accented — the developer-onboarding entry)
- *   - Sign in (text)
+ * Topology (left to right):
+ *   - Product (dropdown)   — Platform · Security · Architecture
+ *   - Pricing              — standalone, deserves its own slot
+ *   - Resources (dropdown) — Changelog · Terms · Privacy
+ *   - Docs (accented)      — developer-onboarding entry, last position
+ *   - Sign in (text)       — quiet
  *   - Sign up (primary CTA)
  *
- * Desktop: dropdown opens on hover and on focus-within (keyboard).
+ * Pricing rides at the top level because it's a top-of-funnel page,
+ * not a sub-feature of the platform — buyers always look for it
+ * first. Changelog + legal pages collect under "Resources" so they
+ * don't bloat the Product dropdown.
+ *
+ * Desktop: dropdowns open on hover and on focus-within (keyboard).
  * Mobile: collapses into the burger sheet as a flat list — no nested
  * disclosure on a phone, where dropdowns are friction.
  */
@@ -17,19 +23,23 @@ import Logo from './Logo.astro';
 
 const productLinks = [
   { href: '/platform',     label: 'Platform' },
-  { href: '/pricing',      label: 'Pricing' },
   { href: '/security',     label: 'Security' },
   { href: '/architecture', label: 'Architecture' },
-  { href: '/changelog',    label: 'Changelog' },
-  { href: '/terms',        label: 'Terms' },
-  { href: '/privacy',      label: 'Privacy' },
+];
+
+const resourcesLinks = [
+  { href: '/changelog', label: 'Changelog' },
+  { href: '/terms',     label: 'Terms' },
+  { href: '/privacy',   label: 'Privacy' },
 ];
 
 const path = Astro.url.pathname;
-const productOpen = productLinks.some(
-  (l) => path === l.href || path.startsWith(l.href + '/')
-);
-const docsActive = path === '/docs' || path.startsWith('/docs/');
+const isMatch = (links: { href: string }[]) =>
+  links.some((l) => path === l.href || path.startsWith(l.href + '/'));
+const productOpen   = isMatch(productLinks);
+const resourcesOpen = isMatch(resourcesLinks);
+const pricingActive = path === '/pricing' || path.startsWith('/pricing/');
+const docsActive    = path === '/docs' || path.startsWith('/docs/');
 ---
 
 <nav class="nav" aria-label="Main navigation">
@@ -41,13 +51,13 @@ const docsActive = path === '/docs' || path.startsWith('/docs/');
 
     <ul class="nav-links">
       <!-- Product dropdown ──────────────────────────────────────── -->
-      <li class="nav-dd" data-nav-dd>
+      <li class="nav-dd" data-nav-dd="product">
         <button
           type="button"
           class:list={['nav-link', 'nav-dd-trigger', { 'nav-link-active': productOpen }]}
           aria-haspopup="true"
           aria-expanded="false"
-          data-nav-dd-trigger
+          data-nav-dd-trigger="product"
         >
           Product
           <svg class="nav-dd-chev" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
@@ -58,6 +68,53 @@ const docsActive = path === '/docs' || path.startsWith('/docs/');
         <div class="nav-dd-panel" role="menu">
           <ul class="nav-dd-list">
             {productLinks.map((l) => (
+              <li>
+                <a
+                  href={l.href}
+                  class:list={['nav-dd-item', { 'nav-dd-item-active': path === l.href }]}
+                  role="menuitem"
+                >
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </li>
+
+      <!-- Pricing ─────────────────────────────────────────────────
+           Top-of-funnel; lives at the top level so buyers don't
+           hunt for it inside a dropdown. -->
+      <li>
+        <a
+          href="/pricing"
+          class:list={['nav-link', { 'nav-link-active': pricingActive }]}
+          aria-current={pricingActive ? 'page' : undefined}
+        >
+          Pricing
+        </a>
+      </li>
+
+      <!-- Resources dropdown ──────────────────────────────────────
+           Changelog + legal. Collects the pages that don't belong
+           in Product but should still be one click away. -->
+      <li class="nav-dd" data-nav-dd="resources">
+        <button
+          type="button"
+          class:list={['nav-link', 'nav-dd-trigger', { 'nav-link-active': resourcesOpen }]}
+          aria-haspopup="true"
+          aria-expanded="false"
+          data-nav-dd-trigger="resources"
+        >
+          Resources
+          <svg class="nav-dd-chev" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <div class="nav-dd-panel" role="menu">
+          <ul class="nav-dd-list">
+            {resourcesLinks.map((l) => (
               <li>
                 <a
                   href={l.href}
@@ -104,6 +161,14 @@ const docsActive = path === '/docs' || path.startsWith('/docs/');
       {productLinks.map((l) => (
         <a href={l.href} class="nav-mobile-link nav-mobile-sub">{l.label}</a>
       ))}
+
+      <a href="/pricing" class="nav-mobile-link">Pricing</a>
+
+      <p class="nav-mobile-h">Resources</p>
+      {resourcesLinks.map((l) => (
+        <a href={l.href} class="nav-mobile-link nav-mobile-sub">{l.label}</a>
+      ))}
+
       <a href="https://docs.stryda.ai/" class="nav-mobile-link nav-mobile-docs">
         <span class="nav-dot" aria-hidden="true"></span>
         Docs
@@ -394,33 +459,54 @@ const docsActive = path === '/docs' || path.startsWith('/docs/');
     });
   }
 
-  // Product dropdown ─────────────────────────────────────────────
+  // Dropdowns ────────────────────────────────────────────────────
   // CSS handles hover + focus-within on desktop. The script adds:
-  //  1. Click-to-toggle on the trigger (touch users + keyboard users
-  //     who tab to the button and want to open without diving in).
-  //  2. Outside-click to close.
-  //  3. Escape key to close + return focus to trigger.
-  const dd = document.querySelector<HTMLElement>('[data-nav-dd]');
-  const ddTrigger = document.querySelector<HTMLButtonElement>('[data-nav-dd-trigger]');
-  if (dd && ddTrigger) {
-    const setOpen = (open: boolean) => {
-      dd.dataset.open = String(open);
-      ddTrigger.setAttribute('aria-expanded', String(open));
-    };
-    ddTrigger.addEventListener('click', (e) => {
+  //  1. Click-to-toggle on the trigger (touch + keyboard).
+  //  2. Outside-click closes whichever dropdown is open.
+  //  3. Escape closes + returns focus to the trigger.
+  //  4. Opening one dropdown closes any other that's open.
+  // Each dropdown is identified by a string id on data-nav-dd /
+  // data-nav-dd-trigger (currently "product" and "resources").
+  const dropdowns = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-nav-dd]')
+  ).map((el) => ({
+    el,
+    id: el.dataset.navDd!,
+    trigger: el.querySelector<HTMLButtonElement>('[data-nav-dd-trigger]')!,
+  }));
+
+  const setOpen = (id: string, open: boolean) => {
+    for (const dd of dropdowns) {
+      const isThis = dd.id === id;
+      const next = isThis ? open : false;
+      dd.el.dataset.open = String(next);
+      dd.trigger.setAttribute('aria-expanded', String(next));
+    }
+  };
+
+  for (const dd of dropdowns) {
+    dd.trigger.addEventListener('click', (e) => {
       e.stopPropagation();
-      setOpen(dd.dataset.open !== 'true');
-    });
-    document.addEventListener('click', (e) => {
-      if (dd.dataset.open === 'true' && !dd.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && dd.dataset.open === 'true') {
-        setOpen(false);
-        ddTrigger.focus();
-      }
+      setOpen(dd.id, dd.el.dataset.open !== 'true');
     });
   }
+
+  document.addEventListener('click', (e) => {
+    for (const dd of dropdowns) {
+      if (dd.el.dataset.open === 'true' && !dd.el.contains(e.target as Node)) {
+        setOpen(dd.id, false);
+      }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    for (const dd of dropdowns) {
+      if (dd.el.dataset.open === 'true') {
+        setOpen(dd.id, false);
+        dd.trigger.focus();
+        return;
+      }
+    }
+  });
 </script>
