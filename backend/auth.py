@@ -132,6 +132,10 @@ def verify_firebase_token_sync(token: str) -> dict:
     via Google's public certs. check_revoked is only enabled when a service
     account is configured. In dev without firebase-admin we fall back to a
     structural JWT decode that validates audience and expiry.
+
+    Error messages are deliberately generic so the bearer is never echoed
+    back to the caller in a 401 body. The detailed underlying error is
+    logged server-side at WARNING for ops debugging.
     """
     if _HAS_FIREBASE_ADMIN:
         try:
@@ -139,7 +143,13 @@ def verify_firebase_token_sync(token: str) -> dict:
                 token, check_revoked=_has_service_account
             )
         except Exception as e:
-            raise ValueError(f"Token verification failed: {e}")
+            # Never reflect the token (or anything derived from it) back to
+            # the caller. The original error message from firebase-admin
+            # includes the input bearer in its repr — that leaks the
+            # credential into log aggregators, error trackers, and any
+            # proxy that records 4xx response bodies.
+            logger.warning("firebase token verification failed: %s", e)
+            raise ValueError("Invalid authentication credentials")
         return {
             "uid": verified.get("uid", ""),
             "email": verified.get("email"),
@@ -158,16 +168,17 @@ def verify_firebase_token_sync(token: str) -> dict:
     try:
         parts = token.split(".")
         if len(parts) != 3:
-            raise ValueError("Invalid token format")
+            raise ValueError("Invalid authentication credentials")
         payload = parts[1] + "=" * (4 - len(parts[1]) % 4)
         decoded = json.loads(base64.urlsafe_b64decode(payload))
     except ValueError:
         raise
     except Exception as e:
-        raise ValueError(f"Token decode failed: {e}")
+        logger.warning("dev-fallback token decode failed: %s", e)
+        raise ValueError("Invalid authentication credentials")
 
     if decoded.get("aud") != FIREBASE_PROJECT_ID:
-        raise ValueError("Invalid audience")
+        raise ValueError("Invalid authentication credentials")
     exp = decoded.get("exp", 0)
     if exp and exp < time.time():
         raise ValueError("Token expired")
@@ -340,14 +351,74 @@ async def get_user_from_api_key(
     return user_result.scalar_one_or_none()
 
 
+async def get_user_from_mcp_token(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Authenticate via MCP client token (``stryda_<body>``, NOT
+    ``stryda_live_<body>``).
+
+    MCP tokens authenticate the JSON-RPC transport at /api/mcp via
+    ``mcp_auth.resolve_token`` (Argon2id-hashed, prefix-indexed). Adding
+    them as a third auth path here lets the same token also reach the
+    dashboard HTTP routes (/api/governance/ledger, /api/governance/ledger/
+    {id}/attestation, etc.) — without this, an MCP-only customer cannot
+    read their own ledger via HTTP at all (PLAN follow-up after the
+    2026-04-25 production smoke test surfaced the gap).
+
+    Discrimination from the SDK key path is by prefix: SDK keys are
+    ``stryda_live_*`` (handled in ``get_user_from_api_key``); everything
+    else with a ``stryda_`` prefix routes here.
+    """
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer stryda_"):
+        return None
+    # Don't double-handle SDK keys — those have their own dedicated path
+    # with hashed-equality lookup, not Argon2id.
+    if auth_header.startswith("Bearer stryda_live_"):
+        return None
+
+    plaintext = auth_header[7:]
+
+    # Local import — same pattern as the SDK key path. Avoids pulling
+    # the MCP auth module into auth.py at module-load time.
+    from mcp_auth import resolve_token
+
+    try:
+        token_row = await resolve_token(db, plaintext)
+    except Exception:  # noqa: BLE001 — never 500 on a malformed bearer
+        logger.warning("mcp_auth.resolve_token raised; treating as missing")
+        return None
+
+    if token_row is None:
+        return None
+
+    user_result = await db.execute(select(User).where(User.id == token_row.user_id))
+    return user_result.scalar_one_or_none()
+
+
 async def get_current_user_or_api_key(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """Authenticate via Firebase token OR API key."""
-    # Try API key first
+    """Authenticate via Firebase token OR SDK API key OR MCP client token.
+
+    Order of attempts (most-specific prefix first to avoid false routing):
+
+      1. SDK API key (``Bearer stryda_live_*``) — hashed-equality lookup
+         against ``PlatformApiKey``.
+      2. MCP client token (``Bearer stryda_<body>`` excluding the
+         ``live_`` infix) — Argon2id verify against ``MCPClientToken``,
+         resolves to the owning user.
+      3. Firebase ID token — anything else.
+    """
+    # 1. SDK API key
     user = await get_user_from_api_key(request, db)
     if user:
         return user
-    # Fall back to Firebase token
+    # 2. MCP client token
+    user = await get_user_from_mcp_token(request, db)
+    if user:
+        return user
+    # 3. Firebase token
     return await get_current_user(request, db)
