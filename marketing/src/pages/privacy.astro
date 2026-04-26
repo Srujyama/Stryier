@@ -1,0 +1,192 @@
+---
+/**
+ * /privacy — pre-launch privacy policy placeholder.
+ *
+ * Same shape as /terms — draft banner gates on
+ * `entity.effectiveDate === null` in src/content/legal.ts.
+ */
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import {
+  privacyMeta,
+  privacyHero,
+  privacySections,
+  draftBanner,
+  entity,
+} from '../content/legal';
+
+const isDraft = entity.effectiveDate === null;
+---
+
+<Base title={privacyMeta.title} description={privacyMeta.description} canonical="/privacy">
+  <PageHero
+    eyebrow={privacyHero.eyebrow}
+    headline={privacyHero.headline}
+    sub={privacyHero.sub}
+  />
+
+  {isDraft && (
+    <section class="sec sec-sm surface-dark draft" aria-label="Draft notice">
+      <div class="container container-wide">
+        <div class="draft-card">
+          <span class="draft-eyebrow">Notice</span>
+          <h2 class="draft-t">{draftBanner.title}</h2>
+          <p class="draft-d">{draftBanner.body}</p>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <section class="sec sec-lg surface-dark legal" aria-label="Privacy policy">
+    <div class="container container-wide legal-inner">
+      <p class="legal-meta">
+        Operated by {entity.name}, a {entity.jurisdiction} corporation.
+        {isDraft
+          ? ' Effective date pending counsel review.'
+          : ` Effective ${entity.effectiveDate}.`}
+      </p>
+
+      <nav class="legal-toc" aria-label="Sections">
+        <ol>
+          {privacySections.map((s) => (
+            <li><a href={`#${s.id}`}>{s.title}</a></li>
+          ))}
+        </ol>
+      </nav>
+
+      {privacySections.map((s) => (
+        <section id={s.id} class="legal-section" data-reveal>
+          <h2 class="legal-h">{s.title}</h2>
+          {s.body.map((para) => (
+            <p class="legal-p">{para}</p>
+          ))}
+        </section>
+      ))}
+
+      <p class="legal-foot">
+        Privacy questions and requests: <a href={`mailto:${entity.privacyEmail}`}>{entity.privacyEmail}</a>.
+      </p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .draft-card {
+    border: 1px solid var(--c-accent-line);
+    background: var(--c-accent-soft);
+    border-radius: var(--r-3);
+    padding: var(--s-7);
+    max-width: 880px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .draft-eyebrow {
+    font-family: var(--t-mono);
+    font-size: var(--t-eyebrow);
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-accent);
+    font-weight: 500;
+  }
+  .draft-t {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--c-fg);
+    margin: 0;
+  }
+  .draft-d {
+    font-size: var(--t-body);
+    line-height: 1.6;
+    color: var(--c-fg-1);
+    margin: 0;
+    max-width: 64ch;
+  }
+
+  .legal-inner {
+    max-width: 720px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-9);
+  }
+  .legal-meta {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    margin: 0;
+  }
+  .legal-toc {
+    border-top: 1px solid var(--c-line);
+    border-bottom: 1px solid var(--c-line);
+    padding: var(--s-6) 0;
+  }
+  .legal-toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-2);
+    counter-reset: toc;
+  }
+  .legal-toc li {
+    counter-increment: toc;
+    font-family: var(--t-sans);
+    font-size: var(--t-body);
+    color: var(--c-fg-1);
+  }
+  .legal-toc li::before {
+    content: counter(toc, decimal-leading-zero) "  ";
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    margin-right: var(--s-3);
+  }
+  .legal-toc a {
+    color: var(--c-fg-1);
+    border-bottom: 1px solid transparent;
+    transition: color var(--m-base) var(--m-ease), border-color var(--m-base) var(--m-ease);
+  }
+  .legal-toc a:hover {
+    color: var(--c-fg);
+    border-bottom-color: var(--c-line-strong);
+  }
+  .legal-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .legal-h {
+    font-family: var(--t-serif);
+    font-size: clamp(22px, 2.4vw, 28px);
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.012em;
+    color: var(--c-fg);
+    margin: 0 0 var(--s-2);
+  }
+  .legal-p {
+    font-family: var(--t-sans);
+    font-size: var(--t-body-lg);
+    line-height: 1.7;
+    color: var(--c-fg-1);
+    margin: 0;
+  }
+  .legal-foot {
+    font-family: var(--t-mono);
+    font-size: 13px;
+    color: var(--c-fg-2);
+    margin: 0;
+    padding-top: var(--s-7);
+    border-top: 1px solid var(--c-line);
+  }
+  .legal-foot a {
+    color: var(--c-fg);
+    border-bottom: 1px solid var(--c-line-strong);
+  }
+  .legal-foot a:hover {
+    color: var(--c-accent);
+    border-bottom-color: var(--c-accent);
+  }
+</style>
