@@ -1,195 +1,183 @@
 ---
 /**
- * HeroStage — homepage canvas, take 4.
+ * HeroStage — homepage canvas, take 5.
  *
- * Brief (synthesised from three rounds of feedback):
- *   - About where we sit in the stack — the L3 / "between thought and
- *     action" position.
- *   - Abstract, not log-line vocabulary. No receipt IDs, no counters,
- *     no "agent: support-bot · action: refund · …" preview.
- *   - Eye-catching. Not generic ambient drift.
+ * Brief (verbatim from the user):
+ *   Show: AI agents take actions → those actions are evaluated → risky
+ *   actions are paused or flagged → safe actions continue → all actions
+ *   are recorded.
  *
- * Composition — three vertically-stacked, clearly-labeled zones:
+ *   Communicate four ideas in <3 seconds:
+ *     1. Flow of time (before / during / after)
+ *     2. Decision points (where things are checked or stopped)
+ *     3. Consequences (approved vs blocked)
+ *     4. Observability (everything recorded and traceable)
  *
- *   ┌─────────────────────────────────────────────────────────┐
- *   │ agents     ◯    ◯    ◯    ◯    ◯                        │  ← circles
- *   │            │    │    │    │    │                        │
- *   │            ▼    ▼    ▼    ▼    ▼                        │  ← payloads drop
- *   ├═══════════════════════════════════════════════════════════│  ← bright top edge
- *   │ stryda                                                  │
- *   │              ┌───────────────────────────┐              │  ← the gate
- *   │              │      ◊ pause · check ◊    │              │
- *   │              └───────────────────────────┘              │
- *   ├═══════════════════════════════════════════════════════════│  ← bright bottom edge
- *   │            ▼    ▼         ▼    ▼                        │  ← authorized payloads continue
- *   │            ▼    ▼         ▼    ▼                        │
- *   │ tools      ▢    ▢         ▢    ▢                        │  ← squares (different shape!)
- *   └─────────────────────────────────────────────────────────┘
+ * Visual concept: "the checkpoint and the log."
  *
- * Design choices defended:
- *   - Three zones, three labels (agents / stryda / tools). The label
- *     trio is the entire "where we fit in the stack" message — said
- *     by position alone, no arrows, no jargon.
- *   - Shape change (circle → square) crossing the middle zone is the
- *     visual representation of "transformed by stryda." Same payload,
- *     a different shape — meaning different thing — comes out the
- *     bottom. That's the L3 story in one frame.
- *   - The middle zone is bordered by two bright accent hairlines so
- *     the eye lands on it first. The gate rectangle inside the middle
- *     zone is the visual anchor for "this is where it happens."
- *   - Payloads emerge from random agents, drop into the gate, briefly
- *     pause inside it (long enough to read as deliberation, not glitch),
- *     and continue down to a tool slot. The pause is the visual story.
- *   - No JavaScript event bookkeeping. The previous take had a vanilla-
- *     JS spawn loop with PRNG-driven counters; that was the wrong
- *     register. This is pure SVG + CSS, with five staggered "payload"
- *     elements that each animate on a 6s loop with a per-element
- *     animation-delay so they appear to spawn independently.
+ *   ┌─────────────────────────────────────────────────────────────────┐
+ *   │  before              during                  after              │  ← three time labels
+ *   │  ─────────         ─────────              ─────────             │
+ *   │                                                                 │
+ *   │  ◯───→  ◯───→  ◯───→  ┌──────┐  ────→  ●───→  ●───→  ●───→     │  ← pipeline
+ *   │                       │ check │      ↘                          │
+ *   │                       └──────┘   ↘   (blocked falls down)        │
+ *   │                                                                 │
+ *   ├─────────────────────────────────────────────────────────────────┤  ← audit strip
+ *   │  ✓ 14:02:14  ✓ 14:02:15  ✓ 14:02:16  ✕ 14:02:17  ✓ 14:02:18 ↞  │  ← scrolls left
+ *   └─────────────────────────────────────────────────────────────────┘
  *
- * Sizing: 800×520 viewBox, aspect-ratio kept on the wrapper. Wrapper
- * caps at 720px on desktop. Hides at <1024px (handled by Hero.astro).
+ * Three regions (left/middle/right) labeled "before / during / after"
+ * deliver the time-flow ask. The gate rectangle in the middle is the
+ * decision point. Approved circles continue right and brighten;
+ * blocked circles divert downward and fade. Below the pipeline, a
+ * scrolling audit strip with timestamped entries renders the
+ * observability story.
+ *
+ * Pure SVG + CSS, zero JavaScript. Each in-flight payload runs on its
+ * own staggered animation loop with a deterministic pass/block fate so
+ * the visual story is repeatable.
  */
 
-// Five "agent" sources, evenly spaced across the agents zone. Each
-// is the origin for one payload that animates on a staggered delay.
-// The columns are off-grid (not equally spaced) so the composition
-// reads as organic instead of a metronome.
-const AGENT_X = [140, 270, 400, 530, 660];
-const TOOL_X  = [180, 310, 470, 600, 700]; // intentionally different x's so the diagonal isn't dead-straight
+// Five payloads — each with a fixed outcome ("pass" or "block") and a
+// staggered start delay. The outcome distribution is 4-pass / 1-block,
+// which reads as "the system mostly approves but real review happens."
+// All-pass would feel rubber-stamp; all-block would feel hostile.
+const PAYLOADS = [
+  { delay: '0.0s',  fate: 'pass'  },
+  { delay: '-1.2s', fate: 'pass'  },
+  { delay: '-2.4s', fate: 'block' },
+  { delay: '-3.6s', fate: 'pass'  },
+  { delay: '-4.8s', fate: 'pass'  },
+];
 
-// Per-payload animation phase: each payload runs the same 6s loop
-// with a different delay so we see one mid-pass while another is
-// dropping and another is exiting.
-const DELAYS = [0, -1.2, -2.4, -3.6, -4.8];
+// Audit-log entries that scroll across the bottom strip. Six pass + one
+// block, distributed evenly. The strip duplicates this list so the
+// scroll-loop is seamless. Times are wall-clock fictional but
+// monotonically advancing — the eye reads "real-time stream."
+const LOG_ENTRIES = [
+  { t: '14:02:14', ok: true  },
+  { t: '14:02:15', ok: true  },
+  { t: '14:02:16', ok: true  },
+  { t: '14:02:17', ok: false },
+  { t: '14:02:18', ok: true  },
+  { t: '14:02:19', ok: true  },
+  { t: '14:02:20', ok: true  },
+];
+
+// SVG coordinate system: 800 wide, 360 tall. Pipeline rides at y=140,
+// gate occupies x=340–460. Audit strip rides at y=300–344.
 ---
 
 <div class="stage" aria-hidden="true">
   <svg
-    viewBox="0 0 800 520"
+    viewBox="0 0 800 360"
     class="stage-svg"
     role="presentation"
     preserveAspectRatio="xMidYMid meet"
   >
     <defs>
-      <radialGradient id="hs-agent-glow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%"  stop-color="rgba(242,239,231,0.25)"/>
-        <stop offset="100%" stop-color="rgba(242,239,231,0)"/>
-      </radialGradient>
-      <radialGradient id="hs-tool-glow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%"  stop-color="rgba(242,239,231,0.18)"/>
-        <stop offset="100%" stop-color="rgba(242,239,231,0)"/>
-      </radialGradient>
-      <linearGradient id="hs-zone-grad" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0%"   stop-color="rgba(107,123,255,0)"/>
-        <stop offset="50%"  stop-color="rgba(107,123,255,0.10)"/>
-        <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
-      </linearGradient>
-      <linearGradient id="hs-zone-edge" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0%"   stop-color="rgba(107,123,255,0.10)"/>
-        <stop offset="50%"  stop-color="rgba(107,123,255,0.55)"/>
-        <stop offset="100%" stop-color="rgba(107,123,255,0.10)"/>
-      </linearGradient>
-      <linearGradient id="hs-payload" x1="0" x2="0" y1="0" y2="1">
+      <linearGradient id="hs-payload-grad" x1="0" x2="1" y1="0" y2="0">
         <stop offset="0%"  stop-color="rgba(180,190,255,0.95)"/>
-        <stop offset="100%" stop-color="rgba(107,123,255,0.65)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0.85)"/>
       </linearGradient>
+      <radialGradient id="hs-gate-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%"  stop-color="rgba(107,123,255,0.18)"/>
+        <stop offset="100%" stop-color="rgba(107,123,255,0)"/>
+      </radialGradient>
+      <linearGradient id="hs-pipe-line" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"   stop-color="rgba(242,239,231,0.04)"/>
+        <stop offset="50%"  stop-color="rgba(242,239,231,0.18)"/>
+        <stop offset="100%" stop-color="rgba(242,239,231,0.04)"/>
+      </linearGradient>
+      <!-- Edge fade so payloads + log entries don't pop in/out at the
+           canvas edges. -->
+      <linearGradient id="hs-edge-fade" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"   stop-color="#000"/>
+        <stop offset="6%"   stop-color="#fff"/>
+        <stop offset="94%"  stop-color="#fff"/>
+        <stop offset="100%" stop-color="#000"/>
+      </linearGradient>
+      <mask id="hs-edge-mask"><rect width="800" height="360" fill="url(#hs-edge-fade)"/></mask>
     </defs>
 
-    <!-- ── Zone 1: AGENTS (top) ──────────────────────────────────────── -->
+    <!-- ── Time-flow legend (top) ──────────────────────────────────── -->
 
-    <text x="20" y="36" class="hs-zone-label">agents</text>
+    <text x="120" y="30" class="hs-time-label">before</text>
+    <text x="400" y="30" class="hs-time-label hs-time-label-bright" text-anchor="middle">during</text>
+    <text x="680" y="30" class="hs-time-label" text-anchor="end">after</text>
 
-    {AGENT_X.map((cx) => (
-      <g>
-        <!-- Soft halo per agent — each is a slowly-pulsing source -->
-        <circle cx={cx} cy="78" r="28" fill="url(#hs-agent-glow)" class="hs-agent-halo"/>
-        <!-- Circle outline (agent visual: ring) -->
-        <circle cx={cx} cy="78" r="9" fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25"/>
-        <!-- Inner dot -->
-        <circle cx={cx} cy="78" r="2.5" fill="var(--c-fg)"/>
-      </g>
-    ))}
+    <!-- Hairlines under each label, marking the three time regions -->
+    <line x1="40"  y1="44" x2="240" y2="44" stroke="rgba(242,239,231,0.10)" stroke-width="1"/>
+    <line x1="320" y1="44" x2="480" y2="44" stroke="rgba(107,123,255,0.45)" stroke-width="1"/>
+    <line x1="560" y1="44" x2="760" y2="44" stroke="rgba(242,239,231,0.10)" stroke-width="1"/>
 
-    <!-- Faint divider so the agents zone reads as bounded -->
-    <line x1="0" y1="170" x2="800" y2="170"
-          stroke="rgba(242,239,231,0.06)" stroke-width="1" stroke-dasharray="3 6"/>
+    <!-- ── Pipeline track ─────────────────────────────────────────── -->
 
-    <!-- ── Zone 2: STRYDA (middle, the gate) ────────────────────────── -->
+    <line x1="0" y1="140" x2="800" y2="140"
+          stroke="url(#hs-pipe-line)" stroke-width="1.25"/>
 
-    <text x="20" y="210" class="hs-zone-label hs-zone-label-bright">stryda</text>
+    <!-- ── Decision gate (middle) ─────────────────────────────────── -->
 
-    <!-- Zone background fill -->
-    <rect x="0" y="220" width="800" height="100" fill="url(#hs-zone-grad)"/>
+    <!-- Soft glow behind the gate so the eye lands here first -->
+    <rect x="340" y="100" width="120" height="80" rx="80" ry="80"
+          fill="url(#hs-gate-glow)"/>
 
-    <!-- Top + bottom bright edges that bound the stryda zone. These
-         are the visual cue for "this layer is different from above
-         and below." -->
-    <line x1="0" y1="220" x2="800" y2="220" stroke="url(#hs-zone-edge)" stroke-width="1.25"/>
-    <line x1="0" y1="320" x2="800" y2="320" stroke="url(#hs-zone-edge)" stroke-width="1.25"/>
+    <!-- Gate rectangle: bordered, with the wordmark as label -->
+    <rect x="340" y="116" width="120" height="48" rx="8" ry="8"
+          fill="rgba(107,123,255,0.08)"
+          stroke="rgba(107,123,255,0.55)"
+          stroke-width="1.25"/>
+    <!-- Endpoint dots that visually anchor the gate to the pipeline -->
+    <circle cx="340" cy="140" r="3.5" fill="rgba(107,123,255,0.85)"/>
+    <circle cx="460" cy="140" r="3.5" fill="rgba(107,123,255,0.85)"/>
+    <!-- Gate label — single word -->
+    <text x="400" y="146" class="hs-gate-label" text-anchor="middle">stryda</text>
 
-    <!-- The gate — a rectangle with rounded corners in the middle
-         of the stryda zone. Its inner area is where payloads pause. -->
-    <g class="hs-gate">
-      <rect x="220" y="248" width="360" height="44" rx="6" ry="6"
-            fill="rgba(107,123,255,0.07)"
-            stroke="rgba(107,123,255,0.45)"
-            stroke-width="1"/>
-      <!-- Two diamond endcaps so the gate has visual weight -->
-      <path d="M 220 270 l -8 -8 l 8 -8 l 8 8 z" fill="rgba(107,123,255,0.65)"/>
-      <path d="M 580 270 l  8 -8 l -8 -8 l -8 8 z" fill="rgba(107,123,255,0.65)"/>
-      <!-- Centred mono caption inside the gate. Two short verbs only —
-           "pause" and "check" are the only words on the canvas. They
-           describe what stryda DOES, in plain English. -->
-      <text x="400" y="275" class="hs-gate-caption" text-anchor="middle">pause · check</text>
+    <!-- A small "scanner" line that sweeps inside the gate every 4s,
+         signaling that the gate is actively evaluating, not static. -->
+    <rect class="hs-scanner" x="340" y="116" width="20" height="48" fill="rgba(107,123,255,0.20)"/>
+
+    <!-- ── In-flight payloads ─────────────────────────────────────── -->
+
+    <g mask="url(#hs-edge-mask)">
+      {PAYLOADS.map((p) => (
+        <g class="hs-payload" style={`--delay:${p.delay}`}>
+          <circle r="5" cy="140" fill="url(#hs-payload-grad)"
+                  class={`hs-payload-circle hs-payload-${p.fate}`}/>
+        </g>
+      ))}
     </g>
 
-    <!-- A scan-line that sweeps across the gate periodically, telling
-         the eye "this is active, not static." -->
-    <rect class="hs-scan" x="220" y="248" width="60" height="44"
-          fill="rgba(107,123,255,0.20)"/>
+    <!-- ── Branch-down arrow (visual cue for blocked-action consequence) ── -->
+    <!-- A faint dotted curve from the right edge of the gate down to a
+         "discard" zone below, only visible briefly when a blocked
+         payload exits. The arrow itself is static; the payload draws
+         the eye along it during a block animation. -->
+    <path d="M 460 140 Q 480 200 460 250" fill="none"
+          stroke="rgba(229,116,106,0.18)" stroke-width="1" stroke-dasharray="2 4"/>
 
-    <!-- ── Zone 3: TOOLS (bottom) ───────────────────────────────────── -->
+    <!-- ── Audit strip (bottom) ───────────────────────────────────── -->
 
-    <text x="20" y="360" class="hs-zone-label">tools</text>
+    <!-- Top hairline of the strip -->
+    <line x1="0" y1="296" x2="800" y2="296" stroke="rgba(242,239,231,0.08)" stroke-width="1"/>
+    <!-- Strip label -->
+    <text x="20" y="318" class="hs-log-label">audit log</text>
+    <!-- A small "live" dot that pulses next to the label -->
+    <circle cx="100" cy="314" r="3" class="hs-log-live"/>
 
-    <!-- Faint divider so the tools zone reads as bounded above -->
-    <line x1="0" y1="370" x2="800" y2="370"
-          stroke="rgba(242,239,231,0.06)" stroke-width="1" stroke-dasharray="3 6"/>
-
-    {TOOL_X.map((cx) => (
-      <g>
-        <!-- Halo -->
-        <rect x={cx - 28} y="430" width="56" height="56" fill="url(#hs-tool-glow)" rx="2"/>
-        <!-- Square outline (tool visual: square — explicitly NOT a circle) -->
-        <rect x={cx - 9} y="449" width="18" height="18"
-              fill="none" stroke="rgba(242,239,231,0.55)" stroke-width="1.25" rx="1"/>
-        <!-- Inner dot -->
-        <rect x={cx - 2.5} y="455.5" width="5" height="5" fill="var(--c-fg)" rx="0.5"/>
-      </g>
-    ))}
-
-    <!-- ── Payloads ────────────────────────────────────────────────────
-         Five payloads, each on its own animation track. Each track
-         lasts 6s and consists of:
-           1. emerge from one agent (small bright dot, drops 0 → 168px)
-           2. enter the gate, pause for ~1.2s (visible inside the
-              gate rectangle)
-           3. exit the gate, drop to the tools zone (168 → 376px) —
-              and TRANSFORM in shape from circle to square en route
-           4. fade as it lands at a tool slot
-         The transform-shape step is implemented as two stacked
-         elements per payload (a circle that fades out, a square
-         that fades in) at the same y-position so the transition
-         reads as a metamorphosis, not a swap.
-         -------------------------------------------------------------- */}
-    {AGENT_X.map((sx, i) => (
-      <g class="hs-payload" style={`--src-x:${sx}px;--dst-x:${TOOL_X[i]}px;--delay:${DELAYS[i]}s`}>
-        <!-- Phase A: circle (agent-shaped) — visible during top drop + gate pause -->
-        <circle r="4" cx="0" cy="78" fill="url(#hs-payload)" class="hs-payload-circle"/>
-        <!-- Phase B: square (tool-shaped) — visible during exit + bottom drop -->
-        <rect width="7" height="7" x="-3.5" y="74.5" fill="url(#hs-payload)" rx="0.5" class="hs-payload-square"/>
-      </g>
-    ))}
+    <!-- Scrolling entries. The track is duplicated so the loop wraps
+         seamlessly. -->
+    <g class="hs-log-track" mask="url(#hs-edge-mask)">
+      {[...LOG_ENTRIES, ...LOG_ENTRIES].map((e, i) => (
+        <g class="hs-log-entry" transform={`translate(${130 + i * 90} 318)`}>
+          <text x="0" y="0" class={`hs-log-mark ${e.ok ? 'hs-log-ok' : 'hs-log-block'}`}>
+            {e.ok ? '✓' : '✕'}
+          </text>
+          <text x="14" y="0" class="hs-log-time">{e.t}</text>
+        </g>
+      ))}
+    </g>
   </svg>
 </div>
 
@@ -199,7 +187,7 @@ const DELAYS = [0, -1.2, -2.4, -3.6, -4.8];
     width: 100%;
     max-width: 720px;
     margin: 0 auto;
-    aspect-ratio: 800 / 520;
+    aspect-ratio: 800 / 360;
     opacity: 0;
     transform: translate3d(0, 24px, 0);
     animation: stage-in 1.2s var(--m-ease) forwards;
@@ -216,133 +204,159 @@ const DELAYS = [0, -1.2, -2.4, -3.6, -4.8];
     overflow: visible;
   }
 
-  /* ── Zone labels ───────────────────────────────────────────────────── */
-  .hs-zone-label {
+  /* ── Time-flow labels ──────────────────────────────────────────── */
+  .hs-time-label {
     font-family: var(--t-mono);
     font-size: 11px;
     fill: var(--c-fg-2);
     letter-spacing: 0.18em;
     text-transform: lowercase;
   }
-  .hs-zone-label-bright {
-    fill: var(--c-fg);
-    font-weight: 500;
-  }
+  .hs-time-label-bright { fill: var(--c-fg); font-weight: 500; }
 
-  /* ── Agent halos pulse subtly out of phase ─────────────────────────── */
-  .hs-agent-halo {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: agent-pulse 5.5s var(--m-ease) infinite;
-  }
-  .hs-agent-halo:nth-of-type(1) { animation-delay: 0s; }
-  .hs-agent-halo:nth-of-type(2) { animation-delay: 1.1s; }
-  .hs-agent-halo:nth-of-type(3) { animation-delay: 2.2s; }
-  .hs-agent-halo:nth-of-type(4) { animation-delay: 3.3s; }
-  .hs-agent-halo:nth-of-type(5) { animation-delay: 4.4s; }
-  @keyframes agent-pulse {
-    0%, 100% { opacity: 0.5; transform: scale(0.92); }
-    50%      { opacity: 1;   transform: scale(1.06); }
-  }
-
-  /* ── Gate caption ──────────────────────────────────────────────────── */
-  .hs-gate-caption {
+  /* ── Gate label ────────────────────────────────────────────────── */
+  .hs-gate-label {
     font-family: var(--t-mono);
-    font-size: 11px;
-    letter-spacing: 0.16em;
+    font-size: 12px;
+    fill: var(--c-fg);
+    letter-spacing: 0.10em;
     text-transform: lowercase;
-    fill: var(--c-fg-1);
     dominant-baseline: middle;
   }
 
-  /* ── Gate scan-line sweeps left-to-right inside the gate ───────────── */
-  .hs-scan {
+  /* ── Gate scanner ──────────────────────────────────────────────── */
+  .hs-scanner {
     will-change: transform, opacity;
-    animation: scan 4s var(--m-ease) infinite;
+    animation: hs-scan 4s var(--m-ease) infinite;
   }
-  @keyframes scan {
-    0%   { transform: translate3d(0px,    0, 0); opacity: 0; }
-    8%   { opacity: 0.7; }
-    92%  { opacity: 0.7; }
-    100% { transform: translate3d(360px,  0, 0); opacity: 0; }
+  @keyframes hs-scan {
+    0%   { transform: translate3d(0, 0, 0);   opacity: 0; }
+    8%   { opacity: 0.6; }
+    92%  { opacity: 0.6; }
+    100% { transform: translate3d(100px, 0, 0); opacity: 0; }
   }
 
-  /*
-    ── Payload animation ─────────────────────────────────────────────────
-    Each .hs-payload element carries CSS custom properties --src-x and
-    --dst-x for its agent and tool positions. The two children
-    (.hs-payload-circle and .hs-payload-square) ride a 6s timeline:
-
-       0%   →  emerge at (src-x, 78)         [circle visible, square hidden]
-       18%  →  drop into the gate top (264)   [still circle, halo brighter]
-       30%  →  fully inside the gate          [pause begins]
-       50%  →  pause complete, transformation [crossfade circle→square]
-       62%  →  begin exit at gate bottom       [square visible, circle hidden]
-       82%  →  reach tool y (456)             [still square]
-      100%  →  fade out at tool slot
-    --------------------------------------------------------------------- */
+  /* ── Payload track ──────────────────────────────────────────────
+     Each payload group rides a 6s loop. The circle inside has TWO
+     timelines — one shared cx-translate (handles the left-to-right
+     drift), and a fate-specific one (pass = continues + brightens,
+     block = diverts down + fades to red).
+     ────────────────────────────────────────────────────────────── */
 
   .hs-payload {
     will-change: transform;
-    animation: payload-x 6s var(--m-ease) infinite;
+    animation: hs-payload-x 6s linear infinite;
     animation-delay: var(--delay, 0s);
   }
-  @keyframes payload-x {
-    /*
-      The bead carries x from agent-source to tool-destination over
-      the lifetime of the loop. The y-axis is animated separately on
-      each child. Using transform on the parent group keeps both
-      children locked together horizontally.
-    */
-    0%   { transform: translate3d(var(--src-x), 0, 0); }
-    50%  { transform: translate3d(calc((var(--src-x) + var(--dst-x)) / 2), 0, 0); } /* pause near gate centre */
-    100% { transform: translate3d(var(--dst-x), 0, 0); }
+  @keyframes hs-payload-x {
+    /* x position only — the y-axis transform lives on the inner
+       circle so it can branch independently for pass vs block. */
+    0%   { transform: translate3d(-40px, 0, 0); }
+    24%  { transform: translate3d(340px, 0, 0); } /* arrive at gate left */
+    32%  { transform: translate3d(400px, 0, 0); } /* paused inside gate */
+    44%  { transform: translate3d(460px, 0, 0); } /* exit gate right */
+    100% { transform: translate3d(840px, 0, 0); } /* off-canvas right */
   }
 
-  .hs-payload-circle {
-    will-change: transform, opacity;
-    animation: payload-circle 6s var(--m-ease) infinite;
+  /* The pass circle continues right. After exit it brightens slightly. */
+  .hs-payload-pass {
+    will-change: opacity, transform;
+    animation: hs-payload-pass 6s linear infinite;
     animation-delay: var(--delay, 0s);
-    filter: drop-shadow(0 0 6px rgba(107, 123, 255, 0.65));
+    filter: drop-shadow(0 0 4px rgba(107, 123, 255, 0.55));
   }
-  @keyframes payload-circle {
-    0%   { transform: translate3d(0,    0, 0); opacity: 0; }
-    8%   { opacity: 1; }
-    18%  { transform: translate3d(0, 186px, 0); opacity: 1; } /* arrive at gate */
-    50%  { transform: translate3d(0, 192px, 0); opacity: 1; } /* still pulsing inside gate */
-    58%  { transform: translate3d(0, 192px, 0); opacity: 0; } /* fade as transformation completes */
-    100% { transform: translate3d(0, 192px, 0); opacity: 0; }
+  @keyframes hs-payload-pass {
+    0%   { opacity: 0;    transform: translate3d(0, 0, 0) scale(1); }
+    6%   { opacity: 1; }
+    24%  { opacity: 1;    transform: translate3d(0, 0, 0) scale(1); }
+    32%  { opacity: 1;    transform: translate3d(0, 0, 0) scale(1.18); } /* brief pulse inside gate */
+    44%  { opacity: 1;    transform: translate3d(0, 0, 0) scale(1); fill: var(--c-ok); }
+    90%  { opacity: 1;    transform: translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0; }
   }
 
-  .hs-payload-square {
-    will-change: transform, opacity;
-    animation: payload-square 6s var(--m-ease) infinite;
+  /* The block circle diverts downward and fades to a warm red. */
+  .hs-payload-block {
+    will-change: opacity, transform, fill;
+    animation: hs-payload-block 6s linear infinite;
     animation-delay: var(--delay, 0s);
-    filter: drop-shadow(0 0 6px rgba(107, 123, 255, 0.65));
+    filter: drop-shadow(0 0 4px rgba(229, 116, 106, 0.55));
   }
-  @keyframes payload-square {
-    0%   { transform: translate3d(0, 196px, 0); opacity: 0; } /* hidden while circle is dropping */
-    50%  { transform: translate3d(0, 196px, 0); opacity: 0; } /* still hidden during the pause */
-    58%  { transform: translate3d(0, 196px, 0); opacity: 1; } /* materialise as circle fades */
-    82%  { transform: translate3d(0, 386px, 0); opacity: 1; } /* arrive at tool */
-    100% { transform: translate3d(0, 386px, 0); opacity: 0; } /* fade at tool */
+  @keyframes hs-payload-block {
+    0%   { opacity: 0; transform: translate3d(0, 0, 0) scale(1); }
+    6%   { opacity: 1; }
+    24%  { opacity: 1; transform: translate3d(0, 0, 0)   scale(1); }
+    32%  { opacity: 1; transform: translate3d(0, 0, 0)   scale(1.4); fill: var(--c-err); }
+    36%  { opacity: 1; transform: translate3d(0, 0, 0)   scale(1.1); fill: var(--c-err); }
+    44%  { opacity: 0.7; transform: translate3d(0, 60px, 0) scale(0.8); fill: var(--c-err); }
+    52%  { opacity: 0;   transform: translate3d(0, 110px, 0) scale(0.4); fill: var(--c-err); }
+    100% { opacity: 0; }
   }
 
-  /* ── Reduced motion ────────────────────────────────────────────────── */
+  /* ── Audit strip ───────────────────────────────────────────────── */
+
+  .hs-log-label {
+    font-family: var(--t-mono);
+    font-size: 10px;
+    fill: var(--c-fg-2);
+    letter-spacing: 0.18em;
+    text-transform: lowercase;
+  }
+  .hs-log-live {
+    fill: var(--c-ok);
+    animation: hs-log-pulse 1.6s var(--m-ease) infinite;
+    filter: drop-shadow(0 0 4px rgba(108, 203, 135, 0.6));
+  }
+  @keyframes hs-log-pulse {
+    0%, 100% { opacity: 0.4; }
+    50%      { opacity: 1; }
+  }
+
+  .hs-log-track {
+    /* Animation translates the track by exactly half its width — the
+       second copy of LOG_ENTRIES is already in view by the time the
+       first copy slides off, so the loop wraps with no visible jump. */
+    will-change: transform;
+    animation: hs-log-scroll 24s linear infinite;
+  }
+  @keyframes hs-log-scroll {
+    from { transform: translate3d(0,    0, 0); }
+    to   { transform: translate3d(-630px, 0, 0); } /* 7 entries × 90px */
+  }
+  .hs-log-entry {
+    /* per-entry brief scale-in when it first becomes visible — but
+       since the track is one continuous strip, this is a no-op
+       visually; kept for the brief documentation. */
+  }
+  .hs-log-mark {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    dominant-baseline: middle;
+  }
+  .hs-log-ok    { fill: var(--c-ok); }
+  .hs-log-block { fill: var(--c-err); }
+  .hs-log-time {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    fill: var(--c-fg-1);
+    dominant-baseline: middle;
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Reduced motion ────────────────────────────────────────────── */
   @media (prefers-reduced-motion: reduce) {
     .stage,
-    .hs-agent-halo,
-    .hs-scan,
     .hs-payload,
-    .hs-payload-circle,
-    .hs-payload-square {
+    .hs-payload-pass,
+    .hs-payload-block,
+    .hs-scanner,
+    .hs-log-track,
+    .hs-log-live {
       animation: none !important;
       opacity: 1 !important;
       transform: none !important;
     }
-    /* Hide the moving payloads in static mode — without animation they'd
-       all stack at the same x position. The three labeled zones + gate
-       are still legible as the L3 story. */
-    .hs-payload { display: none; }
+    /* Hide all but the first payload so they don't stack at x=0 */
+    .hs-payload:not(:first-of-type) { display: none; }
   }
 </style>
