@@ -1,0 +1,105 @@
+---
+/**
+ * /login — marketing-side bridge to the SPA's auth page.
+ *
+ * In production the SPA's React Router owns this URL ("login" is in
+ * `_REACT_ONLY_PREFIXES` in backend/main.py), so this Astro page is
+ * never served — main.py routes /login straight to the React SPA.
+ *
+ * In dev (and any deploy where the marketing Astro is served on a
+ * separate origin from the SPA), this page exists so the link from
+ * the marketing nav doesn't 404. Behaviour:
+ *
+ *   1. If PUBLIC_APP_URL is set at build time, render a tiny
+ *      meta-refresh + JS redirect to ${PUBLIC_APP_URL}/login.
+ *   2. Otherwise, render a friendly Palantir-shape card explaining
+ *      that sign-in lives in the app, with a single CTA to the SPA's
+ *      relative /login path. The relative link works because in any
+ *      shared-origin deploy the SPA still owns /login.
+ *
+ * Voice rules (mirrored from landing.ts) — no jargon, no internal
+ * subsystem names. Same goes for /signup.astro.
+ */
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+
+// Read at build time. Empty string if unset — see the conditional below.
+const APP_URL = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/$/, '');
+const target  = APP_URL ? `${APP_URL}/login` : '/login';
+const willRedirect = !!APP_URL;
+---
+
+<Base
+  title="Sign in — Stryda"
+  description="Sign in to your Stryda account."
+  canonical="/login"
+>
+  {willRedirect && (
+    <Fragment slot="head">
+      <meta http-equiv="refresh" content={`0;url=${target}`} />
+    </Fragment>
+  )}
+
+  {willRedirect ? (
+    <section class="auth-bridge sec sec-lg surface-dark">
+      <div class="container container-narrow auth-bridge-inner">
+        <p class="auth-bridge-line">Signing you in…</p>
+        <p class="auth-bridge-fallback">
+          Not redirecting? <a href={target} class="auth-bridge-link">Continue to sign in</a>.
+        </p>
+      </div>
+    </section>
+  ) : (
+    <PageHero
+      eyebrow="Sign in"
+      headline="Sign in lives in the app."
+      sub="In production this URL routes to the app automatically. In a dev environment where the marketing site runs on a different origin, set PUBLIC_APP_URL when building the marketing site so this page redirects you straight to the app."
+      primaryCta={{ label: 'Request access', href: '/request-access' }}
+      secondaryCta={{ label: 'Read the platform brief', href: '/platform' }}
+    />
+  )}
+</Base>
+
+<script define:vars={{ target, willRedirect }}>
+  // Belt-and-suspenders client redirect when PUBLIC_APP_URL is set —
+  // the meta refresh fires anyway, but a JS redirect is faster + lets
+  // us preserve any auth-flow query params the marketing CTA didn't
+  // need to know about.
+  if (willRedirect && typeof window !== 'undefined') {
+    const search = window.location.search || '';
+    const hash   = window.location.hash || '';
+    window.location.replace(target + search + hash);
+  }
+</script>
+
+<style>
+  .auth-bridge {
+    text-align: center;
+  }
+  .auth-bridge-inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    align-items: center;
+    padding-top: var(--s-9);
+  }
+  .auth-bridge-line {
+    font-family: var(--t-serif);
+    font-size: clamp(28px, 3vw, 36px);
+    line-height: 1.2;
+    color: var(--c-fg);
+    margin: 0;
+  }
+  .auth-bridge-fallback {
+    font-family: var(--t-sans);
+    font-size: var(--t-body-sm);
+    color: var(--c-fg-2);
+    margin: 0;
+  }
+  .auth-bridge-link {
+    color: var(--c-fg);
+    border-bottom: 1px solid var(--c-line-strong);
+    transition: border-color var(--m-base) var(--m-ease);
+  }
+  .auth-bridge-link:hover { border-color: var(--c-fg); }
+</style>

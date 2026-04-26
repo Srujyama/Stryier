@@ -1,0 +1,84 @@
+---
+/**
+ * /signup — marketing-side bridge to the SPA's signup page.
+ * See login.astro for the full rationale; this is the matching
+ * route for new accounts.
+ */
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+
+const APP_URL = (import.meta.env.PUBLIC_APP_URL ?? '').replace(/\/$/, '');
+const target  = APP_URL ? `${APP_URL}/signup` : '/signup';
+const willRedirect = !!APP_URL;
+---
+
+<Base
+  title="Sign up — Stryda"
+  description="Create a Stryda account."
+  canonical="/signup"
+>
+  {willRedirect && (
+    <Fragment slot="head">
+      <meta http-equiv="refresh" content={`0;url=${target}`} />
+    </Fragment>
+  )}
+
+  {willRedirect ? (
+    <section class="auth-bridge sec sec-lg surface-dark">
+      <div class="container container-narrow auth-bridge-inner">
+        <p class="auth-bridge-line">Taking you to sign up…</p>
+        <p class="auth-bridge-fallback">
+          Not redirecting? <a href={target} class="auth-bridge-link">Continue to sign up</a>.
+        </p>
+      </div>
+    </section>
+  ) : (
+    <PageHero
+      eyebrow="Sign up"
+      headline="Create a Stryda account."
+      sub="In production this URL routes to the app automatically. In a dev environment where the marketing site runs on a different origin, set PUBLIC_APP_URL when building the marketing site so this page redirects you straight to the app."
+      primaryCta={{ label: 'Request access', href: '/request-access' }}
+      secondaryCta={{ label: 'Read the platform brief', href: '/platform' }}
+    />
+  )}
+</Base>
+
+<script define:vars={{ target, willRedirect }}>
+  if (willRedirect && typeof window !== 'undefined') {
+    const search = window.location.search || '';
+    const hash   = window.location.hash || '';
+    window.location.replace(target + search + hash);
+  }
+</script>
+
+<style>
+  .auth-bridge {
+    text-align: center;
+  }
+  .auth-bridge-inner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    align-items: center;
+    padding-top: var(--s-9);
+  }
+  .auth-bridge-line {
+    font-family: var(--t-serif);
+    font-size: clamp(28px, 3vw, 36px);
+    line-height: 1.2;
+    color: var(--c-fg);
+    margin: 0;
+  }
+  .auth-bridge-fallback {
+    font-family: var(--t-sans);
+    font-size: var(--t-body-sm);
+    color: var(--c-fg-2);
+    margin: 0;
+  }
+  .auth-bridge-link {
+    color: var(--c-fg);
+    border-bottom: 1px solid var(--c-line-strong);
+    transition: border-color var(--m-base) var(--m-ease);
+  }
+  .auth-bridge-link:hover { border-color: var(--c-fg); }
+</style>
