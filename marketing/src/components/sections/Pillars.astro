@@ -34,8 +34,6 @@ import { pillars } from '../../content/landing';
           <h3 class="h-display-4 pillar-title">{p.title}</h3>
           <p class="pillar-body">{p.body}</p>
 
-          <pre class="pillar-snippet" aria-hidden="true"><code>{p.snippet}</code></pre>
-
           <a href={p.href} class="btn-link pillar-cta">{p.cta}</a>
         </li>
       ))}
@@ -90,7 +88,11 @@ import { pillars } from '../../content/landing';
       border-color var(--m-base) var(--m-ease),
       transform var(--m-base) var(--m-ease),
       background var(--m-base) var(--m-ease);
-    min-height: 460px;
+    /* Tile is intentionally short — title + body + cta is the whole
+       payload now. The previous version had a 460px min-height to fit
+       a hover-revealed code snippet; that snippet was the kind of
+       developer-vocabulary the homepage is supposed to avoid. */
+    min-height: 280px;
   }
   .pillar::before {
     content: "";
@@ -138,29 +140,11 @@ import { pillars } from '../../content/landing';
     flex: 0 0 auto;
   }
 
-  .pillar-snippet {
-    margin: auto 0 0;
-    background: rgba(6, 7, 10, 0.55);
-    border: 1px solid var(--c-line);
-    border-radius: var(--r-2);
-    padding: var(--s-4) var(--s-5);
-    font-family: var(--t-mono);
-    font-size: 11.5px;
-    line-height: 1.65;
-    color: var(--c-fg-1);
-    white-space: pre;
-    overflow: hidden;
-    transition:
-      border-color var(--m-base) var(--m-ease),
-      color var(--m-base) var(--m-ease);
-  }
-  .pillar:hover .pillar-snippet {
-    border-color: var(--c-accent-line);
-    color: var(--c-fg);
-  }
-
   .pillar-cta {
-    margin-top: var(--s-2);
+    /* Float the CTA to the bottom of the tile so all three CTAs line
+       up across the row, even when one body wraps to a different
+       number of lines than the others. */
+    margin-top: auto;
     color: var(--c-fg);
   }
 
