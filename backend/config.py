@@ -54,6 +54,11 @@ EMBED_ALLOWED_ORIGINS = [
 ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
 if not ENCRYPTION_KEY and IS_PRODUCTION:
     raise RuntimeError("ENCRYPTION_KEY environment variable must be set in production")
+# Optional previous Fernet key accepted for DECRYPTION ONLY during a rotation
+# overlap. When set, encryption._fernet returns a MultiFernet([new, old]) so
+# legacy ciphertexts written with the old key still decrypt while new writes
+# always use the new key. Drop after the bulk re-encrypt migration completes.
+ENCRYPTION_PREVIOUS_KEY = os.getenv("ENCRYPTION_PREVIOUS_KEY", "")
 
 # HMAC secret for signed webhook ingest (Zapier/Make/n8n callers). When unset,
 # /api/governance/webhook/ingest cannot verify X-Stryda-Signature. Imported by
