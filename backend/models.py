@@ -194,7 +194,13 @@ class Budget(Base):
         Index("ux_budgets_user_scope_scope_id", "user_id", "scope", "scope_id", unique=True),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    # Widened to 64 chars 2026-04-26 (migration 0008). Account-scope rows
+    # are inserted with the synthetic id ``account-<uuid>`` (44 chars),
+    # which overflowed VARCHAR(36) on Postgres and 500'd /api/governance/
+    # dashboard for any user that hadn't been seeded with a Budget yet.
+    # See backend/tests/test_governance_dashboard_seeded_user.py and
+    # docs/loop-iteration-2026-04-26-budget-id-fix.md.
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     scope: Mapped[str] = mapped_column(String(20), nullable=False)  # 'account' | 'workflow' | 'run'
     scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # workflow_id for 'workflow'/'run', None for 'account'
