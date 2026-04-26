@@ -1,6 +1,6 @@
-"""Public marketing-onboarding submission route.
+"""Public marketing access-request submission route.
 
-Powers the marketing /onboarding "Request access" form. Public,
+Powers the marketing /request-access "Request access" form. Public,
 unauthenticated, rate-limited per-IP. The request body is validated,
 persisted to ``onboarding_requests``, and notifications are fired to
 Slack + email best-effort. The route always returns 200 once the row

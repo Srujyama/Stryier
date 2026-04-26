@@ -38,7 +38,16 @@ const path = Astro.url.pathname;
     </ul>
 
     <div class="nav-cta">
-      <a href="/onboarding" class="btn nav-cta-btn">Request access</a>
+      <!--
+        Two CTAs in the nav-right slot: a quiet "Sign in" text link
+        for existing users (routes to the SPA's /login page; the
+        Astro fallback at /login.astro handles the case where the
+        SPA isn't yet served on the same origin), and the primary
+        "Request access" button for new prospects who should land
+        on the marketing /onboarding form first.
+      -->
+      <a href="/login" class="nav-signin">Sign in</a>
+      <a href="/request-access" class="btn nav-cta-btn">Request access</a>
     </div>
 
     <button class="nav-burger" aria-label="Open menu" aria-expanded="false" data-nav-burger>
@@ -51,7 +60,8 @@ const path = Astro.url.pathname;
       {links.map((l) => (
         <a href={l.href} class="nav-mobile-link">{l.label}</a>
       ))}
-      <a href="/onboarding" class="btn nav-mobile-cta">Request access</a>
+      <a href="/login" class="nav-mobile-link">Sign in</a>
+      <a href="/request-access" class="btn nav-mobile-cta">Request access</a>
     </div>
   </div>
 </nav>
@@ -125,12 +135,20 @@ const path = Astro.url.pathname;
   .nav-cta {
     display: none;
     align-items: center;
-    gap: var(--s-3);
+    gap: var(--s-5);
   }
   .nav-cta-btn {
     padding: 9px 16px;
     font-size: 13px;
   }
+  .nav-signin {
+    font-family: var(--t-sans);
+    font-size: 13px;
+    color: var(--c-fg-1);
+    transition: color var(--m-base) var(--m-ease);
+    padding: 6px 0;
+  }
+  .nav-signin:hover { color: var(--c-fg); }
 
   .nav-burger {
     display: flex; flex-direction: column; justify-content: center; gap: 4px;
