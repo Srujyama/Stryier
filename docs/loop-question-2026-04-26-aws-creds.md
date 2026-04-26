@@ -30,18 +30,36 @@ only the build trigger failed.
 
 ## What you (the operator) need to do
 
+**IMPORTANT (added iteration 5):** the S3 zip already in
+``s3://stryda-deploy/stryda-source.zip`` is from iteration 4 and
+contains a F4 bug that an iteration-5 commit (``ed734b3``) reverts.
+**Re-upload the zip before triggering the build, otherwise the buggy
+F4 code ships.**
+
 1. **Refresh AWS credentials** in this shell. Whichever flow you use
    (``aws sso login``, ``aws-vault``, manual ``aws configure``, etc.).
-2. **Trigger the F4 build manually** — the source is already uploaded:
+2. **Re-bundle and upload from the current working tree** so the F5
+   revert is included:
+   ```
+   cd /Users/srujanyamali/Downloads/Coding/Websites/zapier
+   rm -f /tmp/stryda-source.zip
+   zip -rq /tmp/stryda-source.zip . \
+     -x "*.git/*" "*.venv/*" "*venv/*" "*node_modules/*" "*__pycache__/*" "*.pyc" \
+        "dist/*" "marketing/dist/*" "marketing/node_modules/*" \
+        ".claude/*" ".pytest_cache/*" "tmp/*" "*.log" "memory/*" \
+        "packages/*/node_modules/*" "packages/*/dist/*" \
+        "*.env" "*.env.*" ".DS_Store"
+   aws s3 cp /tmp/stryda-source.zip s3://stryda-deploy/stryda-source.zip --region us-east-1
+   ```
+3. **Trigger the build:**
    ```
    aws codebuild start-build --region us-east-1 --project-name stryda-build
    ```
    That fires the auto-deploy buildspec which builds + tags + pushes +
    registers a new td revision + rolls the service.
-3. **Or** push to origin so a future loop iteration / GHA workflow
-   triggers it (origin is currently behind the local branch by 5
-   commits — none of them have been pushed because the loop hasn't
-   needed remote-side state):
+4. **Or** push to origin so a future loop iteration / GHA workflow
+   triggers it (origin is currently behind the local branch by 9+
+   commits):
    ```
    git push origin main
    ```
