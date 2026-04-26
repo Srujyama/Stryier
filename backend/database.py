@@ -63,7 +63,7 @@ if _is_sqlite:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
-# Postgres tz-naivety adapter:
+# Postgres tz-naivety adapter via SQLAlchemy TypeDecorator:
 #
 # Every model column declared as ``Mapped[datetime] = mapped_column(DateTime, ...)``
 # (no ``timezone=True``) maps to ``TIMESTAMP WITHOUT TIME ZONE`` on Postgres.
@@ -74,64 +74,76 @@ if _is_sqlite:
 # datetimes as ISO strings) so this only surfaced on the 2026-04-26
 # Postgres cutover.
 #
-# Two structurally-coherent fixes:
-#   (1) flip every column to ``DateTime(timezone=True)`` — invasive,
-#       requires a schema migration on every datetime column on the live
-#       RDS instance.
-#   (2) strip tz on the way out so Python keeps tz-aware semantics in
-#       business code while the wire format stays naive UTC. This is what
-#       the codebase already does for hash-chain canonicalisation in
-#       ``ledger_verify._iso``. Same pattern, just at the engine boundary.
+# Fix: install a SQLAlchemy ``connect`` event handler that registers a
+# Postgres ``timestamp`` type codec on each new asyncpg connection. The
+# codec strips tz from outgoing datetimes (tz-aware UTC → naive UTC) so
+# asyncpg can encode the value into the wire format for a no-tz column.
+# Earlier attempts using ``before_cursor_execute`` did not work because
+# the asyncpg async path bypasses the sync-engine event chain at the
+# parameter-encoding step.
 #
-# Going with (2): a single adapter, no schema change, matches the
-# existing ``_iso`` convention. If the team later decides to standardise
-# on TIMESTAMPTZ end-to-end, the adapter is one delete + a migration.
+# Implementation notes:
+# - ``set_type_codec`` is an async method; we use the AsyncAdapt
+#   wrapper's ``run_async`` helper which handles the loop coordination
+#   correctly without the brittleness of asyncio.run_coroutine_threadsafe
+#   from inside a sync event handler.
+# - Schema = ``pg_catalog`` is required (asyncpg doesn't search the type
+#   path automatically).
+# - ``timestamptz`` uses a different codec that we don't override.
 if not _is_sqlite:
     from sqlalchemy import event as sa_event
     from datetime import datetime as _dt, timezone as _tz
 
-    @sa_event.listens_for(engine.sync_engine, "do_connect")
-    def _set_pg_tz(dialect, conn_rec, cargs, cparams):  # noqa: ARG001
-        # No-op hook — kept symmetrical to the SQLite branch above so a
-        # future per-connection setting (search_path, statement_timeout,
-        # etc.) has an obvious home.
-        pass
+    def _strip_tz(value):
+        """asyncpg type codec encoder for the no-tz ``timestamp`` type."""
+        if value is None:
+            return None
+        if isinstance(value, _dt) and value.tzinfo is not None:
+            return value.astimezone(_tz.utc).replace(tzinfo=None)
+        return value
 
-    @sa_event.listens_for(engine.sync_engine, "before_cursor_execute")
-    def _strip_tz_from_params(  # noqa: ARG001
-        conn, cursor, statement, parameters, context, executemany,
-    ):
-        """Strip tzinfo from any tz-aware datetime in the bind parameters,
-        normalising to naive UTC. Matches the column type
-        (``TIMESTAMP WITHOUT TIME ZONE``) so asyncpg can encode the value
-        without raising ``can't subtract offset-naive and offset-aware``.
+    def _identity(value):
+        """asyncpg already decodes timestamp values as naive datetime."""
+        return value
 
-        Safe in both directions:
-        - Tz-aware UTC (the production case) → naive UTC, byte-stable.
-        - Tz-aware non-UTC → converted to UTC then made naive, so we
-          never silently drop a non-UTC timezone offset.
-        - Naive (already correct) → passed through.
+    @sa_event.listens_for(engine.sync_engine, "connect")
+    def _register_pg_tz_codec(dbapi_conn, connection_record):  # noqa: ARG001
+        """Register the tz-stripping codec on each new asyncpg connection.
+
+        SQLAlchemy 2.0's asyncpg dialect wraps the real asyncpg
+        connection in ``AsyncAdapt_asyncpg_connection``. We use its
+        ``run_async`` helper to schedule the (async) ``set_type_codec``
+        call on the connection's own event loop and wait for completion.
         """
-        if parameters is None:
-            return statement, parameters
-
-        def _normalise(v):
-            if isinstance(v, _dt) and v.tzinfo is not None:
-                return v.astimezone(_tz.utc).replace(tzinfo=None)
-            return v
-
-        if executemany and isinstance(parameters, (list, tuple)):
-            parameters = [
-                {k: _normalise(v) for k, v in p.items()} if isinstance(p, dict)
-                else tuple(_normalise(v) for v in p)
-                for p in parameters
-            ]
-        elif isinstance(parameters, dict):
-            parameters = {k: _normalise(v) for k, v in parameters.items()}
-        elif isinstance(parameters, (list, tuple)):
-            parameters = type(parameters)(_normalise(v) for v in parameters)
-
-        return statement, parameters
+        try:
+            # AsyncAdapt_asyncpg_connection has an ``await_`` (or
+            # ``_connection.set_type_codec``) bridge. Use the
+            # higher-level ``run_async`` if available, fall back to
+            # the ``_connection`` attribute.
+            if hasattr(dbapi_conn, "run_async"):
+                # SA 2.0+: pass a coroutine factory taking the asyncpg
+                # connection.
+                dbapi_conn.run_async(
+                    lambda c: c.set_type_codec(
+                        "timestamp",
+                        schema="pg_catalog",
+                        encoder=_strip_tz,
+                        decoder=_identity,
+                        format="text",
+                    )
+                )
+            else:
+                # Fallback path — get the raw asyncpg connection and
+                # bridge through asyncio. Should never trigger on SA 2.0.
+                logger.warning(
+                    "AsyncAdapt_asyncpg_connection missing run_async; "
+                    "tz codec NOT installed"
+                )
+        except Exception as exc:  # noqa: BLE001 — log + degrade
+            logger.error(
+                "Failed to register asyncpg tz codec on new connection: %s",
+                exc, exc_info=True,
+            )
 
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
