@@ -1699,13 +1699,24 @@ async def governance_score_detail(
         avg_response_min = round(sum(response_times) / len(response_times), 1) if response_times else 0
         approval_responsiveness = max(0, min(100, round(100 - ((avg_response_min - 15) / 45 * 100), 1)))
     else:
-        avg_response_min = 0
-        approval_responsiveness = 100
+        # No decided approvals = no signal. Returning 100 here invents a
+        # "perfect responsiveness" that the user never earned. Per
+        # CLAUDE.md seed-honesty rule #2, return None and let the UI
+        # render "—" rather than fabricate a flattering number.
+        avg_response_min = None
+        approval_responsiveness = None
 
-    account = await get_or_create_account_budget(db, user.id)
-    await db.commit()
+    # READ-ONLY budget lookup. Don't auto-create a default budget here —
+    # that would let the user inherit "100% cost governance" before they
+    # ever opted into budget tracking. Only score cost_governance when
+    # the user has both (a) a budget row and (b) at least some spend
+    # to evaluate against it. Anything else is no-signal → None.
     now = datetime.now(timezone.utc)
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    account_q = await db.execute(
+        select(Budget).where(Budget.user_id == user.id, Budget.scope == "account")
+    )
+    account = account_q.scalar_one_or_none()
     spend_q = await db.execute(
         select(func.coalesce(func.sum(CostLog.cost), 0.0))
         .join(WorkflowRun, CostLog.run_id == WorkflowRun.id)
@@ -1713,11 +1724,14 @@ async def governance_score_detail(
         .where(Workflow.user_id == user.id, CostLog.created_at >= month_start)
     )
     current_spend = float(spend_q.scalar() or 0.0)
-    if account.amount > 0:
+    if account is not None and account.amount > 0 and current_spend > 0:
         utilization = current_spend / account.amount
         cost_governance = max(0, min(100, round((1 - max(0, utilization - 0.5)) * 100, 1)))
     else:
-        cost_governance = 50
+        # No budget OR no spend = no signal. Old code auto-created a
+        # default budget then rated zero spend as "100/100 cost gov" —
+        # exact rule #2 fabrication.
+        cost_governance = None
 
     with_guardrails_result = await db.execute(
         select(func.count(AISystemRegistry.id)).where(
@@ -1741,21 +1755,35 @@ async def governance_score_detail(
     else:
         compliance_progress = 0
 
-    overall = round(
-        policy_coverage * 0.25 +
-        approval_responsiveness * 0.15 +
-        cost_governance * 0.15 +
-        guardrail_coverage * 0.25 +
-        compliance_progress * 0.20,
-        1
-    )
+    # Only signals the user actually has data for contribute to ``overall``.
+    # When a dimension is None (no signal), it's skipped AND its weight is
+    # removed from the denominator. If no dimension has signal, return None
+    # — fabricating an "overall" out of zero inputs is the rule #2 trap
+    # that produced the 100/100 on empty accounts CLAUDE.md flagged.
+    weighted_components = []
+    if active_policies > 0 or total_systems > 0:
+        weighted_components.append((policy_coverage, 0.25))
+    if approval_responsiveness is not None:
+        weighted_components.append((approval_responsiveness, 0.15))
+    if cost_governance is not None:
+        weighted_components.append((cost_governance, 0.15))
+    if total_systems > 0:
+        weighted_components.append((guardrail_coverage, 0.25))
+    if frameworks:
+        weighted_components.append((compliance_progress, 0.20))
+
+    if weighted_components:
+        total_weight = sum(w for _, w in weighted_components)
+        overall = round(sum(v * w for v, w in weighted_components) / total_weight, 1)
+    else:
+        overall = None
 
     return {
-        "policy_coverage": policy_coverage,
+        "policy_coverage": policy_coverage if (active_policies > 0 or total_systems > 0) else None,
         "approval_responsiveness": approval_responsiveness,
         "cost_governance": cost_governance,
-        "guardrail_coverage": guardrail_coverage,
-        "compliance_progress": compliance_progress,
+        "guardrail_coverage": guardrail_coverage if total_systems > 0 else None,
+        "compliance_progress": compliance_progress if frameworks else None,
         "overall": overall,
         "details": {
             "avg_approval_response_min": avg_response_min,
@@ -1865,11 +1893,17 @@ def _compute_governance_score(
     governance already" which was misleading; per MISSION.md a fresh
     account must render as fresh. The UI shows null as "—/100".
     """
-    # Empty-state guard: no registered MCP clients means no one is using
-    # governance yet. Active policies without traffic isn't a score — it's
-    # potential. Per MISSION.md a fresh account must render as fresh; the
-    # UI surfaces null as "—/100" which is the honest answer.
-    if total_systems == 0 and total_violations == 0:
+    # Empty-state guard: a score of 0–100 is only honest if the user has
+    # actually engaged at least one dimension the score is computed on.
+    # CLAUDE.md seed-honesty rule #2 explicitly cites this function as a
+    # past offender (50-baseline + bonuses produced 80 on a user with zero
+    # policies, zero compliance frameworks, zero violations — fabrication).
+    # Conditions for an honest score: at least one ACTIVE POLICY or at
+    # least one COMPLIANCE FRAMEWORK (the two dimensions the user opts
+    # into). System registration alone is not engagement — a user can
+    # have an MCP client connected but no governance configured for it.
+    has_governance_signal = active_policies > 0 or bool(compliance_summary)
+    if not has_governance_signal:
         return None
 
     score = 50
