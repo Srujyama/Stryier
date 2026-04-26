@@ -1624,7 +1624,12 @@ class Escalation(Base):
     # ledger_entry_id: soft reference; the ledger is append-only so rows never
     # vanish, but keeping this un-FK'd avoids circular cascade surprises.
     ledger_entry_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    # Width 64 mirrors AccountabilityLedger.agent_id — the MCP pipeline
+    # synthesises ``mcp:<client_id>`` (4 + 36 = 40 chars) which would
+    # overflow VARCHAR(36) and fail the secondary write inside
+    # governance_engine._finalize, rolling back the whole transaction
+    # (including the ledger row). Migration 0007 widens this on prod.
+    agent_id: Mapped[str] = mapped_column(String(64), nullable=False)
     agent_name: Mapped[str] = mapped_column(String(255), default="")
     action_type: Mapped[str] = mapped_column(String(100), nullable=False)
     action_detail: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -1800,7 +1805,11 @@ class AgentDataLake(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    agent_id: Mapped[str] = mapped_column(String(36), nullable=False)  # DiscoveredAgent or Agent ID
+    # Width 64 — see AccountabilityLedger.agent_id + Escalation.agent_id.
+    # Synthetic ``mcp:<uuid>`` agent_ids (40 chars) overflow VARCHAR(36)
+    # and trigger StringDataRightTruncationError, rolling back the
+    # whole _finalize transaction. Migration 0007 widens on prod.
+    agent_id: Mapped[str] = mapped_column(String(64), nullable=False)  # DiscoveredAgent or Agent ID
     connection_id: Mapped[str] = mapped_column(String(36), default="")  # PlatformConnection ID
     platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n, gumloop, elevenlabs
     external_run_id: Mapped[str] = mapped_column(String(200), default="")  # Platform's run/execution ID
