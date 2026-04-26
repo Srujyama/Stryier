@@ -99,6 +99,20 @@ const LOG_ENTRIES = [
         <stop offset="100%" stop-color="#000"/>
       </linearGradient>
       <mask id="hs-edge-mask"><rect width="800" height="360" fill="url(#hs-edge-fade)"/></mask>
+
+      <!-- Audit-track mask. Fades the scrolling track to ZERO opacity
+           in the leftmost 160px (the label gutter — x=0 to x=140 plus
+           a 20px buffer so entries soften before crossing the divider).
+           Also fades at the right edge. Stops are computed against the
+           800px canvas: 140/800 = 17.5%, 160/800 = 20%. -->
+      <linearGradient id="hs-track-fade" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%"    stop-color="#000"/>
+        <stop offset="17.5%" stop-color="#000"/>
+        <stop offset="22%"   stop-color="#fff"/>
+        <stop offset="94%"   stop-color="#fff"/>
+        <stop offset="100%"  stop-color="#000"/>
+      </linearGradient>
+      <mask id="hs-track-mask"><rect width="800" height="360" fill="url(#hs-track-fade)"/></mask>
     </defs>
 
     <!-- ── Time-flow legend (top) ──────────────────────────────────── -->
@@ -158,19 +172,39 @@ const LOG_ENTRIES = [
           stroke="rgba(229,116,106,0.18)" stroke-width="1" stroke-dasharray="2 4"/>
 
     <!-- ── Audit strip (bottom) ───────────────────────────────────── -->
+    <!--
+      Layout:
+        x=0       300       800
+        │  label  │  scrolling entries (masked to fade left of x=300)  │
+        │  region │
+        │  140px  │
+      The label sits in its own gutter on the left. A dedicated mask
+      ("hs-track-mask") fades the scrolling track to zero opacity in
+      the leftmost 140px so entries dissolve before they could ever
+      reach the label area. A vertical hairline at x=140 marks the
+      boundary visually so the eye reads "label · live data."
+    -->
 
     <!-- Top hairline of the strip -->
     <line x1="0" y1="296" x2="800" y2="296" stroke="rgba(242,239,231,0.08)" stroke-width="1"/>
-    <!-- Strip label -->
-    <text x="20" y="318" class="hs-log-label">audit log</text>
-    <!-- A small "live" dot that pulses next to the label -->
-    <circle cx="100" cy="314" r="3" class="hs-log-live"/>
+
+    <!-- Label gutter — opaque background so any subpixel slip from the
+         scrolling track can't bleed through visually. -->
+    <rect x="0" y="297" width="140" height="63" fill="var(--c-bg)"/>
+    <!-- Vertical hairline separating label gutter from the scrolling region -->
+    <line x1="140" y1="296" x2="140" y2="360" stroke="rgba(242,239,231,0.10)" stroke-width="1"/>
+
+    <!-- Strip label + pulsing live dot, anchored in the gutter -->
+    <text x="20" y="324" class="hs-log-label">audit log</text>
+    <circle cx="106" cy="320" r="3" class="hs-log-live"/>
 
     <!-- Scrolling entries. The track is duplicated so the loop wraps
-         seamlessly. -->
-    <g class="hs-log-track" mask="url(#hs-edge-mask)">
+         seamlessly. Both the left-gutter mask AND the existing edge-
+         fade are applied so entries fade out before reaching either
+         the label or the canvas edge. -->
+    <g class="hs-log-track" mask="url(#hs-track-mask)">
       {[...LOG_ENTRIES, ...LOG_ENTRIES].map((e, i) => (
-        <g class="hs-log-entry" transform={`translate(${130 + i * 90} 318)`}>
+        <g class="hs-log-entry" transform={`translate(${160 + i * 90} 324)`}>
           <text x="0" y="0" class={`hs-log-mark ${e.ok ? 'hs-log-ok' : 'hs-log-block'}`}>
             {e.ok ? '✓' : '✕'}
           </text>
