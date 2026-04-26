@@ -65,6 +65,26 @@ async def db_session(monkeypatch):
     async with session_maker() as session:
         yield session
 
+    # Drain any fire-and-forget background tasks that the test scheduled
+    # (e.g. ``mcp_auth._schedule_last_used_bump``). Without this, those
+    # tasks race the ``engine.dispose()`` below — on slower local
+    # teardown they finish before disposal and the test passes; on
+    # CodeBuild's faster teardown they hit a closed connection during
+    # their own session's ``__aexit__`` and surface as cascading
+    # "ERROR at teardown" lines on subsequent tests in the same file
+    # that share the engine setup. Waiting one event-loop turn lets
+    # any started task complete its commit before we tear down.
+    import asyncio
+    pending = [
+        t for t in asyncio.all_tasks(asyncio.get_event_loop())
+        if not t.done() and t is not asyncio.current_task()
+    ]
+    if pending:
+        try:
+            await asyncio.wait(pending, timeout=2.0)
+        except Exception:  # noqa: BLE001 — teardown best-effort
+            pass
+
     await engine.dispose()
 
 
