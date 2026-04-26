@@ -169,3 +169,149 @@ async def test_anon_user_email_uses_full_uid(db_session, monkeypatch):
     # Email must contain the full uid, not just first 8 chars
     assert long_uid in user.email
     assert user.email == f"anon-{long_uid}@stryda.app"
+
+
+# ── 2026-04-25 production-smoke-test follow-ups ──────────────────────
+# Two findings from the live agent test against mcp.stryda.ai:
+#   1. The dashboard HTTP routes (/api/governance/ledger, /api/governance/
+#      ledger/{id}/attestation) auth via Firebase OR SDK key but NOT MCP
+#      token, so an MCP-only customer cannot read their own ledger.
+#   2. firebase-admin's token-verification exception messages reflect the
+#      input bearer back to the caller in 401 response bodies.
+#
+# Both fixes live in backend/auth.py. Tests below pin the behaviour so
+# regressions are caught.
+
+
+async def test_token_not_echoed_in_verification_failure(monkeypatch):
+    """A failed Firebase token verification must NEVER include the
+    input bearer in the resulting ValueError message — that error
+    surfaces straight to the 401 response body.
+    """
+    from auth import verify_firebase_token_sync
+    import auth as _auth
+
+    # Force the firebase_admin path even when the dev fallback would
+    # otherwise kick in. Verifier raises with the bearer in its message
+    # — this is what production firebase-admin actually does.
+    monkeypatch.setattr(_auth, "_HAS_FIREBASE_ADMIN", True)
+
+    class _FakeAuth:
+        @staticmethod
+        def verify_id_token(token, check_revoked=False):
+            # Simulate firebase-admin's real-world failure mode where
+            # the exception repr leaks the bearer.
+            raise ValueError(f"Wrong number of segments in token: {token!r}")
+
+    monkeypatch.setattr(_auth, "firebase_auth", _FakeAuth)
+
+    secret_token = "stryda_DO_NOT_LEAK_ME_ifoo123"
+    with pytest.raises(ValueError) as exc:
+        verify_firebase_token_sync(secret_token)
+
+    # The message that surfaces to callers must NOT contain the bearer.
+    assert secret_token not in str(exc.value), (
+        "token leaked in verification failure message; never reflect "
+        "credentials in 401 response bodies"
+    )
+    # And the message should still be useful (a generic credential error).
+    assert "credentials" in str(exc.value).lower() or "invalid" in str(exc.value).lower()
+
+
+async def test_token_not_echoed_in_dev_fallback_decode_failure(monkeypatch):
+    """Same property for the dev-fallback structural decode path."""
+    from auth import verify_firebase_token_sync
+    import auth as _auth
+    import json as _json
+
+    monkeypatch.setattr(_auth, "_HAS_FIREBASE_ADMIN", False)
+    monkeypatch.setattr(_auth, "_is_production", False)
+    # Force the structural decode to raise inside the catch-all branch
+    # by feeding it base64 that decodes but JSON-parses with garbage.
+    # Tokens that fail .split('.') length check raise the generic
+    # "Invalid authentication credentials" via the explicit branch
+    # above, but tokens that pass the length check then fail JSON
+    # parse hit the catch-all — make sure THAT branch also doesn't
+    # echo the bearer.
+    bad_payload = "garbage." + "Z" * 4 + ".sig"  # 3 segments, invalid b64 in middle
+    secret = f"stryda_DO_NOT_LEAK_dev_{bad_payload}"
+    # Actually — simpler: just call with a 3-segment token that has a
+    # decodable middle segment that isn't JSON.
+    import base64
+    not_json = base64.urlsafe_b64encode(b"not-json{{{").decode().rstrip("=")
+    secret = f"head.{not_json}.sig"
+    with pytest.raises(ValueError) as exc:
+        verify_firebase_token_sync(secret)
+    assert secret not in str(exc.value)
+
+
+async def test_mcp_token_authenticates_dashboard_route(db_session):
+    """An MCP client token (Argon2id-hashed, ``stryda_<body>`` prefix)
+    must authenticate against the dashboard auth chain. Pre-fix this
+    returned None, falling through to the Firebase path which then
+    raised "Invalid authentication credentials" because the bearer
+    isn't a Firebase JWT.
+    """
+    from auth import get_user_from_mcp_token, get_current_user_or_api_key
+    from models import MCPClientToken, User
+    from mcp_auth import generate_token
+
+    user = User(
+        id="mcp-user-1",
+        email="mcp@example.com",
+        hashed_password="x",
+        name="MCP User",
+    )
+    db_session.add(user)
+
+    minted = generate_token()
+    db_session.add(MCPClientToken(
+        id="tok-1",
+        user_id=user.id,
+        client_id="cli-1",
+        token_prefix=minted.prefix,
+        token_hash=minted.hash,
+    ))
+    await db_session.commit()
+
+    # Direct helper resolves to the right user.
+    scope = {
+        "type": "http",
+        "headers": [(b"authorization", f"Bearer {minted.plaintext}".encode())],
+    }
+    result = await get_user_from_mcp_token(Request(scope), db_session)
+    assert result is not None
+    assert result.id == user.id
+
+    # The composed auth chain (the actual dependency the routes use)
+    # also resolves it.
+    composed = await get_current_user_or_api_key(Request(scope), db_session)
+    assert composed.id == user.id
+
+
+async def test_mcp_token_path_does_not_intercept_sdk_key(db_session):
+    """SDK keys (``stryda_live_*``) must NOT be routed through the MCP
+    Argon2id verifier — that would slow them down and (if a stryda_live_
+    key happened to share a 12-char prefix with an MCP token) could
+    produce a wrong-tenant match. Belt-and-braces regression.
+    """
+    from auth import get_user_from_mcp_token
+
+    scope = {
+        "type": "http",
+        "headers": [(b"authorization", b"Bearer stryda_live_abc123def456ghi789jkl012mno345p")],
+    }
+    # The MCP path explicitly bails on the live_ infix — no DB call.
+    assert await get_user_from_mcp_token(Request(scope), db_session) is None
+
+
+async def test_mcp_token_path_returns_none_for_bogus_token(db_session):
+    """A made-up ``stryda_xxx`` bearer that doesn't exist returns None
+    rather than 500 or matching the wrong row."""
+    from auth import get_user_from_mcp_token
+
+    scope = {
+        "type": "http",
+        "headers": [(b"authorization", b"Bearer stryda_does_not_exist_in_the_db_at_all")],
+    }
+    assert await get_user_from_mcp_token(Request(scope), db_session) is None
