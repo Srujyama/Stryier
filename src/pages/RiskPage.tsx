@@ -47,7 +47,7 @@ export default function RiskPage() {
   });
 
   const runAssessment = useMutation({
-    mutationFn: async () => authedFetch('/api/governance/risk/run', { method: 'POST' }),
+    mutationFn: async () => authedFetch('/api/governance/risk/batch', { method: 'POST' }),
     onSuccess: () => {
       toast({ title: 'Risk assessment running', description: 'Results appear when complete (usually a few seconds).', variant: 'success' });
       setTimeout(() => qc.invalidateQueries({ queryKey: ['governance', 'risk'] }), 2000);
