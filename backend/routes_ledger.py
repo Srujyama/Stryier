@@ -288,6 +288,106 @@ async def get_entry(
     return {"entry": _entry_to_dict(entry)}
 
 
+@router.post("/{entry_id}/attestation")
+async def reissue_attestation(
+    entry_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Mint a fresh attestation for a ledger row that doesn't have one yet.
+
+    PLAN #5 — when the success path commit fails after the ledger row
+    is durable but before the AttestationRecord persists, the response
+    is ``ok=false, status="commit_failed"`` carrying the
+    ``ledger_entry_id``. The caller can POST here to mint a fresh
+    attestation against the now-durable row, completing the
+    "ok=true ⇒ AttestationRecord exists" contract retroactively.
+
+    Idempotent: if an AttestationRecord already exists for this row,
+    we return it verbatim instead of minting a duplicate. Same EdDSA
+    key, same JWKS — verifiers don't need to know whether the row was
+    issued in-band or via re-issue.
+
+    Auth: scoped to the row's owner. A 404 (not 403) is returned for
+    rows belonging to a different tenant so we don't leak existence.
+    """
+    from models import AttestationRecord
+    from mcp import attestations as attestations_mod
+    from mcp.pipeline import _persist_attestation_on_ctx
+
+    # ── Fetch the row, scoped to the owner ──
+    row = (await db.execute(
+        select(AccountabilityLedger).where(
+            and_(
+                AccountabilityLedger.id == entry_id,
+                AccountabilityLedger.user_id == user.id,
+            )
+        )
+    )).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Ledger entry not found")
+
+    # ── Idempotent: existing attestation wins ──
+    existing = (await db.execute(
+        select(AttestationRecord).where(
+            and_(
+                AttestationRecord.ledger_entry_id == entry_id,
+                AttestationRecord.user_id == user.id,
+            )
+        )
+    )).scalar_one_or_none()
+    if existing is not None:
+        return {
+            "reissued": False,
+            "ledger_entry_id": entry_id,
+            "attestation": {
+                "jwt": existing.jwt,
+                "jti": existing.jti,
+                "kid": existing.kid,
+                "hash_sha256": existing.hash_sha256,
+            },
+        }
+
+    # ── Mint a fresh attestation against the persisted row ──
+    # The input_hash claim binds the attestation to the row's stored
+    # input fingerprint so a verifier can detect any drift between the
+    # original decision payload and the re-issued attestation.
+    att = attestations_mod.issue_attestation(
+        user_id=user.id,
+        tool_name=row.action_type or "",
+        action_type=row.action_type or "",
+        decision=row.authorization_result or "",
+        input_hash=row.input_hash or "",
+        policy_reason=row.authorization_reason or "",
+        ledger_entry_id=entry_id,
+    )
+    # Persist using the shared helper — strict=True so any persistence
+    # failure surfaces as a 500 rather than a silent miss. The caller
+    # asked us to mint; if we can't, we fail loudly.
+    await _persist_attestation_on_ctx(
+        db,
+        att,
+        user_id=user.id,
+        tool_name=row.action_type or "",
+        action_type=row.action_type or "",
+        decision=row.authorization_result or "",
+        ledger_entry_id=entry_id,
+        strict=True,
+    )
+    await db.commit()
+
+    return {
+        "reissued": True,
+        "ledger_entry_id": entry_id,
+        "attestation": {
+            "jwt": att.jwt,
+            "jti": att.jti,
+            "kid": att.kid,
+            "hash_sha256": att.hash_sha256,
+        },
+    }
+
+
 @router.post("/export")
 async def export_ledger(
     format: str = Query("json", description="Export format: json or csv"),
