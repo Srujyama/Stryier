@@ -5,18 +5,21 @@
  */
 import Logo from './Logo.astro';
 
-// Footer mirrors the Nav. Product groups everything that lives under
-// the Nav's Product dropdown (Platform · Pricing · Security ·
-// Architecture · Changelog · Terms · Privacy). Docs is the standalone
-// developer-onboarding entry — same accent treatment as the nav.
+// Footer mirrors the Nav. Product holds the three feature pages plus
+// Pricing (Pricing rides at the top of Nav too — buyers always look
+// for it first). Resources collects Changelog + legal. Docs is the
+// standalone developer-onboarding entry, same accent as the Nav.
 const product = [
   { label: 'Platform',     href: '/platform' },
   { label: 'Pricing',      href: '/pricing' },
   { label: 'Security',     href: '/security' },
   { label: 'Architecture', href: '/architecture' },
-  { label: 'Changelog',    href: '/changelog' },
-  { label: 'Terms',        href: '/terms' },
-  { label: 'Privacy',      href: '/privacy' },
+];
+
+const resources = [
+  { label: 'Changelog', href: '/changelog' },
+  { label: 'Terms',     href: '/terms' },
+  { label: 'Privacy',   href: '/privacy' },
 ];
 
 const company = [
@@ -45,6 +48,15 @@ const year = new Date().getFullYear();
         <h4 class="footer-h">Product</h4>
         <ul class="footer-list">
           {product.map((l) => (
+            <li><a href={l.href} class="footer-link">{l.label}</a></li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4 class="footer-h">Resources</h4>
+        <ul class="footer-list">
+          {resources.map((l) => (
             <li><a href={l.href} class="footer-link">{l.label}</a></li>
           ))}
         </ul>
@@ -102,17 +114,24 @@ const year = new Date().getFullYear();
     padding-bottom: var(--s-9);
     border-bottom: 1px solid var(--c-line);
   }
+  /* Mobile: 1 col. Tablet: 2 cols (brand spans full width above
+     four 2x2 link columns). Desktop: brand + 4 link columns. */
   @media (min-width: 720px) {
     .footer-grid {
-      grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
+      grid-template-columns: 1fr 1fr;
       gap: var(--s-9);
     }
+    .footer-brand { grid-column: 1 / -1; }
   }
   @media (min-width: 1080px) {
     .footer-grid {
-      grid-template-columns: 1.8fr 1fr 1fr 1.4fr;
-      gap: var(--s-11);
+      grid-template-columns: 2fr 1fr 1fr 1fr 1.4fr;
+      gap: var(--s-9);
     }
+    .footer-brand { grid-column: auto; }
+  }
+  @media (min-width: 1320px) {
+    .footer-grid { gap: var(--s-11); }
   }
 
   .footer-brand-link {
