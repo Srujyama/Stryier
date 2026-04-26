@@ -1,0 +1,135 @@
+---
+/**
+ * Docs root — Quickstart. Lives at docs.stryda.ai/.
+ *
+ * Code blocks live in frontmatter constants because Astro's JSX
+ * parser eats `{`. Same pattern as policies.astro / api-reference.astro.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const installPython = `pip install stryda-sdk`;
+const installTs = `npm install @stryda/sdk`;
+
+const starterPolicy = `action: refunds.create
+allow_when:
+  amount_usd: { lte: 50 }
+escalate_when:
+  amount_usd: { gt: 50, lte: 500 }
+deny_when:
+  amount_usd: { gt: 500 }`;
+
+const checkExample = `from stryda import StrydaClient
+
+stryda = StrydaClient()
+
+decision = stryda.check_action(
+    action="refunds.create",
+    args={"customer_id": "cus_42", "amount_usd": 18},
+    cost_estimate_usd=18,
+)
+
+if decision.allow:
+    refund = stripe.Refund.create(
+        charge="ch_123",
+        amount=1800,
+    )
+    stryda.record_outcome(
+        decision.id,
+        success=True,
+        cost_actual_usd=18,
+    )
+else:
+    raise PermissionError(decision.reason)`;
+---
+
+<DocsLayout
+  title="Stryda Docs — Quickstart"
+  description="Govern your first agent in five minutes. Two calls in front of every tool, allow/deny/escalate, signed receipt for every decision."
+  current="/"
+  next={{ href: '/concepts', label: 'Concepts' }}
+>
+  <h1>Quickstart</h1>
+  <p class="lede">
+    Govern your first agent in five minutes. Two calls in front of every
+    tool your agent runs. Allow, deny, or escalate. A signed receipt
+    for every decision.
+  </p>
+
+  <h2 id="install">Install</h2>
+  <p>Pick the SDK that matches your stack.</p>
+
+  <pre data-lang="Python"><code>{installPython}</code></pre>
+  <pre data-lang="TypeScript"><code>{installTs}</code></pre>
+
+  <p>
+    Both clients are about 200 lines of code. No background threads,
+    no surprise dependencies. The full source is on
+    <a href="https://github.com/stryda-ai/stryda">GitHub</a>.
+  </p>
+
+  <h2 id="connect">Connect an agent</h2>
+  <p>
+    Sign up on <a href="https://stryda.ai/signup">stryda.ai</a> if you
+    haven&apos;t already. Then generate a token for the agent you want
+    to govern.
+  </p>
+
+  <ol>
+    <li>Open Settings &rarr; Agents.</li>
+    <li>Click <strong>Generate token</strong>. Give the agent a name.</li>
+    <li>Copy the token — it is shown once.</li>
+    <li>
+      Drop it into your agent&apos;s environment as
+      <code>STRYDA_API_KEY</code>.
+    </li>
+  </ol>
+
+  <h2 id="policy">Write a policy</h2>
+  <p>
+    A policy is a rule about what an agent is allowed to do, when, and
+    within what limit. Start permissive — you can tighten after a day
+    of watching real decisions.
+  </p>
+
+  <p>A reasonable starter policy for a customer-support agent:</p>
+
+  <pre data-lang="Policy"><code>{starterPolicy}</code></pre>
+
+  <p>
+    Three tiers, three answers. See <a href="/policies">Writing
+    policies</a> for the full grammar.
+  </p>
+
+  <h2 id="check">Ask before you act</h2>
+  <p>
+    Before the agent runs a tool, it asks Stryda. Pass the action, the
+    arguments, and the cost it expects to spend.
+  </p>
+
+  <pre data-lang="Python"><code>{checkExample}</code></pre>
+
+  <p>
+    The decision comes back with a <strong>signed receipt</strong> your
+    auditor can verify offline. See <a href="/verify">Verify receipts</a>.
+  </p>
+
+  <h2 id="record">Record the outcome</h2>
+  <p>
+    After the tool runs, send the outcome — success, failure, real cost
+    spent. Stryda settles the budget and seals the entry into the chain.
+  </p>
+
+  <p>
+    Skipping <code>record_outcome</code> is fine for read-only calls.
+    For anything that spends money or changes state, do not skip it —
+    your budget will drift.
+  </p>
+
+  <h2 id="next">Next</h2>
+  <ul>
+    <li><a href="/concepts">Concepts</a> — action, policy, scope, escalation, receipt, verifier.</li>
+    <li><a href="/policies">Writing policies</a> — the full grammar.</li>
+    <li><a href="/api-reference">API reference</a> — the two calls, in detail.</li>
+    <li><a href="/verify">Verify receipts</a> — offline verification with the verifier CLI.</li>
+  </ul>
+</DocsLayout>
