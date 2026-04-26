@@ -150,13 +150,25 @@ def _schedule_last_used_bump(token_id: str, when: datetime) -> None:
     The double try/except is deliberate: the inner one catches
     SQLAlchemy / aiosqlite errors from the body (e.g. row gone, txn
     aborted), and the outer one catches errors raised by the context
-    manager's ``__aexit__`` itself — which happens under pytest when
-    the engine is disposed before this fire-and-forget task gets a
-    turn (manifests as ``OperationalError: no active connection``
-    during test teardown, which then surfaces as a teardown ERROR
-    cascading through subsequent tests in the same file).
+    manager's ``__aexit__`` itself.
+
+    **Disable hook for tests.** When ``STRYDA_DISABLE_LAST_USED_BUMP=1``
+    is set, the bump is skipped. ``backend/tests/conftest.py`` sets this
+    by default for every test so the fire-and-forget background task
+    can't outlive the per-test in-memory engine — under aiosqlite's
+    one-thread-per-connection model, a bump that lands after pytest
+    starts tearing down the engine leaves the connection thread dead,
+    which then poisons the teardown of subsequent tests in the same
+    file as ``OperationalError: no active connection`` cascades.
+    Production never sets this env var. The single test that asserts
+    ``last_used_at`` actually got bumped (``test_resolve_token_happy_path``)
+    locally un-sets the env var around the resolve call.
     """
     import asyncio
+    import os
+
+    if os.environ.get("STRYDA_DISABLE_LAST_USED_BUMP") == "1":
+        return
 
     async def _bump() -> None:
         from database import async_session

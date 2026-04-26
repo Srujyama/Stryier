@@ -67,7 +67,14 @@ async def test_verify_token_round_trips(db_session):
 
 
 @pytest.mark.asyncio
-async def test_resolve_token_happy_path(db_session):
+async def test_resolve_token_happy_path(db_session, monkeypatch):
+    # This is the one test in the suite that actually verifies the
+    # fire-and-forget last_used_at bump runs. conftest.py disables the
+    # bump globally for tests (it races CodeBuild's fast teardown);
+    # un-set the env var locally so the bump scheduler runs as it
+    # would in production.
+    monkeypatch.delenv("STRYDA_DISABLE_LAST_USED_BUMP", raising=False)
+
     user, conn = await _seed_user_and_client(db_session)
     new = mcp_auth.generate_token()
     row = MCPClientToken(
@@ -98,6 +105,18 @@ async def test_resolve_token_happy_path(db_session):
                 break
     else:
         raise AssertionError("last_used_at was not bumped within 1s")
+
+    # Drain the bump task (if it's still pending after the 1s window)
+    # before yielding back to the conftest teardown — avoids the same
+    # race that the env-var disable is preventing in every other test.
+    import asyncio as _asyncio
+    pending = [t for t in _asyncio.all_tasks(_asyncio.get_event_loop())
+               if not t.done() and t is not _asyncio.current_task()]
+    if pending:
+        try:
+            await _asyncio.wait(pending, timeout=2.0)
+        except Exception:
+            pass
 
 
 @pytest.mark.asyncio

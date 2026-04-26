@@ -22,6 +22,16 @@ if str(_BACKEND) not in sys.path:
 # Force SQLite in-memory before any backend module resolves DATABASE_URL.
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
+# Disable mcp_auth.resolve_token's fire-and-forget last_used_at bump
+# globally for tests. The bump's own async session can outlive the
+# per-test in-memory engine, and under aiosqlite's one-thread-per-
+# connection model a stranded bump kills the connection thread —
+# which then poisons subsequent tests' teardown as
+# ``OperationalError: no active connection`` cascades. Tests that
+# specifically need to verify the bump (test_resolve_token_happy_path)
+# locally un-set this env var around the call.
+os.environ.setdefault("STRYDA_DISABLE_LAST_USED_BUMP", "1")
+
 
 @pytest.fixture(scope="session")
 def event_loop():
