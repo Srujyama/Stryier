@@ -1,0 +1,145 @@
+---
+/**
+ * Policies — the full policy grammar.
+ *
+ * Same brace-escape constraint as api-reference.astro: Astro's JSX
+ * parser eats `{` as JS expressions. Multi-line YAML blocks live in
+ * frontmatter constants; inline cells use HTML entities.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const starterPolicy = `action:        # which action this policy applies to
+  refunds.create
+
+allow_when:    # condition for allow (optional)
+  amount_usd: { lte: 50 }
+
+escalate_when: # condition for escalate (optional)
+  amount_usd: { gt: 50 }
+
+deny_when:     # condition for deny (optional)
+  customer.flagged: true
+
+reason:        # human-readable, shown in the receipt + the agent
+  Refunds over $50 require approval.`;
+
+const principalPolicy = `action: refunds.create
+principal:
+  role: { in: [support_agent, support_lead] }
+
+allow_when:
+  amount_usd: { lte: 200 }
+
+escalate_when:
+  amount_usd: { gt: 200, lte: 1000 }
+
+deny_when:
+  amount_usd: { gt: 1000 }`;
+
+const ratePolicy = `action: email.send
+rate:
+  window: 1h
+  limit: 100
+  by: principal
+
+deny_when_rate_exceeded:
+  reason: "Too many emails in the last hour."`;
+
+const budgetPolicy = `action: refunds.create
+budget:
+  window: 1d
+  cap_usd: 5000
+  by: principal
+
+escalate_when_budget_above: 0.8   # at 80% of cap, human approves
+deny_when_budget_above: 1.0       # at 100%, no more refunds today`;
+---
+
+<DocsLayout
+  title="Writing policies — Stryda Docs"
+  description="The full policy grammar. Allow / deny / escalate based on action arguments, principal, time, and prior receipts."
+  current="/policies"
+  prev={{ href: '/concepts', label: 'Concepts' }}
+  next={{ href: '/api-reference', label: 'API reference' }}
+>
+  <h1>Writing policies</h1>
+  <p class="lede">
+    A policy answers one question: when this action shows up, with
+    these arguments, from this principal — what should happen?
+  </p>
+
+  <h2 id="shape">Shape</h2>
+  <p>Every policy has the same five-part shape:</p>
+  <pre data-lang="Policy"><code>{starterPolicy}</code></pre>
+
+  <p>
+    Conditions are evaluated top-to-bottom. The first one that matches
+    wins. If nothing matches, the policy abstains and the next policy
+    in the chain takes over. If <em>no</em> policy decides, the call
+    is denied — Stryda is fail-closed.
+  </p>
+
+  <h2 id="operators">Operators</h2>
+  <p>The full operator set:</p>
+
+  <table>
+    <thead>
+      <tr><th>Operator</th><th>Meaning</th><th>Example</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>eq</code></td><td>equal</td><td><code>currency: &#123; eq: USD &#125;</code></td></tr>
+      <tr><td><code>ne</code></td><td>not equal</td><td><code>tier: &#123; ne: free &#125;</code></td></tr>
+      <tr><td><code>gt</code> / <code>gte</code></td><td>greater than</td><td><code>amount: &#123; gt: 100 &#125;</code></td></tr>
+      <tr><td><code>lt</code> / <code>lte</code></td><td>less than</td><td><code>amount: &#123; lte: 50 &#125;</code></td></tr>
+      <tr><td><code>in</code></td><td>in a set</td><td><code>region: &#123; in: [us, ca] &#125;</code></td></tr>
+      <tr><td><code>matches</code></td><td>regex</td><td><code>email: &#123; matches: ".+@stryda.ai" &#125;</code></td></tr>
+      <tr><td><code>any</code></td><td>OR group</td><td><code>any: [&#123; ... &#125;, &#123; ... &#125;]</code></td></tr>
+      <tr><td><code>all</code></td><td>AND group</td><td><code>all: [&#123; ... &#125;, &#123; ... &#125;]</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="principals">Principal-aware policies</h2>
+  <p>
+    Every check carries a principal — the agent (or user) on whose
+    behalf the call is being made. You can scope policies to a
+    principal:
+  </p>
+  <pre data-lang="Policy"><code>{principalPolicy}</code></pre>
+
+  <h2 id="rates">Rate-limit policies</h2>
+  <p>
+    Constrain how often an action can fire over a window. Stryda counts
+    by principal, not by agent — so a misconfigured fleet can&apos;t
+    flood you by adding more workers.
+  </p>
+  <pre data-lang="Policy"><code>{ratePolicy}</code></pre>
+
+  <h2 id="budgets">Budget policies</h2>
+  <p>
+    Cap spend over a window. The check call passes
+    <code>cost_estimate_usd</code>; the record call confirms with
+    <code>cost_actual_usd</code>. Stryda holds the difference.
+  </p>
+  <pre data-lang="Policy"><code>{budgetPolicy}</code></pre>
+
+  <h2 id="versioning">Versioning</h2>
+  <p>
+    Every policy edit creates a new version. The receipt stores the
+    version that was active when the decision was made — so you can
+    re-trace any historical decision against the policy that actually
+    governed it.
+  </p>
+  <p>
+    You can roll forward (deploy a new version) or roll back (revert
+    to a prior version) from the dashboard. Both are atomic; agents
+    pick up the new version on their next check.
+  </p>
+
+  <h2 id="fail-closed">Fail-closed by default</h2>
+  <p>
+    If Stryda is unreachable, the SDK fails closed: the action does
+    not run. We think this is the only safe default for a governance
+    layer. Override with <code>fail_open=True</code> per call if your
+    use case truly cannot tolerate it — the override itself is logged.
+  </p>
+</DocsLayout>

@@ -1,0 +1,128 @@
+---
+/**
+ * Verify receipts — the offline verifier story.
+ *
+ * Code blocks hoisted into frontmatter. Same brace-escape rule as
+ * the rest of the docs tree.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const installVerifier = `# Single binary, no deps:
+curl -sSL https://stryda.ai/install/verifier | sh
+
+# Or as a Python package:
+pip install stryda-verifier`;
+
+const verifyRun = `stryda-verify receipts.jsonl
+
+# Output:
+#  ✓ 12,481 receipts verified
+#  ✓ Chain intact (no gaps, no rewrites)
+#  ✓ All signatures valid
+#  ✓ First entry:  2026-01-15T08:32:01Z
+#  ✓ Last entry:   2026-04-25T19:14:33Z`;
+
+const ciYaml = `# .github/workflows/verify.yml
+name: Verify receipts
+on:
+  schedule:
+    - cron: "0 6 * * *"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -sSL https://stryda.ai/install/verifier | sh
+      - run: |
+          stryda-export --since 24h > receipts.jsonl
+          stryda-verify receipts.jsonl`;
+
+const fetchKey = `curl https://stryda.ai/.well-known/jwks.json`;
+---
+
+<DocsLayout
+  title="Verify receipts — Stryda Docs"
+  description="The offline receipt verifier. Confirm chain integrity in CI, on a laptop, on an auditor's machine — no network."
+  current="/verify"
+  prev={{ href: '/sdks', label: 'SDKs' }}
+  next={{ href: '/changelog', label: 'Changelog' }}
+>
+  <h1>Verify receipts</h1>
+  <p class="lede">
+    Hand a stack of receipts to your auditor. They verify them with
+    our public key, on their laptop, no network. That&apos;s the
+    point of the chain.
+  </p>
+
+  <h2 id="why">Why verify offline?</h2>
+  <p>
+    Receipts are useful only if they&apos;re trustworthy. A log file
+    your application produced and stored is not evidence — anyone with
+    write access could edit it. A signed, hash-chained receipt is
+    different: any change breaks the chain, and the break is detectable
+    without trusting the producer.
+  </p>
+  <p>
+    Verification needs to work without us. If verifying a Stryda
+    receipt required calling Stryda, the chain would only be as
+    trustworthy as our uptime. So we publish the public key, ship an
+    open-source verifier, and the verification path has zero network.
+  </p>
+
+  <h2 id="install">Install the verifier</h2>
+  <p>
+    The verifier is a single binary (or one Python script — your call).
+  </p>
+  <pre data-lang="bash"><code>{installVerifier}</code></pre>
+
+  <h2 id="usage">Verify a receipt bundle</h2>
+  <p>
+    Export your receipts from the dashboard or via the API. You get a
+    JSONL file — one receipt per line.
+  </p>
+  <pre data-lang="bash"><code>{verifyRun}</code></pre>
+
+  <p>
+    Exit code is 0 on success, non-zero on any verification failure.
+    Drop it into CI and gate deploys on the chain being intact.
+  </p>
+
+  <h2 id="ci">In CI</h2>
+  <p>
+    The most common pattern: nightly job that exports the last
+    24 hours of receipts and verifies them. Fail loudly if anything
+    breaks.
+  </p>
+  <pre data-lang="yaml"><code>{ciYaml}</code></pre>
+
+  <h2 id="failure">When verification fails</h2>
+  <p>
+    The verifier is specific about what broke. Three failure modes you
+    might see:
+  </p>
+  <table>
+    <thead><tr><th>Error</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td><code>chain_gap</code></td><td>A receipt is missing between two others. Either it was deleted or it never landed.</td></tr>
+      <tr><td><code>hash_mismatch</code></td><td>A receipt was edited after it was signed. The body and the signature don&apos;t agree.</td></tr>
+      <tr><td><code>bad_signature</code></td><td>The signature itself is invalid. Either forged or the wrong public key.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="key">Public key</h2>
+  <p>The current Stryda signing public key is available at:</p>
+  <pre data-lang="bash"><code>{fetchKey}</code></pre>
+
+  <p>
+    Keys rotate yearly. Old keys remain published so historical
+    receipts stay verifiable. The verifier picks the right one
+    automatically based on the <code>kid</code> field in each receipt.
+  </p>
+
+  <h2 id="self-host">Hosting your own verifier</h2>
+  <p>
+    The verifier source is on
+    <a href="https://github.com/stryda-ai/stryda-verifier">GitHub</a>.
+    About 300 lines of Python. Auditors who want to run it themselves
+    can — and most do.
+  </p>
+</DocsLayout>
