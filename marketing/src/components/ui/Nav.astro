@@ -1,20 +1,35 @@
 ---
 /**
- * Nav — minimal sticky nav. Black, hairline border, four links + a quiet
- * "Sign in" + a primary "Sign up" CTA. The wordmark is the home link;
- * everything else is a Palantir-shape compact link.
+ * Nav — minimal sticky nav. Black, hairline border.
+ *
+ * Topology:
+ *   - Product (dropdown) — Platform · Pricing · Security · Architecture
+ *                          · Changelog · Terms · Privacy
+ *   - Docs (last, accented — the developer-onboarding entry)
+ *   - Sign in (text)
+ *   - Sign up (primary CTA)
+ *
+ * Desktop: dropdown opens on hover and on focus-within (keyboard).
+ * Mobile: collapses into the burger sheet as a flat list — no nested
+ * disclosure on a phone, where dropdowns are friction.
  */
 import Logo from './Logo.astro';
 
-const links = [
+const productLinks = [
   { href: '/platform',     label: 'Platform' },
   { href: '/pricing',      label: 'Pricing' },
-  { href: '/docs',         label: 'Docs' },
   { href: '/security',     label: 'Security' },
   { href: '/architecture', label: 'Architecture' },
+  { href: '/changelog',    label: 'Changelog' },
+  { href: '/terms',        label: 'Terms' },
+  { href: '/privacy',      label: 'Privacy' },
 ];
 
 const path = Astro.url.pathname;
+const productOpen = productLinks.some(
+  (l) => path === l.href || path.startsWith(l.href + '/')
+);
+const docsActive = path === '/docs' || path.startsWith('/docs/');
 ---
 
 <nav class="nav" aria-label="Main navigation">
@@ -25,27 +40,52 @@ const path = Astro.url.pathname;
     </a>
 
     <ul class="nav-links">
-      {links.map((l) => (
-        <li>
-          <a
-            href={l.href}
-            class:list={['nav-link', { 'nav-link-active': path === l.href || path.startsWith(l.href + '/') }]}
-            aria-current={path === l.href ? 'page' : undefined}
-          >
-            {l.label}
-          </a>
-        </li>
-      ))}
+      <!-- Product dropdown ──────────────────────────────────────── -->
+      <li class="nav-dd" data-nav-dd>
+        <button
+          type="button"
+          class:list={['nav-link', 'nav-dd-trigger', { 'nav-link-active': productOpen }]}
+          aria-haspopup="true"
+          aria-expanded="false"
+          data-nav-dd-trigger
+        >
+          Product
+          <svg class="nav-dd-chev" width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <div class="nav-dd-panel" role="menu">
+          <ul class="nav-dd-list">
+            {productLinks.map((l) => (
+              <li>
+                <a
+                  href={l.href}
+                  class:list={['nav-dd-item', { 'nav-dd-item-active': path === l.href }]}
+                  role="menuitem"
+                >
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </li>
+
+      <!-- Docs (last, accented) ─────────────────────────────────── -->
+      <li>
+        <a
+          href="/docs"
+          class:list={['nav-link', 'nav-link-docs', { 'nav-link-active': docsActive }]}
+          aria-current={docsActive ? 'page' : undefined}
+        >
+          <span class="nav-dot" aria-hidden="true"></span>
+          Docs
+        </a>
+      </li>
     </ul>
 
     <div class="nav-cta">
-      <!--
-        "Sign in" for existing users; "Sign up" as the primary CTA for
-        new prospects. Both route to the SPA's auth pages (/login and
-        /signup). In production main.py routes them straight to React
-        via _REACT_ONLY_PREFIXES; in dev the marketing-side bridge
-        pages at /login.astro and /signup.astro redirect to the SPA.
-      -->
       <a href="/login" class="nav-signin">Sign in</a>
       <a href="/signup" class="btn nav-cta-btn">Sign up</a>
     </div>
@@ -55,11 +95,17 @@ const path = Astro.url.pathname;
     </button>
   </div>
 
+  <!-- Mobile sheet — flat list, no nested disclosure ─────────────── -->
   <div class="nav-mobile" data-nav-mobile hidden>
     <div class="container">
-      {links.map((l) => (
-        <a href={l.href} class="nav-mobile-link">{l.label}</a>
+      <p class="nav-mobile-h">Product</p>
+      {productLinks.map((l) => (
+        <a href={l.href} class="nav-mobile-link nav-mobile-sub">{l.label}</a>
       ))}
+      <a href="/docs" class="nav-mobile-link nav-mobile-docs">
+        <span class="nav-dot" aria-hidden="true"></span>
+        Docs
+      </a>
       <a href="/login" class="nav-mobile-link">Sign in</a>
       <a href="/signup" class="btn nav-mobile-cta">Sign up</a>
     </div>
@@ -116,6 +162,12 @@ const path = Astro.url.pathname;
     transition: color var(--m-base) var(--m-ease);
     padding: 6px 0;
     position: relative;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
   .nav-link::after {
     content: "";
@@ -131,6 +183,118 @@ const path = Astro.url.pathname;
   .nav-link:hover::after,
   .nav-link-active::after { transform: scaleX(1); }
   .nav-link-active { color: var(--c-fg); }
+
+  /* ── Docs link — special treatment ──────────────────────────────
+     A leading periwinkle dot + a subtle accent-colored underline on
+     hover so it reads as the developer entry point without screaming
+     for attention. The rest of the nav stays monochrome. */
+  .nav-link-docs {
+    color: var(--c-fg);
+    font-weight: 500;
+  }
+  .nav-link-docs::after { background: var(--c-accent); }
+  .nav-link-docs:hover { color: var(--c-fg); }
+  .nav-link-docs.nav-link-active::after {
+    background: var(--c-accent);
+    transform: scaleX(1);
+  }
+
+  .nav-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-accent);
+    box-shadow: 0 0 8px var(--c-accent-glow);
+    flex-shrink: 0;
+    display: inline-block;
+  }
+
+  /* ── Product dropdown ────────────────────────────────────────── */
+  .nav-dd {
+    position: relative;
+  }
+  .nav-dd-trigger {
+    /* Inherit .nav-link styling. The chevron rotates on open. */
+  }
+  .nav-dd-chev {
+    transition: transform var(--m-base) var(--m-ease);
+    color: var(--c-fg-2);
+  }
+  .nav-dd[data-open="true"] .nav-dd-chev,
+  .nav-dd:hover .nav-dd-chev,
+  .nav-dd:focus-within .nav-dd-chev {
+    transform: rotate(180deg);
+    color: var(--c-fg);
+  }
+
+  .nav-dd-panel {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-4px);
+    min-width: 220px;
+    background: var(--c-bg-1);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    padding: var(--s-3);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--m-fast) var(--m-ease),
+      transform var(--m-base) var(--m-ease),
+      visibility 0s linear var(--m-base);
+  }
+  /* Bridge — invisible padding above the panel keeps the hover from
+     dropping when the cursor crosses the gap between trigger and
+     panel. Without this, the panel snaps shut mid-traverse. */
+  .nav-dd-panel::before {
+    content: "";
+    position: absolute;
+    top: -12px; left: 0; right: 0;
+    height: 12px;
+  }
+  .nav-dd:hover .nav-dd-panel,
+  .nav-dd:focus-within .nav-dd-panel,
+  .nav-dd[data-open="true"] .nav-dd-panel {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+    transition:
+      opacity var(--m-fast) var(--m-ease),
+      transform var(--m-base) var(--m-ease),
+      visibility 0s linear 0s;
+  }
+
+  .nav-dd-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .nav-dd-item {
+    display: block;
+    padding: 9px 12px;
+    font-family: var(--t-sans);
+    font-size: 13px;
+    color: var(--c-fg-1);
+    border-radius: var(--r-2);
+    transition:
+      background var(--m-fast) var(--m-ease),
+      color var(--m-fast) var(--m-ease);
+  }
+  .nav-dd-item:hover {
+    background: var(--c-bg-2);
+    color: var(--c-fg);
+  }
+  .nav-dd-item-active {
+    color: var(--c-fg);
+    background: var(--c-bg-2);
+  }
 
   .nav-cta {
     display: none;
@@ -159,6 +323,7 @@ const path = Astro.url.pathname;
     transition: background var(--m-base) var(--m-ease);
   }
 
+  /* ── Mobile sheet ─────────────────────────────────────────────── */
   .nav-mobile {
     border-top: 1px solid var(--c-line);
     background: var(--c-bg);
@@ -166,14 +331,36 @@ const path = Astro.url.pathname;
   }
   .nav-mobile[hidden] { display: none; }
   .nav-mobile > .container { display: flex; flex-direction: column; gap: var(--s-2); }
+  .nav-mobile-h {
+    font-family: var(--t-mono);
+    font-size: var(--t-eyebrow);
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    margin: var(--s-3) 0 var(--s-2);
+    font-weight: 500;
+  }
   .nav-mobile-link {
     font-family: var(--t-sans);
     font-size: 14px;
     color: var(--c-fg-1);
     padding: 12px 0;
     border-bottom: 1px solid var(--c-line);
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
   }
   .nav-mobile-link:hover { color: var(--c-fg); }
+  .nav-mobile-sub {
+    padding-left: var(--s-3);
+    font-size: 13.5px;
+    color: var(--c-fg-1);
+  }
+  .nav-mobile-docs {
+    color: var(--c-fg);
+    font-weight: 500;
+    margin-top: var(--s-3);
+  }
   .nav-mobile-cta { margin-top: var(--s-4); justify-content: center; }
 
   .nav-spacer { height: 64px; }
@@ -183,9 +370,18 @@ const path = Astro.url.pathname;
     .nav-burger { display: none; }
     .nav-mobile { display: none !important; }
   }
+
+  /* Reduced motion — kill the dropdown transitions but keep the
+     visibility flip so it still opens on hover/focus. */
+  @media (prefers-reduced-motion: reduce) {
+    .nav-dd-panel,
+    .nav-dd-chev,
+    .nav-link::after { transition: none !important; }
+  }
 </style>
 
 <script>
+  // Burger sheet ──────────────────────────────────────────────────
   const burger = document.querySelector<HTMLButtonElement>('[data-nav-burger]');
   const mobile = document.querySelector<HTMLElement>('[data-nav-mobile]');
   if (burger && mobile) {
@@ -193,6 +389,36 @@ const path = Astro.url.pathname;
       const open = !mobile.hidden;
       mobile.hidden = open;
       burger.setAttribute('aria-expanded', String(!open));
+    });
+  }
+
+  // Product dropdown ─────────────────────────────────────────────
+  // CSS handles hover + focus-within on desktop. The script adds:
+  //  1. Click-to-toggle on the trigger (touch users + keyboard users
+  //     who tab to the button and want to open without diving in).
+  //  2. Outside-click to close.
+  //  3. Escape key to close + return focus to trigger.
+  const dd = document.querySelector<HTMLElement>('[data-nav-dd]');
+  const ddTrigger = document.querySelector<HTMLButtonElement>('[data-nav-dd-trigger]');
+  if (dd && ddTrigger) {
+    const setOpen = (open: boolean) => {
+      dd.dataset.open = String(open);
+      ddTrigger.setAttribute('aria-expanded', String(open));
+    };
+    ddTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setOpen(dd.dataset.open !== 'true');
+    });
+    document.addEventListener('click', (e) => {
+      if (dd.dataset.open === 'true' && !dd.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dd.dataset.open === 'true') {
+        setOpen(false);
+        ddTrigger.focus();
+      }
     });
   }
 </script>
