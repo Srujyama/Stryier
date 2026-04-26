@@ -28,7 +28,11 @@ async def get_dashboard(
     counts_q = text("""
         SELECT
             (SELECT COUNT(*) FROM workflows WHERE user_id = :uid) as total_wf,
-            (SELECT COUNT(*) FROM workflows WHERE user_id = :uid AND is_active = 1) as active_wf,
+            -- SQLite stores booleans as 0/1 ints and silently coerces both
+            -- ``= 1`` and ``= TRUE``; Postgres is strict and rejects
+            -- ``= 1`` against a real BOOLEAN column with
+            -- ``UndefinedFunctionError: operator does not exist: boolean = integer``.
+            (SELECT COUNT(*) FROM workflows WHERE user_id = :uid AND is_active = TRUE) as active_wf,
             (SELECT COUNT(*) FROM workflow_runs wr JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid) as total_runs,
             (SELECT COUNT(*) FROM workflow_runs wr JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid AND wr.started_at >= :today) as runs_today,
             (SELECT COUNT(*) FROM approvals a JOIN workflow_runs wr ON a.run_id = wr.id JOIN workflows w ON wr.workflow_id = w.id WHERE w.user_id = :uid AND a.status = 'pending') as pending,
