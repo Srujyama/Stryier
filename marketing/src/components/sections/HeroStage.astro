@@ -90,29 +90,41 @@ const LOG_ENTRIES = [
         <stop offset="50%"  stop-color="rgba(242,239,231,0.18)"/>
         <stop offset="100%" stop-color="rgba(242,239,231,0.04)"/>
       </linearGradient>
-      <!-- Edge fade so payloads + log entries don't pop in/out at the
-           canvas edges. -->
-      <linearGradient id="hs-edge-fade" x1="0" x2="1" y1="0" y2="0">
+      <!-- Edge fade so payloads don't pop in/out at the canvas edges.
+           userSpaceOnUse on both the mask and the gradient so coords
+           are interpreted in canvas units (0..800), not relative to
+           the masked element's moving bounding box. -->
+      <linearGradient id="hs-edge-fade"
+                      gradientUnits="userSpaceOnUse"
+                      x1="0" y1="0" x2="800" y2="0">
         <stop offset="0%"   stop-color="#000"/>
         <stop offset="6%"   stop-color="#fff"/>
         <stop offset="94%"  stop-color="#fff"/>
         <stop offset="100%" stop-color="#000"/>
       </linearGradient>
-      <mask id="hs-edge-mask"><rect width="800" height="360" fill="url(#hs-edge-fade)"/></mask>
+      <mask id="hs-edge-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="360">
+        <rect x="0" y="0" width="800" height="360" fill="url(#hs-edge-fade)"/>
+      </mask>
 
-      <!-- Audit-track mask. Fades the scrolling track to ZERO opacity
-           in the leftmost 160px (the label gutter — x=0 to x=140 plus
-           a 20px buffer so entries soften before crossing the divider).
-           Also fades at the right edge. Stops are computed against the
-           800px canvas: 140/800 = 17.5%, 160/800 = 20%. -->
-      <linearGradient id="hs-track-fade" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0%"    stop-color="#000"/>
-        <stop offset="17.5%" stop-color="#000"/>
-        <stop offset="22%"   stop-color="#fff"/>
-        <stop offset="94%"   stop-color="#fff"/>
-        <stop offset="100%"  stop-color="#000"/>
+      <!-- Audit-track mask. CRITICAL: must use userSpaceOnUse on both
+           the mask and the gradient so the masked region stays fixed
+           in canvas coordinates. The previous version used the default
+           objectBoundingBox, which moved the mask WITH the scrolling
+           track — defeating the whole purpose. The fade hides any
+           track entry whose canvas x is < 160px (the label gutter)
+           and > 760px (the right edge). -->
+      <linearGradient id="hs-track-fade"
+                      gradientUnits="userSpaceOnUse"
+                      x1="0" y1="0" x2="800" y2="0">
+        <stop offset="0"    stop-color="#000"/>
+        <stop offset="0.18" stop-color="#000"/>
+        <stop offset="0.22" stop-color="#fff"/>
+        <stop offset="0.95" stop-color="#fff"/>
+        <stop offset="1"    stop-color="#000"/>
       </linearGradient>
-      <mask id="hs-track-mask"><rect width="800" height="360" fill="url(#hs-track-fade)"/></mask>
+      <mask id="hs-track-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="360">
+        <rect x="0" y="0" width="800" height="360" fill="url(#hs-track-fade)"/>
+      </mask>
     </defs>
 
     <!-- ── Time-flow legend (top) ──────────────────────────────────── -->
