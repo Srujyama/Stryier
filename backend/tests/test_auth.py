@@ -245,7 +245,7 @@ async def test_token_not_echoed_in_dev_fallback_decode_failure(monkeypatch):
     assert secret not in str(exc.value)
 
 
-async def test_mcp_token_authenticates_dashboard_route(db_session):
+async def test_mcp_token_authenticates_dashboard_route(db_session, monkeypatch):
     """An MCP client token (Argon2id-hashed, ``stryda_<body>`` prefix)
     must authenticate against the dashboard auth chain. Pre-fix this
     returned None, falling through to the Firebase path which then
@@ -254,7 +254,15 @@ async def test_mcp_token_authenticates_dashboard_route(db_session):
     """
     from auth import get_user_from_mcp_token, get_current_user_or_api_key
     from models import MCPClientToken, User
+    import mcp_auth
     from mcp_auth import generate_token
+
+    # On CodeBuild's faster teardown, the fire-and-forget last_used_at
+    # bump in `mcp_auth.resolve_token` outlives the test's DB engine
+    # and raises ``OperationalError: no active connection`` during
+    # teardown. The bump is pure telemetry (see _schedule_last_used_bump
+    # docstring); silencing it in tests doesn't change the auth contract.
+    monkeypatch.setattr(mcp_auth, "_schedule_last_used_bump", lambda *a, **kw: None)
 
     user = User(
         id="mcp-user-1",
