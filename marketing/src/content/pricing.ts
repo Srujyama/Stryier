@@ -143,7 +143,7 @@ export const compareRows: CompareRow[] = [
 export const faq: { q: string; a: string }[] = [
   {
     q: 'What counts as an action?',
-    a: 'One action is one decision Stryda is asked to make about one tool call your agent wants to run. Only successful action checks are metered — denied calls, replays, and read-only checks do not count.',
+    a: 'One action is one decision Stryda is asked to make about one tool call your agent wants to run. Every decision counts toward the meter — denied calls, escalations, and read-only checks all count, because every one of them is a check we ran and a receipt we signed for you.',
   },
   {
     q: 'Annual or monthly?',
@@ -186,4 +186,4 @@ export const cta = {
  * Footnote shown beneath the plan grid. Honesty about what is metered.
  */
 export const meteringNote =
-  'Only successful action checks are metered. Denied calls, replays, and read-only checks are free.';
+  'Every decision counts toward the meter — allow, deny, escalate, and replay. You paid for the check and you got the signed receipt either way.';
