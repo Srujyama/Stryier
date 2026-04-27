@@ -136,9 +136,10 @@ async def sweep_overage_once(db: AsyncSession) -> dict[str, Any]:
             continue
 
         # Count tool calls in the window. Every stryda.check_action
-        # decision writes a ledger row; denied + escalated + authorized
-        # all count toward the meter per the pricing FAQ ("denied calls
-        # count — you paid to know").
+        # decision writes a ledger row; allow + deny + escalate + replay
+        # all count toward the meter per pricing.ts FAQ ("Every decision
+        # counts ... you paid for the check and you got the signed
+        # receipt either way"). Confirmed by test_metering_invariant.py.
         count_q = select(func.count(AccountabilityLedger.id)).where(
             AccountabilityLedger.user_id == sub.user_id,
             AccountabilityLedger.created_at >= period_start,
