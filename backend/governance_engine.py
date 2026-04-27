@@ -781,7 +781,10 @@ async def evaluate_action(
                     if scope:
                         break
 
-    # Fall back to user's default scope
+    # Fall back to user's default scope. F26.2: a user can legitimately
+    # have multiple is_default=True scopes (e.g. legacy autoseed left
+    # one and the user applied a template that added another). Take the
+    # newest by created_at instead of crashing with scalar_one_or_none.
     if not scope:
         res = await db.execute(
             select(AuthorizationScope).where(
@@ -789,7 +792,7 @@ async def evaluate_action(
                     AuthorizationScope.user_id == user_id,
                     AuthorizationScope.is_default == True,
                 )
-            )
+            ).order_by(AuthorizationScope.created_at.desc()).limit(1)
         )
         scope = res.scalar_one_or_none()
 
