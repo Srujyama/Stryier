@@ -99,9 +99,17 @@ async def test_quickstart_returns_three_snippets(db_session):
 async def test_quickstart_curl_example_hits_allow_decision(db_session):
     """End-to-end: the exact curl body the snippet builds, when POSTed through
     the MCP dispatcher, must come back with ``decision=allow`` against the
-    seeded refund bundle. This is the "copy, paste, see aha" contract."""
+    refund-tiers starter template. This is the "copy, paste, see aha"
+    contract — the user must apply the template first since post-2026-04-27
+    fresh accounts are empty by default.
+    """
+    from starter_templates import apply_template
+
     user = await make_user(db_session)
     await ensure_user_defaults(db_session, user)
+    # Post-autoseed-removal: explicitly apply the refund-tiers starter
+    # so the curl snippet's payments.refund call has a scope to match.
+    await apply_template(db_session, user=user, template_id="refund-tiers")
     stub, plaintext = await _seed_client(db_session, user)
     app = _build_app(db_session, user)
 

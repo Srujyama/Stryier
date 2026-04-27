@@ -282,7 +282,34 @@ _CHECK_ACTION_SCHEMA = {
             "type": "number",
             "minimum": 0,
             "maximum": 1_000_000,
-            "description": "Optional USD cost estimate used by budget policies.",
+            "description": "USD cost estimate used by budget policies. Alias of cost_estimate.",
+        },
+        # F14: api-reference.astro and the SDK clients send `cost_estimate`
+        # (no _usd suffix), `agent_id`, `model`, and `tokens`. We accept
+        # them all in the schema so well-behaved SDK clients don't 400 on
+        # additionalProperties. The handler maps `cost_estimate` →
+        # `cost_estimate_usd` and records the rest on the receipt.
+        "cost_estimate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1_000_000,
+            "description": "USD cost estimate (SDK alias of cost_estimate_usd).",
+        },
+        "agent_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Caller-supplied agent identifier; recorded on the receipt.",
+        },
+        "model": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Optional model name — recorded on the receipt for audit.",
+        },
+        "tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Optional token count — recorded on the receipt for audit.",
         },
         "idempotency_key": {
             "type": "string",
@@ -410,16 +437,35 @@ async def _replay_prior_decision(
             # pending / expired / unknown → replay the original escalate
 
         # Prior decision was allow/deny OR escalate with unresolved
-        # escalation. Sensitive-fields mismatch on a prior allow is also
-        # a violation — it means the agent is trying to reuse the key
-        # for a different action that was never approved.
+        # escalation. Sensitive-fields mismatch on a prior allow is a
+        # violation — F18: the previous behavior was to silently
+        # evaluate fresh (writing a new ledger row), defeating the
+        # idempotency promise. Now we surface it as an explicit
+        # idempotency_key_conflict so callers know they reused a key
+        # for a materially-different action.
         if prior_decision == "allow" and fp_mismatch:
             logger.warning(
-                "idempotency_key %s replayed with different sensitive fields on a "
-                "prior allow; evaluating fresh",
+                "idempotency_key %s reused with different sensitive fields on a "
+                "prior allow; returning key_conflict (F18)",
                 idempotency_key,
             )
-            return None
+            return {
+                "replayed": True,
+                "decision": "deny",
+                "next_action": "abort",
+                "reason": (
+                    f"idempotency_key_conflict: '{idempotency_key}' was previously "
+                    "used with materially-different sensitive fields. Use a "
+                    "fresh key for a different call."
+                ),
+                "policy_id": None,
+                "scope_id": None,
+                "escalation_id": None,
+                "engine_ledger_entry_id": None,
+                "prior_attestation_jti": details.get("attestation_jti"),
+                "args_hash": args_hash,
+                "conflict": True,
+            }
 
         return {
             "replayed": True,
@@ -462,7 +508,15 @@ async def _check_action_handler(
     tool_name = str(args["tool"])
     action_type = str(args["action_type"])
     inner_args = args.get("args") or {}
-    cost_estimate = float(args.get("cost_estimate_usd") or 0.0)
+    # F14: accept cost_estimate as an alias of cost_estimate_usd. The
+    # SDK and api-reference docs use the unsuffixed name; the L1 schema
+    # historically required the _usd suffix. Both now work; if both are
+    # supplied, prefer the unambiguous _usd form.
+    cost_estimate = float(
+        args.get("cost_estimate_usd")
+        if args.get("cost_estimate_usd") is not None
+        else (args.get("cost_estimate") or 0.0)
+    )
     idempotency_key = (args.get("idempotency_key") or "").strip()
 
     # Use the real MCP client_id (stashed on the user by _resolve_bearer)
@@ -475,6 +529,45 @@ async def _check_action_handler(
 
     args_hash = _args_hash(inner_args)
     sensitive_fp = _sensitive_fingerprint(action_type, inner_args)
+
+    # F21: Postgres advisory lock keyed on hash(user_id, idempotency_key)
+    # serialises the replay+evaluate path under concurrent retries.
+    # Without it, parallel callers each see "no prior row" and each
+    # commit their own ledger row, defeating the dedup contract.
+    # Use pg_advisory_xact_lock so it auto-releases on transaction end.
+    # No-op on SQLite tests (different driver doesn't expose advisory
+    # locks; the unique-constraint conflict path in idempotency.py
+    # remains the second line of defense).
+    if idempotency_key:
+        try:
+            from sqlalchemy import text as _sa_text
+            # Two-int signature: (classid, objid). hash() is process-stable
+            # for fixed strings inside one Python instance; we want a
+            # cross-process stable digest, so use SHA-256 → 8 bytes →
+            # signed int64. Truncating to int32 each side is safe under
+            # advisory-lock semantics (collision = serialisation, not
+            # correctness violation).
+            import hashlib
+            digest = hashlib.sha256(
+                f"{user.id}:{idempotency_key}".encode("utf-8")
+            ).digest()
+            lock_a = int.from_bytes(digest[0:4], "big", signed=True)
+            lock_b = int.from_bytes(digest[4:8], "big", signed=True)
+            await db.execute(
+                _sa_text("SELECT pg_advisory_xact_lock(:a, :b)"),
+                {"a": lock_a, "b": lock_b},
+            )
+        except Exception:
+            # SQLite + non-Postgres drivers don't have advisory locks.
+            # The replay path's prior-row scan + the unique-constraint
+            # conflict in idempotency.claim are the second line of
+            # defense — race is harder but not impossible without the
+            # lock. Logged for visibility.
+            logger.debug(
+                "advisory lock not available; falling back to "
+                "scan+constraint-conflict for idempotency",
+                exc_info=True,
+            )
 
     # Idempotent recheck: same (user, idempotency_key, tool, action_type,
     # sensitive-fields fingerprint) always returns the same decision —
@@ -726,28 +819,73 @@ register(ToolDef(
 # ── stryda.record_outcome ──────────────────────────────────────────────
 
 
+# F19/F20/F22: this schema deliberately accepts both the canonical
+# fields and the docs/SDK aliases. The runtime requires either an
+# `idempotency_key` in the arguments (preferred path) OR via the
+# JSON-RPC envelope's `_meta.idempotency_key` (legacy path; kept for
+# backward-compat with existing MCP clients). Either is acceptable;
+# the handler reads from arguments first then falls back to _meta.
 _RECORD_OUTCOME_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["attestation_jti", "status"],
+    # Either attestation_jti OR check_id (SDK alias) must be supplied.
+    # JSON Schema can't express "one-of" for required without anyOf; the
+    # handler enforces it imperatively with a structured 400 error.
+    "required": ["status"],
     "properties": {
         "attestation_jti": {
             "type": "string",
-            "format": "uuid",
             "description": (
                 "The attestation.jti returned from the prior check_action call."
             ),
         },
+        # F19/F22: api-reference.astro promises `check_id` as the linker
+        # field. Accept it as an alias of attestation_jti.
+        "check_id": {
+            "type": "string",
+            "description": (
+                "Alias of attestation_jti — the identifier returned by "
+                "the prior check_action call."
+            ),
+        },
         "status": {
             "type": "string",
-            "enum": ["succeeded", "failed", "skipped"],
-            "description": "Did the action actually happen on the agent's host?",
+            "enum": [
+                # Canonical past-tense forms.
+                "succeeded", "failed", "skipped",
+                # F19: api-reference.astro promised present-tense forms.
+                # Accept both so SDK clients written against either spec
+                # version still work; the handler normalises to past-tense.
+                "success", "failure", "cancelled",
+            ],
+            "description": (
+                "Did the action actually happen on the agent's host? "
+                "Accepts succeeded/failed/skipped (canonical) or "
+                "success/failure/cancelled (SDK alias)."
+            ),
+        },
+        # F19: SDK + docs use `outcome` for this field; keep `status` as
+        # the canonical name and accept `outcome` as the alias.
+        "outcome": {
+            "type": "string",
+            "enum": [
+                "succeeded", "failed", "skipped",
+                "success", "failure", "cancelled",
+            ],
+            "description": "Alias of status (SDK convention).",
         },
         "duration_ms": {
             "type": "integer",
             "minimum": 0,
             "maximum": 86_400_000,
             "description": "Wall-clock ms spent executing the action on the agent host.",
+        },
+        # SDK alias of duration_ms.
+        "latency_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86_400_000,
+            "description": "Alias of duration_ms (SDK convention).",
         },
         "cost_usd": {
             "type": "number",
@@ -764,6 +902,45 @@ _RECORD_OUTCOME_SCHEMA = {
             "type": "string",
             "maxLength": 2_000,
             "description": "Populated when status=='failed'. Truncated to 2000 chars.",
+        },
+        # SDK alias of error_message.
+        "error": {
+            "type": "string",
+            "maxLength": 2_000,
+            "description": "Alias of error_message (SDK convention).",
+        },
+        # F20: idempotency_key is now accepted in arguments (the runtime
+        # used to require it via _meta only, which contradicted the
+        # published schema). Keeping _meta as a backward-compat path
+        # in the handler, but new clients should pass it here.
+        "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "description": (
+                "Optional client-generated idempotency key for retry "
+                "deduplication. Same key returns the prior recorded "
+                "outcome instead of writing a second row."
+            ),
+        },
+        # SDK passes these on record_outcome too (per api-reference); we
+        # don't need them functionally because the prior decision row is
+        # the source of truth, but accepting them avoids 400 on
+        # well-behaved clients.
+        "tool": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Tool name (informational; resolved from prior decision).",
+        },
+        "action_type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+            "description": "Action type (informational; resolved from prior decision).",
+        },
+        "agent_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Agent identifier (informational; recorded on the receipt).",
         },
     },
 }
@@ -793,12 +970,37 @@ async def _record_outcome_handler(
     db: AsyncSession,
     adapter: Adapter,
 ) -> dict:
-    jti = str(args["attestation_jti"])
-    status = str(args["status"])
+    # F19/F22: accept docs/SDK aliases. attestation_jti and check_id
+    # are interchangeable; status and outcome are interchangeable;
+    # the legacy past-tense enum and the docs-promised present-tense
+    # enum both normalise to the past-tense form for storage.
+    jti_raw = args.get("attestation_jti") or args.get("check_id")
+    if not jti_raw:
+        raise ValueError(
+            "record_outcome requires either 'attestation_jti' or 'check_id'"
+        )
+    jti = str(jti_raw)
+
+    status_raw = args.get("status") or args.get("outcome")
+    if not status_raw:
+        raise ValueError(
+            "record_outcome requires either 'status' or 'outcome'"
+        )
+    # Normalise present-tense (success/failure/cancelled) to canonical
+    # past-tense (succeeded/failed/skipped) for storage.
+    _STATUS_ALIASES = {
+        "success": "succeeded",
+        "failure": "failed",
+        "cancelled": "skipped",
+    }
+    status = _STATUS_ALIASES.get(str(status_raw), str(status_raw))
+
     duration_ms = args.get("duration_ms")
+    if duration_ms is None:
+        duration_ms = args.get("latency_ms")
     cost_usd = float(args.get("cost_usd") or 0.0)
     provider_ref = args.get("provider_ref") or ""
-    error_message = (args.get("error_message") or "")[:2_000]
+    error_message = (args.get("error_message") or args.get("error") or "")[:2_000]
 
     prior = await _find_prior_decision(db, user_id=user.id, jti=jti)
     linked = prior is not None

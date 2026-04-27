@@ -192,12 +192,20 @@ const recordResponse = `{
 
   <h2 id="rate-limits">Rate limits</h2>
   <p>
-    The default tenant-level rate is <strong>60 requests per minute
-    per account</strong> across all SDK and MCP entry points
-    (<code>RATE_LIMIT_PER_MINUTE</code>). Bursts are absorbed by a
-    pipeline-internal token bucket; sustained traffic over the
-    limit returns a <code>rate_limited</code> decision and writes a
-    single audit row marking the rejection. Higher limits are
-    available on the Compliance plan — get in touch.
+    The default tenant-level rate is <strong>120 requests per minute
+    per MCP client and 600 requests per minute per account</strong>
+    across all SDK and MCP entry points
+    (see <code>backend/rate_limit.py</code> for current values).
+    Bursts above the per-client cap return HTTP 429; the response
+    carries a structured error you can hand to your retry logic.
+    Higher limits are available on the Compliance plan — get in touch.
+  </p>
+  <p>
+    Rate-limit rejections are surfaced as 429s but are not currently
+    written to the per-user hash chain (the rejection happens at the
+    middleware layer, before the pipeline). If you need a verifiable
+    audit trail for rate-limited calls, retry with backoff so the call
+    eventually reaches the pipeline and lands a <code>rate_limited</code>
+    ledger row.
   </p>
 </DocsLayout>

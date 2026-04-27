@@ -160,11 +160,24 @@ async def _load_or_bootstrap_demo_user(db: AsyncSession) -> User:
         db.add(user)
         await db.flush()
 
-    # Seed starter defaults (scope + two refund policies + tool grants)
-    # the first time only. user_defaults.ensure_user_defaults is gated on
-    # defaults_seeded_at and is safe to call unconditionally here.
+    # Apply the refund-tiers starter template so the public demo's
+    # ≤$500 / $500-$5000 / >$5000 scenarios match what the marketing
+    # live-demo claims. This is the SINGLE place we still apply
+    # opinionated rows automatically — the demo user is a clearly-
+    # framed exception per CLAUDE.md (one demo sandbox, not a fresh
+    # buyer's account).
     from user_defaults import ensure_user_defaults
-    await ensure_user_defaults(db, user)
+    from starter_templates import apply_template
+
+    await ensure_user_defaults(db, user)  # stamps defaults_seeded_at
+    if user.defaults_seeded_at is not None:
+        # Template is idempotent on (user_id, name); double-applies
+        # are no-ops. We still gate on defaults_seeded_at so a manual
+        # delete on the demo user's policies doesn't re-resurrect.
+        try:
+            await apply_template(db, user=user, template_id="refund-tiers")
+        except Exception:
+            logger.warning("demo template apply failed", exc_info=True)
     await db.commit()
     return user
 

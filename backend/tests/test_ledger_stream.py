@@ -61,18 +61,23 @@ async def _collect(gen, *, max_frames: int, timeout: float) -> list[str]:
 async def test_stream_emits_cursor_on_empty_chain(db_session, monkeypatch):
     """A fresh subscriber on a user with zero ledger rows should get a
     cursor event carrying ``last_id=None`` — lets the client know the tail
-    is ready and the baseline is empty."""
+    is ready and the baseline is empty.
+
+    F25: the first frame on the wire is a 2KB padding comment that
+    forces upstream LBs (CloudFront/ALB) to flush their buffers; the
+    cursor event is the FIRST DATA event after that padding.
+    """
     monkeypatch.setattr(routes_ledger, "_LEDGER_POLL_SECONDS", 0.05)
 
     user = await make_user(db_session)
 
     gen = routes_ledger.ledger_stream_generator(user.id, _never_disconnected)
-    frames = await _collect(gen, max_frames=1, timeout=2.0)
+    frames = await _collect(gen, max_frames=2, timeout=2.0)
 
     assert frames, "stream did not emit a cursor event"
-    first = frames[0]
-    assert first.startswith("event: cursor"), first
-    data_line = [ln for ln in first.splitlines() if ln.startswith("data:")][0]
+    cursor_frame = next((f for f in frames if f.startswith("event: cursor")), None)
+    assert cursor_frame is not None, f"no cursor event in {frames}"
+    data_line = [ln for ln in cursor_frame.splitlines() if ln.startswith("data:")][0]
     payload = json.loads(data_line[len("data:"):].strip())
     assert payload == {"last_id": None}
 
@@ -140,9 +145,11 @@ async def test_stream_exits_when_client_disconnects(db_session, monkeypatch):
         return disconnected["flag"]
 
     gen = routes_ledger.ledger_stream_generator(user.id, _check_disconnected)
-    # Burn the cursor frame.
-    first = await gen.__anext__()
-    assert first.startswith("event: cursor")
+    # Burn the LB-flush padding (F25), then the cursor frame.
+    padding = await gen.__anext__()
+    assert padding.startswith(": ")  # SSE comment line
+    cursor = await gen.__anext__()
+    assert cursor.startswith("event: cursor")
 
     disconnected["flag"] = True
 
