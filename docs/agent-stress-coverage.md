@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.015** (iter 2: 12,559 in / 539 out = ~$0.015 across 2 haiku-4-5 scenarios)
+- Spent so far: **$0.015** (iter 2: 12,559 in / 539 out; iter 3: $0 — pure shape-stress, no Claude calls)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
@@ -22,7 +22,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | L1 MCP | `POST /api/mcp` (JSON-RPC) | ✅ | 2 | Real Claude haiku → tools/call w/ stryda.check_action both allow + deny; outer+inner JWT each |
 | L3 SDK | `POST /api/v1/check-action` | ⏳ | 1 | reachable, validates body shape; needs MCP_TOKEN for end-to-end |
 | L3 SDK | `POST /api/v1/record-outcome` | — | — | needs MCP_TOKEN |
-| L2 webhook | `POST /api/governance/webhook/ingest` | — | — | needs HMAC secret access for signed-call test |
+| L2 webhook | `POST /api/governance/webhook/ingest` | ⏳ | 3 | Production rejects without HMAC; needs STRYDA_WEBHOOK_SECRET (operator-blocked) |
 
 ### Policy outcomes
 
@@ -40,16 +40,16 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 |---|---|---|---|---|
 | Auth | bad token → 401 no echo | ✅ | 1 | confirmed for `/api/governance/ledger`; "Missing x-api-key" for `/api/v1/*` |
 | Auth | rotated kid overlap | — | — | both kids present in JWKS; needs end-to-end JWT verify with old kid |
-| Validation | additionalProperties reject | — | — | needs token (would 401 first) |
+| Validation | additionalProperties reject | ❌ | 3 | Strict reject CONFIRMED — but rejects 4 docs-promised fields (cost_estimate, agent_id, model, tokens) — see F14 |
 | Validation | body >256KB | ✅ | 1 | 413 `payload_too_large` with structured error |
 | Validation | nesting >16 | ✅ | 1 | 400 `json_depth_exceeded` with structured error |
-| Validation | action_type pattern | ✅ | 1 | 401 first (auth before shape on SDK route — see Iter 1 doc) |
+| Validation | action_type pattern | ✅ | 1,3 | iter1: SDK route 401-first; iter3: L1 MCP cleanly rejects 5 malformed inputs with structured "does not match regex" error |
 | Policy | scope rule match | ✅ | 2 | `*_read` matched crm_read in 2 separate calls |
 | Policy | GovernancePolicy evaluation | — | — | needs a real policy seeded on the user |
 | Policy | policy_evidence shape | ✅ | 2 | schema_version:1, matched_by, rule_id, inspected_inputs all present |
 | Budget | cost_estimate vs cap | — | — | needs token + a budget |
 | Budget | reservation/release | — | — | needs token |
-| Audit | chain link | ✅ | 2 | 4 rows confirmed linked: 143de583→e2a38740→1dfa92e9→1967a903→genesis(0…0) |
+| Audit | chain link | ✅ | 2,3 | iter2: 4 rows linked back to genesis; iter3: chain still verifies at depth 5 after idempotency replay added exactly 1 row |
 | Audit | attestation_records row | ✅ | 2 | 6 JWTs (3 inner + 3 outer) all signed and surfaced on the response |
 
 ### Verifiability
