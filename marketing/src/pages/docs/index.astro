@@ -14,19 +14,12 @@
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-// SDKs are not yet published to PyPI / npm. Until they are, the
-// install instructions point at the local packages in this repo so
-// readers can actually try them. The "coming soon" line is honest
-// about the gap.
-const installPython = `# Coming to PyPI soon. Install from source:
-git clone https://github.com/Srujyama/Stryda
-cd Stryda
-pip install -e packages/stryda-sdk-python`;
+// SDKs are now published. PyPI: stryda-sdk, stryda-langchain,
+// stryda-langgraph. npm: stryda-sdk. Source still works for
+// hacking on the SDK itself; the registries are now the canonical path.
+const installPython = `pip install stryda-sdk`;
 
-const installTs = `# Coming to npm soon. Use from source:
-git clone https://github.com/Srujyama/Stryda
-cd Stryda/packages/stryda-sdk-js
-npm install && npm run build`;
+const installTs = `npm install stryda-sdk`;
 
 const checkExample = `from stryda_sdk import StrydaClient
 
@@ -68,9 +61,7 @@ else:
 
   <h2 id="install">Install</h2>
   <p>
-    Stryda ships a thin Python and TypeScript client. The packages live
-    in this repo today and will land on PyPI / npm shortly — install
-    from source for now.
+    Stryda ships a thin Python and TypeScript client.
   </p>
 
   <pre data-lang="Python"><code>{installPython}</code></pre>
@@ -79,8 +70,7 @@ else:
   <p>
     Both clients are deliberately tiny — about 200 lines each. The
     full source is on
-    <a href="https://github.com/Srujyama/Stryda">GitHub</a> (private
-    while we&apos;re in early access).
+    <a href="https://github.com/Srujyama/Stryda">GitHub</a>.
   </p>
 
   <h2 id="connect">Get a token</h2>

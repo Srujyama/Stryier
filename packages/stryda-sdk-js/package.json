@@ -2,8 +2,15 @@
   "name": "stryda-sdk",
   "version": "0.1.0",
   "description": "Governance wrapper for AI agents — check_action → execute → record_outcome against a Stryda control plane.",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "MIT",
+  "homepage": "https://stryda.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Srujyama/Stryda.git",
+    "directory": "packages/stryda-sdk-js"
+  },
+  "bugs": "https://github.com/Srujyama/Stryda/issues",
+  "keywords": ["stryda", "ai-agents", "governance", "policy", "audit", "mcp"],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
