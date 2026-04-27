@@ -93,13 +93,19 @@ import DocsLayout from '../../layouts/DocsLayout.astro';
 
   <h2 id="verifier">Verifier</h2>
   <p>
-    A tiny program that reads a stack of receipts and confirms the
-    chain is intact. Runs in your CI; takes seconds.
+    Any standard JWT library that speaks EdDSA can verify a Stryda
+    receipt offline. Fetch the public keys once from the JWKS at
+    <code>/api/.well-known/jwks.json</code>, then verify each
+    receipt locally — no network call back to Stryda. See
+    <a href="/verify">Verify receipts</a> for a working example.
   </p>
   <p>
-    The verifier is open-source and has no runtime dependency on
-    Stryda. Hand a stack of receipts to your auditor; they verify
-    them with our public key, on their laptop, no network.
+    Walking the chain (proving none of the receipts have been
+    deleted, not just that each one is signed) uses the
+    <code>previous_hash</code> link on each ledger row. Stryda
+    exposes a server-side walker for the calling account; the
+    same logic runs in <code>backend/ledger_verify.py</code> in
+    the open repo.
   </p>
 
   <h2 id="how-they-fit">How they fit together</h2>

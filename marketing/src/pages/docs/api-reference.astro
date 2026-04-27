@@ -1,90 +1,109 @@
 ---
 /**
- * API reference — the two calls in detail.
+ * API reference — the two SDK HTTP calls in detail.
  *
  * JSON code samples live in frontmatter constants because Astro's JSX
  * parser treats `{` in the page body as a JS expression. String
  * constants render literally via {} interpolation inside <code>.
+ *
+ * Every example here matches backend/routes_sdk.py exactly. The F11
+ * docs-honesty audit (2026-04-26) found the previous version of this
+ * page was inventing field names, response shapes, and error codes —
+ * do not re-introduce. If the route changes, update both at once.
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-const httpAuth = `POST /v1/check-action HTTP/1.1
-Host: api.stryda.ai
-x-api-key: stryda_live_abc123...
+const httpAuth = `POST /api/v1/check-action HTTP/1.1
+Host: mcp.stryda.ai
+x-api-key: stryda_…
 Content-Type: application/json`;
 
 const checkRequest = `{
-  "action": "refunds.create",
+  "tool": "refunds.create",
+  "action_type": "payment_refund",
   "args": {
     "customer_id": "cus_42",
     "amount_usd": 18
   },
-  "cost_estimate_usd": 18,
-  "principal": {
-    "id": "support_agent_v1",
-    "role": "support_agent"
-  },
+  "cost_estimate": 18.0,
+  "agent_id": "support_agent_v1",
   "idempotency_key": "refund_42_2026_04_26"
 }`;
 
 const checkResponse = `{
-  "id": "dec_01HX9...",
-  "decision": "allow",
-  "policy": {
-    "id": "pol_refund_v3",
-    "version": 3,
-    "rule": "amount_usd lte 50"
+  "decision": "authorized",
+  "reason": "Action approved by scope rule",
+  "check_id": "0a4f9c2e-3d69-4bbb-b728-27552ee85090",
+  "escalation_id": null,
+  "duration_ms": 39,
+  "attestation": {
+    "jwt": "eyJhbGciOiJFZERTQSIsImtpZCI6ImNkMGYzOTliMmI1YjYzYTYi…",
+    "jti": "65a31e06a36442bb951c1ac878f6da1f",
+    "kid": "cd0f399b2b5b63a6",
+    "expires_at": "2026-04-26T11:46:24+00:00"
   },
-  "receipt": {
-    "version": 1,
-    "issued_at": "2026-04-26T08:34:01Z",
-    "previous_hash": "abc123...",
-    "signature": "MEUCIQDx..."
-  },
-  "expires_at": "2026-04-26T08:34:31Z"
-}`;
-
-const recordRequest = `{
-  "decision_id": "dec_01HX9...",
-  "success": true,
-  "cost_actual_usd": 18,
-  "metadata": {
-    "stripe_refund_id": "re_abc123"
+  "policy_evidence": {
+    "matched_by": "scope_rule",
+    "rule_id": "scope:…:*_read",
+    "rule_name": "Scope rule: *_read → auto_approve",
+    "decision": "authorized"
   }
 }`;
 
+const recordRequest = `{
+  "tool": "refunds.create",
+  "action_type": "payment_refund",
+  "check_id": "0a4f9c2e-3d69-4bbb-b728-27552ee85090",
+  "outcome": "success",
+  "provider_ref": "re_abc123",
+  "cost_usd": 18.0,
+  "latency_ms": 412,
+  "agent_id": "support_agent_v1"
+}`;
+
 const recordResponse = `{
-  "id": "dec_01HX9...",
-  "sealed_at": "2026-04-26T08:34:02Z",
-  "receipt_url": "https://api.stryda.ai/v1/receipts/dec_01HX9..."
+  "ok": true,
+  "recorded_at": "2026-04-26T11:36:36+00:00",
+  "attestation": {
+    "jwt": "eyJhbGciOiJFZERTQSIsImtpZCI6ImNkMGYzOTliMmI1YjYzYTYi…",
+    "jti": "da8edd575d7947c483e12ab1859cf5ed",
+    "kid": "cd0f399b2b5b63a6"
+  }
 }`;
 ---
 
 <DocsLayout
   title="API reference — Stryda Docs"
-  description="check_action and record_outcome — request shapes, response shapes, error codes."
+  description="check-action and record-outcome — request shapes, response shapes, error codes, all checked against the live backend."
   current="/api-reference"
   prev={{ href: '/policies', label: 'Writing policies' }}
   next={{ href: '/sdks', label: 'SDKs' }}
 >
   <h1>API reference</h1>
   <p class="lede">
-    The whole product surface is two calls. Everything else — policies,
-    receipts, the chain — is run by Stryda.
+    The whole SDK product surface is two HTTP calls. Everything else
+    — policies, scopes, receipts, the chain — is run by Stryda.
   </p>
 
   <h2 id="auth">Authentication</h2>
   <p>
     Pass your API key in the <code>x-api-key</code> header on every
-    request. Generate keys in Settings &rarr; API Keys. Each key is
-    scoped to one agent.
+    request. Generate keys in the dashboard at <strong>Onboarding</strong>;
+    the plaintext is shown once and never again — store it as
+    <code>STRYDA_API_KEY</code> in your agent&apos;s environment.
   </p>
   <pre data-lang="HTTP"><code>{httpAuth}</code></pre>
 
-  <h2 id="check">check_action</h2>
+  <p>
+    Keys start with the <code>stryda_</code> prefix and are stored
+    server-side only as Argon2id hashes. If you lose one, rotate from
+    the dashboard — we cannot read it back to you.
+  </p>
+
+  <h2 id="check">POST /api/v1/check-action</h2>
   <p>
     Ask whether the agent may run a tool. Returns a decision plus a
-    signed receipt.
+    signed EdDSA JWT receipt.
   </p>
 
   <h3>Request</h3>
@@ -94,11 +113,14 @@ const recordResponse = `{
   <table>
     <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>action</code></td><td>string</td><td>yes</td><td>Dotted name your policy matches against.</td></tr>
-      <tr><td><code>args</code></td><td>object</td><td>yes</td><td>The arguments. Used in policy conditions.</td></tr>
-      <tr><td><code>cost_estimate_usd</code></td><td>number</td><td>no</td><td>What you expect to spend. Holds budget.</td></tr>
-      <tr><td><code>principal</code></td><td>object</td><td>no</td><td>Agent / user identity for principal-aware policies.</td></tr>
-      <tr><td><code>idempotency_key</code></td><td>string</td><td>no</td><td>Replays return the same decision.</td></tr>
+      <tr><td><code>tool</code></td><td>string</td><td>yes</td><td>Fully qualified tool name (e.g. <code>refunds.create</code>). Max 200 chars.</td></tr>
+      <tr><td><code>action_type</code></td><td>string</td><td>yes</td><td>Canonical category your scope rules match against. Pattern: <code>^[a-z][a-z0-9_.]&#123;0,63&#125;$</code>.</td></tr>
+      <tr><td><code>args</code></td><td>object</td><td>no</td><td>Arguments the agent plans to call its tool with. Hashed into the receipt.</td></tr>
+      <tr><td><code>cost_estimate</code></td><td>number</td><td>no</td><td>USD. Used by budget caps. 0..1,000,000.</td></tr>
+      <tr><td><code>agent_id</code></td><td>string</td><td>no</td><td>Identifier for the agent making the call. Defaults to <code>"default"</code>.</td></tr>
+      <tr><td><code>idempotency_key</code></td><td>string</td><td>no</td><td>Replaying a request with the same key returns the prior decision. Required by the pipeline for write-side actions.</td></tr>
+      <tr><td><code>model</code></td><td>string</td><td>no</td><td>Model name, recorded on the receipt for audit.</td></tr>
+      <tr><td><code>tokens</code></td><td>integer</td><td>no</td><td>Estimated token count, recorded on the receipt.</td></tr>
     </tbody>
   </table>
 
@@ -106,16 +128,26 @@ const recordResponse = `{
   <pre data-lang="JSON"><code>{checkResponse}</code></pre>
 
   <p>
-    <code>decision</code> is one of <code>allow</code>,
-    <code>deny</code>, or <code>escalate</code>. On
-    <code>escalate</code> the response also carries a
-    <code>poll_url</code> you can long-poll for the human&apos;s answer.
+    <code>decision</code> is one of <code>authorized</code>,
+    <code>denied</code>, or <code>escalated</code>. On
+    <code>escalated</code>, <code>escalation_id</code> is non-null —
+    the action is held until a human approves through the dashboard.
   </p>
 
-  <h2 id="record">record_outcome</h2>
   <p>
-    Report what actually happened. Settles the budget. Seals the entry
-    into the chain.
+    The attestation JWT is signed with EdDSA (Ed25519). Verify it
+    offline against the public keys at
+    <a href="https://mcp.stryda.ai/api/.well-known/jwks.json">
+      <code>/api/.well-known/jwks.json</code>
+    </a>. Receipts have a 10-minute expiry; if you need to verify after
+    that, fetch the JWT&apos;s <code>kid</code> from the JWKS, which
+    publishes both current and rotated-out public keys.
+  </p>
+
+  <h2 id="record">POST /api/v1/record-outcome</h2>
+  <p>
+    Report what actually happened. Links the outcome to the prior
+    decision in the chain.
   </p>
 
   <h3>Request</h3>
@@ -125,33 +157,47 @@ const recordResponse = `{
   <table>
     <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>decision_id</code></td><td>string</td><td>yes</td><td>From the check_action response.</td></tr>
-      <tr><td><code>success</code></td><td>boolean</td><td>yes</td><td>Did the tool actually succeed?</td></tr>
-      <tr><td><code>cost_actual_usd</code></td><td>number</td><td>no</td><td>Real cost. Settles the held budget.</td></tr>
-      <tr><td><code>metadata</code></td><td>object</td><td>no</td><td>Anything you want on the receipt.</td></tr>
+      <tr><td><code>tool</code></td><td>string</td><td>yes</td><td>Same tool name passed to <code>check-action</code>.</td></tr>
+      <tr><td><code>action_type</code></td><td>string</td><td>yes</td><td>Same action_type.</td></tr>
+      <tr><td><code>check_id</code></td><td>string</td><td>yes</td><td>From the <code>check-action</code> response.</td></tr>
+      <tr><td><code>outcome</code></td><td>enum</td><td>yes</td><td>One of <code>success</code>, <code>failure</code>, <code>cancelled</code>.</td></tr>
+      <tr><td><code>provider_ref</code></td><td>string</td><td>no</td><td>Upstream identifier (e.g. Stripe refund id). Max 512 chars.</td></tr>
+      <tr><td><code>cost_usd</code></td><td>number</td><td>no</td><td>Real cost spent.</td></tr>
+      <tr><td><code>latency_ms</code></td><td>integer</td><td>no</td><td>How long the tool itself took.</td></tr>
+      <tr><td><code>error</code></td><td>string</td><td>no</td><td>Error message if <code>outcome=failure</code>. Max 2000 chars.</td></tr>
+      <tr><td><code>agent_id</code></td><td>string</td><td>no</td><td>Same agent_id as the check-action call.</td></tr>
     </tbody>
   </table>
 
   <h3>Response</h3>
   <pre data-lang="JSON"><code>{recordResponse}</code></pre>
 
+  <p>
+    The pipeline synthesizes an idempotency key from
+    <code>(user, check_id, outcome, provider_ref)</code> so a retried
+    record-outcome from your SDK replays instead of double-writing.
+  </p>
+
   <h2 id="errors">Errors</h2>
   <table>
     <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>401</code></td><td>Missing or invalid API key.</td></tr>
-      <tr><td><code>403</code></td><td>API key does not have permission for this action.</td></tr>
-      <tr><td><code>409</code></td><td>Idempotency key reused with different arguments.</td></tr>
-      <tr><td><code>422</code></td><td>Required field missing or wrong type. Body has details.</td></tr>
-      <tr><td><code>429</code></td><td>Rate limit exceeded. Retry after the <code>Retry-After</code> header.</td></tr>
-      <tr><td><code>503</code></td><td>Stryda temporarily unavailable. SDK retries with backoff.</td></tr>
+      <tr><td><code>400</code></td><td>Validation failed: missing required field, wrong type, additional property, body over 256 KB, or JSON nesting deeper than 16.</td></tr>
+      <tr><td><code>401</code></td><td>Missing, malformed, or revoked API key. The token is never echoed back in the body.</td></tr>
+      <tr><td><code>402</code></td><td>Plan-tier limit reached (e.g. trying to register a 6th MCP client on Governance). Body includes <code>upgrade_url</code>.</td></tr>
+      <tr><td><code>404</code></td><td>Referenced resource (e.g. <code>check_id</code> on record-outcome) does not exist for this account.</td></tr>
+      <tr><td><code>500</code></td><td>Internal error. The body avoids leaking stack traces to the caller.</td></tr>
     </tbody>
   </table>
 
   <h2 id="rate-limits">Rate limits</h2>
   <p>
-    Default is 1,000 requests per minute per API key. The limit is
-    enforced per-action — bursts on one action don&apos;t starve other
-    actions. Higher limits available on the Compliance plan.
+    The default tenant-level rate is <strong>60 requests per minute
+    per account</strong> across all SDK and MCP entry points
+    (<code>RATE_LIMIT_PER_MINUTE</code>). Bursts are absorbed by a
+    pipeline-internal token bucket; sustained traffic over the
+    limit returns a <code>rate_limited</code> decision and writes a
+    single audit row marking the rejection. Higher limits are
+    available on the Compliance plan — get in touch.
   </p>
 </DocsLayout>

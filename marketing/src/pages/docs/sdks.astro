@@ -4,43 +4,85 @@
  *
  * Code blocks hoisted into frontmatter. Astro's JSX parser eats `{`
  * if you leave them in the body.
+ *
+ * Every code sample matches the real package exports:
+ *   packages/stryda-sdk-python/src/stryda_sdk/client.py:154 (check_action)
+ *   packages/stryda-sdk-js/src/index.ts:144 (checkAction)
+ *   packages/stryda-langchain/src/stryda_langchain/toolwrapper.py:53 (StrydaToolWrapper)
+ *   packages/stryda-langgraph/src/stryda_langgraph/node.py:144 (stryda_policy_node)
+ *
+ * F11 docs-honesty audit (2026-04-26) caught the previous version of
+ * this file inventing class names and install commands. None of the
+ * SDKs are published to PyPI/npm yet — install instructions are
+ * source-based until they are.
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-const pyInstall = `pip install stryda-sdk`;
-const pyExample = `from stryda import StrydaClient
+const pyInstall = `# Coming to PyPI soon. Install from source:
+git clone https://github.com/stryda-ai/stryda
+pip install -e stryda/packages/stryda-sdk-python`;
 
-stryda = StrydaClient()  # reads STRYDA_API_KEY
+const pyExample = `from stryda_sdk import StrydaClient
 
-decision = stryda.check_action(
-    action="email.send",
-    args={"to": "user@example.com", "subject": "Welcome"},
+stryda = StrydaClient(
+    api_key="stryda_…",                  # from STRYDA_API_KEY env in real code
+    base_url="https://mcp.stryda.ai",
 )
 
-if decision.allow:
-    send_email(...)
-    stryda.record_outcome(decision.id, success=True)`;
+decision = stryda.check_action(
+    tool="email.send",
+    action_type="email_send",
+    args={"to": "user@example.com", "subject": "Welcome"},
+    cost_estimate=0.0,
+    agent_id="onboarding-agent",
+)
 
-const tsInstall = `npm install @stryda/sdk`;
-const tsExample = `import { StrydaClient } from "@stryda/sdk";
+if decision["decision"] == "authorized":
+    send_email(to="user@example.com", subject="Welcome")
+    stryda.record_outcome(
+        tool="email.send",
+        action_type="email_send",
+        check_id=decision["check_id"],
+        outcome="success",
+        agent_id="onboarding-agent",
+    )`;
+
+const tsInstall = `# Coming to npm soon. Use from source:
+git clone https://github.com/stryda-ai/stryda
+cd stryda/packages/stryda-sdk-js
+npm install && npm run build`;
+
+const tsExample = `import { StrydaClient } from "stryda-sdk";
 
 const stryda = new StrydaClient({
   apiKey: process.env.STRYDA_API_KEY!,
+  baseUrl: "https://mcp.stryda.ai",
 });
 
 const decision = await stryda.checkAction({
-  action: "email.send",
+  tool: "email.send",
+  actionType: "email_send",
   args: { to: "user@example.com", subject: "Welcome" },
+  costEstimate: 0,
+  agentId: "onboarding-agent",
 });
 
-if (decision.allow) {
-  await sendEmail();
-  await stryda.recordOutcome(decision.id, { success: true });
+if (decision.decision === "authorized") {
+  await sendEmail({ to: "user@example.com", subject: "Welcome" });
+  await stryda.recordOutcome({
+    tool: "email.send",
+    actionType: "email_send",
+    checkId: decision.checkId,
+    outcome: "success",
+    agentId: "onboarding-agent",
+  });
 }`;
 
-const lcInstall = `pip install stryda-langchain`;
-const lcExample = `from langchain.tools import Tool
-from stryda_langchain import govern
+const lcInstall = `pip install -e packages/stryda-langchain  # from a clone of github.com/stryda-ai/stryda`;
+
+const lcExample = `from langchain_core.tools import Tool
+from stryda_sdk import StrydaClient
+from stryda_langchain import StrydaToolWrapper
 
 raw_refund = Tool.from_function(
     func=stripe_refund,
@@ -48,17 +90,31 @@ raw_refund = Tool.from_function(
     description="Refund a Stripe charge.",
 )
 
-governed_refund = govern(raw_refund)
+stryda = StrydaClient(api_key="stryda_…", base_url="https://mcp.stryda.ai")
 
-agent = create_agent(tools=[governed_refund])`;
+governed_refund = StrydaToolWrapper(
+    tool=raw_refund,
+    action_type="payment_refund",
+    stryda_client=stryda,
+)
 
-const lgInstall = `pip install stryda-langgraph`;
+# Drop into any LangChain agent — bind_tools, AgentExecutor, etc.
+agent = create_agent(model=llm, tools=[governed_refund])`;
+
+const lgInstall = `pip install -e packages/stryda-langgraph  # from a clone of github.com/stryda-ai/stryda`;
+
 const lgExample = `from langgraph.graph import StateGraph
-from stryda_langgraph import StrydaPolicyNode
+from stryda_sdk import StrydaClient
+from stryda_langgraph import stryda_policy_node
 
-graph = StateGraph(AgentState)
+stryda = StrydaClient(api_key="stryda_…", base_url="https://mcp.stryda.ai")
+
+graph = StateGraph(MessagesState)
 graph.add_node("model", model_node)
-graph.add_node("policy", StrydaPolicyNode())
+graph.add_node("policy", stryda_policy_node(
+    client=stryda,
+    action_type_map={"refund": "payment_refund"},
+))
 graph.add_node("tools", tool_node)
 
 graph.add_edge("model", "policy")
@@ -79,8 +135,14 @@ graph.add_conditional_edges(
   <h1>SDKs</h1>
   <p class="lede">
     Thin clients in the languages people actually run agents in. Same
-    two calls. Same signed receipt. The verifier is the same too — and
-    it runs offline.
+    two HTTP calls. Same signed receipt. The verifier is the same too —
+    and it runs offline.
+  </p>
+
+  <p>
+    None of the SDKs are published to package registries yet — install
+    instructions point at the source while we&apos;re in early access.
+    PyPI / npm publication is on the near roadmap.
   </p>
 
   <h2 id="python">Python</h2>
@@ -88,18 +150,18 @@ graph.add_conditional_edges(
   <pre data-lang="Python"><code>{pyExample}</code></pre>
 
   <p>
-    Sync and async clients. <code>StrydaClient</code> is sync;
-    <code>AsyncStrydaClient</code> is async. Both expose the same two
-    methods.
+    The client is sync. <code>requests</code>-style: every method is a
+    blocking HTTP call. Async is on the roadmap; if you need it now,
+    wrap each call in <code>asyncio.to_thread(...)</code>.
   </p>
 
   <h3>Configuration</h3>
   <table>
     <thead><tr><th>Env var</th><th>Default</th><th>Notes</th></tr></thead>
     <tbody>
-      <tr><td><code>STRYDA_API_KEY</code></td><td>required</td><td>Generate in Settings.</td></tr>
-      <tr><td><code>STRYDA_BASE_URL</code></td><td><code>https://api.stryda.ai</code></td><td>Override for self-hosted.</td></tr>
-      <tr><td><code>STRYDA_TIMEOUT</code></td><td><code>10</code></td><td>Seconds. Per-call.</td></tr>
+      <tr><td><code>STRYDA_API_KEY</code></td><td>required</td><td>Generate in the dashboard.</td></tr>
+      <tr><td><code>STRYDA_BASE_URL</code></td><td><code>https://mcp.stryda.ai</code></td><td>Override for local dev.</td></tr>
+      <tr><td>Constructor <code>timeout=</code></td><td><code>10</code></td><td>Seconds. Per-call.</td></tr>
     </tbody>
   </table>
 
@@ -108,31 +170,45 @@ graph.add_conditional_edges(
   <pre data-lang="TypeScript"><code>{tsExample}</code></pre>
 
   <p>
-    Works in Node, Bun, and Deno. The verifier is pure-JS — no native
-    modules, no WASM. Bundles to under 8KB gzipped.
+    Works in Node 20+. Pure TypeScript — no native modules. Verifies
+    JWT receipts in-process when the JWKS is fetched (see
+    <a href="/verify">Verify receipts</a>).
   </p>
 
   <h2 id="langchain">LangChain</h2>
   <p>
-    Wrap any tool you already pass to an agent. The wrapper handles
-    the check before and the record after — about three lines of
-    wiring per tool.
+    Wrap any <code>BaseTool</code> with <code>StrydaToolWrapper</code>.
+    The wrapper itself is a <code>BaseTool</code>, so anywhere the
+    underlying tool worked (<code>AgentExecutor</code>,
+    <code>bind_tools</code>, etc.), the wrapper drops in without extra
+    wiring.
   </p>
   <pre data-lang="bash"><code>{lcInstall}</code></pre>
   <pre data-lang="Python"><code>{lcExample}</code></pre>
 
   <p>
-    On <code>deny</code>, the agent receives the policy reason as the
-    tool output and can re-plan. On <code>escalate</code>, the agent
-    sees a <code>StrydaEscalation</code> exception and can either wait
-    for the approval (sync) or surface it to the operator (async).
+    On <code>denied</code>, the wrapper raises a
+    <code>StrydaPolicyDenied</code> exception with the policy reason on
+    it; the agent LLM sees that as the tool output and can re-plan. On
+    <code>escalated</code>, the wrapper raises
+    <code>StrydaPolicyEscalated</code> — handle it in your agent loop
+    (poll for approval, surface to a human, etc.).
+  </p>
+
+  <p>
+    Prefer not to wrap each tool? <code>StrydaCallback</code> is a
+    <code>BaseCallbackHandler</code> you attach to an
+    <code>AgentExecutor</code> that intercepts every tool call without
+    re-wiring the tool list.
   </p>
 
   <h2 id="langgraph">LangGraph</h2>
   <p>
-    A node you drop between the model and the tool executor. Allow
-    routes through; deny routes back to the model with the reason;
-    escalate halts the graph.
+    Drop <code>stryda_policy_node</code> between the model and the tool
+    executor. Allow routes through; deny routes back to the model with
+    the reason as a <code>ToolMessage</code> so the LLM doesn&apos;t
+    loop on the same call; escalate halts the graph at a node you
+    decide (typically a human-in-the-loop checkpoint).
   </p>
   <pre data-lang="bash"><code>{lgInstall}</code></pre>
   <pre data-lang="Python"><code>{lgExample}</code></pre>
@@ -141,11 +217,9 @@ graph.add_conditional_edges(
   <p>
     The HTTP API is small enough to call directly from any language.
     See the <a href="/api-reference">API reference</a> for request and
-    response shapes.
-  </p>
-  <p>
-    Native clients for Go, Ruby, and Java are on the roadmap. If you
-    need one urgently, email <a href="mailto:support@stryda.ai">support@stryda.ai</a>
-    — we can usually accelerate based on customer pull.
+    response shapes. Native clients for Go, Ruby, and Java are not on
+    the roadmap today — happy to accelerate based on customer pull, so
+    email <a href="mailto:support@stryda.ai">support@stryda.ai</a> if
+    you need one.
   </p>
 </DocsLayout>

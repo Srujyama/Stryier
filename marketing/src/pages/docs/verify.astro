@@ -4,44 +4,80 @@
  *
  * Code blocks hoisted into frontmatter. Same brace-escape rule as
  * the rest of the docs tree.
+ *
+ * Real verification today: fetch JWKS from
+ * /api/.well-known/jwks.json (served by mcp.stryda.ai), then verify
+ * each receipt JWT with any standard JWT library that supports EdDSA.
+ * No standalone CLI exists. The previous version of this page invented
+ * a `stryda-verify` CLI, a `stryda-verifier` PyPI package, an install
+ * script at stryda.ai/install/verifier, and a github.com/stryda-ai/
+ * stryda-verifier repo — none of which existed. F11 docs-honesty
+ * audit (2026-04-26) caught it; do not re-introduce.
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-const installVerifier = `# Single binary, no deps:
-curl -sSL https://stryda.ai/install/verifier | sh
+const fetchJwks = `# Fetch the public verification keys (no auth required):
+curl https://mcp.stryda.ai/api/.well-known/jwks.json`;
 
-# Or as a Python package:
-pip install stryda-verifier`;
+const jwksExample = `{
+  "keys": [
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "alg": "EdDSA",
+      "use": "sig",
+      "kid": "cd0f399b2b5b63a6",
+      "x": "Svlt6poHW88uQcTIk7ifYCWqGbyFMo88O78ZWtKHHUY"
+    },
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "alg": "EdDSA",
+      "use": "sig",
+      "kid": "9a9bf9492a6e5ffd",
+      "x": "KVJApqNCxpBqo-8u5dHhVjPraT7sMSQA6FidwyPeTuI"
+    }
+  ]
+}`;
 
-const verifyRun = `stryda-verify receipts.jsonl
+const verifyPython = `# pip install pyjwt cryptography
+import json, requests, jwt
+from jwt.algorithms import OKPAlgorithm
 
-# Output:
-#  ✓ 12,481 receipts verified
-#  ✓ Chain intact (no gaps, no rewrites)
-#  ✓ All signatures valid
-#  ✓ First entry:  2026-01-15T08:32:01Z
-#  ✓ Last entry:   2026-04-25T19:14:33Z`;
+jwks = requests.get("https://mcp.stryda.ai/api/.well-known/jwks.json").json()
+keys = {k["kid"]: OKPAlgorithm.from_jwk(json.dumps(k)) for k in jwks["keys"]}
 
-const ciYaml = `# .github/workflows/verify.yml
-name: Verify receipts
-on:
-  schedule:
-    - cron: "0 6 * * *"
-jobs:
-  verify:
-    runs-on: ubuntu-latest
-    steps:
-      - run: curl -sSL https://stryda.ai/install/verifier | sh
-      - run: |
-          stryda-export --since 24h > receipts.jsonl
-          stryda-verify receipts.jsonl`;
+def verify(receipt_jwt: str) -> dict:
+    header = jwt.get_unverified_header(receipt_jwt)
+    key = keys[header["kid"]]
+    return jwt.decode(
+        receipt_jwt,
+        key,
+        algorithms=["EdDSA"],
+        audience="mcp-governance",
+    )
 
-const fetchKey = `curl https://stryda.ai/.well-known/jwks.json`;
+# Pass it any JWT from a check-action / record-outcome response.
+print(verify(receipt_jwt))`;
+
+const verifyServer = `# Server-side chain walker (Stryda's own /api/governance/ledger/verify
+# returns the same result for the calling account):
+curl https://mcp.stryda.ai/api/governance/ledger/verify \\
+  -H "Authorization: Bearer stryda_…"
+
+# Returns:
+# {
+#   "ok": true,
+#   "user_id": "ccd4a2f4-…",
+#   "checked": 16,
+#   "first_bad_row_id": null,
+#   "reason": null
+# }`;
 ---
 
 <DocsLayout
   title="Verify receipts — Stryda Docs"
-  description="The offline receipt verifier. Confirm chain integrity in CI, on a laptop, on an auditor's machine — no network."
+  description="Verify Stryda receipts offline against the published JWKS. Confirm chain integrity in CI, on a laptop, on an auditor's machine — no Stryda callback required."
   current="/verify"
   prev={{ href: '/sdks', label: 'SDKs' }}
   next={{ href: '/changelog', label: 'Changelog' }}
@@ -49,8 +85,8 @@ const fetchKey = `curl https://stryda.ai/.well-known/jwks.json`;
   <h1>Verify receipts</h1>
   <p class="lede">
     Hand a stack of receipts to your auditor. They verify them with
-    our public key, on their laptop, no network. That&apos;s the
-    point of the chain.
+    the public key, on their laptop, no network call back to us.
+    That&apos;s the point of the chain.
   </p>
 
   <h2 id="why">Why verify offline?</h2>
@@ -58,71 +94,91 @@ const fetchKey = `curl https://stryda.ai/.well-known/jwks.json`;
     Receipts are useful only if they&apos;re trustworthy. A log file
     your application produced and stored is not evidence — anyone with
     write access could edit it. A signed, hash-chained receipt is
-    different: any change breaks the chain, and the break is detectable
-    without trusting the producer.
+    different: the receipt itself is an EdDSA-signed JWT, the chain
+    links each receipt to the one before it, and any change breaks
+    the chain in a way the verifier flags without trusting us.
   </p>
   <p>
     Verification needs to work without us. If verifying a Stryda
     receipt required calling Stryda, the chain would only be as
-    trustworthy as our uptime. So we publish the public key, ship an
-    open-source verifier, and the verification path has zero network.
+    trustworthy as our uptime. So we publish the public keys at a
+    well-known URL and any standard JWT library can verify a receipt
+    end-to-end with zero network calls back here.
   </p>
 
-  <h2 id="install">Install the verifier</h2>
+  <h2 id="jwks">The public keys</h2>
   <p>
-    The verifier is a single binary (or one Python script — your call).
+    We publish a JWKS (JSON Web Key Set) at:
   </p>
-  <pre data-lang="bash"><code>{installVerifier}</code></pre>
+  <pre data-lang="bash"><code>{fetchJwks}</code></pre>
 
-  <h2 id="usage">Verify a receipt bundle</h2>
-  <p>
-    Export your receipts from the dashboard or via the API. You get a
-    JSONL file — one receipt per line.
-  </p>
-  <pre data-lang="bash"><code>{verifyRun}</code></pre>
+  <p>The current response shape:</p>
+  <pre data-lang="JSON"><code>{jwksExample}</code></pre>
 
   <p>
-    Exit code is 0 on success, non-zero on any verification failure.
-    Drop it into CI and gate deploys on the chain being intact.
+    There can be multiple keys in the set — one is the active signing
+    key (latest <code>iat</code> on freshly minted receipts), the
+    others are rotated-out keys kept around so historical receipts
+    still verify. Pick the right key by matching the JWT&apos;s
+    <code>kid</code> header against the JWKS.
   </p>
 
-  <h2 id="ci">In CI</h2>
+  <h2 id="verify-python">Verify a receipt in Python</h2>
   <p>
-    The most common pattern: nightly job that exports the last
-    24 hours of receipts and verifies them. Fail loudly if anything
-    breaks.
+    Any standard JWT library that speaks EdDSA works. Here&apos;s a
+    minimal example with PyJWT and <code>cryptography</code>:
   </p>
-  <pre data-lang="yaml"><code>{ciYaml}</code></pre>
+  <pre data-lang="Python"><code>{verifyPython}</code></pre>
+
+  <p>
+    The decoded payload contains the action type, decision,
+    <code>ledger_entry_id</code>, <code>input_hash</code>, the policy
+    reason, and the user id. That&apos;s the receipt.
+  </p>
+
+  <h2 id="chain">Walking the chain</h2>
+  <p>
+    Each receipt links to the one before it via the
+    <code>previous_hash</code> field on the ledger row (not the JWT —
+    the JWT proves <em>what</em> we decided, the chain proves
+    <em>nothing was deleted between then and now</em>). Stryda exposes
+    a server-side walker for the calling account:
+  </p>
+  <pre data-lang="bash"><code>{verifyServer}</code></pre>
+
+  <p>
+    A non-null <code>first_bad_row_id</code> means a row in your chain
+    has been altered or a row is missing. <code>reason</code> tells
+    you which.
+  </p>
 
   <h2 id="failure">When verification fails</h2>
   <p>
-    The verifier is specific about what broke. Three failure modes you
-    might see:
+    The walker is specific about what broke. Two classes of failure:
   </p>
   <table>
-    <thead><tr><th>Error</th><th>What it means</th></tr></thead>
+    <thead><tr><th>Symptom</th><th>What it means</th></tr></thead>
     <tbody>
-      <tr><td><code>chain_gap</code></td><td>A receipt is missing between two others. Either it was deleted or it never landed.</td></tr>
-      <tr><td><code>hash_mismatch</code></td><td>A receipt was edited after it was signed. The body and the signature don&apos;t agree.</td></tr>
-      <tr><td><code>bad_signature</code></td><td>The signature itself is invalid. Either forged or the wrong public key.</td></tr>
+      <tr><td><code>previous_hash</code> mismatch</td><td>A receipt is missing between two others, or a row was edited after it was signed.</td></tr>
+      <tr><td>JWT signature invalid</td><td>The receipt itself is forged, or you&apos;re verifying with the wrong public key — check the <code>kid</code>.</td></tr>
     </tbody>
   </table>
 
-  <h2 id="key">Public key</h2>
-  <p>The current Stryda signing public key is available at:</p>
-  <pre data-lang="bash"><code>{fetchKey}</code></pre>
-
+  <h2 id="rotation">Key rotation</h2>
   <p>
-    Keys rotate yearly. Old keys remain published so historical
-    receipts stay verifiable. The verifier picks the right one
-    automatically based on the <code>kid</code> field in each receipt.
+    Signing keys rotate on demand (security event, scheduled hygiene,
+    or staff turnover) — not on a fixed cadence. Rotation is
+    overlap-safe: receipts signed under the previous key continue to
+    verify against the published JWKS as long as the previous public
+    key remains in the set. Pin the JWKS in your auditor tooling and
+    the chain stays verifiable across every rotation.
   </p>
 
-  <h2 id="self-host">Hosting your own verifier</h2>
+  <h2 id="open-source">Verifier source</h2>
   <p>
-    The verifier source is on
-    <a href="https://github.com/stryda-ai/stryda-verifier">GitHub</a>.
-    About 300 lines of Python. Auditors who want to run it themselves
-    can — and most do.
+    The reference verifier today is the in-process Python at
+    <code>backend/ledger_verify.py</code> in this repo. A standalone
+    CLI is on the near roadmap; for now, the seven lines of Python
+    above are the verifier.
   </p>
 </DocsLayout>

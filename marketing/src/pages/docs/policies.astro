@@ -1,145 +1,191 @@
 ---
 /**
- * Policies — the full policy grammar.
+ * Policies — what shipped today + what shipped means.
  *
  * Same brace-escape constraint as api-reference.astro: Astro's JSX
- * parser eats `{` as JS expressions. Multi-line YAML blocks live in
- * frontmatter constants; inline cells use HTML entities.
+ * parser eats `{` as JS expressions. Inline cells use HTML entities.
+ *
+ * The previous version of this page invented an entire YAML policy
+ * grammar (`allow_when:`, `escalate_when:`, `rate:`, `budget:`) that
+ * does not exist in the backend. F11 docs-honesty audit (2026-04-26)
+ * caught it. The real backend uses two collaborating tables:
+ *
+ *   * AuthorizationScope.rules (a list of {action_type, permission,
+ *     cost_estimate}) — the floor: what action_types the user has
+ *     opted into governing.
+ *   * GovernancePolicy (policy_type ∈ approval / cost_limit /
+ *     pii_handling / content_filter / rate_limit / timeout, with a
+ *     JSON config and an enforcement_action ∈ block / pause / alert
+ *     / log).
+ *
+ * The dashboard's policy editor wraps both. Don't re-introduce the
+ * fictional grammar.
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-const starterPolicy = `action:        # which action this policy applies to
-  refunds.create
+const scopeRule = `# A scope rule (lives on the user's authorization scope).
+# Glob-style match on action_type → permission.
+{
+  "action_type": "*_read",
+  "permission": "auto_approve",
+  "cost_estimate": 0.0
+}`;
 
-allow_when:    # condition for allow (optional)
-  amount_usd: { lte: 50 }
+const approvalPolicy = `# An "approval" GovernancePolicy.
+# config shape varies per policy_type; this is what the
+# dashboard's approval-rule editor produces today.
+{
+  "policy_type": "approval",
+  "name": "Refunds over $50 require approval",
+  "config": {
+    "action_type": "payment_refund",
+    "amount_threshold_usd": 50
+  },
+  "enforcement_action": "pause",
+  "severity": "high",
+  "status": "active"
+}`;
 
-escalate_when: # condition for escalate (optional)
-  amount_usd: { gt: 50 }
-
-deny_when:     # condition for deny (optional)
-  customer.flagged: true
-
-reason:        # human-readable, shown in the receipt + the agent
-  Refunds over $50 require approval.`;
-
-const principalPolicy = `action: refunds.create
-principal:
-  role: { in: [support_agent, support_lead] }
-
-allow_when:
-  amount_usd: { lte: 200 }
-
-escalate_when:
-  amount_usd: { gt: 200, lte: 1000 }
-
-deny_when:
-  amount_usd: { gt: 1000 }`;
-
-const ratePolicy = `action: email.send
-rate:
-  window: 1h
-  limit: 100
-  by: principal
-
-deny_when_rate_exceeded:
-  reason: "Too many emails in the last hour."`;
-
-const budgetPolicy = `action: refunds.create
-budget:
-  window: 1d
-  cap_usd: 5000
-  by: principal
-
-escalate_when_budget_above: 0.8   # at 80% of cap, human approves
-deny_when_budget_above: 1.0       # at 100%, no more refunds today`;
+const costLimitPolicy = `# A "cost_limit" GovernancePolicy bound to an account-scope Budget.
+# Budgets live as separate rows (scope = account / workflow / run);
+# the policy ties one to an action_type with an enforcement action.
+{
+  "policy_type": "cost_limit",
+  "name": "Refund spend cap — $5,000/day",
+  "config": {
+    "action_type": "payment_refund",
+    "budget_scope": "account",
+    "window": "day",
+    "cap_usd": 5000
+  },
+  "enforcement_action": "block",
+  "severity": "critical",
+  "status": "active"
+}`;
 ---
 
 <DocsLayout
   title="Writing policies — Stryda Docs"
-  description="The full policy grammar. Allow / deny / escalate based on action arguments, principal, time, and prior receipts."
+  description="Scope rules and governance policies — what we ship today, what they enforce, and where they live."
   current="/policies"
   prev={{ href: '/concepts', label: 'Concepts' }}
   next={{ href: '/api-reference', label: 'API reference' }}
 >
   <h1>Writing policies</h1>
   <p class="lede">
-    A policy answers one question: when this action shows up, with
-    these arguments, from this principal — what should happen?
+    Stryda answers one question at every check: when this action shows
+    up, with these arguments, on this account — what should happen?
+    The answer comes from two collaborating tables: scope rules
+    (the floor — what actions are even allowed) and governance
+    policies (the ceiling — under what conditions).
   </p>
 
-  <h2 id="shape">Shape</h2>
-  <p>Every policy has the same five-part shape:</p>
-  <pre data-lang="Policy"><code>{starterPolicy}</code></pre>
-
+  <h2 id="where">Where policies live</h2>
   <p>
-    Conditions are evaluated top-to-bottom. The first one that matches
-    wins. If nothing matches, the policy abstains and the next policy
-    in the chain takes over. If <em>no</em> policy decides, the call
-    is denied — Stryda is fail-closed.
+    Policies are not a config file or a YAML grammar. They&apos;re
+    rows in the dashboard, edited via the policy editor, stored in the
+    backend with a stable schema. The dashboard is the authoring
+    surface; the API documents in this section are useful when you
+    want to inspect or sync them programmatically.
+  </p>
+  <p>
+    Two tables back the system:
+  </p>
+  <ul>
+    <li>
+      <strong>Authorization scope</strong> (one per account today;
+      multi-scope is on the roadmap). Holds a list of <em>scope
+      rules</em>: glob-style <code>action_type</code> patterns mapped
+      to a permission (<code>auto_approve</code>,
+      <code>require_approval</code>, <code>block</code>) and an
+      optional cost ceiling. This is the floor — what action_types
+      this account has opted into.
+    </li>
+    <li>
+      <strong>Governance policies</strong>: typed rows
+      (<code>approval</code>, <code>cost_limit</code>,
+      <code>pii_handling</code>, <code>content_filter</code>,
+      <code>rate_limit</code>, <code>timeout</code>) with a JSON
+      <code>config</code> and an <code>enforcement_action</code>
+      (<code>block</code>, <code>pause</code>, <code>alert</code>,
+      <code>log</code>). Layered on top of scope.
+    </li>
+  </ul>
+
+  <h2 id="scope-rule">A scope rule</h2>
+  <p>
+    The simplest unit. Glob the action_type, pick a permission. Fresh
+    accounts get a default scope with <code>*_read → auto_approve</code>
+    so read-only checks pass without explicit configuration:
+  </p>
+  <pre data-lang="JSON"><code>{scopeRule}</code></pre>
+  <p>
+    Permissions:
+  </p>
+  <ul>
+    <li><code>auto_approve</code> — return <code>authorized</code> immediately.</li>
+    <li><code>require_approval</code> — escalate to a human; the action holds until decided in the dashboard.</li>
+    <li><code>block</code> — return <code>denied</code> with the rule&apos;s name as the reason.</li>
+  </ul>
+
+  <h2 id="approval-policy">An approval policy</h2>
+  <p>
+    Layered on top of scope. Useful when the scope says
+    <code>auto_approve</code> for an action category but you want
+    higher-value calls to escalate:
+  </p>
+  <pre data-lang="JSON"><code>{approvalPolicy}</code></pre>
+  <p>
+    Enforcement actions interpret the match: <code>pause</code>
+    escalates to a human (writes an Escalation row);
+    <code>block</code> denies the call outright; <code>alert</code>
+    notifies but lets the action through (useful for shadow-mode
+    rollouts); <code>log</code> records without notifying.
   </p>
 
-  <h2 id="operators">Operators</h2>
-  <p>The full operator set:</p>
+  <h2 id="cost-limit">A cost-limit policy</h2>
+  <p>
+    Cost-limit policies tie a Budget row to an action_type. Budgets
+    are first-class — they have their own scope (account, workflow,
+    run), their own amount, their own reset cadence, and the
+    pipeline reserves cost on <code>check-action</code> + settles on
+    <code>record-outcome</code> so two concurrent calls can&apos;t
+    both win against the same cap.
+  </p>
+  <pre data-lang="JSON"><code>{costLimitPolicy}</code></pre>
 
+  <h2 id="other-types" >Other policy types</h2>
   <table>
     <thead>
-      <tr><th>Operator</th><th>Meaning</th><th>Example</th></tr>
+      <tr><th>Type</th><th>What it gates</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>eq</code></td><td>equal</td><td><code>currency: &#123; eq: USD &#125;</code></td></tr>
-      <tr><td><code>ne</code></td><td>not equal</td><td><code>tier: &#123; ne: free &#125;</code></td></tr>
-      <tr><td><code>gt</code> / <code>gte</code></td><td>greater than</td><td><code>amount: &#123; gt: 100 &#125;</code></td></tr>
-      <tr><td><code>lt</code> / <code>lte</code></td><td>less than</td><td><code>amount: &#123; lte: 50 &#125;</code></td></tr>
-      <tr><td><code>in</code></td><td>in a set</td><td><code>region: &#123; in: [us, ca] &#125;</code></td></tr>
-      <tr><td><code>matches</code></td><td>regex</td><td><code>email: &#123; matches: ".+@stryda.ai" &#125;</code></td></tr>
-      <tr><td><code>any</code></td><td>OR group</td><td><code>any: [&#123; ... &#125;, &#123; ... &#125;]</code></td></tr>
-      <tr><td><code>all</code></td><td>AND group</td><td><code>all: [&#123; ... &#125;, &#123; ... &#125;]</code></td></tr>
+      <tr><td><code>pii_handling</code></td><td>Args containing PII (cards, SSNs, bearer tokens) — redact or block.</td></tr>
+      <tr><td><code>content_filter</code></td><td>Args matching content rules — typically with <code>enforcement_action=block</code>.</td></tr>
+      <tr><td><code>rate_limit</code></td><td>Per-action throttling on top of the tenant-level 60 req/min default.</td></tr>
+      <tr><td><code>timeout</code></td><td>Hard ceilings on how long a tool call can hold an approval before auto-deciding.</td></tr>
     </tbody>
   </table>
 
-  <h2 id="principals">Principal-aware policies</h2>
+  <h2 id="evidence">Why a decision happened</h2>
   <p>
-    Every check carries a principal — the agent (or user) on whose
-    behalf the call is being made. You can scope policies to a
-    principal:
-  </p>
-  <pre data-lang="Policy"><code>{principalPolicy}</code></pre>
-
-  <h2 id="rates">Rate-limit policies</h2>
-  <p>
-    Constrain how often an action can fire over a window. Stryda counts
-    by principal, not by agent — so a misconfigured fleet can&apos;t
-    flood you by adding more workers.
-  </p>
-  <pre data-lang="Policy"><code>{ratePolicy}</code></pre>
-
-  <h2 id="budgets">Budget policies</h2>
-  <p>
-    Cap spend over a window. The check call passes
-    <code>cost_estimate_usd</code>; the record call confirms with
-    <code>cost_actual_usd</code>. Stryda holds the difference.
-  </p>
-  <pre data-lang="Policy"><code>{budgetPolicy}</code></pre>
-
-  <h2 id="versioning">Versioning</h2>
-  <p>
-    Every policy edit creates a new version. The receipt stores the
-    version that was active when the decision was made — so you can
-    re-trace any historical decision against the policy that actually
-    governed it.
-  </p>
-  <p>
-    You can roll forward (deploy a new version) or roll back (revert
-    to a prior version) from the dashboard. Both are atomic; agents
-    pick up the new version on their next check.
+    Every check-action response carries a <code>policy_evidence</code>
+    object: which rule fired, the rule id, the rule name, the
+    decision, the inputs the rule inspected. Both your audit log and
+    your dashboard can replay <em>why</em> a denial happened without
+    re-running the engine against the (possibly mutated) current
+    policy. The same evidence flows into the EdDSA receipt the
+    auditor verifies.
   </p>
 
-  <h2 id="fail-closed">Fail-closed by default</h2>
+  <h2 id="fail-closed">Defaults</h2>
   <p>
-    If Stryda is unreachable, the SDK fails closed: the action does
-    not run. We think this is the only safe default for a governance
-    layer. Override with <code>fail_open=True</code> per call if your
-    use case truly cannot tolerate it — the override itself is logged.
+    No matching scope rule and no matching policy means the call is
+    denied — Stryda is fail-closed at the policy layer. If the network
+    between your agent and Stryda fails, the SDK surfaces the error;
+    your agent code decides whether to halt the call or proceed (we
+    don&apos;t make that choice for you, because the safe default
+    depends on the action — pausing a refund is safer than pausing
+    a fraud detection check).
   </p>
 </DocsLayout>
