@@ -48,7 +48,14 @@ from typing import Optional
 
 import httpx
 
-from .client import Decision, StrydaClient, governed
+from .client import (
+    AsyncDecision,
+    AsyncStrydaClient,
+    Decision,
+    StrydaClient,
+    agoverned,
+    governed,
+)
 from .exceptions import DeniedError, PendingApprovalError, StrydaError
 
 __version__ = "0.2.0"
@@ -170,6 +177,7 @@ PendingApproval = PendingApprovalError
 
 __all__ = [
     "StrydaClient",
+    "AsyncStrydaClient",
     "StrydaError",
     "DeniedError",
     "PendingApprovalError",
@@ -177,9 +185,11 @@ __all__ = [
     "PolicyDenied",
     "PendingApproval",
     "Decision",
+    "AsyncDecision",
     "CheckAction",
     "RecordOutcome",
     "governed",
+    "agoverned",
     "fetch_jwks",
     "verify_attestation",
     "__version__",
