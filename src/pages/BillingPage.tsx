@@ -174,6 +174,29 @@ export default function BillingPage() {
     setTimeout(() => setToast(null), 4000);
   }, []);
 
+  // Stripe checkout returns to /billing?session_id=... on success or
+  // /billing?canceled=true on cancel. Surface a toast and strip the
+  // query string so a refresh doesn't re-fire it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session_id');
+    const canceled = params.get('canceled');
+    const addonSuccess = params.get('addon_success');
+    const addonCanceled = params.get('addon_canceled');
+    if (sessionId) {
+      showToast('success', 'Subscription confirmed. It may take a few seconds to reflect here.');
+    } else if (canceled) {
+      showToast('error', 'Checkout cancelled. Your plan was not changed.');
+    } else if (addonSuccess) {
+      showToast('success', `Add-on "${addonSuccess}" activated.`);
+    } else if (addonCanceled) {
+      showToast('error', 'Add-on activation cancelled.');
+    } else {
+      return;
+    }
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [showToast]);
+
   const addFetchError = useCallback((source: string, err: unknown) => {
     const message = err instanceof Error ? err.message : 'An unexpected error occurred';
     if (import.meta.env.DEV) console.error(`[BillingPage] ${source}:`, err);

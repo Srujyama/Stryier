@@ -235,8 +235,8 @@ async def create_checkout(
 
         # Build success/cancel URLs (validated against allowed origins)
         base_url = _validate_redirect_url(req.get("base_url", "https://stryda.ai"))
-        success_url = f"{base_url}/settings/billing?session_id={{CHECKOUT_SESSION_ID}}"
-        cancel_url = f"{base_url}/settings/billing?canceled=true"
+        success_url = f"{base_url}/billing?session_id={{CHECKOUT_SESSION_ID}}"
+        cancel_url = f"{base_url}/billing?canceled=true"
 
         metadata = {
             "product": "stryda",
@@ -448,8 +448,8 @@ async def create_addon_checkout(
         checkout_url = stripe_service.create_addon_checkout(
             customer_id=customer_id,
             addon_key=addon_key,
-            success_url=f"{base_url}/settings?tab=billing&addon_success={addon_key}",
-            cancel_url=f"{base_url}/settings?tab=billing&addon_canceled=true",
+            success_url=f"{base_url}/billing?addon_success={addon_key}",
+            cancel_url=f"{base_url}/billing?addon_canceled=true",
         )
         await audit_log(db, user.id, "addon_activate", "addon", addon_key, {"addon_key": addon_key}, request)
         await db.commit()
