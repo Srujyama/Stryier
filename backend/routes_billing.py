@@ -94,9 +94,17 @@ async def get_subscription_status(
     if user.stripe_customer_id and (not user.stripe_subscription_id or user.plan == "free"):
         try:
             stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
-            subs = stripe.Subscription.list(customer=user.stripe_customer_id, status="active", limit=1)
-            if subs.data:
-                active_sub = subs.data[0]
+            # Include trialing — Starter ships with a 14-day free trial, so
+            # the first subscription a user ever has is status=trialing, not
+            # active. Filtering on "active" silently dropped trial users
+            # whenever the webhook didn't fire.
+            subs = stripe.Subscription.list(customer=user.stripe_customer_id, status="all", limit=10)
+            # Pick the first non-cancelled / non-incomplete sub.
+            active_sub = next(
+                (s for s in subs.data if s.status in ("active", "trialing", "past_due")),
+                None,
+            )
+            if active_sub:
                 price_id = active_sub.items.data[0].price.id if active_sub.items.data else ""
                 plan = _plan_from_price_id(price_id)
 
