@@ -1,4 +1,4 @@
-"""F8: regression test that pins MISSION.md's "single ledger writer" rule.
+"""F8 invariant: only the canonical writer constructs AccountabilityLedger.
 
 MISSION.md (and CLAUDE.md):
 > All three layers share the same ledger. Every call goes through
@@ -6,25 +6,23 @@ MISSION.md (and CLAUDE.md):
 > ``AccountabilityLedger`` row on the per-user hash chain. Do not add
 > a governance surface that writes somewhere else.
 
-Today this rule is violated by:
-  * ``backend/routes_byok.py`` — writes a ledger row directly with a
-    home-grown integrity_hash that has NO previous_hash linkage.
-  * ``backend/routes_platform_connectors.py`` — writes a ledger row
+Originally (2026-04-26) this rule was violated by:
+  * ``backend/routes_byok.py`` — wrote a ledger row directly with a
+    home-grown integrity_hash that had NO previous_hash linkage.
+  * ``backend/routes_platform_connectors.py`` — wrote a ledger row
     directly without setting integrity_hash AT ALL.
 
-Both produce rows that will fail the chain-walker's previous_hash
-check in ``backend/ledger_verify.py``. Any user who's used either
-feature has a corrupted chain.
+Both produced rows that failed the chain-walker's previous_hash check
+in ``backend/ledger_verify.py``. Any user who used either feature had a
+corrupted chain.
 
-This test scans the codebase for every direct ``AccountabilityLedger(``
-constructor call and asserts only the canonical writer
-(``governance_engine.py``) is allowed. New violations trip the test
-before they ship.
+**Fix shipped 2026-04-26 (option A from
+``docs/loop-question-2026-04-26-ledger-writers.md``)**: both writers
+now route through ``governance_engine.append_observation``, the
+single non-pipeline-but-still-canonical chain writer.
 
-The actual fix for the existing violations requires a redesign
-(routing BYOK + platform-import through the pipeline), which is too
-big for one loop iteration — captured as F8.1 + F8.2 follow-up
-tasks for the operator.
+This test scans the codebase for direct ``AccountabilityLedger(``
+constructor calls and asserts only the canonical writer is allowed.
 """
 
 from __future__ import annotations
@@ -44,17 +42,15 @@ SRC_FILES = list(BACKEND.rglob("*.py"))
 # Every other file scanned by this test that calls
 # ``AccountabilityLedger(`` is a MISSION violation.
 ALLOWED_WRITERS = {
-    "governance_engine.py",  # the canonical pipeline writer
+    "governance_engine.py",  # canonical pipeline + append_observation writer
     "models.py",             # the class definition itself
 }
 
-# Known-broken files captured today. Each has a follow-up task to
-# route through the pipeline. While they exist, this set documents
-# the technical debt; the test asserts NO NEW writers appear.
-KNOWN_VIOLATIONS = {
-    "routes_byok.py",
-    "routes_platform_connectors.py",
-}
+# Known-broken files. Empty after the F8 fix landed 2026-04-26 — both
+# original violators (routes_byok.py + routes_platform_connectors.py)
+# now call governance_engine.append_observation. If a new bypass writer
+# appears, the main test fails immediately.
+KNOWN_VIOLATIONS: set[str] = set()
 
 
 def _files_constructing_ledger_directly() -> set[str]:
@@ -89,12 +85,10 @@ def _files_constructing_ledger_directly() -> set[str]:
 
 def test_only_canonical_writer_constructs_ledger_rows():
     """No file outside ALLOWED_WRITERS may construct AccountabilityLedger
-    rows directly. Every governance-decision write must go through
+    rows directly. Every governance-decision write goes through
     ``governance_engine.evaluate_action`` (called by ``mcp.pipeline.run``).
-
-    KNOWN_VIOLATIONS are grandfathered until the operator schedules the
-    fix — but no NEW violations may appear.
-    """
+    Every observation-only write goes through
+    ``governance_engine.append_observation``."""
     actual = _files_constructing_ledger_directly()
     expected = ALLOWED_WRITERS | KNOWN_VIOLATIONS
 
@@ -102,9 +96,9 @@ def test_only_canonical_writer_constructs_ledger_rows():
     assert not new_violations, (
         f"NEW ledger writer(s) detected outside the canonical pipeline: "
         f"{sorted(new_violations)}. MISSION.md prohibits this. "
-        f"Route through ``governance_engine.evaluate_action`` instead. "
-        f"If the writer is a one-shot legitimate exception, add it to "
-        f"ALLOWED_WRITERS in this test with a comment explaining why."
+        f"Route through ``governance_engine.evaluate_action`` (decisions) "
+        f"or ``governance_engine.append_observation`` (already-realized "
+        f"outcomes) instead."
     )
 
     # If a known violation is fixed (no longer in the set of writers),
@@ -119,40 +113,31 @@ def test_only_canonical_writer_constructs_ledger_rows():
         )
 
 
-def test_byok_ledger_writer_lacks_chain_linkage():
-    """Pin the specific bug in routes_byok.py so the operator's
-    eventual fix has a concrete acceptance criterion. Today the
-    file's hash_input does NOT include previous_hash; once it does
-    (or — preferred — once the writer is removed and BYOK calls go
-    through the pipeline), this xfail can be flipped."""
+def test_byok_writer_routes_through_append_observation():
+    """F8 fix landed: routes_byok.py no longer constructs
+    AccountabilityLedger directly. Pin the fix so any future regression
+    that re-introduces the bypass writer trips the suite."""
     src = (BACKEND / "routes_byok.py").read_text()
+    assert "append_observation" in src, (
+        "routes_byok.py must call governance_engine.append_observation "
+        "to record BYOK ledger rows on the canonical chain."
+    )
     bad_pattern = re.compile(
         r"hash_input\s*=\s*f?[\"'][^\"']*\{entry\.id\}[^\"']*\{entry\.user_id\}[^\"']*"
     )
-    chain_writer_block = src.split("def _record_ledger")[-1].split("def ")[0] if "_record_ledger" in src else src
-    if bad_pattern.search(src) and "previous_hash" not in chain_writer_block:
-        pytest.xfail(
-            "routes_byok.py:_record_ledger still computes integrity_hash "
-            "without previous_hash. F8 follow-up: route BYOK through the "
-            "pipeline so the canonical chain writer handles it."
-        )
-
-
-def test_platform_connectors_ledger_writer_lacks_integrity_hash():
-    """routes_platform_connectors.py:640 builds an AccountabilityLedger
-    row with NO integrity_hash set at all. The chain walker treats
-    NULL/empty integrity_hash as a chain break."""
-    src = (BACKEND / "routes_platform_connectors.py").read_text()
-    m = re.search(
-        r"AccountabilityLedger\(([\s\S]{0,1500}?)\bdb\.add\(",
-        src,
+    assert not bad_pattern.search(src), (
+        "Detected the F8 bug pattern (hash_input without previous_hash) "
+        "back in routes_byok.py. Use append_observation instead."
     )
-    if m:
-        block = m.group(1)
-        if "integrity_hash" not in block:
-            pytest.xfail(
-                "routes_platform_connectors.py constructs AccountabilityLedger "
-                "without setting integrity_hash. The row will break the user's "
-                "hash chain. F8 follow-up: route platform-run import through "
-                "the pipeline."
-            )
+
+
+def test_platform_connectors_writer_routes_through_append_observation():
+    """F8 fix landed: routes_platform_connectors.py no longer constructs
+    AccountabilityLedger directly. Pin the fix so a future regression
+    that re-introduces the unhashed direct write trips the suite."""
+    src = (BACKEND / "routes_platform_connectors.py").read_text()
+    assert "append_observation" in src, (
+        "routes_platform_connectors.py must call "
+        "governance_engine.append_observation when importing platform "
+        "runs onto the canonical chain."
+    )

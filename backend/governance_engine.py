@@ -1666,3 +1666,133 @@ async def _finalize(
         # without a second DB read.
         "policy_evidence": policy_evidence,
     }
+
+
+# ── F8 fix: observation-only chain writer ─────────────────────────────
+#
+# Some surfaces produce a ledger row WITHOUT a fresh policy/budget/adapter
+# decision — the action already happened (BYOK proxy, platform-run import).
+# They still belong on the per-user hash chain so /api/ledger/verify reports
+# an unbroken chain for those users.
+#
+# Before this helper existed, two routes (routes_byok.py,
+# routes_platform_connectors.py) constructed AccountabilityLedger rows
+# directly with bogus or missing integrity_hash, silently corrupting the
+# chain for any user who used those features. Captured as F8 by the
+# autonomous loop on 2026-04-26 — see
+# docs/loop-question-2026-04-26-ledger-writers.md (option A).
+#
+# This helper is the SINGLE legitimate non-pipeline ledger writer. Tests in
+# test_ledger_writer_invariant.py grandfather it alongside governance_engine
+# itself — any new direct constructor call elsewhere trips the suite.
+
+
+async def append_observation(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    agent_id: str,
+    agent_name: str,
+    action_type: str,
+    action_detail: dict,
+    source_platform: str,
+    authorization_reason: str = "Observation — outcome already realized",
+    cost_usd: float = 0.0,
+    tokens_used: int = 0,
+    model_used: str = "",
+    duration_ms: int = 0,
+    run_id: str = "",
+    ip_address: str = "",
+) -> str:
+    """Append an OBSERVATION row to the per-user accountability chain.
+
+    Use this when the action ALREADY HAPPENED outside the pipeline (BYOK
+    proxy completed, legacy run imported from a third-party platform) and
+    you only need the chain-of-custody record. Skips policy/budget/adapter
+    — those are decision-time concerns and the decision is already made.
+
+    The row lands on the SAME per-user hash chain as pipeline writes, with
+    the SAME locking, the SAME hash function, and a fixed
+    ``authorization_result='observed'`` so it's clearly distinguishable
+    from authorize/deny/escalate decisions in the ledger view.
+
+    Returns the new ledger_entry_id.
+
+    Caller is responsible for transaction shape — does NOT commit. Mirror
+    the pipeline pattern: open a transaction, call this, do any other
+    related writes, then commit.
+    """
+    from ledger_verify import (
+        CURRENT_PAYLOAD_VERSION,
+        compute_chain_hash,
+        next_previous_hash,
+    )
+    from sqlalchemy import text as _sa_text
+
+    entry_id = new_id()
+    created_at = datetime.now(timezone.utc)
+
+    # Same per-user serialization as evaluate_action — without it, two
+    # concurrent observations could compute the same previous_hash and
+    # write rows that fail the chain walker.
+    db_url = str(db.bind.engine.url) if db.bind is not None else ""
+    is_sqlite = "sqlite" in db_url
+    if is_sqlite:
+        try:
+            await db.execute(_sa_text("BEGIN IMMEDIATE"))
+        except Exception:
+            pass  # already in a transaction; outer holds the lock
+    else:
+        lock_key = int(hashlib.sha256(user_id.encode()).hexdigest()[:15], 16) % (2**31)
+        try:
+            await db.execute(_sa_text("SELECT pg_advisory_xact_lock(:k)"), {"k": lock_key})
+        except Exception:
+            pass
+
+    previous_hash = await next_previous_hash(db, user_id)
+
+    # Use the canonical "observed" result so the chain row is clearly an
+    # observation rather than a decision. policy_evidence is None — there
+    # was no policy evaluation, and the verifier handles that branch.
+    result = "observed"
+    entry_dict = {
+        "id": entry_id,
+        "user_id": user_id,
+        "agent_id": agent_id,
+        "run_id": run_id,
+        "action_type": action_type,
+        "action_detail": action_detail,
+        "authorization_result": result,
+        "created_at": created_at,
+        "previous_hash": previous_hash,
+        "policy_evidence": None,
+    }
+    integrity_hash = compute_chain_hash(entry_dict, payload_version=CURRENT_PAYLOAD_VERSION)
+
+    db.add(AccountabilityLedger(
+        id=entry_id,
+        user_id=user_id,
+        agent_id=agent_id,
+        agent_name=agent_name,
+        run_id=run_id,
+        action_type=action_type,
+        action_detail=action_detail,
+        authorization_result=result,
+        authorization_reason=authorization_reason,
+        scope_id=None,
+        policy_id=None,
+        cost_usd=cost_usd,
+        tokens_used=tokens_used,
+        model_used=model_used,
+        duration_ms=duration_ms,
+        input_hash="",
+        integrity_hash=integrity_hash,
+        previous_hash=previous_hash,
+        source_platform=source_platform,
+        ip_address=ip_address,
+        scope_snapshot=None,
+        policy_evidence=None,
+        payload_version=CURRENT_PAYLOAD_VERSION,
+        created_at=created_at,
+    ))
+    return entry_id
