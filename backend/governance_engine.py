@@ -546,18 +546,25 @@ async def evaluate_policies(
             policy.violation_count = (policy.violation_count or 0) + 1
             policy.last_triggered_at = datetime.now(timezone.utc)
 
+            # F26: PolicyViolation.system_id is String(36); the MCP-
+            # synthesized agent_id "mcp:<uuid>" is 40 chars. Truncate
+            # so we don't 500 the entire request when a policy denies
+            # an MCP-driven action. The full agent_id is still in the
+            # accountability ledger row; this column is for display.
+            truncated_system_id = (agent_id or "")[:36]
             violation = PolicyViolation(
                 id=new_id(),
                 user_id=user_id,
                 policy_id=policy.id,
                 policy_name=policy.name,
                 system_type=system_type,
-                system_id=agent_id,
+                system_id=truncated_system_id,
                 violation_details={
                     "action_type": action_type,
                     "action_detail": action_detail,
                     "cost_estimate": cost_estimate,
                     "reason": violation_reason,
+                    "full_agent_id": agent_id,  # full id preserved here
                 },
                 action_taken=policy.enforcement_action,
             )
