@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-8: $0 — pure HTTP shape stress)
+- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-9: $0 — pure HTTP shape stress)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
