@@ -52,6 +52,7 @@ def _faq_says_denied_is_free() -> bool:
         r"denied[^\n]*count toward",
         r"denied calls count",
         r"all decisions[^\n]*count",
+        r"every decision[^\n]*count",
     ]
     has_free = any(re.search(p, text, re.IGNORECASE) for p in free_phrases)
     has_counted = any(re.search(p, text, re.IGNORECASE) for p in counted_phrases)
@@ -98,15 +99,6 @@ def _backend_filters_denied_out() -> bool:
 # ── The invariant ────────────────────────────────────────────────────
 
 
-@pytest.mark.xfail(
-    reason=(
-        "F6.3 operator decision pending — see "
-        "docs/loop-question-2026-04-26-metering-mismatch.md. "
-        "Removing this xfail marker without resolving the drift will fail "
-        "the suite, which is correct: the FAQ and billing code must agree."
-    ),
-    strict=True,
-)
 def test_pricing_faq_and_overage_billing_agree_on_metering_rule():
     """Whatever metering rule the FAQ promises, the billing code must
     enforce. Drift between the two is exactly the seed-honesty
