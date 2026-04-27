@@ -176,9 +176,29 @@ curl https://mcp.stryda.ai/api/governance/ledger/verify \\
 
   <h2 id="open-source">Verifier source</h2>
   <p>
-    The reference verifier today is the in-process Python at
-    <code>backend/ledger_verify.py</code> in this repo. A standalone
-    CLI is on the near roadmap; for now, the seven lines of Python
-    above are the verifier.
+    Two verifier paths ship today:
+  </p>
+  <ul>
+    <li>
+      <code>tools/stryda-verify</code> — a standalone Python CLI that
+      takes a JSONL file of receipts (the shape returned by
+      <code>GET /api/governance/ledger</code>), walks the chain, and
+      verifies every JWT against the published JWKS. No Stryda
+      backend required. Run
+      <code>./tools/stryda-verify --help</code> from a clone of
+      <a href="https://github.com/Srujyama/Stryda">the repo</a>.
+    </li>
+    <li>
+      <code>backend/ledger_verify.py</code> — the in-process Python
+      module the server uses for the
+      <code>/api/governance/ledger/verify</code> endpoint. The CLI
+      mirrors its chain-hash canon, pinned by
+      <code>backend/tests/test_stryda_verify_cli.py</code>.
+    </li>
+  </ul>
+  <p>
+    For air-gapped audits, pass <code>--offline --jwks
+    path/to/jwks.json</code> so the CLI verifies entirely from local
+    files.
   </p>
 </DocsLayout>

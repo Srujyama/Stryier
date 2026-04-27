@@ -66,14 +66,22 @@ def test_no_fabricated_pypi_package_stryda_verifier():
 
 
 def test_no_fabricated_cli_binaries():
-    """Previous docs claimed `stryda-verify` and `stryda-export` CLIs.
-    Neither exists. Use the JWKS + a JWT library, or hit the
-    /api/governance/ledger/verify endpoint directly."""
+    """Previous docs claimed `stryda-export` and (then-fictional)
+    `stryda-verify` CLIs. ``tools/stryda-verify`` was shipped 2026-04-26
+    and is now allowed; ``stryda-export`` still doesn't exist and stays
+    on the deny-list."""
     text = _docs_text()
     bad = []
-    for cli in ("stryda-verify ", "stryda-export "):
-        if cli in text:
-            bad.append(cli.strip())
+    if "stryda-export " in text:
+        bad.append("stryda-export")
+    # If a doc claims `stryda-verify`, that CLI must actually exist on disk.
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    if "stryda-verify" in text:
+        cli_path = repo_root / "tools" / "stryda-verify"
+        assert cli_path.exists(), (
+            f"Docs reference `stryda-verify` but {cli_path} does not exist. "
+            "Either ship the CLI or remove the reference."
+        )
     assert not bad, (
         f"Docs reference CLI binaries that don't exist: {bad}. "
         "Use /api/governance/ledger/verify or a JWT library against "
