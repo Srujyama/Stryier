@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-7: $0 — pure HTTP shape stress)
+- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-8: $0 — pure HTTP shape stress)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
@@ -21,7 +21,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 |---|---|---|---|---|
 | L1 MCP | `POST /api/mcp` (JSON-RPC) | ✅ | 2 | Real Claude haiku → tools/call w/ stryda.check_action both allow + deny; outer+inner JWT each |
 | L3 SDK | `POST /api/v1/check-action` | ⏳ | 1 | reachable, validates body shape; needs MCP_TOKEN for end-to-end |
-| L3 SDK | `POST /api/v1/record-outcome` | — | — | needs MCP_TOKEN |
+| L3 SDK | `POST /api/v1/record-outcome` | ⏳ | 8 | F13 blocks; even L1 record_outcome unreachable per docs (F22) |
 | L2 webhook | `POST /api/governance/webhook/ingest` | ⏳ | 3 | Production rejects without HMAC; needs STRYDA_WEBHOOK_SECRET (operator-blocked) |
 
 ### Policy outcomes
@@ -48,7 +48,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | Policy | GovernancePolicy evaluation | — | — | needs a real policy seeded on the user |
 | Policy | policy_evidence shape | ✅ | 2 | schema_version:1, matched_by, rule_id, inspected_inputs all present |
 | Budget | cost_estimate vs cap | ✅ | 5 | Schema cap (max=1_000_000) cleanly rejects over-cap. No GovernancePolicy budget seeded so engine path not exercised. |
-| Budget | reservation/release | ⏳ | 5 | Couldn't reach — F19/F20 blocked record_outcome path before the reservation could be tested |
+| Budget | reservation/release | ❌ | 8 | F23: cost_estimate_usd accumulates as actual spend with no release path. Harness account stuck at $10,012 / $100 cap. |
 | Audit | chain link | ✅ | 2,3,6 | iter2: 4 rows linked back to genesis; iter3: chain verifies at depth 5; iter6: depth 166 after parallel-race writes — chain integrity holds even when app-level dedup fails (F21) |
 | Audit | attestation_records row | ✅ | 2 | 6 JWTs (3 inner + 3 outer) all signed and surfaced on the response |
 
