@@ -38,9 +38,64 @@ from audit_helpers import audit_log
 from auth import get_current_user_or_api_key as get_current_user
 from database import get_db
 from models import AISystemRegistry, MCPClientToken, PlatformConnection, User, new_id
+from sqlalchemy import func
 
 import mcp_auth
 import tool_grants
+
+
+# ── Plan-tier connection limits ───────────────────────────────────────
+# Mirrors marketing/src/content/pricing.ts (the pricing table the buyer
+# sees and signs up against). Marketing is the contract: backend matches.
+# -1 = unlimited.
+#
+# Free / unset plans get the Starter cap so a brand-new account can
+# register exactly one MCP client to try the product before they've
+# picked a plan.
+PLAN_AGENT_CONNECTION_LIMITS: dict[str, int] = {
+    "free":       1,
+    "starter":    1,
+    "governance": 5,
+    "compliance": -1,
+}
+
+
+async def _enforce_connection_limit(user: User, db: AsyncSession) -> None:
+    """Refuse client registration if the user is at their plan's cap.
+
+    Counts only ACTIVE connections (status=='connected'). Disconnected
+    rows don't count against the cap so a user who churns and re-adds
+    isn't permanently blocked.
+
+    Per `marketing/src/content/pricing.ts`:
+        Starter = 1, Governance = 5, Compliance = unlimited.
+    """
+    plan = (user.plan or "free").lower()
+    limit = PLAN_AGENT_CONNECTION_LIMITS.get(plan, PLAN_AGENT_CONNECTION_LIMITS["starter"])
+    if limit == -1:
+        return  # unlimited
+
+    count_q = select(func.count(PlatformConnection.id)).where(
+        PlatformConnection.user_id == user.id,
+        PlatformConnection.status == "connected",
+    )
+    current = int((await db.execute(count_q)).scalar() or 0)
+    if current >= limit:
+        raise HTTPException(
+            status_code=402,  # Payment Required — upsell signal, not a bug
+            detail={
+                "error": "agent_connection_limit_reached",
+                "plan": plan,
+                "limit": limit,
+                "current": current,
+                "upgrade_url": "/pricing",
+                "message": (
+                    f"Your {plan.title()} plan allows {limit} connected agent"
+                    f"{'s' if limit != 1 else ''}. Upgrade to Governance for 5, "
+                    f"or Compliance for unlimited."
+                ),
+            },
+        )
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +175,10 @@ async def register_client(
     the prefix."""
     if body.kind not in ALLOWED_KINDS:
         raise HTTPException(status_code=400, detail=f"kind must be one of {sorted(ALLOWED_KINDS)}")
+
+    # Per marketing/src/content/pricing.ts: 1 / 5 / Unlimited per tier.
+    # Refuse before the row is created — no half-shipped registrations.
+    await _enforce_connection_limit(user, db)
 
     conn = PlatformConnection(
         id=new_id(),
