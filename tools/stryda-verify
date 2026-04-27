@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""stryda-verify — offline verifier for Stryda receipts.
+
+Takes a JSONL file of ledger rows (one receipt per line, in the shape
+returned by ``GET /api/governance/ledger``). For each row, walks the
+hash chain (``previous_hash`` linkage + ``integrity_hash`` recomputation)
+and verifies the EdDSA JWT attestation against the published JWKS.
+
+Exit code:
+  0   — every row verified, chain intact
+  1   — any row failed (signature, chain, or schema)
+  2   — bad inputs (missing file, malformed JSON, can't reach JWKS)
+
+Usage:
+  stryda-verify receipts.jsonl
+  stryda-verify --jwks-url https://mcp.stryda.ai/api/.well-known/jwks.json receipts.jsonl
+  stryda-verify --offline --jwks jwks.json receipts.jsonl
+
+Designed to be the "one-shot binary" buyers can run on an auditor's
+machine without installing the full Stryda backend. Backed by the
+same chain-hash math + JWT verifier shipped at
+backend/ledger_verify.py + backend/mcp/attestations.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import urllib.request
+
+try:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.exceptions import InvalidSignature
+except ImportError:  # pragma: no cover
+    sys.stderr.write(
+        "stryda-verify requires the 'cryptography' package.\n"
+        "Install with: pip install cryptography\n"
+    )
+    sys.exit(2)
+
+
+DEFAULT_JWKS_URL = "https://mcp.stryda.ai/api/.well-known/jwks.json"
+
+
+def _b64url_decode(s: str) -> bytes:
+    import base64
+    pad = "=" * (-len(s) % 4)
+    return base64.urlsafe_b64decode(s + pad)
+
+
+def _load_jwks_keys(jwks: dict) -> dict:
+    out = {}
+    for k in jwks.get("keys", []):
+        if k.get("kty") != "OKP" or k.get("crv") != "Ed25519":
+            continue
+        kid = k.get("kid")
+        x = k.get("x")
+        if not kid or not x:
+            continue
+        try:
+            out[kid] = Ed25519PublicKey.from_public_bytes(_b64url_decode(x))
+        except Exception as e:
+            print(f"warning: skipping unparseable key {kid}: {e}", file=sys.stderr)
+    return out
+
+
+def fetch_jwks(url: str) -> dict:
+    # Cloudflare in front of mcp.stryda.ai blocks the default Python-urllib
+    # User-Agent. Set a real UA so the verifier works against the live JWKS
+    # without needing extra configuration.
+    req = urllib.request.Request(url, headers={"User-Agent": "stryda-verify/0.1"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            jwks = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        print(f"error: could not fetch JWKS from {url}: {e}", file=sys.stderr)
+        sys.exit(2)
+    return _load_jwks_keys(jwks)
+
+
+def load_jwks_file(path: str) -> dict:
+    try:
+        with open(path) as f:
+            jwks = json.load(f)
+    except Exception as e:
+        print(f"error: could not read JWKS file {path}: {e}", file=sys.stderr)
+        sys.exit(2)
+    return _load_jwks_keys(jwks)
+
+
+def verify_jwt(token: str, keys: dict):
+    parts = token.split(".")
+    if len(parts) != 3:
+        return False, "JWT does not have three parts"
+    try:
+        header = json.loads(_b64url_decode(parts[0]))
+    except Exception:
+        return False, "JWT header is not valid JSON"
+    if header.get("alg") != "EdDSA":
+        return False, f"JWT alg is {header.get('alg')!r}, expected EdDSA"
+    kid = header.get("kid")
+    if not kid or kid not in keys:
+        return False, f"JWT kid {kid!r} not in JWKS (rotated out without overlap?)"
+    signing_input = f"{parts[0]}.{parts[1]}".encode("ascii")
+    try:
+        signature = _b64url_decode(parts[2])
+    except Exception:
+        return False, "JWT signature is not valid base64"
+    try:
+        keys[kid].verify(signature, signing_input)
+    except InvalidSignature:
+        return False, "JWT signature does not verify against published key"
+    except Exception as e:
+        return False, f"JWT verify failed: {e}"
+    return True, ""
+
+
+GENESIS_PREV_HASH = "0" * 64
+
+
+def _iso(value):
+    """Mirror backend/ledger_verify.py::_iso EXACTLY.
+
+    The backend strips tz only when given a datetime object. Strings
+    (and all other types) pass through ``str(value)`` unchanged. That
+    matters: rows coming over the JSON wire are always strings, so the
+    canon includes whatever ISO suffix the backend emitted at write
+    time — typically ``"+00:00"`` from asyncpg.
+    """
+    if value is None:
+        return ""
+    try:
+        from datetime import datetime, timezone as _tz
+        if isinstance(value, datetime):
+            dt = value
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(_tz.utc).replace(tzinfo=None)
+            return dt.isoformat()
+    except Exception:
+        pass
+    return str(value)
+
+
+def _canonical_v1(row: dict) -> dict:
+    """Mirror backend/ledger_verify.py::_canonical_v1.
+    Locked — never edit. Only verify."""
+    return {
+        "id": row.get("id") or "",
+        "user_id": row.get("user_id") or "",
+        "agent_id": row.get("agent_id") or "",
+        "run_id": row.get("run_id") or "",
+        "action_type": row.get("action_type") or "",
+        "action_detail": row.get("action_detail") or {},
+        "authorization_result": row.get("authorization_result") or "",
+        "created_at": _iso(row.get("created_at")),
+        "previous_hash": row.get("previous_hash") or GENESIS_PREV_HASH,
+    }
+
+
+def _canonical_v2(row: dict) -> dict:
+    payload = _canonical_v1(row)
+    payload["policy_evidence"] = row.get("policy_evidence")
+    return payload
+
+
+def compute_chain_hash(row: dict) -> str:
+    """Mirror backend/ledger_verify.py::compute_chain_hash.
+
+    Note: NO ``separators=(",", ":")`` arg on json.dumps — backend uses
+    Python's default ``(", ", ": ")``. Adding compact separators here
+    would break parity by widening the canon's whitespace.
+    """
+    payload_version = int(row.get("payload_version") or 1)
+    if payload_version >= 2:
+        payload = _canonical_v2(row)
+    else:
+        payload = _canonical_v1(row)
+    raw = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def verify_receipts(rows, keys):
+    if not rows:
+        print("error: receipts file is empty", file=sys.stderr)
+        return 1
+    rows = sorted(rows, key=lambda r: (str(r.get("created_at") or ""), str(r.get("id") or "")))
+
+    failures = []
+    expected_prev = "0" * 64
+    for i, row in enumerate(rows):
+        rid = row.get("id", f"<row {i}>")
+        actual_prev = row.get("previous_hash") or "0" * 64
+        if actual_prev != expected_prev:
+            failures.append((
+                rid,
+                f"previous_hash mismatch — chain expected {expected_prev[:12]}…, "
+                f"row claims {actual_prev[:12]}… (row missing or reordered?)",
+            ))
+        recomputed = compute_chain_hash(row)
+        actual_hash = row.get("integrity_hash") or ""
+        if recomputed != actual_hash:
+            failures.append((
+                rid,
+                f"integrity_hash mismatch — recomputed {recomputed[:12]}…, "
+                f"row stored {actual_hash[:12]}… (row was edited after signing?)",
+            ))
+        att = row.get("attestation") or {}
+        jwt_token = att.get("jwt") if isinstance(att, dict) else None
+        if jwt_token:
+            ok, reason = verify_jwt(jwt_token, keys)
+            if not ok:
+                failures.append((rid, f"JWT attestation invalid — {reason}"))
+        expected_prev = actual_hash or recomputed
+
+    if failures:
+        print(f"❌ {len(failures)} of {len(rows)} receipts failed verification:", file=sys.stderr)
+        for rid, reason in failures:
+            print(f"  · {rid}: {reason}", file=sys.stderr)
+        return 1
+
+    print(f"✓ {len(rows)} receipts verified")
+    print(f"✓ Chain intact (no gaps, no rewrites)")
+    print(f"✓ All EdDSA signatures valid against {len(keys)} published key(s)")
+    if rows:
+        print(f"✓ First entry:  {rows[0].get('created_at', '?')}")
+        print(f"✓ Last entry:   {rows[-1].get('created_at', '?')}")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="stryda-verify",
+        description="Offline verifier for Stryda receipts (JSONL).",
+    )
+    parser.add_argument(
+        "receipts",
+        help="Path to a JSONL file with one ledger row per line. "
+             "Get one from GET /api/governance/ledger.",
+    )
+    parser.add_argument(
+        "--jwks-url",
+        default=DEFAULT_JWKS_URL,
+        help=f"JWKS URL to fetch over HTTPS. Default: {DEFAULT_JWKS_URL}",
+    )
+    parser.add_argument(
+        "--jwks",
+        help="Path to a local JWKS JSON file. Use with --offline.",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Don't fetch JWKS over HTTPS — require --jwks=<file>. For air-gapped audits.",
+    )
+    args = parser.parse_args(argv)
+
+    if args.offline:
+        if not args.jwks:
+            print("error: --offline requires --jwks=<file>", file=sys.stderr)
+            return 2
+        keys = load_jwks_file(args.jwks)
+    elif args.jwks:
+        keys = load_jwks_file(args.jwks)
+    else:
+        keys = fetch_jwks(args.jwks_url)
+
+    if not keys:
+        print("error: JWKS contained no usable Ed25519 keys", file=sys.stderr)
+        return 2
+
+    try:
+        rows = []
+        with open(args.receipts) as f:
+            for lineno, line in enumerate(f, start=1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError as e:
+                    print(f"error: {args.receipts}:{lineno} not valid JSON: {e}", file=sys.stderr)
+                    return 2
+                if isinstance(obj, dict) and "entries" in obj and isinstance(obj["entries"], list):
+                    rows.extend(obj["entries"])
+                else:
+                    rows.append(obj)
+    except FileNotFoundError:
+        print(f"error: receipts file not found: {args.receipts}", file=sys.stderr)
+        return 2
+
+    return verify_receipts(rows, keys)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
