@@ -60,9 +60,9 @@ def verify(receipt_jwt: str) -> dict:
 # Pass it any JWT from a check-action / record-outcome response.
 print(verify(receipt_jwt))`;
 
-const verifyServer = `# Server-side chain walker (Stryda's own /api/governance/ledger/verify
+const verifyServer = `# Server-side chain walker (Stryda's own /api/ledger/verify
 # returns the same result for the calling account):
-curl https://mcp.stryda.ai/api/governance/ledger/verify \\
+curl https://mcp.stryda.ai/api/ledger/verify \\
   -H "Authorization: Bearer stryda_…"
 
 # Returns:
@@ -191,7 +191,7 @@ curl https://mcp.stryda.ai/api/governance/ledger/verify \\
     <li>
       <code>backend/ledger_verify.py</code> — the in-process Python
       module the server uses for the
-      <code>/api/governance/ledger/verify</code> endpoint. The CLI
+      <code>/api/ledger/verify</code> endpoint. The CLI
       mirrors its chain-hash canon, pinned by
       <code>backend/tests/test_stryda_verify_cli.py</code>.
     </li>

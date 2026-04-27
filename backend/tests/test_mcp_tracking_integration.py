@@ -167,11 +167,14 @@ async def test_budget_gate_blocks_mcp_when_account_exceeded(db_session, stub_use
         enforcement_action="hard_stop",
         reset_cadence="monthly",
     ))
+    # F23: only governance_record rows count toward budget spend now
+    # (planning estimates from check_action are not debits). Write the
+    # ledger row as if a record_outcome landed it.
     db_session.add(AccountabilityLedger(
         id=new_id(),
         user_id=stub_user.id,
         agent_id="whoever",
-        action_type="api_call",
+        action_type="governance_record",
         action_detail={},
         authorization_result="authorized",
         cost_usd=1.00,
