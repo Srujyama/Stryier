@@ -1,0 +1,95 @@
+# Stryda overnight stress harness — coverage ledger
+
+Tracks which permutations have been exercised across the night so each
+iteration can pick a fresh slice instead of repeating itself.
+
+**Spend tracker (Anthropic API)**
+- Session cap: $20.00
+- Spent so far: **$0.00** (no model calls fired yet — iter 1 was token-blocked, exercised only public surface)
+
+**Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
+
+---
+
+## Permutation matrix
+
+Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator · — not yet attempted
+
+### Transports
+
+| Transport | Endpoint | Status | Iter | Notes |
+|---|---|---|---|---|
+| L1 MCP | `POST /api/mcp` (JSON-RPC) | — | — | needs MCP_TOKEN.txt |
+| L3 SDK | `POST /api/v1/check-action` | ⏳ | 1 | reachable, validates body shape; needs MCP_TOKEN for end-to-end |
+| L3 SDK | `POST /api/v1/record-outcome` | — | — | needs MCP_TOKEN |
+| L2 webhook | `POST /api/governance/webhook/ingest` | — | — | needs HMAC secret access for signed-call test |
+
+### Policy outcomes
+
+| Outcome | Status | Iter | Notes |
+|---|---|---|---|
+| authorized | — | — | needs token |
+| denied | — | — | needs token |
+| escalated | — | — | needs token |
+| rate_limited | — | — | needs token (also needs sustained burst) |
+| validation_error | ✅ | 1 | 270KB body → 413; depth>16 → 400; pattern violation gets 401 first (auth-before-shape) |
+
+### Pipeline gates
+
+| Gate | Specific check | Status | Iter | Notes |
+|---|---|---|---|---|
+| Auth | bad token → 401 no echo | ✅ | 1 | confirmed for `/api/governance/ledger`; "Missing x-api-key" for `/api/v1/*` |
+| Auth | rotated kid overlap | — | — | both kids present in JWKS; needs end-to-end JWT verify with old kid |
+| Validation | additionalProperties reject | — | — | needs token (would 401 first) |
+| Validation | body >256KB | ✅ | 1 | 413 `payload_too_large` with structured error |
+| Validation | nesting >16 | ✅ | 1 | 400 `json_depth_exceeded` with structured error |
+| Validation | action_type pattern | ✅ | 1 | 401 first (auth before shape on SDK route — see Iter 1 doc) |
+| Policy | scope rule match | — | — | needs token |
+| Policy | GovernancePolicy evaluation | — | — | needs token + a real policy on the user |
+| Policy | policy_evidence shape | — | — | needs token |
+| Budget | cost_estimate vs cap | — | — | needs token + a budget |
+| Budget | reservation/release | — | — | needs token |
+| Audit | chain link | — | — | needs token to write rows |
+| Audit | attestation_records row | — | — | needs token |
+
+### Verifiability
+
+| Check | Status | Iter | Notes |
+|---|---|---|---|
+| JWKS endpoint reachable | ✅ | 1 | `/api/.well-known/jwks.json` 200, both kids present (`cd0f399b2b5b63a6`, `9a9bf9492a6e5ffd`) |
+| JWKS rotation overlap (both kids) | ✅ | 1 | Both kids in the published set |
+| Offline JWT verify with known key | ✅ | 1 | `tools/stryda-verify --offline` passed on a synthetic 1-row JSONL |
+| Live JWKS rejects unknown kid | ✅ | 1 | CLI correctly returns "JWT kid 'X' not in JWKS" |
+| Chain walk via `/api/governance/ledger/verify` | — | — | needs token |
+| `tools/stryda-verify` against real exported JSONL | — | — | needs token to fetch the export |
+
+### SDK clients (from PyPI)
+
+| Client | Status | Iter | Notes |
+|---|---|---|---|
+| `stryda-sdk` (Python sync) | — | — | needs token |
+| `stryda-sdk` (Python async via `AsyncStrydaClient` + `agoverned`) | — | — | needs token |
+| `stryda-sdk` (TypeScript) | — | — | not on npm yet — F12.2 follow-up |
+| `stryda-langchain` (`StrydaToolWrapper`, `StrydaCallback`) | — | — | needs token |
+| `stryda-langgraph` (`stryda_policy_node`) | — | — | needs token |
+
+### Agent shapes
+
+| Shape | Status | Iter | Notes |
+|---|---|---|---|
+| Raw Anthropic SDK with tool-use loop | — | — | needs token |
+| LangChain ReAct via `StrydaToolWrapper` | — | — | needs token |
+| LangGraph state-machine via `stryda_policy_node` | — | — | needs token |
+
+### Honesty cross-checks (per docs)
+
+| Claim | Status | Iter | Notes |
+|---|---|---|---|
+| api-reference: `POST /api/v1/check-action` host `mcp.stryda.ai` | ✅ | 1 | Verified — 401 on no auth, real path |
+| api-reference: 60 req/min rate cap | — | — | needs token to drive |
+| api-reference: 256 KB body cap | ✅ | 1 | Verified — 413 at 270 KB |
+| api-reference: depth-16 cap | ✅ | 1 | Verified — 400 at depth 20 |
+| sdks: PyPI publication | ✅ | 1 | All 3 packages present at https://pypi.org/project/{stryda-sdk,stryda-langchain,stryda-langgraph}/ |
+| sdks: TS client on npm | ⏳ | 1 | NOT YET — npm publish queued behind 2FA bypass token |
+| verify: JWKS reachable, both kids on rotation | ✅ | 1 | See above |
+| verify: `tools/stryda-verify` works | ✅ | 1 | Both --offline pass + live-JWKS unknown-kid reject confirmed |
