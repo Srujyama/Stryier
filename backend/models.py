@@ -1425,7 +1425,10 @@ class PolicyViolation(Base):
     policy_id: Mapped[str] = mapped_column(String(36), ForeignKey("governance_policies.id"), nullable=False)
     policy_name: Mapped[str] = mapped_column(String(255), nullable=False)
     system_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    system_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # F26: widened from VARCHAR(36) to VARCHAR(64) so MCP-synthesized
+    # agent_ids ("mcp:<uuid>" = 40 chars) fit. Migration 0009 widens
+    # the column on Postgres; SQLite ignores VARCHAR length.
+    system_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     system_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     violation_details: Mapped[dict] = mapped_column(JSON, default=dict)
     action_taken: Mapped[str | None] = mapped_column(String(20), nullable=True)
