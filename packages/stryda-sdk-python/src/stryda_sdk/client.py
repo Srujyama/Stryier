@@ -32,9 +32,9 @@ the ledger row always lands.
 from __future__ import annotations
 
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterator, Optional
+from typing import Any, AsyncIterator, Iterator, Optional
 from urllib.parse import urljoin
 
 import httpx
@@ -327,4 +327,289 @@ def governed(
                 pass
 
 
-__all__ = ["StrydaClient", "Decision", "governed"]
+__all__ = [
+    "StrydaClient",
+    "AsyncStrydaClient",
+    "Decision",
+    "AsyncDecision",
+    "governed",
+    "agoverned",
+]
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  Async variant — same surface, httpx.AsyncClient under the hood.
+#
+#  Sync and async paths intentionally don't share much code: the operation
+#  shapes (body building, response parsing) are tiny, and an "AsyncIO base
+#  with sync wrappers" pattern adds more line count than it saves.
+#  Keep both surfaces in this one file so future drift is one diff away.
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+@dataclass
+class AsyncDecision:
+    """Async counterpart to :class:`Decision`."""
+
+    decision: str
+    reason: str
+    check_id: str
+    escalation_id: Optional[str]
+    _client: "AsyncStrydaClient"
+    _tool: str
+    _action_type: str
+    _agent_id: str
+    _recorded: bool = False
+
+    @property
+    def allowed(self) -> bool:
+        return self.decision == "authorized"
+
+    async def record_outcome(
+        self,
+        *,
+        status: str,
+        cost_usd: float = 0.0,
+        provider_ref: str = "",
+        latency_ms: int = 0,
+        error_message: str = "",
+    ) -> dict:
+        """Settle the prior check_action with a terminal outcome."""
+        # Map governed-style status → record-outcome's outcome contract.
+        status_to_outcome = {
+            "succeeded": "success",
+            "failed": "error",
+            "skipped": "cancelled",
+        }
+        outcome = status_to_outcome.get(status, status)
+        body = await self._client._post(
+            "/api/v1/record-outcome",
+            {
+                "tool": self._tool,
+                "action_type": self._action_type,
+                "check_id": self.check_id,
+                "outcome": outcome,
+                "provider_ref": provider_ref,
+                "cost_usd": cost_usd,
+                "latency_ms": latency_ms,
+                "error": error_message,
+                "agent_id": self._agent_id,
+            },
+        )
+        self._recorded = True
+        return body
+
+
+class AsyncStrydaClient:
+    """Async HTTP client for Stryda's SDK enforcement surface.
+
+    Surface-compatible with :class:`StrydaClient` — every method has the
+    same signature, just awaitable. Use this in async stacks (FastAPI,
+    LangGraph, anyio) so a check_action call doesn't block the event loop
+    while waiting for a Stryda decision.
+
+    Usage::
+
+        async with AsyncStrydaClient(api_key="...") as stryda:
+            decision = await stryda.check_action(tool="email.send", ...)
+            ...
+
+    Or with the context manager::
+
+        async with AsyncStrydaClient(api_key="...") as stryda:
+            async with agoverned(stryda, tool="payments.refund", ...) as d:
+                if d.allowed:
+                    charge = await stripe_async.Refund.create(...)
+                    await d.record_outcome(status="succeeded", cost_usd=100)
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        base_url: str = "https://mcp.stryda.ai",
+        timeout: float = 10.0,
+        client: Optional[httpx.AsyncClient] = None,
+    ):
+        if not api_key:
+            raise StrydaError("AsyncStrydaClient: api_key is required")
+        self._api_key = api_key
+        self._base_url = base_url.rstrip("/") + "/"
+        self._timeout = timeout
+        self._owns_client = client is None
+        self._client = client or httpx.AsyncClient(
+            timeout=timeout, headers={"x-api-key": api_key}
+        )
+        if not self._owns_client:
+            self._client.headers.setdefault("x-api-key", api_key)
+
+    async def aclose(self) -> None:
+        if self._owns_client:
+            await self._client.aclose()
+
+    async def __aenter__(self) -> "AsyncStrydaClient":
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        await self.aclose()
+
+    async def check_action(
+        self,
+        *,
+        tool: str,
+        action_type: str = "tool_call",
+        args: Optional[dict] = None,
+        cost_estimate: float = 0.0,
+        model: str = "",
+        tokens: int = 0,
+        agent_id: str = "default",
+        idempotency_key: Optional[str] = None,
+    ) -> dict:
+        """Pre-flight policy check. Does NOT execute the tool."""
+        return await self._post(
+            "/api/v1/check-action",
+            {
+                "tool": tool,
+                "action_type": action_type,
+                "args": args or {},
+                "cost_estimate": cost_estimate,
+                "model": model,
+                "tokens": tokens,
+                "agent_id": agent_id,
+                "idempotency_key": idempotency_key,
+            },
+        )
+
+    async def record_outcome(
+        self,
+        *,
+        tool: str,
+        action_type: str = "tool_call",
+        check_id: str = "",
+        outcome: str,
+        provider_ref: str = "",
+        cost_usd: float = 0.0,
+        latency_ms: int = 0,
+        error: str = "",
+        agent_id: str = "default",
+    ) -> dict:
+        """Record a terminal outcome. Returns the signed attestation envelope."""
+        if outcome not in ("success", "error", "cancelled"):
+            raise StrydaError(f"record_outcome: invalid outcome {outcome!r}")
+        return await self._post(
+            "/api/v1/record-outcome",
+            {
+                "tool": tool,
+                "action_type": action_type,
+                "check_id": check_id,
+                "outcome": outcome,
+                "provider_ref": provider_ref,
+                "cost_usd": cost_usd,
+                "latency_ms": latency_ms,
+                "error": error,
+                "agent_id": agent_id,
+            },
+        )
+
+    async def _post(self, path: str, payload: dict) -> dict:
+        try:
+            res = await self._client.post(
+                urljoin(self._base_url, path.lstrip("/")), json=payload
+            )
+        except httpx.HTTPError as e:
+            raise StrydaError(f"Stryda request failed: {e}") from e
+        if res.status_code >= 400:
+            try:
+                body = res.json()
+                detail = body.get("detail", res.text[:200])
+            except Exception:
+                body = None
+                detail = res.text[:200]
+            raise StrydaError(
+                f"Stryda {res.status_code} on {path}: {detail}", detail=body
+            )
+        try:
+            return res.json()
+        except Exception as e:
+            raise StrydaError(f"Stryda {path}: response was not JSON") from e
+
+
+@asynccontextmanager
+async def agoverned(
+    client: AsyncStrydaClient,
+    *,
+    tool: str,
+    action_type: str = "tool_call",
+    args: Optional[dict] = None,
+    cost_estimate: float = 0.0,
+    agent_id: str = "default",
+    idempotency_key: Optional[str] = None,
+) -> AsyncIterator[AsyncDecision]:
+    """Async ``check_action`` → caller executes → ``record_outcome`` handshake.
+
+    Mirror of :func:`governed` for async stacks. On entry the function
+    awaits ``check_action``. If the decision is not ``authorized`` the
+    context manager raises (:class:`DeniedError` or
+    :class:`PendingApprovalError`). On exit, exceptions emit a ``failed``
+    outcome and a clean exit without an explicit ``record_outcome`` emits
+    a ``skipped`` outcome — same semantics as the sync version.
+    """
+    check_body = await client.check_action(
+        tool=tool,
+        action_type=action_type,
+        args=args,
+        cost_estimate=cost_estimate,
+        agent_id=agent_id,
+        idempotency_key=idempotency_key,
+    )
+    decision_str = check_body.get("decision") or "denied"
+    check_id = check_body.get("check_id") or ""
+    reason = check_body.get("reason") or ""
+    escalation_id = check_body.get("escalation_id")
+    approval_poll_url = check_body.get("approval_poll_url")
+
+    if decision_str == "denied":
+        raise DeniedError(reason, check_id=check_id)
+    if decision_str == "escalated":
+        raise PendingApprovalError(
+            reason,
+            escalation_id=escalation_id,
+            check_id=check_id,
+            approval_poll_url=approval_poll_url,
+        )
+
+    decision = AsyncDecision(
+        decision=decision_str,
+        reason=reason,
+        check_id=check_id,
+        escalation_id=escalation_id,
+        _client=client,
+        _tool=tool,
+        _action_type=action_type,
+        _agent_id=agent_id,
+    )
+    started = time.monotonic()
+    error: Optional[BaseException] = None
+    try:
+        yield decision
+    except BaseException as e:  # noqa: BLE001 — re-raised after record_outcome
+        error = e
+        if not decision._recorded:
+            try:
+                await decision.record_outcome(
+                    status="failed",
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                    error_message=str(e)[:2000],
+                )
+            except StrydaError:
+                pass
+        raise
+    finally:
+        if error is None and not decision._recorded:
+            try:
+                await decision.record_outcome(
+                    status="skipped",
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                )
+            except StrydaError:
+                pass

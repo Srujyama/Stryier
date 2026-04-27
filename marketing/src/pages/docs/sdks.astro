@@ -150,10 +150,20 @@ graph.add_conditional_edges(
   <pre data-lang="Python"><code>{pyExample}</code></pre>
 
   <p>
-    The client is sync. <code>requests</code>-style: every method is a
-    blocking HTTP call. Async is on the roadmap; if you need it now,
-    wrap each call in <code>asyncio.to_thread(...)</code>.
+    Both sync and async clients ship in the same package.
+    <code>StrydaClient</code> is the blocking version (requests-style);
+    <code>AsyncStrydaClient</code> uses <code>httpx.AsyncClient</code>
+    so calls don&apos;t block the event loop. Surface is identical —
+    every sync method has an awaitable async counterpart with the same
+    arguments.
   </p>
+  <pre data-lang="Python"><code>{`from stryda_sdk import AsyncStrydaClient, agoverned
+
+async with AsyncStrydaClient(api_key="stryda_…", base_url="https://mcp.stryda.ai") as stryda:
+    async with agoverned(stryda, tool="payments.refund", args={"amount": 18}) as d:
+        if d.allowed:
+            charge = await stripe_async.Refund.create(...)
+            await d.record_outcome(status="succeeded", cost_usd=18, provider_ref=charge.id)`}</code></pre>
 
   <h3>Configuration</h3>
   <table>
