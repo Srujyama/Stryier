@@ -637,19 +637,23 @@ async def pull_agent_runs(
             "metadata": run_data.get("metadata", {}),
         }
 
-        ledger_entry = AccountabilityLedger(
-            id=new_id(),
+        # F8 fix (2026-04-26): route through append_observation so the row
+        # lands on the per-user hash chain with correct integrity_hash +
+        # previous_hash. The previous direct construction here didn't set
+        # integrity_hash at all, silently breaking /api/ledger/verify for
+        # every user with imported runs.
+        from governance_engine import append_observation
+        await append_observation(
+            db,
             user_id=user.id,
             agent_id=agent.external_id,
             agent_name=agent.name,
             action_type=f"platform_run_{run_status}",
             action_detail=run_detail,
-            authorization_result="authorized",
+            source_platform=conn.platform,
             authorization_reason=f"Imported from {conn.platform} run history",
             cost_usd=run_data.get("cost_estimate", 0.0),
-            source_platform=conn.platform,
         )
-        db.add(ledger_entry)
 
         # Store full run data in data lake
         lake_hash = _hashlib.sha256(
