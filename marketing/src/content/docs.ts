@@ -129,28 +129,28 @@ export const sdks: { name: string; lang: string; href: string; body: string }[] 
   {
     name: 'Python SDK',
     lang: 'Python',
-    href: 'https://github.com/stryda-ai/stryda',
+    href: 'https://github.com/Srujyama/Stryda',
     body:
       'A thin client. Two methods: check the action, record the outcome. No background threads, no surprise dependencies.',
   },
   {
     name: 'TypeScript SDK',
     lang: 'TypeScript',
-    href: 'https://github.com/stryda-ai/stryda',
+    href: 'https://github.com/Srujyama/Stryda',
     body:
       'Same shape as the Python SDK. Works in Node, Bun, and Deno. The verifier is pure-JS — no native modules.',
   },
   {
     name: 'LangChain adapter',
     lang: 'Python',
-    href: 'https://github.com/stryda-ai/stryda',
+    href: 'https://github.com/Srujyama/Stryda',
     body:
       'Wrap any tool you already pass to an agent. The wrapper handles the check before and the record after. About three lines of wiring.',
   },
   {
     name: 'LangGraph adapter',
     lang: 'Python',
-    href: 'https://github.com/stryda-ai/stryda',
+    href: 'https://github.com/Srujyama/Stryda',
     body:
       'A node you drop between the model and the tool executor. Allow goes through; deny routes back to the model with the policy reason; escalate halts the graph.',
   },

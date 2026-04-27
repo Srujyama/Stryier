@@ -19,8 +19,8 @@
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
 const pyInstall = `# Coming to PyPI soon. Install from source:
-git clone https://github.com/stryda-ai/stryda
-pip install -e stryda/packages/stryda-sdk-python`;
+git clone https://github.com/Srujyama/Stryda
+pip install -e Stryda/packages/stryda-sdk-python`;
 
 const pyExample = `from stryda_sdk import StrydaClient
 
@@ -48,8 +48,8 @@ if decision["decision"] == "authorized":
     )`;
 
 const tsInstall = `# Coming to npm soon. Use from source:
-git clone https://github.com/stryda-ai/stryda
-cd stryda/packages/stryda-sdk-js
+git clone https://github.com/Srujyama/Stryda
+cd Stryda/packages/stryda-sdk-js
 npm install && npm run build`;
 
 const tsExample = `import { StrydaClient } from "stryda-sdk";
@@ -78,7 +78,7 @@ if (decision.decision === "authorized") {
   });
 }`;
 
-const lcInstall = `pip install -e packages/stryda-langchain  # from a clone of github.com/stryda-ai/stryda`;
+const lcInstall = `pip install -e packages/stryda-langchain  # from a clone of github.com/Srujyama/Stryda`;
 
 const lcExample = `from langchain_core.tools import Tool
 from stryda_sdk import StrydaClient
@@ -101,7 +101,7 @@ governed_refund = StrydaToolWrapper(
 # Drop into any LangChain agent — bind_tools, AgentExecutor, etc.
 agent = create_agent(model=llm, tools=[governed_refund])`;
 
-const lgInstall = `pip install -e packages/stryda-langgraph  # from a clone of github.com/stryda-ai/stryda`;
+const lgInstall = `pip install -e packages/stryda-langgraph  # from a clone of github.com/Srujyama/Stryda`;
 
 const lgExample = `from langgraph.graph import StateGraph
 from stryda_sdk import StrydaClient
@@ -187,12 +187,14 @@ graph.add_conditional_edges(
   <pre data-lang="Python"><code>{lcExample}</code></pre>
 
   <p>
-    On <code>denied</code>, the wrapper raises a
-    <code>StrydaPolicyDenied</code> exception with the policy reason on
-    it; the agent LLM sees that as the tool output and can re-plan. On
+    On <code>denied</code>, the wrapper raises
+    <code>stryda_sdk.DeniedError</code> with the policy reason on it;
+    the agent LLM sees that as the tool output and can re-plan. On
     <code>escalated</code>, the wrapper raises
-    <code>StrydaPolicyEscalated</code> — handle it in your agent loop
-    (poll for approval, surface to a human, etc.).
+    <code>stryda_sdk.PendingApprovalError</code> with
+    <code>escalation_id</code> and <code>approval_poll_url</code> on it
+    — handle it in your agent loop (poll for approval, surface to a
+    human, etc.).
   </p>
 
   <p>
