@@ -139,8 +139,8 @@ export const neverSee = {
     'Stryda holds the operating model for your agents — the policies, the decisions, the receipts. It does not hold the things those decisions are about.',
   bullets: [
     {
-      t: 'Your provider API keys.',
-      d: 'Stripe, Twilio, your CRM, your model provider — those credentials live in your environment. The agent calls those services directly using them. We are never on the wire for that call.',
+      t: 'Your tool-side credentials.',
+      d: 'Stripe, Twilio, your CRM, your internal services — those credentials live in your environment. The agent calls those services directly using them; we are never on the wire for that call. (Model-provider keys are an opt-in exception: turn on the BYOK proxy and we hold one model key per workspace, encrypted at rest. Off by default.)',
     },
     {
       t: 'The contents of what your agent sends.',

@@ -39,7 +39,7 @@ export const hero = {
   // One paragraph. Three beats: the choke point, the receipt, the fit.
   // No protocol names — the buyer can read this aloud at a standup.
   sub:
-    'Stryda sits in front of your agents. Every action your agents try to take is checked against the policies you set, recorded as a permanent receipt, and returned to the agent with an answer it can act on. You bring the agents and the keys. We never hold either.',
+    'Stryda sits in front of your agents. Every action your agents try to take is checked against the policies you set, recorded as a permanent receipt, and returned to the agent with an answer it can act on. You bring the agents and the tool-side keys. We never hold the keys to your downstream systems.',
   primaryCta: { label: 'Sign up', href: '/signup' },
   secondaryCta: { label: 'See pricing', href: '/pricing' },
 } as const;
@@ -163,9 +163,9 @@ export const connect = {
         'Point your agent at Stryda the same way it already points at any other tool server. The integration is a configuration change, not a code change.',
     },
     {
-      title: 'Bring your own keys.',
+      title: 'Bring your own tool-side keys.',
       body:
-        'Stripe, Gmail, your internal API — the credentials stay with the agent that uses them. Stryda authorises the action and records it; the agent makes the actual call. We could not leak a customer key if we tried, because we never see one.',
+        'Stripe, Gmail, your internal API — the credentials stay with the agent that uses them. Stryda authorises the action and records it; the agent makes the actual call. We never see those keys, so we cannot leak them. (The optional BYOK proxy holds one model-provider key per workspace if you turn it on — that is the one exception, and it is off by default.)',
     },
     {
       title: 'A path for agents that do not speak the standard yet.',
@@ -194,9 +194,9 @@ export const boundaries = {
     'A short list of things people sometimes assume Stryda does. We do not, and we will not pretend otherwise.',
   items: [
     {
-      title: 'It does not hold your provider keys.',
+      title: 'It does not hold your tool-side credentials.',
       body:
-        'Stripe, Gmail, your internal services — the keys stay with the agent. Stryda is the gate, not the vault. If a vendor offers to hold those keys for you, that is a different product with a different threat model.',
+        'Stripe, Gmail, your internal services — the keys stay with the agent. Stryda is the gate, not the vault. If a vendor offers to hold those keys for you, that is a different product with a different threat model. (Optional exception: if you opt in to the BYOK proxy, we hold one model-provider key per workspace, encrypted at rest, so we can proxy chat completions on your behalf.)',
     },
     {
       title: 'It does not police what the model thinks.',
@@ -222,7 +222,7 @@ export const boundaries = {
  * the page on.
  */
 export const finalCta = {
-  line: 'Bring your agents. Bring your keys. Stryda handles the gate and the receipts.',
+  line: 'Bring your agents. Bring your tool-side keys. Stryda handles the gate and the receipts.',
   primary: { label: 'Sign up', href: '/signup' },
   secondary: { label: 'See pricing', href: '/pricing' },
 } as const;
