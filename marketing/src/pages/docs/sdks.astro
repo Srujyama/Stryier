@@ -18,9 +18,7 @@
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-const pyInstall = `# Coming to PyPI soon. Install from source:
-git clone https://github.com/Srujyama/Stryda
-pip install -e Stryda/packages/stryda-sdk-python`;
+const pyInstall = `pip install stryda-sdk`;
 
 const pyExample = `from stryda_sdk import StrydaClient
 
@@ -47,10 +45,7 @@ if decision["decision"] == "authorized":
         agent_id="onboarding-agent",
     )`;
 
-const tsInstall = `# Coming to npm soon. Use from source:
-git clone https://github.com/Srujyama/Stryda
-cd Stryda/packages/stryda-sdk-js
-npm install && npm run build`;
+const tsInstall = `npm install stryda-sdk`;
 
 const tsExample = `import { StrydaClient } from "stryda-sdk";
 
@@ -78,7 +73,7 @@ if (decision.decision === "authorized") {
   });
 }`;
 
-const lcInstall = `pip install -e packages/stryda-langchain  # from a clone of github.com/Srujyama/Stryda`;
+const lcInstall = `pip install stryda-langchain`;
 
 const lcExample = `from langchain_core.tools import Tool
 from stryda_sdk import StrydaClient
@@ -101,7 +96,7 @@ governed_refund = StrydaToolWrapper(
 # Drop into any LangChain agent — bind_tools, AgentExecutor, etc.
 agent = create_agent(model=llm, tools=[governed_refund])`;
 
-const lgInstall = `pip install -e packages/stryda-langgraph  # from a clone of github.com/Srujyama/Stryda`;
+const lgInstall = `pip install stryda-langgraph`;
 
 const lgExample = `from langgraph.graph import StateGraph
 from stryda_sdk import StrydaClient
@@ -140,9 +135,11 @@ graph.add_conditional_edges(
   </p>
 
   <p>
-    None of the SDKs are published to package registries yet — install
-    instructions point at the source while we&apos;re in early access.
-    PyPI / npm publication is on the near roadmap.
+    Python clients are on PyPI (<code>stryda-sdk</code>,
+    <code>stryda-langchain</code>, <code>stryda-langgraph</code>).
+    The TypeScript client is on npm (<code>stryda-sdk</code>).
+    Source for all four lives at
+    <a href="https://github.com/Srujyama/Stryda">github.com/Srujyama/Stryda</a>.
   </p>
 
   <h2 id="python">Python</h2>
