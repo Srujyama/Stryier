@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.00** (no model calls fired yet — iter 1 was token-blocked, exercised only public surface)
+- Spent so far: **$0.015** (iter 2: 12,559 in / 539 out = ~$0.015 across 2 haiku-4-5 scenarios)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
@@ -19,7 +19,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 
 | Transport | Endpoint | Status | Iter | Notes |
 |---|---|---|---|---|
-| L1 MCP | `POST /api/mcp` (JSON-RPC) | — | — | needs MCP_TOKEN.txt |
+| L1 MCP | `POST /api/mcp` (JSON-RPC) | ✅ | 2 | Real Claude haiku → tools/call w/ stryda.check_action both allow + deny; outer+inner JWT each |
 | L3 SDK | `POST /api/v1/check-action` | ⏳ | 1 | reachable, validates body shape; needs MCP_TOKEN for end-to-end |
 | L3 SDK | `POST /api/v1/record-outcome` | — | — | needs MCP_TOKEN |
 | L2 webhook | `POST /api/governance/webhook/ingest` | — | — | needs HMAC secret access for signed-call test |
@@ -28,8 +28,8 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 
 | Outcome | Status | Iter | Notes |
 |---|---|---|---|
-| authorized | — | — | needs token |
-| denied | — | — | needs token |
+| authorized | ✅ | 2 | crm_lookup → scope_rule `*_read` → ledger e2a38740 |
+| denied | ✅ | 2 | payment_refund → no_rule (secure-by-default) → ledger 143de583 |
 | escalated | — | — | needs token |
 | rate_limited | — | — | needs token (also needs sustained burst) |
 | validation_error | ✅ | 1 | 270KB body → 413; depth>16 → 400; pattern violation gets 401 first (auth-before-shape) |
@@ -44,13 +44,13 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | Validation | body >256KB | ✅ | 1 | 413 `payload_too_large` with structured error |
 | Validation | nesting >16 | ✅ | 1 | 400 `json_depth_exceeded` with structured error |
 | Validation | action_type pattern | ✅ | 1 | 401 first (auth before shape on SDK route — see Iter 1 doc) |
-| Policy | scope rule match | — | — | needs token |
-| Policy | GovernancePolicy evaluation | — | — | needs token + a real policy on the user |
-| Policy | policy_evidence shape | — | — | needs token |
+| Policy | scope rule match | ✅ | 2 | `*_read` matched crm_read in 2 separate calls |
+| Policy | GovernancePolicy evaluation | — | — | needs a real policy seeded on the user |
+| Policy | policy_evidence shape | ✅ | 2 | schema_version:1, matched_by, rule_id, inspected_inputs all present |
 | Budget | cost_estimate vs cap | — | — | needs token + a budget |
 | Budget | reservation/release | — | — | needs token |
-| Audit | chain link | — | — | needs token to write rows |
-| Audit | attestation_records row | — | — | needs token |
+| Audit | chain link | ✅ | 2 | 4 rows confirmed linked: 143de583→e2a38740→1dfa92e9→1967a903→genesis(0…0) |
+| Audit | attestation_records row | ✅ | 2 | 6 JWTs (3 inner + 3 outer) all signed and surfaced on the response |
 
 ### Verifiability
 
@@ -60,7 +60,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | JWKS rotation overlap (both kids) | ✅ | 1 | Both kids in the published set |
 | Offline JWT verify with known key | ✅ | 1 | `tools/stryda-verify --offline` passed on a synthetic 1-row JSONL |
 | Live JWKS rejects unknown kid | ✅ | 1 | CLI correctly returns "JWT kid 'X' not in JWKS" |
-| Chain walk via `/api/governance/ledger/verify` | — | — | needs token |
+| Chain walk via `/api/ledger/verify` | ✅ | 2 | Note: route is `/api/ledger/verify`, NOT `/api/governance/ledger/verify` (api-reference docs say wrong path — soft nit) |
 | `tools/stryda-verify` against real exported JSONL | — | — | needs token to fetch the export |
 
 ### SDK clients (from PyPI)
@@ -77,7 +77,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 
 | Shape | Status | Iter | Notes |
 |---|---|---|---|
-| Raw Anthropic SDK with tool-use loop | — | — | needs token |
+| Raw Anthropic SDK with tool-use loop | ✅ | 2 | claude-haiku-4-5 driving 3 governed tools (crm_lookup, email_send, payment_refund) through L1 MCP |
 | LangChain ReAct via `StrydaToolWrapper` | — | — | needs token |
 | LangGraph state-machine via `stryda_policy_node` | — | — | needs token |
 
