@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-5: $0 — pure HTTP shape stress)
+- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-6: $0 — pure HTTP shape stress)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
@@ -38,7 +38,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 
 | Gate | Specific check | Status | Iter | Notes |
 |---|---|---|---|---|
-| Auth | bad token → 401 no echo | ✅ | 1 | confirmed for `/api/governance/ledger`; "Missing x-api-key" for `/api/v1/*` |
+| Auth | bad token → 401 no echo | ✅ | 1,6 | iter1: ledger; iter6: 15 variants (truncated, wrong-prefix, uppercase, wrong-scheme, x-api-key-instead, 4096-byte fake) — every 401 clean, no token echo |
 | Auth | rotated kid overlap | — | — | both kids present in JWKS; needs end-to-end JWT verify with old kid |
 | Validation | additionalProperties reject | ❌ | 3 | Strict reject CONFIRMED — but rejects 4 docs-promised fields (cost_estimate, agent_id, model, tokens) — see F14 |
 | Validation | body >256KB | ✅ | 1 | 413 `payload_too_large` with structured error |
@@ -49,7 +49,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | Policy | policy_evidence shape | ✅ | 2 | schema_version:1, matched_by, rule_id, inspected_inputs all present |
 | Budget | cost_estimate vs cap | ✅ | 5 | Schema cap (max=1_000_000) cleanly rejects over-cap. No GovernancePolicy budget seeded so engine path not exercised. |
 | Budget | reservation/release | ⏳ | 5 | Couldn't reach — F19/F20 blocked record_outcome path before the reservation could be tested |
-| Audit | chain link | ✅ | 2,3 | iter2: 4 rows linked back to genesis; iter3: chain still verifies at depth 5 after idempotency replay added exactly 1 row |
+| Audit | chain link | ✅ | 2,3,6 | iter2: 4 rows linked back to genesis; iter3: chain verifies at depth 5; iter6: depth 166 after parallel-race writes — chain integrity holds even when app-level dedup fails (F21) |
 | Audit | attestation_records row | ✅ | 2 | 6 JWTs (3 inner + 3 outer) all signed and surfaced on the response |
 
 ### Verifiability
