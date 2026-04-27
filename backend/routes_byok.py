@@ -117,10 +117,19 @@ async def _log_byok_call(
     duration_ms: int,
     success: bool,
 ) -> None:
-    """Record the BYOK call in the accountability ledger for governance tracking."""
+    """Record the BYOK call in the accountability ledger for governance tracking.
+
+    F8 fix (2026-04-26): routes through ``governance_engine.append_observation``
+    so the row lands on the user's per-user hash chain with the canonical
+    chain-hash math (previous_hash + integrity_hash + per-user advisory lock).
+    The previous direct AccountabilityLedger() construction here computed a
+    bogus hash that didn't include previous_hash and silently broke
+    /api/ledger/verify for every BYOK user.
+    """
+    from governance_engine import append_observation
     try:
-        entry = AccountabilityLedger(
-            id=new_id(),
+        await append_observation(
+            db,
             user_id=user_id,
             agent_id="byok-proxy",
             agent_name="BYOK Proxy",
@@ -133,19 +142,13 @@ async def _log_byok_call(
                 "byok": True,
                 "success": success,
             },
-            authorization_result="authorized",
+            source_platform="byok",
             authorization_reason="User's own API key (BYOK)",
             cost_usd=cost,
             tokens_used=input_tokens + output_tokens,
             model_used=model,
             duration_ms=duration_ms,
-            source_platform="byok",
         )
-        # Compute integrity hash
-        hash_input = f"{entry.id}|{entry.user_id}|{entry.action_type}|{entry.created_at}"
-        entry.integrity_hash = hashlib.sha256(hash_input.encode()).hexdigest()
-
-        db.add(entry)
         await db.commit()
     except Exception as e:
         logger.warning("Failed to log BYOK call to ledger: %s", e)
