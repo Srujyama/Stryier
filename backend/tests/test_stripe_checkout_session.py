@@ -105,8 +105,8 @@ def test_create_checkout_session_uses_right_price(mock_stripe_client, configured
     url = stripe_service.create_checkout_session(
         customer_id="cus_abc",
         price_id=price_id,
-        success_url="https://stryda.ai/settings/billing?session_id={CHECKOUT_SESSION_ID}",
-        cancel_url="https://stryda.ai/settings/billing?canceled=true",
+        success_url="https://stryda.ai/billing?session_id={CHECKOUT_SESSION_ID}",
+        cancel_url="https://stryda.ai/billing?canceled=true",
         metadata={"plan": "governance", "interval": "annual", "user_id": "u-1"},
         subscription_metadata={"plan": "governance", "interval": "annual"},
     )

@@ -158,17 +158,42 @@ async def _write_audit_row(
     resource_id: str,
     resource_name: str,
     details: dict,
+    db: Optional[AsyncSession] = None,
 ) -> Optional[str]:
     """Append an ``action_decided`` / ``action_recorded`` audit row.
 
-    Uses a dedicated session so a pipeline-level rollback (shouldn't
-    happen for a governance tool, but cheap insurance) never erases the
-    governance record. Returns the new row's id when the insert succeeds
-    so callers can surface it as ``ledger_entry_id`` to the agent."""
+    F21: when called from inside the check_action handler's advisory-
+    lock window, callers MUST pass the same ``db`` session that holds
+    the lock — otherwise the audit-row write commits via a separate
+    session that races with the next requester's prior-row scan.
+
+    When ``db`` is None we fall back to a dedicated session — used by
+    the record_outcome path which doesn't share the check_action lock.
+
+    Returns the new row's id when the insert succeeds so callers can
+    surface it as ``ledger_entry_id`` to the agent.
+    """
     try:
-        from database import async_session
         from routes_audit import log_audit
 
+        if db is not None:
+            # Same-session path (F21): the caller's transaction owns
+            # the advisory lock; we write inside it so the row becomes
+            # visible to the next lock acquirer in the right order.
+            row = await log_audit(
+                db=db,
+                user_id=user_id,
+                action=action,
+                resource_type="mcp_action",
+                resource_id=resource_id,
+                resource_name=resource_name[:255],
+                details=details,
+            )
+            await db.flush()  # makes the row visible inside the txn
+            return getattr(row, "id", None) if row is not None else None
+
+        # Dedicated-session fallback (legacy callers, record_outcome)
+        from database import async_session
         async with async_session() as session:
             try:
                 row = await log_audit(
@@ -181,8 +206,6 @@ async def _write_audit_row(
                     details=details,
                 )
                 await session.commit()
-                # log_audit returns the AuditLog row; older revisions
-                # returned None, so guard against that shape too.
                 return getattr(row, "id", None) if row is not None else None
             except Exception:
                 await session.rollback()
@@ -648,6 +671,7 @@ async def _check_action_handler(
                     "client_id": real_client_id,
                     "source": "mcp",
                 },
+                db=db,  # F21: same session as the advisory lock
             )
 
             approval_poll_url: Optional[str] = None
@@ -759,6 +783,7 @@ async def _check_action_handler(
             "client_id": real_client_id,
             "source": "mcp",
         },
+        db=db,  # F21: same session as the advisory lock
     )
 
     approval_poll_url: Optional[str] = None
@@ -828,10 +853,13 @@ register(ToolDef(
 _RECORD_OUTCOME_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    # Either attestation_jti OR check_id (SDK alias) must be supplied.
-    # JSON Schema can't express "one-of" for required without anyOf; the
-    # handler enforces it imperatively with a structured 400 error.
-    "required": ["status"],
+    # Either attestation_jti OR check_id must be supplied, AND either
+    # status OR outcome must be supplied. JSON Schema can't express
+    # "one-of-pair-A" combined with "one-of-pair-B" cleanly across
+    # additionalProperties:false, so the handler enforces both
+    # imperatively with structured 400 errors. Leaving 'required'
+    # empty here means we don't reject calls that use the docs aliases.
+    "required": [],
     "properties": {
         "attestation_jti": {
             "type": "string",

@@ -575,13 +575,14 @@ async def ledger_stream_generator(user_id: str, is_disconnected):
     # Look up ``async_session`` on the module each call so the test
     # harness's monkeypatch (see conftest) lands on the right factory.
     async with _database_module.async_session() as session:
-        # F25: CloudFront/ALB buffer the response body until they see
-        # a few KB or a flush signal. Emit a 2KB padding comment first
-        # so the LB has enough bytes to flush its buffer; subsequent
-        # event/heartbeat frames then arrive in real time.
-        # The padding is an SSE comment ('::' line) that browsers and
-        # SDK clients ignore.
-        yield ": " + ("padding " * 256) + "\n\n"
+        # F25: Cloudflare/CloudFront/ALB buffer SSE responses until
+        # they see ~4-8KB or a flush signal. Emit an 8KB padding
+        # comment first so the upstream proxy crosses its threshold
+        # and starts flushing chunks. Subsequent event + heartbeat
+        # frames then arrive in real time.
+        # The padding is an SSE comment (':' prefix) that browsers
+        # and SDK clients ignore.
+        yield ": " + ("padding " * 1024) + "\n\n"
 
         last_id = await _latest_row_id(session, user_id)
         yield f"event: cursor\ndata: {json.dumps({'last_id': last_id})}\n\n"
