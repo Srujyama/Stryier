@@ -90,8 +90,9 @@ class KeyMissing(IdempotencyError):
         super().__init__(
             code=-32602,
             message=(
-                f"Tool '{tool_name}' requires an idempotency_key. Include it in "
-                "the MCP tools/call params under `_meta.idempotency_key`."
+                f"Tool '{tool_name}' requires an idempotency_key. Include it "
+                "in the tool arguments (preferred) or in the JSON-RPC "
+                "envelope under `_meta.idempotency_key`."
             ),
             http_status=400,
         )

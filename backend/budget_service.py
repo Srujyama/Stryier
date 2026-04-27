@@ -456,6 +456,13 @@ async def reserve(
         # because no reservation row exists for the old ledger entries.
         # Workflow/run-scope budgets stay narrow (CostLog is the canonical
         # signal there — MCP calls aren't scoped to a workflow).
+        #
+        # F23: only count rows that represent ACTUAL executed cost
+        # (governance_record from record_outcome), NOT planning estimates
+        # from check_action. Pre-fix the budget tracker treated
+        # cost_estimate_usd at decision time as a debit, so a planning
+        # request for "$1,000,000" inflated the cap forever even though
+        # no real cost was incurred. Now we count settled cost only.
         ledger_spend = 0.0
         if budget.scope == "account":
             from models import AccountabilityLedger  # local import — avoid circular
@@ -464,6 +471,7 @@ async def reserve(
                 .where(
                     AccountabilityLedger.user_id == user_id,
                     AccountabilityLedger.created_at >= period_start,
+                    AccountabilityLedger.action_type == "governance_record",
                 )
             )
             ledger_spend = float(ledger_q.scalar() or 0.0)

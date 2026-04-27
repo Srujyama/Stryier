@@ -367,9 +367,18 @@ async def _dispatch(req: dict, user: User, db: AsyncSession) -> Optional[dict]:
         meta_in = params.get("_meta") or {}
         if not isinstance(meta_in, dict):
             return _rpc_error(req_id, -32602, "_meta must be an object")
-        idempotency_key = meta_in.get("idempotency_key")
+        # F20/F22: accept idempotency_key from arguments (the natural place
+        # well-behaved SDK clients put it; the tool's inputSchema documents
+        # it as a property) OR from _meta.idempotency_key (legacy MCP
+        # transport-level path). Arguments wins if both are present, since
+        # the published inputSchema is what SDK clients code against.
+        idem_from_args = (
+            args.get("idempotency_key") if isinstance(args, dict) else None
+        )
+        idem_from_meta = meta_in.get("idempotency_key")
+        idempotency_key = idem_from_args or idem_from_meta
         if idempotency_key is not None and not isinstance(idempotency_key, str):
-            return _rpc_error(req_id, -32602, "_meta.idempotency_key must be a string")
+            return _rpc_error(req_id, -32602, "idempotency_key must be a string")
         # Strip any client-supplied trust marker — only the approval route
         # is allowed to set this server-side via idempotency.mark_resuming.
         scrubbed_meta = {k: v for k, v in meta_in.items() if k != "resuming_from_escalation"}
@@ -480,16 +489,35 @@ async def mcp_info():
     }
 
 
+def _strict_parse_constant(token: str):
+    """F24: Python's json.loads accepts NaN / Infinity / -Infinity as
+    JavaScript-style float constants by default. The MCP spec is JSON,
+    not JS, and these aren't valid JSON values. Letting them through
+    triggered a downstream SQLAlchemy "transaction rolled back" leak
+    when they hit the engine (DB doesn't accept NaN as a numeric).
+    Reject at parse time with a structured error."""
+    raise ValueError(f"Invalid JSON: {token!r} is not a valid JSON value")
+
+
 @router.post("", dependencies=[Depends(rate_limit("mcp", 60, 60))])
 async def mcp_streamable_http(request: Request, db: AsyncSession = Depends(get_db)):
     """Streamable-HTTP transport: one POST carries a JSON-RPC request, the
     response body is either ``application/json`` (single response) or an
     SSE stream if the client asked for ``text/event-stream``."""
     user = await _resolve_bearer(request, db)
+    # F24: parse explicitly so we can reject NaN/Infinity at the parse
+    # layer instead of letting them through to the DB.
     try:
-        payload = await request.json()
-    except (ValueError, RuntimeError):
-        return JSONResponse(_rpc_error(None, -32700, "Parse error"), status_code=400)
+        body_bytes = await request.body()
+        payload = json.loads(
+            body_bytes.decode("utf-8") if body_bytes else "",
+            parse_constant=_strict_parse_constant,
+        )
+    except (ValueError, RuntimeError, UnicodeDecodeError) as e:
+        return JSONResponse(
+            _rpc_error(None, -32700, f"Parse error: {e}"),
+            status_code=400,
+        )
 
     # Batch support per JSON-RPC 2.0.
     if isinstance(payload, list):
@@ -570,10 +598,15 @@ async def mcp_sse_messages(request: Request, session_id: str, db: AsyncSession =
     if not user:
         raise HTTPException(status_code=401, detail="Session owner no longer exists")
 
+    # F24: same strict-parse path as the streamable-HTTP route.
     try:
-        payload = await request.json()
-    except (ValueError, RuntimeError):
-        raise HTTPException(status_code=400, detail="Invalid JSON")
+        body_bytes = await request.body()
+        payload = json.loads(
+            body_bytes.decode("utf-8") if body_bytes else "",
+            parse_constant=_strict_parse_constant,
+        )
+    except (ValueError, RuntimeError, UnicodeDecodeError) as e:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON: {e}")
 
     response = await _dispatch(payload, user, db)
     if response is not None:

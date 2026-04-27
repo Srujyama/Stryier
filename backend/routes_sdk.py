@@ -56,29 +56,71 @@ from models import PlatformApiKey, User
 
 
 async def get_api_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """Authenticate via ``x-api-key`` header; return the owning ``User``.
+    """Authenticate via ``x-api-key`` header (or ``Authorization: Bearer``);
+    return the owning ``User``.
 
-    Formerly lived in the deleted ``routes_public_api`` module. Inlined here
-    as the SDK routes are the only remaining consumer. Keys are stored as
-    SHA-256 hashes on the ``PlatformApiKey`` table; comparison is constant-
-    time via the database index lookup, and ``last_used_at`` is stamped on
-    every successful verification.
+    Accepts THREE token shapes so the same SDK routes serve every client
+    type without forcing buyers to mint a second token (F13):
+
+      1. ``stryda_live_*`` PlatformApiKey — SHA-256 hashed, indexed lookup.
+         The original SDK key shape from the v1 launch.
+      2. ``stryda_*`` MCPClientToken (anything not ``stryda_live_``) —
+         Argon2id verified via ``mcp_auth.resolve_token``. Lets a buyer
+         with one MCP token reach both /api/mcp AND /api/v1/* without
+         minting an extra key.
+      3. Either of the above passed via ``Authorization: Bearer`` instead
+         of ``x-api-key``. SDKs vary; we accept both.
     """
-    api_key = request.headers.get("x-api-key", "")
-    if not api_key:
-        raise HTTPException(status_code=401, detail="Missing x-api-key header")
-    key_hash = hashlib.sha256(api_key.encode()).hexdigest()
-    result = await db.execute(
-        select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
-    )
-    key_record = result.scalar_one_or_none()
-    if key_record is not None:
-        key_record.last_used_at = datetime.now(timezone.utc)
-        await db.commit()
-        user_result = await db.execute(select(User).where(User.id == key_record.user_id))
-        user = user_result.scalar_one_or_none()
-        if user is not None:
-            return user
+    raw_key = request.headers.get("x-api-key", "")
+    if not raw_key:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            raw_key = auth_header[7:]
+    if not raw_key:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing x-api-key header (or Authorization: Bearer)",
+        )
+
+    # 1. PlatformApiKey path — only stryda_live_ prefixed keys are
+    # SHA-256 hashed against this table. Lookup is fast on the indexed
+    # key_hash column.
+    if raw_key.startswith("stryda_live_"):
+        key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+        result = await db.execute(
+            select(PlatformApiKey).where(PlatformApiKey.key_hash == key_hash)
+        )
+        key_record = result.scalar_one_or_none()
+        if key_record is not None:
+            key_record.last_used_at = datetime.now(timezone.utc)
+            await db.commit()
+            user_result = await db.execute(
+                select(User).where(User.id == key_record.user_id)
+            )
+            user = user_result.scalar_one_or_none()
+            if user is not None:
+                return user
+        raise HTTPException(status_code=401, detail="Invalid API key")
+
+    # 2. MCPClientToken path — any other stryda_-prefixed token (e.g.
+    # stryda_l8q2tz9h…). Argon2id verified, prefix-indexed.
+    if raw_key.startswith("stryda_"):
+        from mcp_auth import resolve_token
+
+        try:
+            token_row = await resolve_token(db, raw_key)
+        except Exception:  # noqa: BLE001 — never 500 on a malformed bearer
+            logger.warning("mcp_auth.resolve_token raised; treating as missing")
+            token_row = None
+
+        if token_row is not None:
+            user_result = await db.execute(
+                select(User).where(User.id == token_row.user_id)
+            )
+            user = user_result.scalar_one_or_none()
+            if user is not None:
+                return user
+
     raise HTTPException(status_code=401, detail="Invalid API key")
 
 logger = logging.getLogger(__name__)

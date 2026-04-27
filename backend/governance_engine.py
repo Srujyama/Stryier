@@ -453,6 +453,8 @@ async def evaluate_policies(
                 if count >= int(max_actions):
                     violation_reason = f"Agent exceeded max actions per run ({count} >= {max_actions})"
             # Check cost-based kill
+            # F23: only count settled record_outcome rows, NOT planning
+            # estimates from check_action.
             max_cost_run = config.get("max_cost_per_run")
             if not violation_reason and max_cost_run is not None:
                 session_start = datetime.now(timezone.utc) - timedelta(minutes=30)
@@ -461,6 +463,7 @@ async def evaluate_policies(
                         AccountabilityLedger.user_id == user_id,
                         AccountabilityLedger.agent_id == agent_id,
                         AccountabilityLedger.created_at >= session_start,
+                        AccountabilityLedger.action_type == "governance_record",
                     ))
                 )).scalar() or 0.0
                 if float(session_cost) > float(max_cost_run):
