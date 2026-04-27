@@ -1,0 +1,61 @@
+name: Release SDKs
+
+# Fires on `sdk-v*` tags. Builds publishable artifacts for the four SDK
+# packages and attaches them to the GitHub Release. Does NOT publish
+# to PyPI or npm — that's an operator-side step (see docs/RELEASING.md
+# for why and how).
+
+on:
+  push:
+    tags:
+      - "sdk-v*"
+
+permissions:
+  contents: write   # needed to attach artifacts to the Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python build tooling
+        run: python -m pip install --quiet build twine
+
+      - name: Build all SDK artifacts
+        run: ./scripts/release-sdks.sh
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p /tmp/sdk-artifacts
+          cp packages/stryda-sdk-python/dist/*  /tmp/sdk-artifacts/ 2>/dev/null || true
+          cp packages/stryda-sdk-js/*.tgz       /tmp/sdk-artifacts/ 2>/dev/null || true
+          cp packages/stryda-langchain/dist/*   /tmp/sdk-artifacts/ 2>/dev/null || true
+          cp packages/stryda-langgraph/dist/*   /tmp/sdk-artifacts/ 2>/dev/null || true
+          ls -la /tmp/sdk-artifacts
+
+      - name: Attach to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          # Use the tag that triggered the workflow.
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: /tmp/sdk-artifacts/*
+
+      - name: Print operator instructions
+        run: |
+          echo "::notice::Build complete. Artifacts attached to the Release."
+          echo "::notice::To publish to PyPI/npm, follow docs/RELEASING.md step 5."
