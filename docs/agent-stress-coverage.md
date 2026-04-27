@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.015** (iter 2: 12,559 in / 539 out; iter 3: $0 — pure shape-stress, no Claude calls)
+- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3: $0; iter 4: $0 — burst was raw HTTP, LangChain test short-circuited at gate)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
@@ -31,7 +31,7 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | authorized | ✅ | 2 | crm_lookup → scope_rule `*_read` → ledger e2a38740 |
 | denied | ✅ | 2 | payment_refund → no_rule (secure-by-default) → ledger 143de583 |
 | escalated | — | — | needs token |
-| rate_limited | — | — | needs token (also needs sustained burst) |
+| rate_limited | ❌ | 4 | 159-call burst surfaces 429 at ~60/10s window. Docs say 60/min, code says 120/min, live ~360/min — F15. NO audit row written despite docs claim — F16. |
 | validation_error | ✅ | 1 | 270KB body → 413; depth>16 → 400; pattern violation gets 401 first (auth-before-shape) |
 
 ### Pipeline gates
@@ -70,23 +70,23 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | `stryda-sdk` (Python sync) | — | — | needs token |
 | `stryda-sdk` (Python async via `AsyncStrydaClient` + `agoverned`) | — | — | needs token |
 | `stryda-sdk` (TypeScript) | — | — | not on npm yet — F12.2 follow-up |
-| `stryda-langchain` (`StrydaToolWrapper`, `StrydaCallback`) | — | — | needs token |
-| `stryda-langgraph` (`stryda_policy_node`) | — | — | needs token |
+| `stryda-langchain` (`StrydaToolWrapper`, `StrydaCallback`) | ❌ | 4 | F17: PyPI package 401s with MCP tokens (calls L3 /api/v1/check-action which rejects stryda_ — downstream of F13) |
+| `stryda-langgraph` (`stryda_policy_node`) | ❌ | 4 | Same root as F17 — imports same StrydaClient |
 
 ### Agent shapes
 
 | Shape | Status | Iter | Notes |
 |---|---|---|---|
 | Raw Anthropic SDK with tool-use loop | ✅ | 2 | claude-haiku-4-5 driving 3 governed tools (crm_lookup, email_send, payment_refund) through L1 MCP |
-| LangChain ReAct via `StrydaToolWrapper` | — | — | needs token |
-| LangGraph state-machine via `stryda_policy_node` | — | — | needs token |
+| LangChain ReAct via `StrydaToolWrapper` | ❌ | 4 | Wrapper itself blocked by F17 — couldn't exercise the ReAct loop |
+| LangGraph state-machine via `stryda_policy_node` | ❌ | 4 | Same root as F17 |
 
 ### Honesty cross-checks (per docs)
 
 | Claim | Status | Iter | Notes |
 |---|---|---|---|
 | api-reference: `POST /api/v1/check-action` host `mcp.stryda.ai` | ✅ | 1 | Verified — 401 on no auth, real path |
-| api-reference: 60 req/min rate cap | — | — | needs token to drive |
+| api-reference: 60 req/min rate cap | ❌ | 4 | DRIVEN — live tolerates ~360/min before 429 (60/10s fixed window). Docs claim wrong by 6×. F15. |
 | api-reference: 256 KB body cap | ✅ | 1 | Verified — 413 at 270 KB |
 | api-reference: depth-16 cap | ✅ | 1 | Verified — 400 at depth 20 |
 | sdks: PyPI publication | ✅ | 1 | All 3 packages present at https://pypi.org/project/{stryda-sdk,stryda-langchain,stryda-langgraph}/ |
