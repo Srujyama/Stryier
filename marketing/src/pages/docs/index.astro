@@ -4,132 +4,144 @@
  *
  * Code blocks live in frontmatter constants because Astro's JSX
  * parser eats `{`. Same pattern as policies.astro / api-reference.astro.
+ *
+ * Every example here is checked against the real backend code
+ * (backend/routes_sdk.py + backend/mcp/tools/governance.py +
+ * packages/stryda-sdk-python). If you change those, change this.
+ * F11 docs-honesty audit (2026-04-26) caught a rebuild's worth of
+ * fabricated paths, package names, and grammars in the previous
+ * version of this page; do not re-introduce them.
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
-const installPython = `pip install stryda-sdk`;
-const installTs = `npm install @stryda/sdk`;
+// SDKs are not yet published to PyPI / npm. Until they are, the
+// install instructions point at the local packages in this repo so
+// readers can actually try them. The "coming soon" line is honest
+// about the gap.
+const installPython = `# Coming to PyPI soon. Install from source:
+git clone https://github.com/stryda-ai/stryda
+cd stryda
+pip install -e packages/stryda-sdk-python`;
 
-const starterPolicy = `action: refunds.create
-allow_when:
-  amount_usd: { lte: 50 }
-escalate_when:
-  amount_usd: { gt: 50, lte: 500 }
-deny_when:
-  amount_usd: { gt: 500 }`;
+const installTs = `# Coming to npm soon. Use from source:
+git clone https://github.com/stryda-ai/stryda
+cd stryda/packages/stryda-sdk-js
+npm install && npm run build`;
 
-const checkExample = `from stryda import StrydaClient
+const checkExample = `from stryda_sdk import StrydaClient
 
-stryda = StrydaClient()
+# Token from the dashboard at https://stryda.ai (Settings → MCP clients).
+stryda = StrydaClient(api_key="stryda_…", base_url="https://mcp.stryda.ai")
 
 decision = stryda.check_action(
-    action="refunds.create",
+    tool="refunds.create",
+    action_type="payment_refund",
     args={"customer_id": "cus_42", "amount_usd": 18},
-    cost_estimate_usd=18,
+    cost_estimate=18.0,
 )
 
-if decision.allow:
-    refund = stripe.Refund.create(
-        charge="ch_123",
-        amount=1800,
-    )
+if decision["decision"] == "authorized":
+    refund = stripe.Refund.create(charge="ch_123", amount=1800)
     stryda.record_outcome(
-        decision.id,
-        success=True,
-        cost_actual_usd=18,
+        tool="refunds.create",
+        check_id=decision["check_id"],
+        outcome="success",
+        provider_ref=refund.id,
+        cost_usd=18.0,
     )
 else:
-    raise PermissionError(decision.reason)`;
+    raise PermissionError(decision["reason"])`;
 ---
 
 <DocsLayout
   title="Stryda Docs — Quickstart"
-  description="Govern your first agent in five minutes. Two calls in front of every tool, allow/deny/escalate, signed receipt for every decision."
+  description="Govern your first agent. Two HTTP calls in front of every tool, allow/deny/escalate, signed receipt for every decision."
   current="/"
   next={{ href: '/concepts', label: 'Concepts' }}
 >
   <h1>Quickstart</h1>
   <p class="lede">
-    Govern your first agent in five minutes. Two calls in front of every
-    tool your agent runs. Allow, deny, or escalate. A signed receipt
-    for every decision.
+    Govern your first agent. Two HTTP calls in front of every tool
+    your agent runs. Allow, deny, or escalate. A signed receipt for
+    every decision.
   </p>
 
   <h2 id="install">Install</h2>
-  <p>Pick the SDK that matches your stack.</p>
+  <p>
+    Stryda ships a thin Python and TypeScript client. The packages live
+    in this repo today and will land on PyPI / npm shortly — install
+    from source for now.
+  </p>
 
   <pre data-lang="Python"><code>{installPython}</code></pre>
   <pre data-lang="TypeScript"><code>{installTs}</code></pre>
 
   <p>
-    Both clients are about 200 lines of code. No background threads,
-    no surprise dependencies. The full source is on
-    <a href="https://github.com/stryda-ai/stryda">GitHub</a>.
+    Both clients are deliberately tiny — about 200 lines each. The
+    full source is on
+    <a href="https://github.com/stryda-ai/stryda">GitHub</a> (private
+    while we&apos;re in early access).
   </p>
 
-  <h2 id="connect">Connect an agent</h2>
+  <h2 id="connect">Get a token</h2>
   <p>
     Sign up on <a href="https://stryda.ai/signup">stryda.ai</a> if you
-    haven&apos;t already. Then generate a token for the agent you want
+    haven&apos;t already. Then mint a token for the agent you want
     to govern.
   </p>
 
   <ol>
-    <li>Open Settings &rarr; Agents.</li>
+    <li>Open the dashboard and go to <strong>Onboarding</strong>.</li>
+    <li>Pick the client kind (Claude Desktop, Cursor, custom).</li>
     <li>Click <strong>Generate token</strong>. Give the agent a name.</li>
-    <li>Copy the token — it is shown once.</li>
     <li>
+      Copy the <code>stryda_…</code> token — it is shown <em>once</em>.
       Drop it into your agent&apos;s environment as
       <code>STRYDA_API_KEY</code>.
     </li>
   </ol>
 
-  <h2 id="policy">Write a policy</h2>
   <p>
-    A policy is a rule about what an agent is allowed to do, when, and
-    within what limit. Start permissive — you can tighten after a day
-    of watching real decisions.
-  </p>
-
-  <p>A reasonable starter policy for a customer-support agent:</p>
-
-  <pre data-lang="Policy"><code>{starterPolicy}</code></pre>
-
-  <p>
-    Three tiers, three answers. See <a href="/policies">Writing
-    policies</a> for the full grammar.
+    The token is scoped to your account. The number of agents you can
+    register is capped by your plan: 1 on Starter, 5 on Governance,
+    unlimited on Compliance.
   </p>
 
   <h2 id="check">Ask before you act</h2>
   <p>
-    Before the agent runs a tool, it asks Stryda. Pass the action, the
-    arguments, and the cost it expects to spend.
+    Before the agent runs a tool, it asks Stryda. Pass the tool name,
+    the action category your scope rules match against, the arguments,
+    and the cost it expects to spend.
   </p>
 
   <pre data-lang="Python"><code>{checkExample}</code></pre>
 
   <p>
-    The decision comes back with a <strong>signed receipt</strong> your
-    auditor can verify offline. See <a href="/verify">Verify receipts</a>.
+    The decision comes back with a <strong>signed receipt</strong>
+    (an EdDSA JWT) your auditor can verify offline. See
+    <a href="/verify">Verify receipts</a> for the verifier walkthrough.
   </p>
 
   <h2 id="record">Record the outcome</h2>
   <p>
-    After the tool runs, send the outcome — success, failure, real cost
-    spent. Stryda settles the budget and seals the entry into the chain.
+    After the tool runs, send the outcome — <code>success</code>,
+    <code>failure</code>, or <code>cancelled</code> — along with the
+    real cost spent. Stryda links the outcome to the prior decision in
+    the chain.
   </p>
 
   <p>
-    Skipping <code>record_outcome</code> is fine for read-only calls.
+    Skipping <code>record_outcome</code> is fine for read-only checks.
     For anything that spends money or changes state, do not skip it —
-    your budget will drift.
+    your governance dashboard&apos;s budget tile will drift.
   </p>
 
   <h2 id="next">Next</h2>
   <ul>
     <li><a href="/concepts">Concepts</a> — action, policy, scope, escalation, receipt, verifier.</li>
-    <li><a href="/policies">Writing policies</a> — the full grammar.</li>
-    <li><a href="/api-reference">API reference</a> — the two calls, in detail.</li>
-    <li><a href="/verify">Verify receipts</a> — offline verification with the verifier CLI.</li>
+    <li><a href="/policies">Writing policies</a> — the shape today + the policy types we support.</li>
+    <li><a href="/api-reference">API reference</a> — the two HTTP calls, in detail.</li>
+    <li><a href="/sdks">SDKs</a> — Python, TypeScript, LangChain, LangGraph adapters.</li>
+    <li><a href="/verify">Verify receipts</a> — JWKS-based offline verification.</li>
   </ul>
 </DocsLayout>
