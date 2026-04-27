@@ -6,6 +6,10 @@ build-backend = "hatchling.build"
 name = "stryda-langgraph"
 version = "0.1.0"
 description = "Stryda governance as a LangGraph node — plug it between the agent LLM and the tool executor."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Stryda" }]
+urls = { Homepage = "https://stryda.ai", Documentation = "https://docs.stryda.ai", Repository = "https://github.com/Srujyama/Stryda" }
 requires-python = ">=3.10"
 dependencies = [
   "stryda-sdk>=0.1",

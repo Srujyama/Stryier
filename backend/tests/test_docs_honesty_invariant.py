@@ -104,30 +104,24 @@ def test_jwks_url_is_correct():
     )
 
 
-def test_sdk_install_does_not_claim_published_packages():
-    """Until the SDKs are actually published to PyPI / npm, the install
-    instructions must not pretend they are. The packages ARE there in
-    packages/, just not on the registries yet — so the instructions
-    point at the source."""
+def test_sdk_install_uses_correct_package_names():
+    """The Python SDK is published as `stryda-sdk` (no scope) on PyPI
+    and as `stryda-sdk` (no scope) on npm. The langchain/langgraph
+    adapters publish as `stryda-langchain` and `stryda-langgraph`.
+    Don't introduce wrong names like `@stryda/sdk` (scoped) or
+    `stryda-py` etc. — those would 404 on the registry."""
     text = _docs_text()
 
-    # The bare `pip install stryda-sdk` (without `-e packages/`) implies
-    # PyPI, which isn't published yet. Same for `npm install @stryda/sdk`
-    # which is also wrong on the package name (real name is `stryda-sdk`,
-    # no scope).
     bad_patterns = [
         (
-            r"^pip install stryda-sdk\s*$",
-            "pip install stryda-sdk on its own line implies PyPI publication, "
-            "but stryda-sdk isn't published yet. Use `pip install -e "
-            "packages/stryda-sdk-python` until it is.",
+            r"npm install @stryda/sdk",
+            "npm install @stryda/sdk uses the wrong package name. "
+            "The real name on npm is `stryda-sdk` (no scope).",
         ),
         (
-            r"npm install @stryda/sdk",
-            "npm install @stryda/sdk uses the wrong package name "
-            "(real name is stryda-sdk, no scope) AND implies npm "
-            "publication that hasn't happened. Use the from-source "
-            "install instructions until publication.",
+            r"pip install stryda-py\b",
+            "pip install stryda-py — wrong package name. The real "
+            "PyPI package is `stryda-sdk`.",
         ),
     ]
     failures = []

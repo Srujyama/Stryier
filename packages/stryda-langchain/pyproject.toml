@@ -6,6 +6,10 @@ build-backend = "hatchling.build"
 name = "stryda-langchain"
 version = "0.1.0"
 description = "Drop Stryda governance into a LangChain agent — wrap a BaseTool, or attach a callback to an AgentExecutor."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Stryda" }]
+urls = { Homepage = "https://stryda.ai", Documentation = "https://docs.stryda.ai", Repository = "https://github.com/Srujyama/Stryda" }
 requires-python = ">=3.10"
 dependencies = [
   "stryda-sdk>=0.1",
