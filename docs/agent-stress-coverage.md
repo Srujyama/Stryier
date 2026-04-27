@@ -5,7 +5,7 @@ iteration can pick a fresh slice instead of repeating itself.
 
 **Spend tracker (Anthropic API)**
 - Session cap: $20.00
-- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3: $0; iter 4: $0 — burst was raw HTTP, LangChain test short-circuited at gate)
+- Spent so far: **$0.015** (iter 2: 12,559/539; iter 3-5: $0 — pure HTTP shape stress)
 
 **Iteration index**: see `docs/agent-stress-2026-04-27-iter-N.md` for findings.
 
@@ -47,8 +47,8 @@ Legend: ✅ exercised + verified · ❌ found a bug · ⏳ blocked on operator �
 | Policy | scope rule match | ✅ | 2 | `*_read` matched crm_read in 2 separate calls |
 | Policy | GovernancePolicy evaluation | — | — | needs a real policy seeded on the user |
 | Policy | policy_evidence shape | ✅ | 2 | schema_version:1, matched_by, rule_id, inspected_inputs all present |
-| Budget | cost_estimate vs cap | — | — | needs token + a budget |
-| Budget | reservation/release | — | — | needs token |
+| Budget | cost_estimate vs cap | ✅ | 5 | Schema cap (max=1_000_000) cleanly rejects over-cap. No GovernancePolicy budget seeded so engine path not exercised. |
+| Budget | reservation/release | ⏳ | 5 | Couldn't reach — F19/F20 blocked record_outcome path before the reservation could be tested |
 | Audit | chain link | ✅ | 2,3 | iter2: 4 rows linked back to genesis; iter3: chain still verifies at depth 5 after idempotency replay added exactly 1 row |
 | Audit | attestation_records row | ✅ | 2 | 6 JWTs (3 inner + 3 outer) all signed and surfaced on the response |
 
