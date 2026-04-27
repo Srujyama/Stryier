@@ -86,6 +86,7 @@ from routes_sdk import router as sdk_router
 from routes_demo import router as public_demo_router
 from routes_templates import router as templates_router
 from routes_account import router as account_router
+from routes_agent_decisions import router as agent_decisions_router
 from routes_onboarding import router as onboarding_router
 from routes_attestations import (
     public_router as attestations_public_router,
@@ -451,6 +452,7 @@ app.include_router(sdk_router)
 app.include_router(public_demo_router)
 app.include_router(templates_router)
 app.include_router(account_router)
+app.include_router(agent_decisions_router)
 app.include_router(onboarding_router)
 
 app.include_router(ledger_verify_router)

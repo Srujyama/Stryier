@@ -199,6 +199,64 @@ TEMPLATES: list[Template] = [
             {"tool_name": "stryda.record_outcome", "mode": "allow"},
         ],
     ),
+    Template(
+        id="finance-strict",
+        name="Finance — every transaction requires human approval",
+        description=(
+            "Strictest policy for financial automation. Every "
+            "payments.refund, payments.create, payments.transfer, "
+            "and payment_refund call is escalated to a human, no "
+            "matter the amount. Reads still auto-approve so dashboard "
+            "and reporting agents work normally. Use this when "
+            "compliance forbids any automated dollar movement."
+        ),
+        backed_by="internal-only — fintech / regulated-vertical default",
+        scopes=[
+            {
+                "name": "Finance-strict scope",
+                "description": (
+                    "Auto-approve reads; route every payment-shaped "
+                    "tool call to the policy engine which always "
+                    "escalates."
+                ),
+                "is_default": True,
+                "rules": [
+                    {"action_type": "*_read", "permission": "auto_approve"},
+                    {"action_type": "payments.*", "permission": "require_approval"},
+                    {"action_type": "payment_*", "permission": "require_approval"},
+                ],
+            }
+        ],
+        policies=[
+            {
+                "name": "Finance always-escalate",
+                "description": (
+                    "Every payment-shaped tool call requires a human "
+                    "approver, regardless of amount. Cannot be "
+                    "bypassed by setting cost_estimate=0."
+                ),
+                "policy_type": "approval",
+                "severity": "critical",
+                "status": "active",
+                "enforcement_action": "pause",
+                "scope": "all",
+                "config": {
+                    "action_patterns": [
+                        "payments.refund", "payments.create",
+                        "payments.transfer", "payment_refund",
+                        "payment_send", "payment_create",
+                    ],
+                    # No cost cap — match every call regardless of amount.
+                    "always_escalate": True,
+                    "reason_code": "policy.finance.always_escalate",
+                },
+            },
+        ],
+        tool_grants=[
+            {"tool_name": "stryda.check_action", "mode": "allow"},
+            {"tool_name": "stryda.record_outcome", "mode": "allow"},
+        ],
+    ),
 ]
 
 
