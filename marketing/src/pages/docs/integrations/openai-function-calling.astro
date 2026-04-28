@@ -1,0 +1,88 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const example = `import OpenAI from "openai";
+import { StrydaClient, governed, PolicyDenied, PendingApproval } from "stryda-sdk";
+
+const openai = new OpenAI();
+const stryda = new StrydaClient();
+
+const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "refund_charge",
+      description: "Refund a Stripe charge.",
+      parameters: {
+        type: "object",
+        properties: {
+          charge_id: { type: "string" },
+          amount_cents: { type: "integer" },
+        },
+        required: ["charge_id", "amount_cents"],
+        additionalProperties: false,
+      },
+      strict: true,
+    },
+  },
+];
+
+async function refundCharge(args: { charge_id: string; amount_cents: number }): Promise<string> {
+  try {
+    const result = await governed(
+      stryda,
+      {
+        tool: "stripe.create_refund",
+        actionType: "payments.refund",
+        args,
+        costEstimate: args.amount_cents / 100,
+        agentId: "raw-openai-billing",
+        idempotencyKey: \`refund:\${args.charge_id}:\${args.amount_cents}\`,
+      },
+      async () => ({ id: \`re_\${args.charge_id.slice(-3)}\` }),
+    );
+    return JSON.stringify(result);
+  } catch (e) {
+    if (e instanceof PolicyDenied) return JSON.stringify({ error: "denied", reason: e.reason });
+    if (e instanceof PendingApproval) return JSON.stringify({ error: "pending_approval" });
+    throw e;
+  }
+}
+
+// Tool-calling loop — feed each tool_calls block back as a tool message.
+const completion = await openai.chat.completions.create({
+  model: "gpt-4o",
+  tools,
+  messages: [{ role: "user", content: "Refund ch_123 for $50." }],
+});`;
+---
+
+<IntegrationDoc
+  title="OpenAI function-calling — Stryda integrations"
+  description="A hand-rolled tool-calling loop against the OpenAI Chat Completions API. No agent framework required — just OpenAI's SDK and Stryda wrapping each tool execution."
+  heading="Raw OpenAI function-calling"
+  lede="Hand-rolled tool-calling loop against the OpenAI Chat Completions API. No agent framework — just OpenAI's SDK and Stryda wrapping each tool execution. Works in any TypeScript project."
+  tier="example"
+  install="npm install openai stryda-sdk"
+  current="/integrations/openai-function-calling"
+  source="packages/stryda-sdk-js/examples/openai_function_calling.ts"
+>
+  <h2 id="example">Full example</h2>
+  <pre data-lang="TypeScript"><code>{example}</code></pre>
+
+  <h2 id="why">Why a raw example</h2>
+  <p>
+    Most teams using OpenAI function-calling don't reach for a heavy
+    agent framework. This example shows the minimum viable shape:
+    define the tool schema OpenAI wants, then wrap each tool
+    invocation in Stryda's <code>governed()</code> helper. No new
+    abstractions, no framework lock-in.
+  </p>
+
+  <h2 id="status">Status</h2>
+  <p>
+    Reference example, not yet covered by Stryda CI. The OpenAI SDK
+    shape is stable; we test the wrapper itself in
+    <code>packages/stryda-sdk-js/tests/</code>.
+  </p>
+</IntegrationDoc>

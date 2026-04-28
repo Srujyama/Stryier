@@ -1,0 +1,60 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const example = `import { createTool } from "@mastra/core/tools";
+import { z } from "zod";
+import { StrydaClient, governed, PolicyDenied, PendingApproval } from "stryda-sdk";
+
+const stryda = new StrydaClient();
+
+export const refundTool = createTool({
+  id: "refund_charge",
+  description: "Refund a Stripe charge.",
+  inputSchema: z.object({
+    chargeId: z.string(),
+    amountCents: z.number().int().positive(),
+  }),
+  execute: async ({ context }) => {
+    try {
+      return await governed(
+        stryda,
+        {
+          tool: "stripe.create_refund",
+          actionType: "payments.refund",
+          args: { charge_id: context.chargeId, amount_cents: context.amountCents },
+          costEstimate: context.amountCents / 100,
+          agentId: "mastra-billing",
+          idempotencyKey: \`refund:\${context.chargeId}:\${context.amountCents}\`,
+        },
+        async () => ({ id: \`re_\${context.chargeId.slice(-3)}\`, amount_cents: context.amountCents }),
+      );
+    } catch (e) {
+      if (e instanceof PolicyDenied) return { error: "denied", reason: e.reason };
+      if (e instanceof PendingApproval) return { error: "pending_approval" };
+      throw e;
+    }
+  },
+});`;
+---
+
+<IntegrationDoc
+  title="Mastra — Stryda integrations"
+  description="Govern a Mastra createTool definition by wrapping its execute body in Stryda's check_action → record_outcome pipeline."
+  heading="Mastra"
+  lede="Wrap createTool's execute body in our governed() helper. Wires into Mastra Agents unchanged — the agent sees the same tool, Stryda gates the call."
+  tier="example"
+  install="npm install @mastra/core zod stryda-sdk"
+  current="/integrations/mastra"
+  source="packages/stryda-sdk-js/examples/mastra.ts"
+>
+  <h2 id="example">Full example</h2>
+  <pre data-lang="TypeScript"><code>{example}</code></pre>
+
+  <h2 id="status">Status</h2>
+  <p>
+    Reference example, not yet covered by Stryda CI. Mastra's
+    <code>createTool</code> shape is similar enough to the Vercel AI
+    SDK that the pattern is identical — if you've seen one, you've
+    seen both.
+  </p>
+</IntegrationDoc>
