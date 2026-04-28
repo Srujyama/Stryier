@@ -7,6 +7,7 @@
  */
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
+import EmailLink from '../components/ui/EmailLink.astro';
 import {
   privacyMeta,
   privacyHero,
@@ -87,7 +88,7 @@ const isDraft = entity.effectiveDate === null;
       ))}
 
       <p class="legal-foot">
-        Privacy questions and requests: <a href={`mailto:${entity.privacyEmail}`}>{entity.privacyEmail}</a>.
+        Privacy questions and requests: <EmailLink email={entity.privacyEmail} />.
       </p>
     </div>
   </section>

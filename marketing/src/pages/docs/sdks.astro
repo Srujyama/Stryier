@@ -17,6 +17,7 @@
  * source-based until they are.
  */
 import DocsLayout from '../../layouts/DocsLayout.astro';
+import EmailLink from '../../components/ui/EmailLink.astro';
 
 const pyInstall = `pip install stryda-sdk`;
 
@@ -228,7 +229,7 @@ async with AsyncStrydaClient(api_key="stryda_…", base_url="https://mcp.stryda.
     See the <a href="/api-reference">API reference</a> for request and
     response shapes. Native clients for Go, Ruby, and Java are not on
     the roadmap today — happy to accelerate based on customer pull, so
-    email <a href="mailto:support@stryda.ai">support@stryda.ai</a> if
+    email <EmailLink email="support@stryda.ai" /> if
     you need one.
   </p>
 </DocsLayout>

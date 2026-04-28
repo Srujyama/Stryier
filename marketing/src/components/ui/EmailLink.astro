@@ -1,0 +1,39 @@
+---
+/**
+ * EmailLink — a mailto: link that opts out of Cloudflare's automatic
+ * email obfuscation.
+ *
+ * Why this exists (2026-04-27): every plain <a href="mailto:..."> on
+ * stryda.ai gets rewritten by Cloudflare into /cdn-cgi/l/email-protection
+ * URLs. With JavaScript enabled the rewrite is invisible (CF's JS decodes
+ * back to the real address on click); but for crawlers, JS-off browsers,
+ * and any user who clicks before CF's JS loads, the click lands on
+ * Cloudflare's "Email Protection" interstitial instead of opening the
+ * mail client.
+ *
+ * Cloudflare honors HTML comments around content as opt-out markers:
+ *
+ *   <!--email_off-->...<!--/email_off-->
+ *
+ * Astro preserves those comments through its HTML compressor, so the
+ * markers reach the wire and CF skips obfuscation on the wrapped element.
+ *
+ * Belt-and-braces: the operator should also disable Email Address
+ * Obfuscation in the Cloudflare dashboard (Scrape Shield → Email Address
+ * Obfuscation → off) so the markers aren't load-bearing. This component
+ * is the code-side defense in case the dashboard toggle drifts back on.
+ */
+interface Props {
+  email: string;
+  /** Optional class for styling. Falls through to the inner <a>. */
+  className?: string;
+  /** Optional visible text. Defaults to the email address itself. */
+  label?: string;
+}
+
+const { email, className, label } = Astro.props;
+const href = `mailto:${email}`;
+const display = label ?? email;
+---
+
+<Fragment set:html={`<!--email_off--><a href="${href}"${className ? ` class="${className}"` : ''}>${display}</a><!--/email_off-->`} />
