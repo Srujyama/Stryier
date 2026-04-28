@@ -11,6 +11,7 @@ import PageHero from '../components/ui/PageHero.astro';
 import {
   termsMeta,
   termsHero,
+  termsIntro,
   termsSections,
   draftBanner,
   entity,
@@ -44,8 +45,15 @@ const isDraft = entity.effectiveDate === null;
         Operated by {entity.name}, a {entity.jurisdiction} corporation.
         {isDraft
           ? ' Effective date pending counsel review.'
-          : ` Effective ${entity.effectiveDate}.`}
+          : ` Last updated ${entity.effectiveDate}.`}
       </p>
+
+      <section class="legal-intro" aria-label="Agreement to our legal terms">
+        <h2 class="legal-h">Agreement to our legal terms</h2>
+        {termsIntro.map((para) => (
+          <p class="legal-p">{para}</p>
+        ))}
+      </section>
 
       <nav class="legal-toc" aria-label="Sections">
         <ol>
@@ -155,6 +163,7 @@ const isDraft = entity.effectiveDate === null;
     color: var(--c-fg);
     border-bottom-color: var(--c-line-strong);
   }
+  .legal-intro,
   .legal-section {
     display: flex;
     flex-direction: column;
