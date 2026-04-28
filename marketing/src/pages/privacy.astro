@@ -10,6 +10,8 @@ import PageHero from '../components/ui/PageHero.astro';
 import {
   privacyMeta,
   privacyHero,
+  privacyIntro,
+  privacySummary,
   privacySections,
   draftBanner,
   entity,
@@ -43,8 +45,29 @@ const isDraft = entity.effectiveDate === null;
         Operated by {entity.name}, a {entity.jurisdiction} corporation.
         {isDraft
           ? ' Effective date pending counsel review.'
-          : ` Effective ${entity.effectiveDate}.`}
+          : ` Last updated ${entity.effectiveDate}.`}
       </p>
+
+      <section class="legal-intro" aria-label="Privacy notice introduction">
+        {privacyIntro.map((para) => (
+          <p class="legal-p">{para}</p>
+        ))}
+      </section>
+
+      <section class="legal-summary" aria-label="Summary of key points">
+        <h2 class="legal-h">Summary of key points</h2>
+        <p class="legal-p">
+          This summary provides key points from our Privacy Notice, but you can find out more details about any of these topics by clicking the link following each key point or by using our table of contents below to find the section you are looking for.
+        </p>
+        <dl class="legal-summary-list">
+          {privacySummary.map((item) => (
+            <div class="legal-summary-item">
+              <dt class="legal-summary-q">{item.question}</dt>
+              <dd class="legal-summary-a">{item.answer}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <nav class="legal-toc" aria-label="Sections">
         <ol>
@@ -152,10 +175,37 @@ const isDraft = entity.effectiveDate === null;
     color: var(--c-fg);
     border-bottom-color: var(--c-line-strong);
   }
+  .legal-intro,
+  .legal-summary,
   .legal-section {
     display: flex;
     flex-direction: column;
     gap: var(--s-3);
+  }
+  .legal-summary-list {
+    display: grid;
+    gap: var(--s-4);
+    margin: var(--s-3) 0 0;
+    padding: 0;
+  }
+  .legal-summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+  }
+  .legal-summary-q {
+    font-family: var(--t-sans);
+    font-weight: 500;
+    font-size: var(--t-body-lg);
+    color: var(--c-fg);
+    margin: 0;
+  }
+  .legal-summary-a {
+    font-family: var(--t-sans);
+    font-size: var(--t-body-lg);
+    line-height: 1.7;
+    color: var(--c-fg-1);
+    margin: 0;
   }
   .legal-h {
     font-family: var(--t-serif);
