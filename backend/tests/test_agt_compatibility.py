@@ -443,6 +443,111 @@ class TestEvidenceBundle:
         assert hash_agt_bundle(b1) == hash_agt_bundle(b2)
 
 
+# ── 2b. End-to-end against the REAL compliance-export builder ────────
+#
+# The TestEvidenceBundle fixture above hand-builds a minimal tarball
+# for cycle speed. This class instead seeds real ledger rows in the
+# test DB, runs the canonical ``compliance_export.build_export_bytes``,
+# reads its on-disk artifact, and feeds those bytes into the AGT
+# translator + verifier. That catches drift between the synthetic
+# fixture and the real export shape — e.g. if the export ever adds
+# a new manifest field the translator should be reading, this test
+# fails fast instead of waiting for a customer to hit it.
+#
+# Helpers (`_mk_user`, `_seed_rows`, `_seed_attestation_for_row`,
+# `_ensure_archive_key`) are imported from `test_compliance_export`
+# so the seed logic stays in one place. If that file's helpers ever
+# change shape, this test will fail at import time, which is fine —
+# both files own the same contract.
+
+
+@pytest.mark.asyncio
+async def test_real_export_translates_and_verifies_end_to_end(
+    db_session, tmp_path, monkeypatch
+):
+    """Seed real rows → build_export_bytes → to_agt_evidence_bundle →
+    agt_verify_result. The full path with no synthetic shortcuts.
+
+    Asserts the AGT verifier is happy with whatever the canonical
+    export produces. Catches translator drift against the real export
+    builder, per TODO.md (Test coverage)."""
+    from datetime import datetime, timezone
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    import compliance_export as exp
+    from compliance_export import build_export_bytes
+    from tests.test_compliance_export import (
+        _ensure_archive_key,
+        _mk_user,
+        _seed_attestation_for_row,
+        _seed_rows,
+    )
+
+    # Isolate the artifact directory inside the test's tmp_path so the
+    # builder doesn't write to the real ``data/`` dir.
+    monkeypatch.setattr(exp, "_ARTIFACT_ROOT", tmp_path)
+
+    # Seed: 1 user + 5 ledger rows (mix of authorized/escalated/denied)
+    # + matching attestation records signed by a per-test keypair.
+    user = await _mk_user(db_session, email="agt-e2e@test.local")
+    start = datetime(2026, 4, 1, tzinfo=timezone.utc)
+    rows = await _seed_rows(db_session, user, count=5, start=start)
+
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key()
+    kid = "agt-e2e-" + hashlib.sha256(
+        public.public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+    ).hexdigest()[:16]
+    await _ensure_archive_key(db_session, public=public, kid=kid)
+    for row in rows:
+        await _seed_attestation_for_row(
+            db_session, row=row, private=private, kid=kid
+        )
+    await db_session.commit()
+
+    # Build the real export tarball.
+    artifact = await build_export_bytes(
+        db_session,
+        user_id=user.id,
+        user_email=user.email,
+        start_date="2026-04-01",
+        end_date="2026-04-23",
+        agent_ids=[],
+        include_redacted=False,
+        framework="soc2",
+    )
+    assert artifact.path.exists()
+    assert artifact.row_count == 5
+    export_bytes = artifact.path.read_bytes()
+
+    # Translate.
+    bundle = to_agt_evidence_bundle(export_bytes)
+    evidence = json.loads(bundle.decode("utf-8"))
+    assert evidence["schema"] == AGT_EVIDENCE_SCHEMA, (
+        f"Real export translated to wrong schema: {evidence.get('schema')!r}"
+    )
+    # The deployment block should reflect what the canonical export
+    # actually carries — not just whatever the synthetic fixture
+    # asserted.
+    deployment = evidence["deployment"]
+    assert deployment["identity"]["enabled"] is True
+    assert deployment["audit_sink"]["enabled"] is True
+    assert deployment["registered_tools"], "registered_tools must not be empty"
+
+    # Verify with the AGT strict-mode verifier slice.
+    result = agt_verify_result(bundle)
+    assert result["valid"] is True, (
+        f"Real export → AGT verify failed: {result.get('failures')!r}"
+    )
+    assert result["failures"] == []
+
+
 # ── 3. OWASP Agentic Top 10 coverage ──────────────────────────────────
 #
 # Citations: all vectors are drawn from the AGT repo's OWASP mapping at
