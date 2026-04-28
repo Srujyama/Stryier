@@ -21,6 +21,7 @@ import { useApi } from '../api/useApi';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { PageHeader, MonoChip } from '../components/governance/Primitives';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { toast } from '../hooks/useToast';
 
@@ -182,14 +183,21 @@ export default function DevelopersPage() {
   const code = useMemo(() => snippetForLang(lang), [lang]);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Developers</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          API keys for the Stryda SDK. Use <code className="text-xs bg-muted px-1 py-0.5 rounded">stryda_live_*</code>{' '}
-          keys to authenticate Layer-3 SDK calls.
-        </p>
-      </div>
+    <div className="min-h-screen py-10 px-6 md:px-10">
+      <div className="max-w-[1280px] mx-auto space-y-5">
+        <PageHeader
+          eyebrow="Developers"
+          title={<>Govern from your <span className="text-muted-foreground/60">SDK</span>.</>}
+          subtitle={
+            <>
+              API keys for the Stryda SDK. Use <MonoChip>stryda_live_*</MonoChip> keys to
+              authenticate <MonoChip>/api/v1/check-action</MonoChip> and
+              {' '}<MonoChip>/api/v1/record-outcome</MonoChip>. Set
+              {' '}<MonoChip>STRYDA_API_KEY</MonoChip> in your environment so the SDK
+              picks it up automatically.
+            </>
+          }
+        />
 
       {/* ── API Keys ────────────────────────────────────────────── */}
       <Card>
@@ -401,6 +409,7 @@ export default function DevelopersPage() {
           </div>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }
