@@ -4,6 +4,7 @@
  * link columns right. No protocol chips, no fake metrics, no dead pages.
  */
 import Logo from './Logo.astro';
+import EmailLink from './EmailLink.astro';
 
 // Footer mirrors the Nav. Product holds the three feature pages plus
 // Pricing (Pricing rides at the top of Nav too — buyers always look
@@ -26,7 +27,9 @@ const resources = [
 const company = [
   { label: 'Sign up',        href: '/signup' },
   { label: 'Sign in',        href: '/login' },
-  { label: 'info@stryda.ai', href: 'mailto:info@stryda.ai' },
+  // Email link is rendered separately via <EmailLink/> below to opt out
+  // of Cloudflare's email obfuscation (which would otherwise rewrite the
+  // mailto: into a /cdn-cgi/l/email-protection interstitial).
 ];
 
 const year = new Date().getFullYear();
@@ -69,6 +72,7 @@ const year = new Date().getFullYear();
           {company.map((l) => (
             <li><a href={l.href} class="footer-link">{l.label}</a></li>
           ))}
+          <li><EmailLink email="info@stryda.ai" className="footer-link" /></li>
         </ul>
       </div>
 

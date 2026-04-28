@@ -7,6 +7,7 @@
  */
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/ui/PageHero.astro';
+import EmailLink from '../components/ui/EmailLink.astro';
 import {
   cookiesMeta,
   cookiesHero,
@@ -71,7 +72,7 @@ const isDraft = entity.effectiveDate === null;
       ))}
 
       <p class="legal-foot">
-        Cookie questions: <a href={`mailto:${entity.privacyEmail}`}>{entity.privacyEmail}</a>.
+        Cookie questions: <EmailLink email={entity.privacyEmail} />.
       </p>
     </div>
   </section>
