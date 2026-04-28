@@ -1,0 +1,205 @@
+---
+/**
+ * /integrations — per-framework reference page.
+ *
+ * Per repo CLAUDE.md and marketing/CLAUDE.md: the homepage hero stays
+ * MCP-native. This page is the per-framework SEO + reference surface
+ * a buyer hits when they're already evaluating, asking "does this work
+ * with my framework?" The hero of THIS page leads with the same
+ * MCP-native message — frameworks are how everything else gets in.
+ *
+ * Three tiers, in priority order:
+ *   1. Official adapters    — packages we ship + CI.
+ *   2. Reference examples   — files in our SDK examples directories.
+ *   3. Native protocols     — MCP and raw HTTP.
+ */
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import Card from '../components/ui/Card.astro';
+import {
+  meta,
+  hero,
+  officialAdapters,
+  examples,
+  native,
+  finalCta,
+} from '../content/integrations';
+---
+
+<Base title={meta.title} description={meta.description} canonical="/integrations">
+  <PageHero
+    eyebrow={hero.eyebrow}
+    headline={hero.headline}
+    sub={hero.sub}
+  />
+
+  {/* ── Official adapters ───────────────────────────────────── */}
+  <section class="row-section row-dark">
+    <div class="row-inner">
+      <div class="row-head">
+        <span class="row-eye">{officialAdapters.eyebrow}</span>
+        <h2 class="row-h">{officialAdapters.headline}</h2>
+        <p class="row-intro">{officialAdapters.intro}</p>
+      </div>
+      <div class="row-grid">
+        {officialAdapters.rows.map((row) => (
+          <Card href={row.docs} title={row.name} eyebrow={row.pkg}>
+            <p>{row.blurb}</p>
+            <code class="install">{row.install}</code>
+          </Card>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ── Reference examples ──────────────────────────────────── */}
+  <section class="row-section row-soft">
+    <div class="row-inner">
+      <div class="row-head">
+        <span class="row-eye">{examples.eyebrow}</span>
+        <h2 class="row-h">{examples.headline}</h2>
+        <p class="row-intro">{examples.intro}</p>
+      </div>
+      <div class="row-grid">
+        {examples.rows.map((row) => (
+          <Card href={row.docs} title={row.name} eyebrow={row.kind}>
+            <p>{row.blurb}</p>
+          </Card>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ── Native protocols ────────────────────────────────────── */}
+  <section class="row-section row-dark">
+    <div class="row-inner">
+      <div class="row-head">
+        <span class="row-eye">{native.eyebrow}</span>
+        <h2 class="row-h">{native.headline}</h2>
+        <p class="row-intro">{native.intro}</p>
+      </div>
+      <div class="row-grid">
+        {native.rows.map((row) => (
+          <Card href={row.docs} title={row.name} eyebrow={row.kind} variant="ink">
+            <p>{row.blurb}</p>
+          </Card>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ── Final CTA ───────────────────────────────────────────── */}
+  <section class="cta-section">
+    <div class="cta-inner">
+      <span class="cta-eye">{finalCta.eyebrow}</span>
+      <h2 class="cta-h">{finalCta.headline}</h2>
+      <p class="cta-body">{finalCta.body}</p>
+      <div class="cta-actions">
+        <a class="cta-btn cta-primary" href={finalCta.primaryCta.href}>{finalCta.primaryCta.label}</a>
+        <a class="cta-btn cta-secondary" href={finalCta.secondaryCta.href}>{finalCta.secondaryCta.label}</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .row-section {
+    padding: 4rem 1.5rem;
+  }
+  .row-dark { background: var(--lp-bg-dark, #0b0d10); color: var(--lp-on-dark, #e5e7eb); }
+  .row-soft { background: var(--lp-bg-soft, #f7f7f5); color: inherit; }
+  .row-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .row-head { max-width: 720px; margin-bottom: 2rem; }
+  .row-eye {
+    font-family: var(--lp-font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--lp-accent);
+    font-weight: 600;
+    display: block;
+    margin-bottom: 0.6rem;
+  }
+  .row-h {
+    font-family: var(--lp-font-serif);
+    font-weight: 400;
+    font-size: 28px;
+    line-height: 1.2;
+    margin: 0 0 0.8rem;
+    color: inherit;
+  }
+  .row-intro {
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0;
+    color: inherit;
+    opacity: 0.85;
+  }
+  .row-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+  .install {
+    display: inline-block;
+    margin-top: 0.5rem;
+    font-family: var(--lp-font-mono);
+    font-size: 12px;
+    background: var(--lp-card-bg-soft, rgba(0,0,0,0.04));
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: inherit;
+  }
+  .cta-section {
+    padding: 4rem 1.5rem;
+    text-align: center;
+  }
+  .cta-inner { max-width: 720px; margin: 0 auto; }
+  .cta-eye {
+    font-family: var(--lp-font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--lp-accent);
+    font-weight: 600;
+    display: block;
+    margin-bottom: 0.6rem;
+  }
+  .cta-h {
+    font-family: var(--lp-font-serif);
+    font-weight: 400;
+    font-size: 32px;
+    line-height: 1.15;
+    margin: 0 0 1rem;
+    color: var(--lp-heading);
+  }
+  .cta-body {
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0 0 2rem;
+    color: var(--lp-text-muted, inherit);
+  }
+  .cta-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+  .cta-btn {
+    display: inline-block;
+    padding: 12px 24px;
+    border-radius: var(--lp-radius-lg, 8px);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: transform 120ms ease, box-shadow 120ms ease;
+  }
+  .cta-primary {
+    background: var(--lp-accent);
+    color: var(--lp-on-accent, #fff);
+  }
+  .cta-primary:hover { transform: translateY(-1px); }
+  .cta-secondary {
+    background: transparent;
+    border: 1px solid var(--lp-border);
+    color: inherit;
+  }
+</style>

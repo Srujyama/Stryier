@@ -16,11 +16,13 @@ Requires Python 3.10+, `langchain-core >= 0.3`, `langgraph >= 0.2`.
 ## Quickstart
 
 ```python
+import os
 from langgraph.graph import StateGraph, END, MessagesState
 from langgraph.prebuilt import ToolNode
 from stryda_sdk import StrydaClient
 from stryda_langgraph import stryda_policy_node
 
+# StrydaClient() also reads STRYDA_API_KEY from the env if you set it.
 stryda = StrydaClient(api_key=os.environ["STRYDA_API_KEY"])
 
 graph = StateGraph(MessagesState)

@@ -1,5 +1,5 @@
 /**
- * stryda-sdk-js — governance wrapper for agents that cannot route through MCP.
+ * stryda-sdk — governance wrapper for agents that cannot route through MCP.
  *
  * Contract (Layer 3 — see docs/system-architecture.md):
  *
@@ -10,12 +10,12 @@
  *
  * Usage:
  *
- *   import { StrydaClient, governed } from "stryda-sdk-js";
+ *   import { StrydaClient, governed } from "stryda-sdk";
  *
- *   const stryda = new StrydaClient({
- *     apiKey: process.env.STRYDA_API_KEY!,
- *     // baseUrl defaults to https://api.stryda.ai
- *   });
+ *   // Reads process.env.STRYDA_API_KEY automatically when apiKey is omitted.
+ *   const stryda = new StrydaClient();
+ *   // baseUrl defaults to https://mcp.stryda.ai (override with
+ *   //   STRYDA_BASE_URL env var or `new StrydaClient({ baseUrl: ... })`).
  *
  *   const result = await governed(
  *     stryda,
@@ -117,13 +117,27 @@ export class PendingApproval extends StrydaError {
 }
 
 export interface StrydaClientOptions {
-  apiKey: string;
-  /** Defaults to https://api.stryda.ai — override for self-hosted or dev. */
+  /** Falls back to process.env.STRYDA_API_KEY when omitted. */
+  apiKey?: string;
+  /** Falls back to process.env.STRYDA_BASE_URL, then the default
+   *  https://mcp.stryda.ai. Override for self-hosted or dev. */
   baseUrl?: string;
   /** Per-request timeout in ms. Defaults to 10s. */
   timeoutMs?: number;
   /** Optional custom fetch (for testing). Defaults to globalThis.fetch. */
   fetch?: typeof fetch;
+}
+
+// Env-var convention. Mirror of the Python SDK — keep these in sync.
+const ENV_API_KEY = "STRYDA_API_KEY";
+const ENV_BASE_URL = "STRYDA_BASE_URL";
+const DEFAULT_BASE_URL = "https://mcp.stryda.ai";
+
+function readEnv(name: string): string | undefined {
+  // `process` is undefined in browser contexts; guard rather than crash so
+  // a bundled SDK works in the browser when apiKey is passed explicitly.
+  const proc = (globalThis as any)?.process;
+  return proc?.env?.[name];
 }
 
 export class StrydaClient {
@@ -132,10 +146,16 @@ export class StrydaClient {
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(opts: StrydaClientOptions) {
-    if (!opts.apiKey) throw new StrydaError("StrydaClient: apiKey is required");
-    this.apiKey = opts.apiKey;
-    this.baseUrl = (opts.baseUrl ?? "https://api.stryda.ai").replace(/\/+$/, "");
+  constructor(opts: StrydaClientOptions = {}) {
+    const resolvedKey = opts.apiKey ?? readEnv(ENV_API_KEY) ?? "";
+    if (!resolvedKey) {
+      throw new StrydaError(
+        `StrydaClient: apiKey is required. Pass apiKey or set the ${ENV_API_KEY} environment variable.`
+      );
+    }
+    const resolvedBase = opts.baseUrl ?? readEnv(ENV_BASE_URL) ?? DEFAULT_BASE_URL;
+    this.apiKey = resolvedKey;
+    this.baseUrl = resolvedBase.replace(/\/+$/, "");
     this.timeoutMs = opts.timeoutMs ?? 10_000;
     this.fetchImpl = opts.fetch ?? globalThis.fetch.bind(globalThis);
   }
@@ -347,11 +367,13 @@ export async function verifyAttestation(
   );
 
   const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
+  // Cast through BufferSource — TypeScript 5.7+ tightened the
+  // ArrayBuffer/SharedArrayBuffer split; runtime semantics unchanged.
   const ok = await crypto.subtle.verify(
     { name: "Ed25519" } as any,
     key,
-    b64uDecode(sigB64),
-    signingInput
+    b64uDecode(sigB64) as unknown as BufferSource,
+    signingInput as unknown as BufferSource,
   );
   if (!ok) throw new StrydaError("verifyAttestation: signature does not verify");
 

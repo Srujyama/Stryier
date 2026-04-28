@@ -55,6 +55,22 @@ tools/stress/stress-runs/
 *.pyc
 *.pyo
 
+# pytest cache — written into any package dir that runs `pytest` (e.g.
+# packages/stryda-langchain/.pytest_cache, packages/stryda-crewai/...).
+# Always local, never useful in a commit.
+**/.pytest_cache/
+
+# npm pack tarballs (e.g. packages/stryda-sdk-js/stryda-sdk-0.1.0.tgz).
+# These are publishing artifacts; the publish flow generates them on
+# demand and shouldn't ship via git.
+*.tgz
+
+# Hatch / setuptools build output for the Python SDK packages —
+# `pip install -e` and `python -m build` both write here.
+packages/*/dist/
+packages/*/build/
+*.egg-info/
+
 
 # improve_loop proposals accumulate locally — keep the dir, ignore contents
 tools/improve_loop/proposals/*.md
