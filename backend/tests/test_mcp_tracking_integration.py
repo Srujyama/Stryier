@@ -45,7 +45,7 @@ def stub_tool():
         return {**res.data, "_provider_ref": res.provider_ref, "_cost_usd": res.cost_usd}
 
     tool = ToolDef(
-        name="test.tracked",
+        name="test_tracked",
         description="Tracked test tool.",
         input_schema={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
         handler=_handler,
@@ -134,7 +134,7 @@ async def test_successful_mcp_call_writes_audit_and_ledger(db_session, stub_user
     assert len(audit_rows) == 1
     a = audit_rows[0]
     assert a.resource_type == "mcp_tool"
-    assert a.resource_id == "test.tracked"
+    assert a.resource_id == "test_tracked"
     assert a.action == "mcp_tool_call:authorized"
     assert a.details["outcome"] == "success"
     assert a.details["cost_usd"] == pytest.approx(0.03)

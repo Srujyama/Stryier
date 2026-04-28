@@ -154,7 +154,11 @@ async def test_mcp_tools_list_returns_two_governance_tools(db_session):
     assert resp["id"] == 2
     tools = resp["result"]["tools"]
     names = sorted(t["name"] for t in tools)
-    assert names == ["stryda.check_action", "stryda.record_outcome"]
+    # Renamed 2026-04-28 from dotted form (stryda.check_action) — Anthropic's
+    # MCP tool-name pattern ^[a-zA-Z0-9_-]{1,64}$ rejects dots so Claude
+    # Desktop refused to load. Dotted aliases preserved at the registry
+    # layer for back-compat (see mcp/registry.py::get).
+    assert names == ["stryda_check_action", "stryda_record_outcome"]
     for t in tools:
         # Every tool must carry an inputSchema — Claude Desktop crashes
         # without it.

@@ -52,7 +52,7 @@ def _stub_audit(monkeypatch):
     return calls
 
 
-def _register_fake_tool(monkeypatch, *, name="test.write_tool", side_effects="write"):
+def _register_fake_tool(monkeypatch, *, name="test_write_tool", side_effects="write"):
     """Register a single test tool with a stub adapter that records calls.
 
     Uses ``monkeypatch.setattr`` on the registry dict so pytest's per-test
