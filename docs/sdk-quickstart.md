@@ -4,9 +4,12 @@ The shortest path from "no Stryda" to "first governed tool call recorded on the 
 
 ## 0. Install the SDK
 
-The SDK packages are not yet on PyPI / npm; install from the monorepo while we're in pre-launch:
+The SDK packages live at [github.com/Srujyama/Stryda](https://github.com/Srujyama/Stryda). Until we publish to PyPI / npm, install from a clone:
 
 ```bash
+git clone https://github.com/Srujyama/Stryda.git
+cd Stryda
+
 # Python
 pip install -e ./packages/stryda-sdk-python
 # Optional — offline attestation verification
@@ -14,7 +17,8 @@ pip install -e "./packages/stryda-sdk-python[verify]"
 
 # TypeScript / Node
 cd packages/stryda-sdk-js && npm install && npm run build
-# then in your project: "stryda-sdk": "file:/path/to/packages/stryda-sdk-js"
+# Then in your project's package.json:
+#   "stryda-sdk": "file:/absolute/path/to/Stryda/packages/stryda-sdk-js"
 ```
 
 After our public launch the install will be the standard `pip install stryda-sdk` / `npm install stryda-sdk` you'd expect — all the example commands below assume that name.
