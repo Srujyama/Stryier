@@ -27,7 +27,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = "0009_widen_policy_violations_system_id"
+revision: str = "0009_widen_pv_system_id"
 down_revision: Union[str, None] = "0008_widen_budget_id"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
