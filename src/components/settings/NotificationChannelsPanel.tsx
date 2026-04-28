@@ -3,25 +3,12 @@ import { Bell, Trash2, Send, Plus, AlertTriangle, CheckCircle2 } from 'lucide-re
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../ui/card';
 import { Badge } from '../ui/badge';
-import { waitForAuth } from '../../lib/authedFetch';
+import { authedFetch } from '../../lib/authedFetch';
 
-// The SPA doesn't ship a shared getBackendUrl / authHeaders / getAuthToken
-// helper yet (BillingPage.tsx defines its own copy). Duplicating them
-// here avoids a cross-cutting refactor; both callers must stay in sync
-// until a shared helper lands.
-function getBackendUrl(): string {
-  return import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-}
-
-async function getAuthToken(): Promise<string | undefined> {
-  const { auth } = await import('../../lib/firebase');
-  await waitForAuth();
-  return auth.currentUser?.getIdToken();
-}
-
-function authHeaders(token?: string): Record<string, string> {
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
+// `getBackendUrl` / `getAuthToken` / `authHeaders` previously lived here as
+// local helpers (a copy was also in BillingPage.tsx). Both consolidated to
+// `authedFetch<T>(...)` 2026-04-28 — the shared helper handles base URL,
+// auth headers, retries, request dedup, and 401 auto-refresh.
 
 // Kind metadata for the SPA — the backend is authoritative for which
 // kinds are allowed on the user's plan; this is just for rendering
@@ -72,19 +59,13 @@ export function NotificationChannelsPanel() {
     setLoading(true);
     setError(null);
     try {
-      const token = await getAuthToken();
-      const res = await fetch(`${getBackendUrl()}/api/governance/channels`, {
-        headers: { ...authHeaders(token) },
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || `list channels failed: ${res.status}`);
-      }
-      const data = await res.json();
+      const data = await authedFetch<{ channels?: ChannelRow[]; limits?: Limits }>(
+        '/api/governance/channels',
+      );
       setChannels(data.channels || []);
       setLimits(data.limits || null);
     } catch (e) {
-      setError((e as Error).message);
+      setError((e as Error).message || 'list channels failed');
     } finally {
       setLoading(false);
     }
@@ -107,10 +88,8 @@ export function NotificationChannelsPanel() {
       return;
     }
     try {
-      const token = await getAuthToken();
-      const res = await fetch(`${getBackendUrl()}/api/governance/channels`, {
+      await authedFetch('/api/governance/channels', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
         body: JSON.stringify({
           kind: addKind,
           name: addKind,
@@ -123,17 +102,13 @@ export function NotificationChannelsPanel() {
           active: true,
         }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || `create failed: ${res.status}`);
-      }
       setAddKind('');
       setAddConfig('{}');
       setAddSeverities([]);
       setAddApprovers('');
       await reload();
     } catch (e) {
-      setError((e as Error).message);
+      setError((e as Error).message || 'create failed');
     } finally {
       setSaving(false);
     }
@@ -142,33 +117,20 @@ export function NotificationChannelsPanel() {
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this channel? Escalations will stop routing here immediately.')) return;
     try {
-      const token = await getAuthToken();
-      const res = await fetch(`${getBackendUrl()}/api/governance/channels/${id}`, {
-        method: 'DELETE',
-        headers: { ...authHeaders(token) },
-      });
-      if (!res.ok) throw new Error(`delete failed: ${res.status}`);
+      await authedFetch(`/api/governance/channels/${id}`, { method: 'DELETE' });
       await reload();
     } catch (e) {
-      setError((e as Error).message);
+      setError((e as Error).message || 'delete failed');
     }
   };
 
   const handleTest = async (id: string) => {
     setError(null);
     try {
-      const token = await getAuthToken();
-      const res = await fetch(`${getBackendUrl()}/api/governance/channels/${id}/test`, {
-        method: 'POST',
-        headers: { ...authHeaders(token) },
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || `test failed: ${res.status}`);
-      }
+      await authedFetch(`/api/governance/channels/${id}/test`, { method: 'POST' });
       await reload();
     } catch (e) {
-      setError((e as Error).message);
+      setError((e as Error).message || 'test failed');
     }
   };
 

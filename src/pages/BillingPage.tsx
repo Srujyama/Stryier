@@ -4,7 +4,7 @@ import {
   AlertTriangle, Download, FileText, Calendar, TrendingUp, Shield, RefreshCw,
   ChevronDown, ChevronUp, ExternalLink, Clock,
 } from 'lucide-react';
-import { waitForAuth } from '../lib/authedFetch';
+import { authedFetch } from '../lib/authedFetch';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { SPA_PLANS } from '../lib/pricing';
 import { Button } from '../components/ui/button';
@@ -84,19 +84,10 @@ type FetchError = { source: string; message: string };
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getBackendUrl() {
-  return import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-}
-
-async function getAuthToken(): Promise<string | undefined> {
-  const { auth } = await import('../lib/firebase');
-  await waitForAuth();
-  return auth.currentUser?.getIdToken();
-}
-
-function authHeaders(token?: string): Record<string, string> {
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
+// `getBackendUrl` / `getAuthToken` / `authHeaders` previously lived here as
+// local helpers. They duplicated the surface in `src/lib/authedFetch.ts`,
+// which already does the same job plus retries, request dedup, and 401
+// auto-refresh. Migrated to `authedFetch<T>(...)` 2026-04-28.
 
 function formatCurrency(cents: number | undefined | null): string {
   return `$${((cents ?? 0) / 100).toFixed(2)}`;
@@ -155,6 +146,7 @@ export default function BillingPage() {
     tool_calls_mtd: number;
     mcp_clients: number;
     mcp_clients_limit: number;
+    mcp_clients_unlimited: boolean;
     audit_retention_days: number;
   } | null>(null);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
@@ -208,24 +200,19 @@ export default function BillingPage() {
 
   // ------- Data fetching -------
   useEffect(() => {
-    const backendUrl = getBackendUrl();
-
     // Governance usage — tool calls MTD, MCP clients, audit retention.
     const fetchUsage = async () => {
       try {
-        const token = await getAuthToken();
-        const res = await fetch(`${backendUrl}/api/governance/billing/usage`, {
-          headers: authHeaders(token),
-        });
-        if (!res.ok) {
-          addFetchError('usage', new Error(`HTTP ${res.status}`));
-          return;
-        }
-        const data = await res.json();
+        const data = await authedFetch<{
+          tool_calls_mtd?: number;
+          mcp_clients?: { used?: number; limit?: number; unlimited?: boolean };
+          audit_retention_days?: number;
+        }>('/api/governance/billing/usage');
         setUsageStats({
           tool_calls_mtd: data?.tool_calls_mtd ?? 0,
           mcp_clients: data?.mcp_clients?.used ?? 0,
-          mcp_clients_limit: data?.mcp_clients?.unlimited ? 0 : (data?.mcp_clients?.limit ?? 0),
+          mcp_clients_limit: data?.mcp_clients?.limit ?? 0,
+          mcp_clients_unlimited: data?.mcp_clients?.unlimited === true,
           audit_retention_days: data?.audit_retention_days ?? 0,
         });
       } catch (err) {
@@ -237,35 +224,24 @@ export default function BillingPage() {
     // Subscription
     const fetchSub = async () => {
       try {
-        const token = await getAuthToken();
-        const res = await fetch(`${backendUrl}/api/governance/billing/subscription`, {
-          headers: authHeaders(token),
-        });
-        if (res.ok) {
-          setSubscription(await res.json());
-        } else {
-          addFetchError('subscription', new Error(`HTTP ${res.status}`));
-        }
+        const data = await authedFetch<Subscription>('/api/governance/billing/subscription');
+        setSubscription(data);
       } catch (err) {
         addFetchError('subscription', err);
       }
     };
 
-    // Invoices
+    // Invoices — endpoint may 404 on older deploys; degrade gracefully.
     const fetchInvoices = async () => {
       setInvoicesLoading(true);
       try {
-        const token = await getAuthToken();
-        const res = await fetch(`${backendUrl}/api/billing/invoices`, {
-          headers: authHeaders(token),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setInvoices(Array.isArray(data) ? data : data.items ?? data.invoices ?? []);
-        } else {
-          // Invoices endpoint might not exist yet -- degrade gracefully
-          if (import.meta.env.DEV) console.warn('[BillingPage] invoices endpoint returned', res.status);
-        }
+        const data = await authedFetch<unknown>('/api/billing/invoices');
+        const list = Array.isArray(data)
+          ? data
+          : (data as { items?: Invoice[]; invoices?: Invoice[] })?.items
+            ?? (data as { invoices?: Invoice[] })?.invoices
+            ?? [];
+        setInvoices(list as Invoice[]);
       } catch (err) {
         if (import.meta.env.DEV) console.warn('[BillingPage] invoices fetch failed:', err);
       } finally {
@@ -286,26 +262,18 @@ export default function BillingPage() {
   const handleUpgrade = async (planKey: string) => {
     setLoadingPlan(planKey);
     try {
-      const backendUrl = getBackendUrl();
-      const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/billing/checkout`, {
+      const { url } = await authedFetch<{ url?: string }>('/api/billing/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
         body: JSON.stringify({
           plan: planKey,
           interval: annual ? 'annual' : 'monthly',
           base_url: window.location.origin,
         }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Checkout failed');
-      }
-      const { url } = await res.json();
       if (url) window.location.assign(url);
       else showToast('error', 'Unable to start checkout.');
     } catch (e) {
-      showToast('error', (e as Error).message);
+      showToast('error', (e as Error).message || 'Checkout failed');
     } finally {
       setLoadingPlan(null);
     }
@@ -314,23 +282,14 @@ export default function BillingPage() {
 
   const handleManageBilling = async () => {
     try {
-      const backendUrl = getBackendUrl();
-      const token = await getAuthToken();
-      const res = await fetch(`${backendUrl}/api/governance/billing/portal`, {
+      const { url } = await authedFetch<{ url?: string }>('/api/governance/billing/portal', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
         body: JSON.stringify({ return_url: window.location.origin + '/billing' }),
       });
-      if (res.ok) {
-        const { url } = await res.json();
-        if (url) window.location.href = url;
-        else showToast('error', 'Could not open billing portal.');
-      } else {
-        const data = await res.json().catch(() => ({}));
-        showToast('error', data.detail || 'Could not open billing portal.');
-      }
+      if (url) window.location.href = url;
+      else showToast('error', 'Could not open billing portal.');
     } catch (e) {
-      showToast('error', (e as Error).message || 'Could not connect to billing service.');
+      showToast('error', (e as Error).message || 'Could not open billing portal.');
     }
   };
 
