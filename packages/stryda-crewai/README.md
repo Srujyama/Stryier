@@ -10,6 +10,8 @@ This adapter wraps any CrewAI `BaseTool` so the call goes through Stryda's `chec
 pip install stryda-sdk stryda-crewai
 ```
 
+> **Note on pydantic:** CrewAI 1.14.3 pins `pydantic~=2.11.9`. If pip warns about a version conflict during install (`crewai 1.14.3 requires pydantic~=2.11.9, but you have pydantic 2.13.x which is incompatible`), this is upstream — the install still succeeds and the wrapper works on either version. Pin `pydantic>=2.11,<2.12` in your own project to silence the warning.
+
 ## Quick start
 
 ```python
