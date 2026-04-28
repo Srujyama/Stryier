@@ -83,6 +83,8 @@ from routes_mcp_clients import (
 )
 from routes_callbacks import router as callbacks_router
 from routes_sdk import router as sdk_router
+from routes_platform_keys import router as platform_keys_router
+from routes_auth_device import router as auth_device_router
 from routes_demo import router as public_demo_router
 from routes_templates import router as templates_router
 from routes_account import router as account_router
@@ -449,6 +451,8 @@ app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
 app.include_router(callbacks_router)
 app.include_router(sdk_router)
+app.include_router(platform_keys_router)
+app.include_router(auth_device_router)
 app.include_router(public_demo_router)
 app.include_router(templates_router)
 app.include_router(account_router)

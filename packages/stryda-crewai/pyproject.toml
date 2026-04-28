@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stryda-crewai"
+version = "0.1.0"
+description = "Drop Stryda governance into a CrewAI agent — wrap a BaseTool, funnel every tool call through Stryda's check_action → record_outcome pipeline."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Stryda" }]
+urls = { Homepage = "https://stryda.ai", Documentation = "https://docs.stryda.ai", Repository = "https://github.com/Srujyama/Stryda" }
+requires-python = ">=3.10"
+dependencies = [
+  "stryda-sdk>=0.1",
+  # CrewAI moved BaseTool from crewai_tools (≤0.28) to crewai.tools (≥0.30).
+  # We support both at import time; pin loosely so we don't fight the migration.
+  "crewai>=0.30",
+]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=7",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.26",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stryda_crewai"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

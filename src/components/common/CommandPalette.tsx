@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Layers, Shield, ScrollText, ClipboardList,
   ShieldCheck, AlertTriangle, Activity, BookOpen, Database,
   DollarSign, FileSearch, Plug, Globe, Settings, CreditCard,
-  Search, Command, ArrowRight,
+  Search, Command, ArrowRight, Code,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -28,6 +28,7 @@ const COMMANDS: CommandItem[] = [
   { id: 'compliance', label: 'Compliance', description: 'Framework tracking', icon: ShieldCheck, path: '/compliance', section: 'Observe', keywords: ['framework', 'regulation', 'eu', 'soc2'] },
   { id: 'risk', label: 'Risk', description: 'Per-agent risk scoring', icon: AlertTriangle, path: '/risk', section: 'Observe', keywords: ['assess', 'score'] },
   { id: 'register', label: 'MCP clients', description: 'Register an agent, mint a token', icon: Globe, path: '/register-agent', section: 'Settings', keywords: ['add', 'new', 'agent', 'zapier', 'n8n', 'make', 'gumloop', 'claude', 'cursor', 'mcp', 'token'] },
+  { id: 'developers', label: 'Developers', description: 'SDK API keys + quickstart', icon: Code, path: '/developers', section: 'Settings', keywords: ['sdk', 'api', 'key', 'developer', 'platform', 'stryda_live', 'langchain', 'crewai', 'integration'] },
   { id: 'billing', label: 'Billing', description: 'Subscription & usage', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
   { id: 'settings', label: 'Account', description: 'Profile, API keys, team', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },
   { id: 'docs', label: 'Documentation', description: 'Getting started & guides', icon: Database, path: 'https://docs.stryda.ai', section: 'Help', keywords: ['help', 'guide', 'docs', 'tutorial'] },

@@ -27,10 +27,9 @@ Build once: `cd packages/stryda-sdk-js && npm run build`.
 import { StrydaClient, governed, PolicyDenied, PendingApproval } from "stryda-sdk";
 import Stripe from "stripe";
 
-const stryda = new StrydaClient({
-  apiKey: process.env.STRYDA_API_KEY!,
-  baseUrl: process.env.STRYDA_BASE_URL ?? "https://api.stryda.ai",
-});
+// Reads STRYDA_API_KEY and STRYDA_BASE_URL from the environment.
+// Pass apiKey/baseUrl explicitly if you don't want env-var fallback.
+const stryda = new StrydaClient();
 
 const stripe = new Stripe(process.env.STRIPE_KEY!);
 
@@ -106,7 +105,7 @@ Every `recordOutcome` response includes an `attestation` — an EdDSA JWT signed
 ```ts
 import { fetchJwks, verifyAttestation } from "stryda-sdk";
 
-const jwks = await fetchJwks("https://api.stryda.ai"); // cache this
+const jwks = await fetchJwks("https://mcp.stryda.ai"); // cache this
 const claims = await verifyAttestation(result.attestation, jwks, {
   audience: "mcp-governance",
 });
@@ -114,7 +113,7 @@ const claims = await verifyAttestation(result.attestation, jwks, {
 // claims.audit_id, claims.tool, claims.decision, claims.sub (user_id), …
 ```
 
-No Stryda-specific format: the JWT is a standard RFC 7515 / RFC 8032 (EdDSA) token. Any off-the-shelf JWT library that understands `Ed25519` will verify it against the JWKS at `https://api.stryda.ai/api/.well-known/jwks.json`.
+No Stryda-specific format: the JWT is a standard RFC 7515 / RFC 8032 (EdDSA) token. Any off-the-shelf JWT library that understands `Ed25519` will verify it against the JWKS at `https://mcp.stryda.ai/api/.well-known/jwks.json`.
 
 ## Error model
 
@@ -124,7 +123,7 @@ No Stryda-specific format: the JWT is a standard RFC 7515 / RFC 8032 (EdDSA) tok
 | `PolicyDenied` | `checkAction` returned `denied`. Do not execute the tool. |
 | `PendingApproval` | `checkAction` returned `escalated`. Surface `escalationId` to the user / agent loop. |
 
-`governed()` throws the first two for you. If `execute()` throws, `record_outcome` is still called with `outcome: "error"` before the error propagates.
+`governed()` throws the first two for you. If `execute()` throws, `recordOutcome` is still called with `outcome: "error"` before the error propagates.
 
 ## What this SDK does *not* do
 

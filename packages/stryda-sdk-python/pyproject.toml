@@ -29,6 +29,11 @@ verify = [
   "cryptography>=42",
 ]
 
+[project.scripts]
+# `pip install stryda-sdk` exposes a top-level `stryda` binary. The CLI
+# wraps the device-flow login + a quickstart against the user's account.
+stryda = "stryda_sdk.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/stryda_sdk"]
 

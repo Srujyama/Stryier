@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "stryda-openai-agents"
+version = "0.1.0"
+description = "Drop Stryda governance into an OpenAI Agents SDK agent — wrap a FunctionTool, funnel every tool call through Stryda's check_action → record_outcome pipeline."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Stryda" }]
+urls = { Homepage = "https://stryda.ai", Documentation = "https://docs.stryda.ai", Repository = "https://github.com/Srujyama/Stryda" }
+requires-python = ">=3.10"
+dependencies = [
+  "stryda-sdk>=0.1",
+  "openai-agents>=0.1",
+]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=7",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.26",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stryda_openai_agents"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
