@@ -255,7 +255,10 @@ export default function DevelopersPage() {
             </div>
           ) : keys.length === 0 && !newRawKey ? (
             // CLAUDE.md seed-honesty rule 2: empty must render honestly.
-            <p className="text-xs text-muted-foreground text-center py-4">
+            // py-1 (vs py-4) keeps the empty-state visually adjacent to the
+            // create-key input above, so the card doesn't bloat with empty
+            // padding on a fresh account.
+            <p className="text-xs text-muted-foreground text-center py-1">
               No API keys yet. Create one to start governing SDK calls.
             </p>
           ) : (
