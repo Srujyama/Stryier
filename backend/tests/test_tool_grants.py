@@ -46,7 +46,7 @@ def stub_tool():
         return {**res.data, "_provider_ref": res.provider_ref}
 
     tool = ToolDef(
-        name="test.grant_echo",
+        name="test_grant_echo",
         description="Echo used by grant tests.",
         input_schema={"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
         handler=_handler,

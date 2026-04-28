@@ -248,6 +248,9 @@ async def test_check_action_pipeline_attaches_attestation_and_writes_hash(
         db=db_session,
         idempotency_key="idem-1",
     )
+    # Calling via the dotted alias intentionally — confirms registry alias
+    # resolution still works. The canonical name (used in attestation
+    # claims) is the underscored form post-2026-04-28 rename.
     response = await mcp_pipeline.run(
         "stryda.check_action",
         {
@@ -263,7 +266,7 @@ async def test_check_action_pipeline_attaches_attestation_and_writes_hash(
     outer = response.get("attestation")
     assert outer and outer.get("jwt")
     outer_claims = attestations.verify_attestation(outer["jwt"])
-    assert outer_claims["tool"] == "stryda.check_action"
+    assert outer_claims["tool"] == "stryda_check_action"
 
     # Inner attestation the agent cares about, inside ``result.attestation``.
     inner = response["result"]["attestation"]

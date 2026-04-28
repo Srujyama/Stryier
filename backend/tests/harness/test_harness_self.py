@@ -248,7 +248,7 @@ async def test_adapter_timeout_patches_registered_adapters(monkeypatch):
         return {}
 
     tool = ToolDef(
-        name="harness.timeout_probe",
+        name="harness_timeout_probe",
         description="Temporary tool for timeout patching test.",
         input_schema={"type": "object", "additionalProperties": True},
         handler=_handler,
@@ -269,7 +269,7 @@ async def test_adapter_timeout_patches_registered_adapters(monkeypatch):
         restored = await adapter.execute(None, "noop", {}, None)  # type: ignore[arg-type]
         assert restored.ok is True
     finally:
-        registry_mod._REGISTRY.pop("harness.timeout_probe", None)
+        registry_mod._REGISTRY.pop("harness_timeout_probe", None)
 
 
 # ── load.py ───────────────────────────────────────────────────────────
