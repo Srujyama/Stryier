@@ -33,6 +33,7 @@ from models import (
     Budget,
     BudgetReservation,
     GovernancePolicy,
+    PolicyViolation,
     User,
     UserToolGrant,
 )
@@ -52,11 +53,13 @@ _SEEDED_SCOPE_NAMES = {
     "Read-only",                 # template "starter-readonly"
     "Refund-routing scope",      # template "refund-tiers"
     "Email-send scope",          # template "email-cap"
+    "Finance-strict scope",      # template "finance-strict"
 }
 _SEEDED_POLICY_NAMES = {
     "Refund hard cap",
     "Refund requires approval",
     "Email volume cap",
+    "Finance always-escalate",   # template "finance-strict"
 }
 _SEEDED_GRANT_AGENTS = {"system:user_defaults"}
 _SEEDED_GRANT_PREFIXES = ("template:",)
@@ -142,6 +145,30 @@ async def delete_seeded_data(
         )
     ).rowcount or 0
 
+    # F26.3: PolicyViolation FKs governance_policies.id ON DELETE NO
+    # ACTION, so we have to drop dependent violations first or the
+    # whole DELETE 500s. Pull the ids of seeded policies, then nuke
+    # violations referencing them, then drop the policies. Same shape
+    # used by /api/policies/{id} delete; centralising here would be
+    # nicer but routes_account.py is the only seeded-cleanup caller.
+    seeded_policy_ids_q = await db.execute(
+        select(GovernancePolicy.id).where(
+            GovernancePolicy.user_id == user.id,
+            GovernancePolicy.name.in_(list(_SEEDED_POLICY_NAMES)),
+        )
+    )
+    seeded_policy_ids = [pid for (pid,) in seeded_policy_ids_q.all()]
+    deleted_violations = 0
+    if seeded_policy_ids:
+        deleted_violations = (
+            await db.execute(
+                delete(PolicyViolation).where(
+                    PolicyViolation.user_id == user.id,
+                    PolicyViolation.policy_id.in_(seeded_policy_ids),
+                )
+            )
+        ).rowcount or 0
+
     deleted_policies = (
         await db.execute(
             delete(GovernancePolicy).where(
@@ -172,6 +199,7 @@ async def delete_seeded_data(
         "deleted": {
             "scopes": int(deleted_scopes),
             "policies": int(deleted_policies),
+            "policy_violations": int(deleted_violations),
             "tool_grants": int(deleted_grants),
         },
     }
