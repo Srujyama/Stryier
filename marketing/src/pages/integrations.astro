@@ -107,7 +107,15 @@ import {
     padding: 4rem 1.5rem;
   }
   .row-dark { background: var(--lp-bg-dark, #0b0d10); color: var(--lp-on-dark, #e5e7eb); }
-  .row-soft { background: var(--lp-bg-soft, #f7f7f5); color: inherit; }
+  /* row-soft is a light section. Pin colors explicitly — `color: inherit`
+     was pulling the dark-theme body color into a light bg, leaving the
+     headline + intro nearly invisible (reported 2026-04-27). */
+  .row-soft {
+    background: var(--lp-bg-soft, #f7f7f5);
+    color: var(--lp-text, #11131a);
+  }
+  .row-soft .row-h { color: var(--lp-heading, #11131a); }
+  .row-soft .row-intro { color: var(--lp-text-muted, #4b5563); }
   .row-inner {
     max-width: 1100px;
     margin: 0 auto;
