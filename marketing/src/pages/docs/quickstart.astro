@@ -1,0 +1,146 @@
+---
+/**
+ * /quickstart — alias for the docs root, which IS the quickstart.
+ *
+ * Why this file exists (MA-08, 2026-04-27):
+ *   stryda.ai/docs/quickstart used to 301 to docs.stryda.ai/quickstart
+ *   which 404'd because the docs root (docs/index.astro) is the
+ *   quickstart, not /quickstart. New users clicking "Quickstart" links
+ *   in the public SDK README, the SDK CLI, examples, etc. landed on a
+ *   dead page.
+ *
+ * Fix: this thin file re-exports DocsLayout with the same content
+ * the docs root serves, so both URLs resolve to the same content.
+ * The canonical link points at the docs root so search engines pick
+ * one URL.
+ *
+ * The Cloudflare 301 rule from stryda.ai/docs/quickstart still points
+ * at docs.stryda.ai/quickstart — once an operator updates that to
+ * point at docs.stryda.ai/, this file can be deleted.
+ *
+ * Source of truth for content: docs/index.astro. If you change one,
+ * change the other. The two are kept identical on purpose so that
+ * either URL gives the user the same experience.
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const installPython = `pip install stryda-sdk`;
+
+const installTs = `npm install stryda-sdk`;
+
+const checkExample = `from stryda_sdk import StrydaClient
+
+# Token from the dashboard at https://stryda.ai (Settings → MCP clients).
+stryda = StrydaClient(api_key="stryda_…", base_url="https://mcp.stryda.ai")
+
+decision = stryda.check_action(
+    tool="refunds.create",
+    action_type="payment_refund",
+    args={"customer_id": "cus_42", "amount_usd": 18},
+    cost_estimate=18.0,
+)
+
+if decision["decision"] == "authorized":
+    refund = stripe.Refund.create(charge="ch_123", amount=1800)
+    stryda.record_outcome(
+        tool="refunds.create",
+        check_id=decision["check_id"],
+        outcome="success",
+        provider_ref=refund.id,
+        cost_usd=18.0,
+    )
+else:
+    raise PermissionError(decision["reason"])`;
+---
+
+<DocsLayout
+  title="Stryda Docs — Quickstart"
+  description="Govern your first agent. Two HTTP calls in front of every tool, allow/deny/escalate, signed receipt for every decision."
+  current="/"
+  next={{ href: '/concepts', label: 'Concepts' }}
+>
+  <link rel="canonical" href="https://docs.stryda.ai/" slot="head" />
+
+  <h1>Quickstart</h1>
+  <p class="lede">
+    Govern your first agent. Two HTTP calls in front of every tool
+    your agent runs. Allow, deny, or escalate. A signed receipt for
+    every decision.
+  </p>
+
+  <h2 id="install">Install</h2>
+  <p>
+    Stryda ships a thin Python and TypeScript client.
+  </p>
+
+  <pre data-lang="Python"><code>{installPython}</code></pre>
+  <pre data-lang="TypeScript"><code>{installTs}</code></pre>
+
+  <p>
+    Both clients are deliberately tiny — about 200 lines each. The
+    full source is on
+    <a href="https://github.com/Srujyama/Stryda">GitHub</a>.
+  </p>
+
+  <h2 id="connect">Get a token</h2>
+  <p>
+    Sign up on <a href="https://stryda.ai/signup">stryda.ai</a> if you
+    haven&apos;t already. Then mint a token for the agent you want
+    to govern.
+  </p>
+
+  <ol>
+    <li>Open the dashboard and go to <strong>Onboarding</strong>.</li>
+    <li>Pick the client kind (Claude Desktop, Cursor, custom).</li>
+    <li>Click <strong>Generate token</strong>. Give the agent a name.</li>
+    <li>
+      Copy the <code>stryda_…</code> token — it is shown <em>once</em>.
+      Drop it into your agent&apos;s environment as
+      <code>STRYDA_API_KEY</code>.
+    </li>
+  </ol>
+
+  <p>
+    The token is scoped to your account. The number of agents you can
+    register is capped by your plan: 1 on Starter, 5 on Governance,
+    unlimited on Compliance.
+  </p>
+
+  <h2 id="check">Ask before you act</h2>
+  <p>
+    Before the agent runs a tool, it asks Stryda. Pass the tool name,
+    the action category your scope rules match against, the arguments,
+    and the cost it expects to spend.
+  </p>
+
+  <pre data-lang="Python"><code>{checkExample}</code></pre>
+
+  <p>
+    The decision comes back with a <strong>signed receipt</strong>
+    (an EdDSA JWT) your auditor can verify offline. See
+    <a href="/verify">Verify receipts</a> for the verifier walkthrough.
+  </p>
+
+  <h2 id="record">Record the outcome</h2>
+  <p>
+    After the tool runs, send the outcome — <code>success</code>,
+    <code>failure</code>, or <code>cancelled</code> — along with the
+    real cost spent. Stryda links the outcome to the prior decision in
+    the chain.
+  </p>
+
+  <p>
+    Skipping <code>record_outcome</code> is fine for read-only checks.
+    For anything that spends money or changes state, do not skip it —
+    your governance dashboard&apos;s budget tile will drift.
+  </p>
+
+  <h2 id="next">Next</h2>
+  <ul>
+    <li><a href="/concepts">Concepts</a> — action, policy, scope, escalation, receipt, verifier.</li>
+    <li><a href="/policies">Writing policies</a> — the shape today + the policy types we support.</li>
+    <li><a href="/api-reference">API reference</a> — the two HTTP calls, in detail.</li>
+    <li><a href="/sdks">SDKs</a> — Python, TypeScript, LangChain, LangGraph adapters.</li>
+    <li><a href="/verify">Verify receipts</a> — JWKS-based offline verification.</li>
+  </ul>
+</DocsLayout>
