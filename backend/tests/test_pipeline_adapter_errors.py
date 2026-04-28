@@ -98,7 +98,7 @@ def write_tool():
         return {**res.data, "_provider_ref": res.provider_ref, "_cost_usd": 0.42}
 
     tool = ToolDef(
-        name="test.adapt_write",
+        name="test_adapt_write",
         description="Write-side stub for adapter-error tests.",
         input_schema={
             "type": "object",

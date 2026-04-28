@@ -63,7 +63,7 @@ def stub_tool():
         return {**res.data, "_provider_ref": res.provider_ref}
 
     tool = ToolDef(
-        name="test.echo",
+        name="test_echo",
         description="Echo a text value.",
         input_schema={
             "type": "object",
@@ -87,8 +87,13 @@ def test_registry_contains_governance_tools_only():
     # Post governance-plane pivot (docs/session1-contract.md), the registry
     # holds exactly two tools — no more SaaS middleware adapters.
     names = {t.name for t in mcp_registry.all_tools()}
-    assert "stryda.check_action" in names
-    assert "stryda.record_outcome" in names
+    # Renamed 2026-04-28 — see registry.py for the rationale (Claude Desktop
+    # rejected dots in tool names per Anthropic's MCP pattern).
+    assert "stryda_check_action" in names
+    assert "stryda_record_outcome" in names
+    # Confirm the dotted aliases still resolve so legacy callers don't break.
+    assert mcp_registry.get("stryda.check_action").name == "stryda_check_action"
+    assert mcp_registry.get("stryda.record_outcome").name == "stryda_record_outcome"
     # No lingering middleware entries. If one sneaks back in, this test
     # fails and forces the PR author to justify the pivot reversal.
     for legacy in (
@@ -100,9 +105,14 @@ def test_registry_contains_governance_tools_only():
         "workflow.zapier_action",
     ):
         assert legacy not in names, f"legacy middleware tool {legacy} still registered"
-    # Every registered tool must be namespaced.
+    # Every registered tool must match Anthropic's MCP name pattern.
+    # Pre-2026-04-28 we required a dot (e.g. "stryda.check_action") for
+    # namespacing; that pattern is incompatible with Claude Desktop, which
+    # enforces ^[a-zA-Z0-9_-]{1,64}$ on tool names. Switched to underscore.
+    import re
+    pat = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
     for n in names:
-        assert "." in n, f"{n} is not namespaced"
+        assert pat.match(n), f"{n} fails Anthropic MCP name pattern"
 
 
 def test_check_action_is_readonly_governance_decision():
@@ -148,7 +158,7 @@ async def test_pipeline_success_writes_audit_log(db_session, stub_user, stub_too
     result = await mcp_pipeline.run(tool.name, {"text": "hello"}, ctx)
     assert result["ok"] is True
     assert result["status"] == "success"
-    assert result["tool"] == "test.echo"
+    assert result["tool"] == "test_echo"
     assert result["result"]["echo"] == "hello"
     assert adapter.calls == [("noop", {"text": "hello"})]
 
@@ -160,7 +170,7 @@ async def test_pipeline_success_writes_audit_log(db_session, stub_user, stub_too
     row = rows[0]
     assert row.action == "mcp_tool_call:authorized"
     assert row.resource_type == "mcp_tool"
-    assert row.resource_id == "test.echo"
+    assert row.resource_id == "test_echo"
     assert row.details["client_id"] == "client-xyz"
     assert row.details["outcome"] == "success"
 

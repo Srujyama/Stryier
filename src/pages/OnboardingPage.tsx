@@ -66,6 +66,21 @@ function snippet(kind: ClientKind, token: string): string {
   const url = MCP_PUBLIC_URL;
   switch (kind) {
     case 'claude_desktop':
+      // Claude Desktop requires the explicit "type": "http" on remote MCP
+      // servers. Without it, current builds (≥0.7) reject the entry with
+      // "not a valid MCP server configuration and was skipped." We learned
+      // this 2026-04-28 when a user pasted the older shape and got the
+      // "skipped: stryda" alert dialog. Cursor accepts both shapes; Claude
+      // Desktop is the strict one.
+      return JSON.stringify({
+        mcpServers: {
+          stryda: {
+            type: 'http',
+            url,
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        },
+      }, null, 2);
     case 'cursor':
       return JSON.stringify({
         mcpServers: {

@@ -72,7 +72,7 @@ def stub_tool():
         return {**res.data, "_provider_ref": res.provider_ref}
 
     tool = ToolDef(
-        name="test.rl_echo",
+        name="test_rl_echo",
         description="Echo for rate-limit tests.",
         input_schema={
             "type": "object",
