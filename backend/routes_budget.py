@@ -844,7 +844,7 @@ async def get_analytics(
 
 @router.get("/export")
 async def export_costs(
-    format: str = Query("csv", regex="^(csv|json)$"),
+    format: str = Query("csv", pattern="^(csv|json)$"),
     days: int = Query(30, ge=1, le=365),
     user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
