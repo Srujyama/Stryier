@@ -5,13 +5,21 @@ prioritise. Ordered by urgency.
 
 ## Ecosystem / infra
 
-- [ ] **AGT CLI in CI (optional).** If we want a second verifier to
-      cross-check `tools/agt-verify.sh`, add
-      `pip install agent-governance-toolkit` to a dedicated CI job
-      and run `agt verify --evidence <translated-bundle> --strict`
-      against the output of `to_agt_evidence_bundle`. Keep the
-      Python-native verifier as the primary; AGT CLI as
-      belt-and-suspenders.
+- [ ] ~~**AGT CLI in CI (optional).**~~ **Investigated 2026-04-28; deferred.**
+      AGT 3.2.x's ``agt verify --evidence ... --strict`` is a
+      system-wide OWASP ASI 2026 coverage check, not a bundle-shape
+      validator. With only the base ``agent-governance-toolkit`` PyPI
+      install (no ``[kernel]`` / ``[mesh]`` extras), ``agt verify``
+      reports 9 of 10 ASI categories as "Module not installed" —
+      regardless of bundle content. The premise of cross-checking
+      ``tools/agt-verify.sh`` (which does bundle-only verification)
+      against the upstream CLI no longer holds against AGT 3.2.x.
+
+      Defer until either: (a) AGT publishes a bundle-only verifier
+      command separate from the system check, or (b) we install the
+      full AGT extras in a CI job (heavy, brings agent-os-kernel +
+      agentmesh-platform deps). Both options re-evaluate when AGT
+      drops the "Public Preview" label.
 
 - [ ] **OWASP 2026 corpus licensing.** We cite
       `docs/OWASP-COMPLIANCE.md` (AGT-re-phrased) in test docstrings,
