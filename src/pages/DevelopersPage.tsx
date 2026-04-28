@@ -16,12 +16,13 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Key, Loader2, Trash2, Check as CheckIcon, ExternalLink } from 'lucide-react';
+import { Key, Loader2, Trash2, Check as CheckIcon } from 'lucide-react';
 import { useApi } from '../api/useApi';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { PageHeader, MonoChip } from '../components/governance/Primitives';
+import { FrameworkSetupGuide } from '../components/developers/FrameworkSetupGuide';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { toast } from '../hooks/useToast';
 
@@ -114,15 +115,6 @@ function snippetForLang(lang: Lang): string {
   }
 }
 
-const FRAMEWORKS: { name: string; install: string; href: string }[] = [
-  { name: 'LangChain', install: 'pip install stryda-langchain', href: '/docs/integrations/langchain' },
-  { name: 'LangGraph', install: 'pip install stryda-langgraph', href: '/docs/integrations/langgraph' },
-  { name: 'CrewAI', install: 'pip install stryda-crewai', href: '/docs/integrations/crewai' },
-  { name: 'OpenAI Agents', install: 'pip install stryda-openai-agents', href: '/docs/integrations/openai-agents' },
-  { name: 'Vercel AI SDK', install: 'npm install stryda-sdk', href: '/docs/integrations/vercel-ai' },
-  { name: 'Raw MCP', install: '— protocol level', href: '/docs/integrations/raw-mcp' },
-  { name: 'Raw HTTP', install: '— curl-friendly', href: '/docs/integrations/raw-http' },
-];
 
 export default function DevelopersPage() {
   usePageTitle('Developers');
@@ -386,27 +378,11 @@ export default function DevelopersPage() {
         <CardHeader>
           <CardTitle>Framework integrations</CardTitle>
           <CardDescription>
-            Drop-in adapters that wrap the SDK in the agent framework you already use.
+            Pick the SDK or framework you're using. Each tab has the install command, a working snippet, the steps, and the common gotcha. Copy the snippet into your project — Stryda governs every tool call inside it.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {FRAMEWORKS.map((f) => (
-              <a
-                key={f.name}
-                href={f.href}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between p-3 border border-border rounded-lg hover:bg-muted/50 transition-colors"
-              >
-                <div>
-                  <p className="text-sm font-medium">{f.name}</p>
-                  <p className="text-xs text-muted-foreground font-mono">{f.install}</p>
-                </div>
-                <ExternalLink size={14} className="text-muted-foreground" aria-hidden="true" />
-              </a>
-            ))}
-          </div>
+          <FrameworkSetupGuide />
         </CardContent>
       </Card>
       </div>
