@@ -117,7 +117,15 @@ async def test_disconnected_clients_dont_count(db_session):
 def test_marketing_pricing_table_matches_backend_limits():
     """The PLAN_AGENT_CONNECTION_LIMITS dict must agree with the
     pricing.ts compareRows table. Drift between the two is exactly
-    the seed-honesty rule #1 violation CLAUDE.md prohibits."""
+    the seed-honesty rule #1 violation CLAUDE.md prohibits.
+
+    Naming note: the backend constant is still
+    ``PLAN_AGENT_CONNECTION_LIMITS`` for legacy reasons (it appears in
+    DB seed paths and Stripe price metadata). The marketing copy uses
+    "MCP server connections" because that is the correct metering unit
+    per CLAUDE.md (do-not-do list: never "connected agents"). The
+    underlying integer limits are the same — only the display name
+    differs."""
     import re
     from pathlib import Path
     from routes_mcp_clients import PLAN_AGENT_CONNECTION_LIMITS
@@ -125,16 +133,16 @@ def test_marketing_pricing_table_matches_backend_limits():
     pricing_ts = Path(__file__).resolve().parent.parent.parent / "marketing" / "src" / "content" / "pricing.ts"
     text = pricing_ts.read_text()
 
-    # The compareRows entry for "Agent connections" looks like:
-    #   { feature: 'Agent connections', starter: '1', governance: '5', compliance: 'Unlimited' }
+    # The compareRows entry for "MCP server connections" looks like:
+    #   { feature: 'MCP server connections', starter: '1', governance: '5', compliance: 'Unlimited' }
     m = re.search(
-        r"feature:\s*'Agent connections'[^}]*"
+        r"feature:\s*'MCP server connections'[^}]*"
         r"starter:\s*'([^']+)'[^}]*"
         r"governance:\s*'([^']+)'[^}]*"
         r"compliance:\s*'([^']+)'",
         text,
     )
-    assert m, "Could not find 'Agent connections' row in pricing.ts compareRows"
+    assert m, "Could not find 'MCP server connections' row in pricing.ts compareRows"
 
     starter_str, gov_str, comp_str = m.group(1), m.group(2), m.group(3)
 

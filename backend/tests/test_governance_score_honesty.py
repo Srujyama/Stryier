@@ -141,3 +141,70 @@ async def test_score_detail_reweights_when_some_signals_present(db_session):
     # overall is computed from present components only
     assert out["overall"] is not None
     assert 0 <= out["overall"] <= 100
+
+
+# ── _collect_risk_management_evidence (per-agent risk binning) ──────────
+
+
+@pytest.mark.asyncio
+async def test_risk_evidence_unclassifies_zero_action_agents(db_session):
+    """A freshly-registered Agent row has total_actions=0 and the
+    schema default compliance_score=100. Binning that row as
+    ``low risk`` is the same fabrication class CLAUDE.md (rule 2)
+    prohibits — the agent has run nothing, so there is no compliance
+    evidence yet. Must bin those rows as ``unclassified``."""
+    from models import User, Agent
+    from routes_evidence import _collect_risk_management_evidence
+
+    u = User(id="risk-empty-user", email="re@e.co", hashed_password="x", name="RE")
+    db_session.add(u)
+    # Fresh agent: registered but never executed an action.
+    db_session.add(Agent(
+        id="agent-fresh",
+        user_id=u.id,
+        name="brand-new-agent",
+        # compliance_score defaults to 100 in the schema; total_actions=0.
+    ))
+    await db_session.commit()
+
+    out = await _collect_risk_management_evidence(db_session, u.id)
+
+    assert out["data"]["total_registered_agents"] == 1
+    assert out["data"]["by_risk_level"]["unclassified"] == 1, (
+        "fresh agent with zero actions must NOT be classified as 'low' "
+        "based on the schema-default compliance_score=100"
+    )
+    assert out["data"]["by_risk_level"]["low"] == 0
+
+
+@pytest.mark.asyncio
+async def test_risk_evidence_classifies_active_agents_by_score(db_session):
+    """Once an agent has run actions, its compliance_score becomes a
+    real signal and the binning is honest."""
+    from models import User, Agent
+    from routes_evidence import _collect_risk_management_evidence
+
+    u = User(id="risk-active-user", email="ra@e.co", hashed_password="x", name="RA")
+    db_session.add(u)
+    db_session.add(Agent(
+        id="agent-low",
+        user_id=u.id,
+        name="trusted-agent",
+        compliance_score=95,
+        total_actions=200,
+    ))
+    db_session.add(Agent(
+        id="agent-critical",
+        user_id=u.id,
+        name="problem-agent",
+        compliance_score=30,
+        total_actions=50,
+    ))
+    await db_session.commit()
+
+    out = await _collect_risk_management_evidence(db_session, u.id)
+
+    assert out["data"]["total_registered_agents"] == 2
+    assert out["data"]["by_risk_level"]["low"] == 1
+    assert out["data"]["by_risk_level"]["critical"] == 1
+    assert out["data"]["by_risk_level"]["unclassified"] == 0
