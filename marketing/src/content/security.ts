@@ -47,8 +47,8 @@ export const doNotStore = {
       d: 'Stripe, Twilio, your CRM, your internal services — those credentials live with your agent host, which executes the actual call. We authorize the decision and step out of the way; we are not on the wire when your agent talks to those services.',
     },
     {
-      t: 'Your model-provider keys, unless you opt in.',
-      d: 'By default, your Anthropic or OpenAI key stays in your environment and the agent calls the model directly. The optional BYOK proxy is the one exception: if you turn it on, you hand us a model-provider key (encrypted at rest) so we can proxy chat completions and meter the calls on the same chain as everything else. Off by default. You control whether it is enabled per workspace, and you can rotate or revoke the key at any time.',
+      t: 'Your model-provider keys.',
+      d: 'Your Anthropic, OpenAI, or other model-provider keys stay in your environment. The agent calls the model directly; we are never on the wire for that call either. We do not hold, proxy, or rotate them — that is a deliberate boundary, not a feature on the roadmap.',
     },
     {
       t: 'Tool-call payloads in the clear.',
@@ -208,8 +208,8 @@ export const whatWeAreNot = {
       d: 'We do not inspect prompts, classify jailbreaks, or score model output for harm. Other vendors do that, and they are good at it. Our job starts when the model has decided to call a tool.',
     },
     {
-      t: 'We are not a credential broker for tool-side keys.',
-      d: 'We do not store, proxy, or rotate Stripe, Twilio, CRM, or any other tool-side keys. If a vendor offers to "manage your Stripe key for you," that is a different product. We deliberately are not that product. The optional BYOK proxy holds one model-provider key per workspace if you turn it on; it does not hold keys for the systems your agent acts on.',
+      t: 'We are not a credential broker.',
+      d: 'We do not store, proxy, or rotate Stripe, Twilio, CRM, model-provider, or any other keys. If a vendor offers to "manage your Stripe key for you," that is a different product with a different threat model. We deliberately are not that product.',
     },
     {
       t: 'We are not a data lake or an observability platform.',

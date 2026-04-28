@@ -165,7 +165,12 @@ export const connect = {
     {
       title: 'Bring your own tool-side keys.',
       body:
-        'Stripe, Gmail, your internal API — the credentials stay with the agent that uses them. Stryda authorises the action and records it; the agent makes the actual call. We never see those keys, so we cannot leak them. (The optional BYOK proxy holds one model-provider key per workspace if you turn it on — that is the one exception, and it is off by default.)',
+        'Stripe, Gmail, your internal API — the credentials stay with the agent that uses them. Stryda authorises the action and records it; the agent makes the actual call. We never see those keys, so we cannot leak them.',
+    },
+    {
+      title: 'Bring your own model keys.',
+      body:
+        'Your Anthropic, OpenAI, or other model-provider keys stay in your environment too. The agent calls the model directly. We never hold or proxy them — keeping the line clean is the whole point.',
     },
     {
       title: 'A path for agents that do not speak the standard yet.',
@@ -196,7 +201,12 @@ export const boundaries = {
     {
       title: 'It does not hold your tool-side credentials.',
       body:
-        'Stripe, Gmail, your internal services — the keys stay with the agent. Stryda is the gate, not the vault. If a vendor offers to hold those keys for you, that is a different product with a different threat model. (Optional exception: if you opt in to the BYOK proxy, we hold one model-provider key per workspace, encrypted at rest, so we can proxy chat completions on your behalf.)',
+        'Stripe, Gmail, your internal services — the keys stay with the agent. Stryda is the gate, not the vault. If a vendor offers to hold those keys for you, that is a different product with a different threat model.',
+    },
+    {
+      title: 'It does not hold your model-provider keys either.',
+      body:
+        'Anthropic, OpenAI, Google — your model keys stay in your environment too. The agent calls the model directly. We never proxy chat completions, so there is no second key for us to leak.',
     },
     {
       title: 'It does not police what the model thinks.',
