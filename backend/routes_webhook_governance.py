@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -285,7 +285,6 @@ def _detect_platform(request: Request) -> str:
 
 @router.post("/ingest", response_model=WebhookIngestResponse)
 async def ingest_action(
-    body: WebhookIngestRequest,
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
@@ -298,6 +297,16 @@ async def ingest_action(
     evaluation, budget reservation, Ed25519 attestation issuance, and
     durable audit — this endpoint must never call ``evaluate_action``
     directly because that would bypass those guarantees.
+
+    Auth-before-parse ordering (MA-07, 2026-04-27):
+
+    The Pydantic body parameter was previously declared at the function
+    signature, which made FastAPI run schema validation BEFORE this
+    handler executed. An unsigned + malformed POST got 422 with the
+    expected schema in the ``detail`` field, telling an attacker which
+    fields are required before they had to demonstrate a valid HMAC
+    signature. We now read the raw body, verify HMAC, then parse — so
+    an unsigned request never learns the schema.
     """
     # Reject oversized request bodies before reading them in. FastAPI does not
     # cap body size by default and an attacker can stream gigabytes if we ask
@@ -318,7 +327,17 @@ async def ingest_action(
             status_code=413,
             detail=f"Request body too large (max {MAX_INGEST_BODY_BYTES} bytes)",
         )
+    # HMAC verification must run before any structural parse — see the
+    # MA-07 note in the docstring above.
     await _verify_webhook_signature(request, body_bytes)
+
+    # Parse Pydantic body manually now that HMAC has passed. Validation
+    # errors at this point only reach attackers who already proved they
+    # have the webhook secret, so leaking schema details to them is fine.
+    try:
+        body = WebhookIngestRequest.model_validate_json(body_bytes)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=e.errors())
 
     user = await _authenticate_webhook(request, db)
 
