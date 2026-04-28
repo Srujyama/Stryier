@@ -14,6 +14,7 @@ The formerly-colocated agency-applications sub-router was removed
 import os
 import logging
 from datetime import datetime, timezone
+from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
@@ -81,66 +82,81 @@ def _validate_redirect_url(url: str, field: str = "base_url") -> str:
 # ── Authenticated routes ──
 
 
+async def _reconcile_user_from_stripe(
+    user: User, db: AsyncSession
+) -> Optional[Any]:
+    """Pull the user's current subscription from Stripe and write it back
+    to ``users.plan`` + ``subscriptions``. Backstop for webhook failure.
+
+    Returns the chosen Stripe subscription object (or ``None`` if there
+    was nothing to reconcile). Safe to call repeatedly — only fires when
+    we have a customer ID but no synced sub or the user is still on
+    ``plan=free``.
+    """
+    import stripe
+    if not user.stripe_customer_id:
+        return None
+    if user.stripe_subscription_id and user.plan != "free":
+        return None
+    try:
+        stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
+        subs = stripe.Subscription.list(
+            customer=user.stripe_customer_id, status="all", limit=10
+        )
+        active_sub = next(
+            (s for s in subs.data if s.status in ("active", "trialing", "past_due")),
+            None,
+        )
+        if not active_sub:
+            return None
+        price_id = active_sub.items.data[0].price.id if active_sub.items.data else ""
+        plan = _plan_from_price_id(price_id)
+        user.plan = plan
+        user.stripe_subscription_id = active_sub.id
+        existing = await db.execute(
+            select(Subscription).where(Subscription.stripe_subscription_id == active_sub.id)
+        )
+        sub_record = existing.scalar_one_or_none()
+        if not sub_record:
+            sub_record = Subscription(
+                id=new_id(), user_id=user.id, plan=plan, status="active",
+                stripe_subscription_id=active_sub.id, stripe_price_id=price_id,
+            )
+            db.add(sub_record)
+        sub_record.plan = plan
+        sub_record.status = active_sub.status
+        sub_record.current_period_start = datetime.fromtimestamp(
+            active_sub.current_period_start, tz=timezone.utc
+        )
+        sub_record.current_period_end = datetime.fromtimestamp(
+            active_sub.current_period_end, tz=timezone.utc
+        )
+        sub_record.cancel_at_period_end = active_sub.cancel_at_period_end
+        await db.commit()
+        logger.info(f"Reconciled subscription for user {user.id}: plan={plan}")
+        return active_sub
+    except Exception as e:
+        logger.warning(f"Failed to reconcile subscription from Stripe: {e}")
+        return None
+
+
 @router.get("/subscription")
 async def get_subscription_status(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Get current user's subscription status. Syncs from Stripe if needed."""
-    import stripe
-
-    # If user has a stripe_customer_id, always check Stripe for active subscriptions
-    # This fixes cases where the webhook didn't fire or failed
-    if user.stripe_customer_id and (not user.stripe_subscription_id or user.plan == "free"):
-        try:
-            stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
-            # Include trialing — Starter ships with a 14-day free trial, so
-            # the first subscription a user ever has is status=trialing, not
-            # active. Filtering on "active" silently dropped trial users
-            # whenever the webhook didn't fire.
-            subs = stripe.Subscription.list(customer=user.stripe_customer_id, status="all", limit=10)
-            # Pick the first non-cancelled / non-incomplete sub.
-            active_sub = next(
-                (s for s in subs.data if s.status in ("active", "trialing", "past_due")),
-                None,
-            )
-            if active_sub:
-                price_id = active_sub.items.data[0].price.id if active_sub.items.data else ""
-                plan = _plan_from_price_id(price_id)
-
-                # Sync to local DB
-                user.plan = plan
-                user.stripe_subscription_id = active_sub.id
-
-                # Create or update Subscription record
-                existing = await db.execute(
-                    select(Subscription).where(Subscription.stripe_subscription_id == active_sub.id)
-                )
-                sub_record = existing.scalar_one_or_none()
-                if not sub_record:
-                    sub_record = Subscription(
-                        id=new_id(), user_id=user.id, plan=plan, status="active",
-                        stripe_subscription_id=active_sub.id, stripe_price_id=price_id,
-                    )
-                    db.add(sub_record)
-                sub_record.plan = plan
-                sub_record.status = active_sub.status
-                sub_record.current_period_start = datetime.fromtimestamp(active_sub.current_period_start, tz=timezone.utc)
-                sub_record.current_period_end = datetime.fromtimestamp(active_sub.current_period_end, tz=timezone.utc)
-                sub_record.cancel_at_period_end = active_sub.cancel_at_period_end
-                await db.commit()
-
-                logger.info(f"Synced subscription for user {user.id}: plan={plan}")
-
-                return {
-                    "plan": plan,
-                    "status": active_sub.status,
-                    "current_period_end": datetime.fromtimestamp(active_sub.current_period_end, tz=timezone.utc).isoformat(),
-                    "cancel_at_period_end": active_sub.cancel_at_period_end,
-                    "stripe_customer_id": user.stripe_customer_id,
-                }
-        except Exception as e:
-            logger.warning(f"Failed to sync subscription from Stripe: {e}")
+    active_sub = await _reconcile_user_from_stripe(user, db)
+    if active_sub:
+        return {
+            "plan": user.plan,
+            "status": active_sub.status,
+            "current_period_end": datetime.fromtimestamp(
+                active_sub.current_period_end, tz=timezone.utc
+            ).isoformat(),
+            "cancel_at_period_end": active_sub.cancel_at_period_end,
+            "stripe_customer_id": user.stripe_customer_id,
+        }
 
     if not user.stripe_subscription_id or user.plan == "free":
         # Check if user is on a free trial
@@ -1124,20 +1140,40 @@ GOVERNANCE_PLANS = {
 }
 
 def _gov_plan_limits(plan: str) -> dict:
-    """Return limits for a governance plan. Read-only; purchase flow moved
-    to ``/api/billing/checkout`` on the 2026-04-23 pivot."""
-    defaults = {"ai_system_limit": 3, "scope_limit": 1, "audit_retention_days": 30}
-    if plan in GOVERNANCE_PLANS:
-        p = GOVERNANCE_PLANS[plan]
-        return {
-            "ai_system_limit": p["ai_system_limit"],
-            "scope_limit": p["scope_limit"],
-            "audit_retention_days": p["audit_retention_days"],
-        }
-    return defaults
+    """Return limits for a plan. Mirrors the canonical 2026-04-23 ladder
+    in ``marketing/src/content/pricing.ts`` and ``src/lib/pricing.ts`` —
+    1 / 5 / unlimited MCP clients for starter / governance / compliance.
+
+    The legacy ``GOVERNANCE_PLANS`` dict still ships the old $49/$199/$499
+    Starter that allowed 5 connections; we deliberately ignore it here so
+    a buyer of the new $79 Starter sees the marketing-page limit, not the
+    legacy one. Purchase flow moved to ``/api/billing/checkout`` on the
+    pivot — this function is read-only."""
+    # Free has zero — visible in the empty-state on /billing.
+    ladder = {
+        "free":       {"ai_system_limit": 0,  "scope_limit": 1,  "audit_retention_days": 0},
+        "starter":    {"ai_system_limit": 1,  "scope_limit": -1, "audit_retention_days": 30},
+        "governance": {"ai_system_limit": 5,  "scope_limit": -1, "audit_retention_days": 365},
+        "compliance": {"ai_system_limit": -1, "scope_limit": -1, "audit_retention_days": 1095},
+    }
+    return ladder.get(plan, ladder["free"])
 
 
 async def _get_or_create_gov_sub(db: AsyncSession, user_id: str) -> GovernanceSubscription:
+    """Read (or create) the user's GovernanceSubscription row, mirrored
+    from ``users.plan`` so the SPA's billing dashboard (which reads
+    ``/api/governance/billing/{subscription,usage}``) reflects whatever
+    the canonical Stripe-driven user plan currently is.
+
+    Before mirroring, we run :func:`_reconcile_user_from_stripe` so a
+    user whose webhook never landed sees their plan in this dashboard
+    after at most one extra page load.
+    """
+    user_result = await db.execute(select(User).where(User.id == user_id))
+    user = user_result.scalar_one_or_none()
+    if user is not None:
+        await _reconcile_user_from_stripe(user, db)
+
     result = await db.execute(
         select(GovernanceSubscription).where(GovernanceSubscription.user_id == user_id)
     )
@@ -1145,8 +1181,31 @@ async def _get_or_create_gov_sub(db: AsyncSession, user_id: str) -> GovernanceSu
     if not sub:
         sub = GovernanceSubscription(id=new_id(), user_id=user_id)
         db.add(sub)
-        await db.commit()
-        await db.refresh(sub)
+        await db.flush()
+
+    # Mirror canonical plan + limits from the user record (post-pivot
+    # source of truth). Stripe webhook + GET /api/billing/subscription
+    # update users.plan; we project that onto GovernanceSubscription so
+    # the legacy SPA endpoints don't drift.
+    if user is not None:
+        canonical_plan = (user.plan or "free").lower()
+        # Map legacy "professional" -> "governance" so the plan name
+        # rendered on the SPA always matches the new ladder.
+        if canonical_plan == "professional":
+            canonical_plan = "governance"
+        if sub.plan != canonical_plan:
+            sub.plan = canonical_plan
+        limits = _gov_plan_limits(canonical_plan)
+        sub.ai_system_limit = limits["ai_system_limit"]
+        sub.scope_limit = limits["scope_limit"]
+        sub.audit_retention_days = limits["audit_retention_days"]
+        if user.stripe_customer_id and not sub.stripe_customer_id:
+            sub.stripe_customer_id = user.stripe_customer_id
+        if user.stripe_subscription_id and not sub.stripe_subscription_id:
+            sub.stripe_subscription_id = user.stripe_subscription_id
+
+    await db.commit()
+    await db.refresh(sub)
     return sub
 
 
