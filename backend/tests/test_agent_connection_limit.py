@@ -1,13 +1,17 @@
-"""Tests for the plan-tier agent-connection limit (F6.2 fix).
+"""Tests for the plan-tier MCP-server-connection limit (F6.2 fix).
 
 Marketing contract from `marketing/src/content/pricing.ts`:
-  Starter    = 1 agent connection
+  Starter    = 1 MCP server connection
   Governance = 5
   Compliance = unlimited
 
 Backend at `routes_mcp_clients.py::_enforce_connection_limit` enforces
 this. These tests pin the contract — drift between marketing and
 backend trips immediately.
+
+(Filename retained as test_agent_connection_limit.py for git history
+continuity; the unit name is "MCP server connections" everywhere
+else per CLAUDE.md's do-not-do list.)
 """
 
 from __future__ import annotations
@@ -46,7 +50,7 @@ async def test_starter_user_blocked_at_second_client(db_session):
     with pytest.raises(HTTPException) as exc:
         await _enforce_connection_limit(u, db_session)
     assert exc.value.status_code == 402
-    assert exc.value.detail["error"] == "agent_connection_limit_reached"
+    assert exc.value.detail["error"] == "mcp_server_connection_limit_reached"
     assert exc.value.detail["plan"] == "starter"
     assert exc.value.detail["limit"] == 1
 
@@ -115,20 +119,12 @@ async def test_disconnected_clients_dont_count(db_session):
 
 
 def test_marketing_pricing_table_matches_backend_limits():
-    """The PLAN_AGENT_CONNECTION_LIMITS dict must agree with the
+    """The PLAN_MCP_SERVER_CONNECTION_LIMITS dict must agree with the
     pricing.ts compareRows table. Drift between the two is exactly
-    the seed-honesty rule #1 violation CLAUDE.md prohibits.
-
-    Naming note: the backend constant is still
-    ``PLAN_AGENT_CONNECTION_LIMITS`` for legacy reasons (it appears in
-    DB seed paths and Stripe price metadata). The marketing copy uses
-    "MCP server connections" because that is the correct metering unit
-    per CLAUDE.md (do-not-do list: never "connected agents"). The
-    underlying integer limits are the same — only the display name
-    differs."""
+    the seed-honesty rule #1 violation CLAUDE.md prohibits."""
     import re
     from pathlib import Path
-    from routes_mcp_clients import PLAN_AGENT_CONNECTION_LIMITS
+    from routes_mcp_clients import PLAN_MCP_SERVER_CONNECTION_LIMITS
 
     pricing_ts = Path(__file__).resolve().parent.parent.parent / "marketing" / "src" / "content" / "pricing.ts"
     text = pricing_ts.read_text()
@@ -149,15 +145,15 @@ def test_marketing_pricing_table_matches_backend_limits():
     def _to_limit(s: str) -> int:
         return -1 if s.lower() == "unlimited" else int(s)
 
-    assert _to_limit(starter_str) == PLAN_AGENT_CONNECTION_LIMITS["starter"], (
+    assert _to_limit(starter_str) == PLAN_MCP_SERVER_CONNECTION_LIMITS["starter"], (
         f"pricing.ts says Starter = {starter_str!r} but backend enforces "
-        f"{PLAN_AGENT_CONNECTION_LIMITS['starter']}"
+        f"{PLAN_MCP_SERVER_CONNECTION_LIMITS['starter']}"
     )
-    assert _to_limit(gov_str) == PLAN_AGENT_CONNECTION_LIMITS["governance"], (
+    assert _to_limit(gov_str) == PLAN_MCP_SERVER_CONNECTION_LIMITS["governance"], (
         f"pricing.ts says Governance = {gov_str!r} but backend enforces "
-        f"{PLAN_AGENT_CONNECTION_LIMITS['governance']}"
+        f"{PLAN_MCP_SERVER_CONNECTION_LIMITS['governance']}"
     )
-    assert _to_limit(comp_str) == PLAN_AGENT_CONNECTION_LIMITS["compliance"], (
+    assert _to_limit(comp_str) == PLAN_MCP_SERVER_CONNECTION_LIMITS["compliance"], (
         f"pricing.ts says Compliance = {comp_str!r} but backend enforces "
-        f"{PLAN_AGENT_CONNECTION_LIMITS['compliance']}"
+        f"{PLAN_MCP_SERVER_CONNECTION_LIMITS['compliance']}"
     )
