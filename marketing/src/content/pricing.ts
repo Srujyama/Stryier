@@ -59,8 +59,8 @@ export const plans: Plan[] = [
       // Trimmed to 6 most-differentiating items so the three cards fit
       // on one screen at a 768p laptop. The full feature surface lives
       // in the compare table immediately below the grid.
-      '1 agent connection',
-      '50,000 actions / month',
+      '1 MCP server connection',
+      '50,000 tool calls / month',
       '1 seat',
       'Policies and approval rules',
       'Per-run and daily cost caps',
@@ -79,8 +79,8 @@ export const plans: Plan[] = [
     highlight: true,
     features: [
       'Everything in Starter',
-      'Up to 5 agent connections',
-      '500,000 actions / month',
+      'Up to 5 MCP server connections',
+      '500,000 tool calls / month',
       'Up to 10 seats with roles',
       'Slack and email approvals',
       '1-year history',
@@ -99,8 +99,8 @@ export const plans: Plan[] = [
     highlight: false,
     features: [
       'Everything in Governance',
-      'Unlimited agent connections',
-      '5,000,000 actions / month',
+      'Unlimited MCP server connections',
+      '5,000,000 tool calls / month',
       'Unlimited seats',
       'Multi-approver sign-off',
       '3-year history',
@@ -118,8 +118,8 @@ export type CompareRow = {
 
 export const compareRows: CompareRow[] = [
   { feature: 'Price (annual)',                 starter: '$79/mo',          governance: '$399/mo',                   compliance: '$899/mo' },
-  { feature: 'Agent connections',              starter: '1',               governance: '5',                         compliance: 'Unlimited' },
-  { feature: 'Actions per month',              starter: '50K',             governance: '500K',                      compliance: '5M' },
+  { feature: 'MCP server connections',         starter: '1',               governance: '5',                         compliance: 'Unlimited' },
+  { feature: 'Tool calls per month',           starter: '50K',             governance: '500K',                      compliance: '5M' },
   { feature: 'Overage',                        starter: '$2 / 10K',        governance: '$1.50 / 10K',               compliance: '$1 / 10K' },
   { feature: 'Seats',                          starter: '1',               governance: '10',                        compliance: 'Unlimited' },
   { feature: 'History',                        starter: '30 days',         governance: '1 year',                    compliance: '3 years' },
@@ -131,7 +131,6 @@ export const compareRows: CompareRow[] = [
   { feature: 'Audit-ready export bundle',      starter: '—',               governance: '—',                         compliance: '✓' },
   { feature: 'Per-agent governance record',    starter: '—',               governance: '—',                         compliance: '✓' },
   { feature: 'Industry policy templates',      starter: '—',               governance: '—',                         compliance: '✓' },
-  { feature: 'Bring your own model keys',      starter: '—',               governance: '✓',                         compliance: '✓' },
   { feature: 'Run explorer',                   starter: '—',               governance: '✓',                         compliance: '✓' },
   { feature: 'Support',                        starter: 'Community',       governance: 'Business hours',            compliance: 'Priority, 4-hour SLA' },
 ];
@@ -155,7 +154,7 @@ export const faq: { q: string; a: string }[] = [
   },
   {
     q: 'Do you take our model keys?',
-    a: 'No. You bring your own keys for Anthropic, OpenAI, and any other model provider. We never hold or proxy them.',
+    a: 'No. Your Anthropic, OpenAI, or other model-provider keys stay in your environment. The agent calls the model directly. We never hold, proxy, or rotate them — that is a deliberate boundary, not a feature on the roadmap.',
   },
   {
     q: 'What happens at the cap?',

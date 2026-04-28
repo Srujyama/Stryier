@@ -244,8 +244,16 @@ async def _collect_risk_management_evidence(db: AsyncSession, user_id: str) -> d
 
     risk_levels = {"low": 0, "medium": 0, "high": 0, "critical": 0, "unclassified": 0}
     for agent in agents:
-        # Derive risk level from compliance_score
-        score = agent.compliance_score or 100
+        # An agent with zero actions has no real compliance signal yet —
+        # the schema default of 100 is a starting value, NOT evidence
+        # that the agent is "low risk." Classifying it that way is the
+        # zero-data fabrication CLAUDE.md (seed-honesty rule 2) prohibits.
+        # Bin those rows as ``unclassified`` so a fresh account reports
+        # honestly: registered, but not yet judged.
+        if (agent.total_actions or 0) == 0 or agent.compliance_score is None:
+            risk_levels["unclassified"] += 1
+            continue
+        score = agent.compliance_score
         if score >= 90:
             level = "low"
         elif score >= 70:
