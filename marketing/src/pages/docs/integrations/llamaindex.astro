@@ -1,0 +1,63 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const example = `from llama_index.core.tools import FunctionTool
+from llama_index.core.agent import ReActAgent
+from llama_index.llms.openai import OpenAI
+from stryda_sdk import (
+    DeniedError, PendingApprovalError, StrydaClient, governed,
+)
+
+
+stryda = StrydaClient()
+
+
+def issue_refund(charge_id: str, amount_cents: int) -> str:
+    """Refund a Stripe charge.
+
+    Returns the refund ID on success, the deny reason on policy block,
+    or a pending-approval marker on escalation.
+    """
+    try:
+        with governed(
+            stryda,
+            tool="stripe.create_refund",
+            action_type="payments.refund",
+            args={"charge_id": charge_id, "amount_cents": amount_cents},
+            cost_estimate=amount_cents / 100,
+        ) as decision:
+            return f"re_{charge_id[-3:]}"
+    except DeniedError as e:
+        return f"denied: {e.reason}"
+    except PendingApprovalError as e:
+        return f"pending_approval (escalation_id={e.escalation_id})"
+
+
+governed_refund_tool = FunctionTool.from_defaults(fn=issue_refund)
+
+agent = ReActAgent.from_tools(
+    [governed_refund_tool],
+    llm=OpenAI(model="gpt-4o"),
+)`;
+---
+
+<IntegrationDoc
+  title="LlamaIndex — Stryda integrations"
+  description="Govern LlamaIndex tools. FunctionTool.from_defaults pointed at a governed function. Drop into ReActAgent.from_tools as usual."
+  heading="LlamaIndex"
+  lede="Use FunctionTool.from_defaults pointed at a function whose body sits inside our governed() context manager. Drop the tool into ReActAgent.from_tools as usual; the LLM sees the same tool."
+  tier="example"
+  install="pip install stryda-sdk llama-index llama-index-llms-openai"
+  current="/integrations/llamaindex"
+  source="packages/stryda-sdk-python/examples/llamaindex_governed_tool.py"
+>
+  <h2 id="example">Full example</h2>
+  <pre data-lang="Python"><code>{example}</code></pre>
+
+  <h2 id="status">Status</h2>
+  <p>
+    Reference example, not yet covered by Stryda CI. Works against the
+    public LlamaIndex <code>FunctionTool</code> API at the time of
+    writing.
+  </p>
+</IntegrationDoc>

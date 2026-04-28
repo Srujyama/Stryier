@@ -1,0 +1,87 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const checkAction = `curl -X POST https://mcp.stryda.ai/api/v1/check-action \\
+  -H "x-api-key: stryda_live_..." \\
+  -H "content-type: application/json" \\
+  -d '{
+    "tool": "stripe.create_refund",
+    "action_type": "payments.refund",
+    "args": {"charge_id": "ch_123", "amount_cents": 5000},
+    "cost_estimate": 50.0,
+    "agent_id": "billing-bot"
+  }'`;
+
+const recordOutcome = `curl -X POST https://mcp.stryda.ai/api/v1/record-outcome \\
+  -H "x-api-key: stryda_live_..." \\
+  -H "content-type: application/json" \\
+  -d '{
+    "check_id": "<check_id from the previous call>",
+    "outcome": "success",
+    "provider_ref": "re_abc123",
+    "cost_usd": 50.0
+  }'`;
+---
+
+<IntegrationDoc
+  title="Raw HTTP — Stryda integrations"
+  description="Two POST endpoints, x-api-key auth. Anything that can POST JSON can integrate in five minutes."
+  heading="Raw HTTP"
+  lede="Two POST endpoints, x-api-key auth. Anything that can POST JSON — a cron job, a Cloud Function, a Bash script — can integrate in five minutes. No SDK required."
+  tier="native"
+  current="/integrations/raw-http"
+  source="backend/routes_sdk.py"
+>
+  <h2 id="endpoints">The two endpoints</h2>
+  <p>
+    Stryda's L3 surface is deliberately tiny — two POSTs:
+  </p>
+  <ul>
+    <li>
+      <code>POST /api/v1/check-action</code> — ask if the action is
+      allowed. Returns a decision plus a signed receipt.
+    </li>
+    <li>
+      <code>POST /api/v1/record-outcome</code> — after running the
+      action, report what happened so the ledger has a complete row.
+    </li>
+  </ul>
+
+  <h2 id="check">check-action</h2>
+  <pre data-lang="Shell"><code>{checkAction}</code></pre>
+
+  <p>
+    Response (truncated):
+  </p>
+  <pre data-lang="JSON"><code>{`{
+  "decision": "allow",
+  "check_id": "...",
+  "policy_reason": "Action approved by scope rule",
+  "ledger_entry_id": "...",
+  "attestation": {
+    "jwt": "eyJ...",
+    "kid": "...",
+    "expires_at": "..."
+  }
+}`}</code></pre>
+
+  <h2 id="record">record-outcome</h2>
+  <p>
+    After the host runs the action, post the result back so the ledger
+    has the spend + provider reference for audit:
+  </p>
+  <pre data-lang="Shell"><code>{recordOutcome}</code></pre>
+
+  <h2 id="auth">Auth</h2>
+  <p>
+    Either <code>x-api-key: stryda_live_...</code> (SDK key) or
+    <code>Authorization: Bearer stryda_...</code> (MCP token) works.
+    Both authenticate against your account.
+  </p>
+
+  <h2 id="next">Next</h2>
+  <ul>
+    <li><a href="/api-reference">API reference</a> — full request/response shapes.</li>
+    <li><a href="/verify">Verify receipts</a> — how to verify the signed JWT offline against the published JWKS.</li>
+  </ul>
+</IntegrationDoc>

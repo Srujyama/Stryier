@@ -1,0 +1,70 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const example = `import { generateText, tool } from "ai";
+import { openai } from "@ai-sdk/openai";
+import { z } from "zod";
+import { StrydaClient, governed, PolicyDenied, PendingApproval } from "stryda-sdk";
+
+const stryda = new StrydaClient();
+
+const refundTool = tool({
+  description: "Refund a Stripe charge.",
+  parameters: z.object({
+    chargeId: z.string(),
+    amountCents: z.number().int().positive(),
+  }),
+  execute: async (args) => {
+    try {
+      return await governed(
+        stryda,
+        {
+          tool: "stripe.create_refund",
+          actionType: "payments.refund",
+          args: { charge_id: args.chargeId, amount_cents: args.amountCents },
+          costEstimate: args.amountCents / 100,
+          agentId: "vercel-ai-billing",
+          idempotencyKey: \`refund:\${args.chargeId}:\${args.amountCents}\`,
+        },
+        async () => {
+          // Real Stripe call goes here.
+          return { id: \`re_\${args.chargeId.slice(-3)}\`, amount_cents: args.amountCents };
+        },
+      );
+    } catch (e) {
+      if (e instanceof PolicyDenied) return { error: "denied", reason: e.reason };
+      if (e instanceof PendingApproval) return { error: "pending_approval" };
+      throw e;
+    }
+  },
+});
+
+const result = await generateText({
+  model: openai("gpt-4o"),
+  tools: { refundTool },
+  prompt: "Refund charge ch_123 for $50.",
+});`;
+---
+
+<IntegrationDoc
+  title="Vercel AI SDK — Stryda integrations"
+  description="Govern any tool defined with tool({...}) from the Vercel AI SDK by wrapping its execute in Stryda's check_action → record_outcome pipeline."
+  heading="Vercel AI SDK"
+  lede="Wrap your tool's execute body in our governed() helper. The LLM sees the same tool; Stryda gates each invocation. TypeScript example, runs against Node 18+."
+  tier="example"
+  install="npm install ai zod stryda-sdk"
+  current="/integrations/vercel-ai"
+  source="packages/stryda-sdk-js/examples/vercel_ai.ts"
+>
+  <h2 id="example">Full example</h2>
+  <pre data-lang="TypeScript"><code>{example}</code></pre>
+
+  <h2 id="status">Status</h2>
+  <p>
+    <strong>Reference example, not yet covered by Stryda CI.</strong>
+    Works against the Vercel AI SDK's public <code>tool()</code> shape
+    at the time of writing. If your version of the SDK exposes a
+    different parameter shape, file an issue against the
+    <a href="https://github.com/Srujyama/Stryda">stryda monorepo</a>.
+  </p>
+</IntegrationDoc>

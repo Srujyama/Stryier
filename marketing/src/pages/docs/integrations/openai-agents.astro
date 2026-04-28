@@ -1,0 +1,68 @@
+---
+/**
+ * /integrations/openai-agents — official adapter docs.
+ *
+ * Source: packages/stryda-openai-agents/README.md.
+ */
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const wrapperExample = `import os
+from agents import Agent, FunctionTool
+from stryda_sdk import StrydaClient
+from stryda_openai_agents import wrap_function_tool
+
+stryda = StrydaClient(api_key=os.environ["STRYDA_API_KEY"])
+
+
+def refund_charge(charge_id: str, amount_cents: int) -> dict:
+    return stripe.Refund.create(charge=charge_id, amount=amount_cents)
+
+
+raw_tool = FunctionTool(
+    name="refund_charge",
+    description="Refund a Stripe charge.",
+    on_invoke_tool=refund_charge,
+    failure_error_function=None,  # see "Error governance" below
+)
+
+# Returns a NEW FunctionTool with the same name + description + schema.
+# on_invoke_tool now goes through Stryda first.
+governed = wrap_function_tool(
+    raw_tool,
+    action_type="payments.refund",
+    stryda_client=stryda,
+)
+
+agent = Agent(name="Finance ops", tools=[governed])`;
+---
+
+<IntegrationDoc
+  title="OpenAI Agents SDK — Stryda integrations"
+  description="Wrap a FunctionTool. Returns a new FunctionTool with the same name, description, and schema; the call flows through Stryda first."
+  heading="OpenAI Agents SDK"
+  lede="Wrap a FunctionTool. Returns a new FunctionTool with the same name, description, and schema; the call flows through Stryda first. Both sync and async tool functions are supported."
+  tier="official"
+  install="pip install stryda-openai-agents"
+  current="/integrations/openai-agents"
+  source="packages/stryda-openai-agents/"
+>
+  <h2 id="wrapper">Wrapper pattern</h2>
+  <pre data-lang="Python"><code>{wrapperExample}</code></pre>
+
+  <h2 id="error-governance">Error governance</h2>
+  <p>
+    The OpenAI Agents SDK swallows tool exceptions by default and
+    returns a generic error to the agent. To get true error governance
+    — i.e. the deny/escalate reason flowing back to the LLM as the tool
+    output — set <code>failure_error_function=None</code> when you
+    construct the tool. The wrapper relies on this to surface
+    <code>StrydaError</code> messages instead of having them silently
+    eaten.
+  </p>
+
+  <h2 id="next">What it covers</h2>
+  <ul>
+    <li>8 tests in <code>packages/stryda-openai-agents/tests/</code>.</li>
+    <li>Compatible with the OpenAI Agents SDK Python build.</li>
+  </ul>
+</IntegrationDoc>
