@@ -318,6 +318,7 @@ export default function OnboardingPage() {
 
         {/* ── Registered clients ──────────────────────────────────────── */}
         <Panel
+          className="mb-8"
           title="Registered clients"
           subtitle={`${clients.length} agent${clients.length === 1 ? '' : 's'}. Rotate to invalidate the old token; revoke to kill the client entirely.`}
           padded={false}
