@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   User, Key, Users, AlertTriangle,
-  Eye, EyeOff, Save, TestTube, ExternalLink, Trash2, Download,
+  Save, ExternalLink, Trash2, Download,
   Check, X, Plus, Loader2, ChevronDown, ChevronUp,
   Shield, Monitor, MapPin, Clock, Globe, Bell, Camera,
   LogOut, History, Lock, Info,
@@ -767,32 +767,6 @@ export default function SettingsPage() {
   const [notifWeeklyDigest, setNotifWeeklyDigest] = useState(() => loadPref('notif-weekly-digest', false));
   const [avatarUrl, setAvatarUrl] = useState<string | null>(user?.photoURL || null);
 
-  // API Keys
-  const [anthropicKey, setAnthropicKey] = useState('');
-  const [openaiKey, setOpenaiKey] = useState('');
-  const [googleKey, setGoogleKey] = useState('');
-  const [anthropicSaved, setAnthropicSaved] = useState(false);
-  const [openaiSaved, setOpenaiSaved] = useState(false);
-  const [googleSaved, setGoogleSaved] = useState(false);
-  const [showAnthropic, setShowAnthropic] = useState(false);
-  const [showOpenai, setShowOpenai] = useState(false);
-  const [showGoogle, setShowGoogle] = useState(false);
-  const [anthropicTesting, setAnthropicTesting] = useState(false);
-  const [openaiTesting, setOpenaiTesting] = useState(false);
-  const [googleTesting, setGoogleTesting] = useState(false);
-
-  useEffect(() => {
-    api.settings.getProviderKeys?.().then((raw: unknown) => {
-      const keys = Array.isArray(raw) ? raw : [];
-      const anthKey = keys.find((k: { provider: string }) => k.provider === 'anthropic');
-      const oaiKey = keys.find((k: { provider: string }) => k.provider === 'openai');
-      const gKey = keys.find((k: { provider: string }) => k.provider === 'google');
-      if (anthKey) { setAnthropicKey(anthKey.key_prefix); setAnthropicSaved(true); }
-      if (oaiKey) { setOpenaiKey(oaiKey.key_prefix); setOpenaiSaved(true); }
-      if (gKey) { setGoogleKey(gKey.key_prefix); setGoogleSaved(true); }
-    }).catch((e) => { if (import.meta.env.DEV) console.error('[Settings] provider keys:', e); showToast('error', 'Failed to load provider API keys'); });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Danger
   const [confirmDelete, setConfirmDelete] = useState('');
   const [exportingData, setExportingData] = useState(false);
@@ -891,40 +865,6 @@ export default function SettingsPage() {
       const msg = (e as Error).message;
       showToast('error', msg.includes('wrong-password') || msg.includes('invalid-credential') ? 'Current password is incorrect' : msg);
     } finally { setPasswordSaving(false); }
-  };
-
-  const [keySaving, setKeySaving] = useState<string | null>(null);
-
-  const handleKeySave = async (provider: 'anthropic' | 'openai' | 'google') => {
-    if (keySaving) return;
-    const isTesting = provider === 'anthropic' ? anthropicTesting : provider === 'openai' ? openaiTesting : googleTesting;
-    if (isTesting) return;
-    const key = provider === 'anthropic' ? anthropicKey : provider === 'openai' ? openaiKey : googleKey;
-    if (!key) return;
-    if (provider === 'anthropic' && anthropicSaved && key.includes('...')) return;
-    if (provider === 'openai' && openaiSaved && key.includes('...')) return;
-    if (provider === 'google' && googleSaved && key.includes('...')) return;
-    setKeySaving(provider);
-    try {
-      await api.settings.setProviderKey(provider, key);
-      if (provider === 'anthropic') setAnthropicSaved(true);
-      else if (provider === 'openai') setOpenaiSaved(true);
-      else setGoogleSaved(true);
-      showToast('success', `${provider} key saved`);
-    }
-    catch (e) { showToast('error', (e as Error).message); }
-    finally { setKeySaving(null); }
-  };
-
-  const handleKeyTest = async (provider: 'anthropic' | 'openai' | 'google') => {
-    if (keySaving === provider) return;
-    const setTesting = provider === 'anthropic' ? setAnthropicTesting : provider === 'openai' ? setOpenaiTesting : setGoogleTesting;
-    setTesting(true);
-    try {
-      const result = await api.settings.testProviderKey(provider);
-      showToast(result.valid ? 'success' : 'error', result.valid ? `${provider} key is valid` : `Key test failed: ${result.error || 'invalid'}`);
-    } catch (e) { showToast('error', (e as Error).message); }
-    finally { setTesting(false); }
   };
 
   const handleExportData = async () => {
@@ -1255,50 +1195,6 @@ export default function SettingsPage() {
       {/* -- API Keys -- */}
       {activeTab === 'apikeys' && (
         <div role="tabpanel" aria-label="API Keys settings" className="space-y-6">
-          <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 px-4 py-3 text-sm text-muted-foreground">
-            <p className="font-medium text-foreground mb-1">Which provider should I use?</p>
-            <p>Anthropic Claude is recommended for most use cases — best reasoning and instruction following. OpenAI GPT is a solid alternative. Google Gemini offers the lowest cost.</p>
-          </div>
-          {[
-            { title: 'Anthropic API Key', desc: 'Powers Claude models (Opus, Sonnet, Haiku)', key: anthropicKey, setKey: setAnthropicKey, saved: anthropicSaved, setSaved: setAnthropicSaved, show: showAnthropic, setShow: setShowAnthropic, testing: anthropicTesting, provider: 'anthropic' as const, placeholder: 'sk-ant-api03-...', link: 'https://console.anthropic.com/settings/keys' },
-            { title: 'OpenAI API Key', desc: 'Powers GPT-4.1, GPT-4o, o3, o4-mini', key: openaiKey, setKey: setOpenaiKey, saved: openaiSaved, setSaved: setOpenaiSaved, show: showOpenai, setShow: setShowOpenai, testing: openaiTesting, provider: 'openai' as const, placeholder: 'sk-proj-...', link: 'https://platform.openai.com/api-keys' },
-            { title: 'Google Gemini API Key', desc: 'Powers Gemini 2.5 Pro, Flash, and Flash Lite', key: googleKey, setKey: setGoogleKey, saved: googleSaved, setSaved: setGoogleSaved, show: showGoogle, setShow: setShowGoogle, testing: googleTesting, provider: 'google' as const, placeholder: 'AIza...', link: 'https://aistudio.google.com/apikey' },
-          ].map(cfg => (
-            <Card key={cfg.provider}>
-              <CardHeader>
-                <CardTitle>{cfg.title}</CardTitle>
-                <CardDescription>{cfg.desc}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="relative">
-                  <Input
-                    type={cfg.show ? 'text' : 'password'}
-                    value={cfg.key}
-                    onChange={e => { cfg.setKey(e.target.value); cfg.setSaved(false); }}
-                    placeholder={cfg.placeholder}
-                    aria-label={`${cfg.title}`}
-                    className="pr-10 font-mono bg-muted/30 border-border focus:ring-primary/20"
-                  />
-                  {cfg.saved && <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1"><Check size={10} aria-hidden="true" /> Key saved and encrypted on server</p>}
-                  <button onClick={() => cfg.setShow(!cfg.show)} aria-label={cfg.show ? `Hide ${cfg.provider} API key` : `Show ${cfg.provider} API key`} className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors">
-                    {cfg.show ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
-                  </button>
-                </div>
-                <div className="flex gap-2">
-                  <Button onClick={() => handleKeySave(cfg.provider)} disabled={!cfg.key || keySaving === cfg.provider || cfg.testing} className="transition-colors">{keySaving === cfg.provider ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Saving...</> : <><Save size={14} aria-hidden="true" /> Save</>}</Button>
-                  <Button variant="outline" onClick={() => handleKeyTest(cfg.provider)} disabled={!cfg.key || cfg.testing || keySaving === cfg.provider} className="transition-colors">
-                    {cfg.testing ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Testing...</> : <><TestTube size={14} aria-hidden="true" /> Test</>}
-                  </Button>
-                </div>
-                <a href={cfg.link} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
-                  Get your API key <ExternalLink size={10} aria-hidden="true" />
-                </a>
-              </CardContent>
-            </Card>
-          ))}
-
-          <Separator />
-
           <PlatformApiKeysSection api={api} showToast={showToast} />
         </div>
       )}

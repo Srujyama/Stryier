@@ -3,7 +3,7 @@
  * four objects below have live consumers:
  *
  *   api.dashboard     — BillingPage usage tile (planned to be torn out; see VISION_AUDIT.md)
- *   api.settings      — SettingsPage (profile, provider keys, team, exports, delete)
+ *   api.settings      — SettingsPage (profile, team, exports, delete)
  *   api.platformKeys  — SettingsPage API-keys tab
  *   api.workflows     — internal dependency of firestoreDashboard.get()
  *

@@ -42,7 +42,6 @@ class User(Base):
     integrations: Mapped[list["Integration"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     webhook_endpoints: Mapped[list["WebhookEndpoint"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     api_keys: Mapped[list["PlatformApiKey"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    user_provider_keys: Mapped[list["UserProviderKey"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     team_memberships: Mapped[list["TeamMember"]] = relationship(back_populates="user", foreign_keys="TeamMember.user_id", cascade="all, delete-orphan")
     secrets: Mapped[list["Secret"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     notifications: Mapped[list["Notification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -325,24 +324,6 @@ class PlatformApiKey(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="api_keys")
-
-
-# ── User Provider Keys (Anthropic/OpenAI API keys per user) ──
-
-class UserProviderKey(Base):
-    """Encrypted API keys for AI providers, stored per-user (BYOK)."""
-    __tablename__ = "user_provider_keys"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    provider: Mapped[str] = mapped_column(String(50), nullable=False)  # anthropic, openai
-    encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
-    key_prefix: Mapped[str] = mapped_column(String(20), default="")  # For display: "sk-ant-...f8a3"
-    is_valid: Mapped[bool] = mapped_column(Boolean, default=True)
-    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-    user: Mapped["User"] = relationship(back_populates="user_provider_keys")
 
 
 # ── Team ──

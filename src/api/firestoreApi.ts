@@ -10,7 +10,6 @@
  *   users/{uid}/approvals/{id}           — read by firestoreDashboard for pending count
  *   users/{uid}/platformKeys/{id}        — Stryda API keys tab in SettingsPage
  *   users/{uid}/budget/config            — legacy limit read by firestoreDashboard
- *   users/{uid}/providerKeys/{id}        — BYO-key tab in SettingsPage
  *
  * The approvals / budget / templates / memory / webhooks / integrations /
  * notifications sub-APIs were removed 2026-04-22 (VISION_AUDIT.md T1.4).
@@ -27,7 +26,7 @@ import { waitForAuth } from '../lib/authedFetch';
 import type {
   DashboardStats, WorkflowOut, RunOut, ApprovalOut,
   BudgetConfigOut, MemoryOut,
-  PlatformKeyOut, UserOut, ProviderKeyOut,
+  PlatformKeyOut, UserOut,
 } from './types';
 
 // ── Helpers ──
@@ -259,83 +258,6 @@ export const firestoreSettings = {
     return { id: uid, email: userData.email || '', name: userData.name || '' };
   },
 
-  setProviderKey: async (provider: string, _api_key: string): Promise<ProviderKeyOut> => {
-    // Save to backend (Postgres) so the execution engine and test endpoint can use it
-    try {
-      const token = await getToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-      const res = await fetch(`${backendUrl}/api/auth/provider-keys`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, api_key: _api_key }),
-      });
-      if (res.ok) {
-        const backendResult = await res.json();
-        // Also cache in Firestore for display
-        const entry: ProviderKeyOut = {
-          id: backendResult.id || `pk-${provider}-${Date.now()}`,
-          provider,
-          key_prefix: _api_key.slice(0, 8) + '...',
-          is_valid: true,
-          last_tested_at: new Date().toISOString(),
-          created_at: backendResult.created_at || new Date().toISOString(),
-        };
-        await setDoc(userDoc('providerKeys', entry.id), entry);
-        return entry;
-      }
-    } catch {
-      // Backend unavailable — save to Firestore only (key won't be testable)
-    }
-
-    // Fallback: save to Firestore only
-    const id = `pk-${provider}-${Date.now()}`;
-    const entry: ProviderKeyOut = {
-      id,
-      provider,
-      key_prefix: _api_key.slice(0, 8) + '...',
-      is_valid: true,
-      last_tested_at: new Date().toISOString(),
-      created_at: new Date().toISOString(),
-    };
-    await setDoc(userDoc('providerKeys', id), entry);
-    return entry;
-  },
-
-  testProviderKey: async (provider: string): Promise<{ valid: boolean; error?: string }> => {
-    // Try to validate via the backend first
-    try {
-      const token = await getToken();
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'https://stryda.ai';
-      const res = await fetch(`${backendUrl}/api/auth/provider-keys/${provider}/test`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        return await res.json();
-      }
-      const data = await res.json().catch(() => ({ detail: `Validation failed (HTTP ${res.status})` }));
-      return { valid: false, error: data.detail || 'Validation failed' };
-    } catch {
-      // Backend unavailable — validate key format locally
-      const keys = await getAllDocs<ProviderKeyOut>('providerKeys');
-      const key = keys.find(k => k.provider === provider);
-      if (!key) return { valid: false, error: 'No key found for this provider' };
-
-      // Basic format validation
-      if (provider === 'anthropic' && !key.key_prefix.startsWith('sk-ant')) {
-        return { valid: false, error: 'Invalid Anthropic key format (should start with sk-ant)' };
-      }
-      if (provider === 'openai' && !key.key_prefix.startsWith('sk-')) {
-        return { valid: false, error: 'Invalid OpenAI key format (should start with sk-)' };
-      }
-      return { valid: true };
-    }
-  },
-
-  getProviderKeys: async (): Promise<ProviderKeyOut[]> => {
-    return getAllDocs<ProviderKeyOut>('providerKeys');
-  },
-
   sendTeamInvite: async (email: string): Promise<void> => {
     const uid = getUid();
     const id = `invite-${Date.now()}`;
@@ -373,7 +295,7 @@ export const firestoreSettings = {
     //    mirrors user state for the SPA). Best-effort — if Firestore
     //    rules reject some writes for a partially-torn-down auth state
     //    we still want the backend/Firebase delete to run below.
-    const subcollections = ['workflows', 'runs', 'approvals', 'memories', 'webhooks', 'platformKeys', 'connections', 'notifications', 'providerKeys'];
+    const subcollections = ['workflows', 'runs', 'approvals', 'memories', 'webhooks', 'platformKeys', 'connections', 'notifications'];
     for (const sub of subcollections) {
       try {
         const snap = await getDocs(collection(db, 'users', uid, sub));
