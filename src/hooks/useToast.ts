@@ -11,11 +11,26 @@ export interface ToastData {
 let toastListeners: Array<(toast: ToastData) => void> = [];
 let idCounter = 0;
 
-export function toast(data: Omit<ToastData, 'id'>) {
+function emit(data: Omit<ToastData, 'id'>): ToastData {
   const t: ToastData = { ...data, id: `toast-${Date.now()}-${++idCounter}` };
   toastListeners.forEach(fn => fn(t));
   return t;
 }
+
+type ToastFn = ((data: Omit<ToastData, 'id'>) => ToastData) & {
+  success: (title: string, description?: string) => ToastData;
+  error: (title: string, description?: string) => ToastData;
+  warning: (title: string, description?: string) => ToastData;
+  info: (title: string, description?: string) => ToastData;
+};
+
+// Sonner-style helpers: toast.success("Saved") / toast.error("Bad").
+// The base call (toast({title, description, variant})) keeps working.
+export const toast = emit as ToastFn;
+toast.success = (title, description) => emit({ title, description, variant: 'success' });
+toast.error   = (title, description) => emit({ title, description, variant: 'destructive' });
+toast.warning = (title, description) => emit({ title, description, variant: 'warning' });
+toast.info    = (title, description) => emit({ title, description, variant: 'default' });
 
 export function useToast() {
   const [toasts, setToasts] = useState<ToastData[]>([]);
