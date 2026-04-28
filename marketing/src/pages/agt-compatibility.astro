@@ -1,0 +1,146 @@
+---
+/**
+ * /agt-compatibility — for buyers Googling "AGT-compatible governance".
+ *
+ * Closes finding MA-09 (mega-audit 2026-04-27): the route used to fall
+ * through to the React SPA's index.html, which served a generic title
+ * and no AGT content. Built as a real Astro page in the same shape as
+ * /security so reviewers can audit claims line-by-line against the
+ * cited backend files.
+ *
+ * Section order:
+ *   A. PageHero            — agtHero
+ *   B. meansFor            — surface-paper, three cards
+ *   C. owaspCoverage       — surface-dark, vector grid
+ *   D. verifier            — surface-dark-1, numbered steps
+ *   E. notUs               — surface-paper, refusal list
+ *   F. honestyFooter       — surface-dark, hairline list
+ *
+ * Every claim cites a backend file in src/content/agt.ts. If you change
+ * the cited code, change the copy in the same PR.
+ */
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/ui/PageHero.astro';
+import {
+  agtMeta,
+  agtHero,
+  meansFor,
+  owaspCoverage,
+  verifier,
+  notUs,
+  honestyFooter,
+} from '../content/agt';
+---
+
+<Base title={agtMeta.title} description={agtMeta.description} canonical="/agt-compatibility">
+  <PageHero
+    eyebrow={agtHero.tag}
+    headline={agtHero.headline}
+    sub={agtHero.sub}
+  />
+
+  <!-- B. What this means ─────────────────────────────────────────── -->
+  <section class="sec sec-lg surface-paper keep" aria-labelledby="means-h">
+    <div class="container container-wide">
+      <header class="sec-head" data-reveal>
+        <span class="eyebrow">{meansFor.eyebrow}</span>
+        <h2 id="means-h" class="h-display-3">{meansFor.title}</h2>
+        <p class="lede">{meansFor.sub}</p>
+      </header>
+
+      <ul class="keep-list" data-reveal data-reveal-stagger style="--stagger-step:0.06s">
+        {meansFor.items.map((it) => (
+          <li class="keep-item">
+            <span class="keep-glyph" aria-hidden="true">&#8226;</span>
+            <div class="keep-body">
+              <h3 class="keep-t">{it.t}</h3>
+              <p class="keep-d">{it.d}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- C. OWASP coverage grid ─────────────────────────────────────── -->
+  <section class="sec sec-lg surface-dark iso" aria-labelledby="owasp-h">
+    <div class="container container-wide">
+      <header class="sec-head" data-reveal>
+        <span class="eyebrow">{owaspCoverage.eyebrow}</span>
+        <h2 id="owasp-h" class="h-display-3">{owaspCoverage.title}</h2>
+        <p class="lede">{owaspCoverage.sub}</p>
+      </header>
+
+      <ul class="iso-grid" data-reveal data-reveal-stagger style="--stagger-step:0.04s">
+        {owaspCoverage.vectors.map((v) => (
+          <li class="iso-card">
+            <h3 class="iso-t"><span style="opacity:0.6">{v.code} ·</span> {v.t}</h3>
+            <p class="iso-d">{v.d}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- D. Verifier — the CI contract ──────────────────────────────── -->
+  <section class="sec sec-lg surface-dark-1 ver" aria-labelledby="ver-h">
+    <div class="container container-wide">
+      <header class="sec-head" data-reveal>
+        <span class="eyebrow">{verifier.eyebrow}</span>
+        <h2 id="ver-h" class="h-display-3">{verifier.title}</h2>
+        <p class="lede">{verifier.sub}</p>
+      </header>
+
+      <ol class="ver-list" data-reveal data-reveal-stagger style="--stagger-step:0.08s">
+        {verifier.steps.map((s, i) => (
+          <li class="ver-step">
+            <span class="ver-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+            <div class="ver-body">
+              <p class="ver-d">{s}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  <!-- E. What we are not ─────────────────────────────────────────── -->
+  <section class="sec sec-lg surface-paper not" aria-labelledby="not-h">
+    <div class="container container-wide">
+      <header class="not-head" data-reveal>
+        <span class="eyebrow">{notUs.eyebrow}</span>
+        <h2 id="not-h" class="h-display-3">{notUs.title}</h2>
+        <p class="lede">{notUs.sub}</p>
+      </header>
+
+      <ul class="not-list" data-reveal data-reveal-stagger style="--stagger-step:0.09s">
+        {notUs.items.map((it) => (
+          <li class="not-item">
+            <h3 class="not-t">{it.t}</h3>
+            <p class="not-d">{it.d}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- F. Honest non-claims footer ────────────────────────────────── -->
+  <section class="sec sec-lg surface-dark not" aria-labelledby="honesty-h">
+    <div class="container container-wide">
+      <header class="not-head" data-reveal>
+        <span class="eyebrow">{honestyFooter.eyebrow}</span>
+        <h2 id="honesty-h" class="h-display-3">{honestyFooter.title}</h2>
+        <p class="lede">{honestyFooter.sub}</p>
+      </header>
+
+      <ul class="not-list" data-reveal data-reveal-stagger style="--stagger-step:0.09s">
+        {honestyFooter.items.map((it) => (
+          <li class="not-item">
+            <h3 class="not-t">{it.t}</h3>
+            <p class="not-d">{it.d}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+</Base>
