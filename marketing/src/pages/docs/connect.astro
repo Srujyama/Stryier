@@ -1,0 +1,233 @@
+---
+/**
+ * /connect — public-docs version of the in-product setup guide.
+ *
+ * The in-product Onboarding (/register-agent) and Developers
+ * (/developers) pages now embed per-client / per-framework setup
+ * guides inline. This doc is the public mirror — same content,
+ * lives at docs.stryda.ai/connect, so a buyer evaluating the
+ * platform can read the full integration story before signing up.
+ *
+ * If you change the SPA setup guides, mirror the changes here.
+ *   SPA mirrors:
+ *     src/components/onboarding/ClientSetupGuide.tsx
+ *     src/components/developers/FrameworkSetupGuide.tsx
+ */
+import DocsLayout from '../../layouts/DocsLayout.astro';
+---
+
+<DocsLayout
+  title="Connect any client — Stryda Docs"
+  description="Step-by-step setup for every supported MCP client and SDK framework. Claude Desktop, Cursor, LangChain, LangGraph, CrewAI, OpenAI Agents, Vercel AI, Mastra, AutoGen, Pydantic AI, LlamaIndex, plus webhook fallbacks for Zapier, n8n, Make, Gumloop, ElevenLabs."
+  current="/connect"
+  prev={{ href: '/concepts', label: 'Concepts' }}
+  next={{ href: '/policies', label: 'Writing policies' }}
+>
+  <h1>Connect any client</h1>
+
+  <p class="lede">
+    Stryda speaks two transports: <strong>MCP-native</strong> (the hero motion —
+    Claude Desktop, Cursor, custom MCP clients) and the <strong>SDK</strong>
+    (every other framework, plus raw HTTP). Pick the section that matches
+    your stack. Each one has the install, the snippet, and the common gotcha.
+  </p>
+
+  <h2 id="mcp-clients">MCP clients</h2>
+  <p>
+    If your agent already speaks MCP, no SDK install is needed. Point your
+    client at <code>https://mcp.stryda.ai/api/mcp</code> with a bearer token
+    and Stryda's two governance tools (<code>stryda.check_action</code>,
+    <code>stryda.record_outcome</code>) become available.
+  </p>
+
+  <h3 id="claude-desktop">Claude Desktop</h3>
+  <p>Edit your config file:</p>
+  <ul>
+    <li>macOS: <code>~/Library/Application Support/Claude/claude_desktop_config.json</code></li>
+    <li>Windows: <code>%APPDATA%\Claude\claude_desktop_config.json</code></li>
+  </ul>
+  <pre data-lang="JSON"><code>{`{
+  "mcpServers": {
+    "stryda": {
+      "url": "https://mcp.stryda.ai/api/mcp",
+      "headers": {
+        "Authorization": "Bearer stryda_..."
+      }
+    }
+  }
+}`}</code></pre>
+
+  <ol>
+    <li>Quit Claude Desktop fully (⌘Q on macOS — closing the window isn't enough).</li>
+    <li>Open the config file. Create it if it doesn't exist with <code>{`{ "mcpServers": {} }`}</code>.</li>
+    <li>Add Stryda alongside any existing MCP servers — don't overwrite.</li>
+    <li>Save, reopen Claude Desktop, ask any chat <em>"What tools do you have?"</em>. You should see both stryda tools listed.</li>
+  </ol>
+
+  <p><strong>Common issues</strong></p>
+  <ul>
+    <li><strong>Stryda doesn't appear after restart.</strong> JSON syntax error in the config, wrong file path, or Claude was still in the menu bar (⌘Q to fully quit).</li>
+    <li><strong>401 Invalid bearer token.</strong> Token is wrong, expired, or revoked. Rotate from the <a href="https://stryda.ai/register-agent">MCP clients page</a>, paste the new value, restart Claude.</li>
+    <li><strong>Connection refused.</strong> Corporate firewall blocking <code>mcp.stryda.ai</code>; reach support@stryda.ai with your IP.</li>
+  </ul>
+
+  <h3 id="cursor">Cursor</h3>
+  <p>Cursor 1.0+ reads MCP servers from <code>~/.cursor/mcp.json</code> (or <code>%USERPROFILE%\.cursor\mcp.json</code> on Windows).</p>
+
+  <pre data-lang="JSON"><code>{`{
+  "mcpServers": {
+    "stryda": {
+      "url": "https://mcp.stryda.ai/api/mcp",
+      "headers": {
+        "Authorization": "Bearer stryda_..."
+      }
+    }
+  }
+}`}</code></pre>
+
+  <ol>
+    <li>Open or create <code>~/.cursor/mcp.json</code>.</li>
+    <li>Paste the snippet — merge with existing <code>mcpServers</code> entries, don't overwrite.</li>
+    <li>In Cursor: <code>⌘⇧P</code> → "Reload Window" (<code>Ctrl+Shift+P</code> on Windows/Linux).</li>
+    <li>Settings → Features → MCP. You should see <strong>stryda</strong> with a green dot and 2 tools.</li>
+  </ol>
+
+  <p><strong>Common issues:</strong> red dot / "failed to connect" usually means a token typo or firewall. If a window reload doesn't pick up the new config, fully quit Cursor (⌘Q) and relaunch — some builds cache MCP configs.</p>
+
+  <h3 id="curl-custom">curl + custom MCP clients</h3>
+  <p>Any HTTP client speaking JSON-RPC 2.0 works. Test with curl:</p>
+
+  <pre data-lang="Shell"><code>{`curl -sS -X POST https://mcp.stryda.ai/api/mcp \\
+  -H "Authorization: Bearer stryda_..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}</code></pre>
+
+  <p>Expected response: <code>{`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"stryda.check_action",...},{"name":"stryda.record_outcome",...}]}}`}</code>. If you get that, the connection is good.</p>
+
+  <h2 id="sdks">SDKs</h2>
+  <p>For agents that don't speak MCP, install the SDK and wrap your tool calls.</p>
+
+  <h3 id="python-sync">Python (sync)</h3>
+  <pre data-lang="Shell"><code>pip install stryda-sdk</code></pre>
+  <pre data-lang="Python"><code>{`import os
+from stryda_sdk import StrydaClient, governed, DeniedError
+
+# Reads STRYDA_API_KEY from the environment.
+stryda = StrydaClient()
+
+with governed(
+    stryda,
+    tool="payments.refund",
+    action_type="payments.refund",
+    args={"charge_id": "ch_abc", "amount_cents": 4200},
+    cost_estimate=42.00,
+) as decision:
+    refund = stripe.Refund.create(charge="ch_abc", amount=4200)
+    decision.record_outcome(
+        status="succeeded",
+        cost_usd=42.00,
+        provider_ref=refund.id,
+    )`}</code></pre>
+
+  <h3 id="python-async">Python (async)</h3>
+  <pre data-lang="Python"><code>{`import asyncio
+from stryda_sdk import AsyncStrydaClient, agoverned
+
+async def main():
+    async with AsyncStrydaClient() as stryda:
+        async with agoverned(
+            stryda,
+            tool="payments.refund",
+            action_type="payments.refund",
+            args={"charge_id": "ch_abc", "amount_cents": 4200},
+            cost_estimate=42.00,
+        ) as decision:
+            refund = await stripe_async.refunds.create_async(
+                charge="ch_abc", amount=4200,
+            )
+            await decision.record_outcome(
+                status="succeeded",
+                cost_usd=42.00,
+                provider_ref=refund["id"],
+            )
+
+asyncio.run(main())`}</code></pre>
+
+  <h3 id="typescript">TypeScript / Node</h3>
+  <pre data-lang="Shell"><code>npm install stryda-sdk</code></pre>
+  <pre data-lang="TypeScript"><code>{`import { StrydaClient, governed } from "stryda-sdk";
+
+const stryda = new StrydaClient();
+
+await governed(
+  stryda,
+  {
+    tool: "payments.refund",
+    actionType: "payments.refund",
+    args: { charge_id: "ch_abc", amount_cents: 4200 },
+    costEstimate: 42.00,
+  },
+  async () => {
+    const refund = await stripe.refunds.create({
+      charge: "ch_abc",
+      amount: 4200,
+    });
+    return { id: refund.id };
+  },
+);`}</code></pre>
+
+  <h2 id="frameworks">Framework adapters</h2>
+  <p>Drop-in adapters for popular agent frameworks. Each one wraps the SDK so the framework sees an identical tool surface; the call goes through Stryda first.</p>
+
+  <p>Each framework has its own page with the full snippet, install command, steps, and common gotcha:</p>
+
+  <ul>
+    <li><a href="/integrations/langchain">LangChain</a> — wrap any BaseTool, or attach a callback to AgentExecutor.</li>
+    <li><a href="/integrations/langgraph">LangGraph</a> — drop a policy node into your state graph.</li>
+    <li><a href="/integrations/crewai">CrewAI</a> — wrap a CrewAI BaseTool.</li>
+    <li><a href="/integrations/openai-agents">OpenAI Agents SDK</a> — wrap a FunctionTool.</li>
+    <li><a href="/integrations/vercel-ai">Vercel AI SDK</a> — wrap your tool's <code>execute</code> body.</li>
+    <li><a href="/integrations/mastra">Mastra</a> — wrap <code>createTool</code>.</li>
+    <li><a href="/integrations/autogen">AutoGen</a> — wrap functions before <code>register_for_execution</code>.</li>
+    <li><a href="/integrations/pydantic-ai">Pydantic AI</a> — <code>@agent.tool_plain</code> with the body in <code>governed()</code>.</li>
+    <li><a href="/integrations/llamaindex">LlamaIndex</a> — <code>FunctionTool.from_defaults</code> on a governed function.</li>
+  </ul>
+
+  <h2 id="webhooks">Webhook fallbacks</h2>
+  <p>For orchestrators that don't speak MCP and don't have a Python/TypeScript runtime — Zapier, n8n, Make, Gumloop, ElevenLabs — Stryda exposes the same governance pipeline behind an HTTP webhook.</p>
+
+  <p>The endpoint is <code>https://mcp.stryda.ai/api/mcp</code>; auth is the same Bearer token. The body is a standard JSON-RPC 2.0 envelope wrapping a <code>tools/call</code> for <code>stryda.check_action</code>:</p>
+
+  <pre data-lang="JSON"><code>{`{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "stryda.check_action",
+    "arguments": {
+      "tool":        "<your-tool-name>",
+      "action_type": "<canonical-action-type>",
+      "args":        { /* tool args */ },
+      "cost_estimate": 0
+    }
+  }
+}`}</code></pre>
+
+  <p>Common pattern: insert the webhook between the trigger and the action; branch on the decision (<code>result.decision === "allow"</code>) before running the tool.</p>
+
+  <ul>
+    <li><strong>Zapier</strong> — Webhooks by Zapier → Custom Request → POST. Add a Filter step on the response.</li>
+    <li><strong>n8n</strong> — HTTP Request node → IF node on <code>{`{{ $json.result.decision === "allow" }}`}</code>.</li>
+    <li><strong>Make</strong> — HTTP → Make a Request → Router branching on decision. Set "Parse response" to Yes.</li>
+    <li><strong>Gumloop</strong> — HTTP Request node, same pattern as n8n.</li>
+    <li><strong>ElevenLabs</strong> — Custom tool with method=POST + Authorization header.</li>
+  </ul>
+
+  <h2 id="next">Next</h2>
+  <ul>
+    <li><a href="/concepts">Concepts</a> — what action, policy, scope, escalation, receipt mean in this system.</li>
+    <li><a href="/policies">Writing policies</a> — the policy DSL and the policy types we support.</li>
+    <li><a href="/api-reference">API reference</a> — full request/response shapes for both endpoints.</li>
+    <li><a href="/verify">Verify receipts</a> — JWKS-based offline verification.</li>
+  </ul>
+</DocsLayout>

@@ -25,6 +25,7 @@ import { governance, qk } from '../api/governance';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { PageHeader, Panel, MonoChip, CodeBlock, EmptyState } from '../components/governance/Primitives';
+import { ClientSetupGuide } from '../components/onboarding/ClientSetupGuide';
 
 interface McpClient {
   id: string;
@@ -282,8 +283,14 @@ export default function OnboardingPage() {
                 </button>
               ))}
             </div>
-            <div className="p-5">
-              <CodeBlock code={showingSnippet} lang="bash" />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 p-5">
+              <div className="min-w-0">
+                <p className="page-eyebrow mb-2">Snippet</p>
+                <CodeBlock code={showingSnippet} lang="bash" />
+              </div>
+              <div className="min-w-0">
+                <ClientSetupGuide kind={activeTab} />
+              </div>
             </div>
             <WebhookFallback
               activeTab={activeTab}
