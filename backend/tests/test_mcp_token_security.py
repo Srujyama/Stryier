@@ -106,6 +106,17 @@ async def test_resolve_token_happy_path(db_session, monkeypatch):
     else:
         raise AssertionError("last_used_at was not bumped within 1s")
 
+    # Same bump also mirrors onto the parent PlatformConnection so the
+    # MCP clients page's "last used" column reflects pipeline activity.
+    # Without this mirror, last_sync_at stays NULL forever and the UI
+    # prints "never" no matter how many tool calls the agent has made.
+    async with async_session() as s:
+        refreshed_conn = await s.get(PlatformConnection, conn.id)
+        assert refreshed_conn is not None
+        assert refreshed_conn.last_sync_at is not None, (
+            "PlatformConnection.last_sync_at was not mirrored from the bump"
+        )
+
     # Drain the bump task (if it's still pending after the 1s window)
     # before yielding back to the conftest teardown — avoids the same
     # race that the env-var disable is preventing in every other test.

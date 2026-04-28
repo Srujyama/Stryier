@@ -172,7 +172,7 @@ def _schedule_last_used_bump(token_id: str, when: datetime) -> None:
 
     async def _bump() -> None:
         from database import async_session
-        from models import MCPClientToken
+        from models import MCPClientToken, PlatformConnection
         from sqlalchemy import update
 
         try:
@@ -182,6 +182,21 @@ def _schedule_last_used_bump(token_id: str, when: datetime) -> None:
                         update(MCPClientToken)
                         .where(MCPClientToken.id == token_id)
                         .values(last_used_at=when)
+                    )
+                    # Mirror onto the parent PlatformConnection so the MCP
+                    # clients page's "last used" column reflects pipeline
+                    # activity. Without this, last_sync_at stays NULL forever
+                    # and the UI prints "never" no matter how many tool calls
+                    # the agent has made.
+                    await s.execute(
+                        update(PlatformConnection)
+                        .where(
+                            PlatformConnection.id
+                            == select(MCPClientToken.client_id)
+                            .where(MCPClientToken.id == token_id)
+                            .scalar_subquery()
+                        )
+                        .values(last_sync_at=when)
                     )
                     await s.commit()
             except Exception:  # noqa: BLE001 — telemetry, not security
