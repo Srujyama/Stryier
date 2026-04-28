@@ -2423,3 +2423,112 @@ class OnboardingRequest(Base):
     # internal tooling will move rows along the pipeline.
     status: Mapped[str] = mapped_column(String(20), default="new")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ── Device Authorization Grant (RFC 8628) ──────────────────────────────────
+
+
+class DeviceAuthCode(Base):
+    """OAuth 2.0 Device Authorization Grant codes (RFC 8628).
+
+    Backs the ``stryda login`` CLI. Flow:
+
+      1. CLI calls ``POST /api/v1/auth/device/start``. Backend generates
+         a ``device_code`` (long, secret, opaque) + a ``user_code``
+         (short, human-readable, e.g. ``WDJB-MJHT``). Returns both, plus
+         a ``verification_uri`` (the SPA's ``/auth/device`` page).
+      2. CLI prints the ``user_code`` and tells the user to visit the
+         URI to approve.
+      3. User clicks Approve in the SPA. ``POST /api/v1/auth/device/{
+         user_code}/approve`` — auth'd as the SPA session user — flips
+         ``status`` to ``approved`` and mints a fresh ``stryda_live_*``
+         PlatformApiKey, stored in ``minted_key_hash``. The plaintext
+         key is returned in the approve response so the SPA can show it
+         once if needed (CLI primarily reads it via the poll endpoint).
+      4. CLI polls ``GET /api/v1/auth/device/{user_code}/status`` every
+         few seconds. Once ``status == approved``, the response carries
+         the plaintext key (read once; the row's ``status`` flips to
+         ``consumed`` and the plaintext is wiped from the row).
+
+    Security notes (this is auth-surface code — read carefully before
+    changing):
+
+    * **device_code is a secret** — it identifies the CLI to the
+      backend. Treat it like a bearer. We store only the SHA-256 hash
+      (``device_code_hash``); the plaintext is never persisted server-
+      side after issuance.
+    * **user_code is short** — must be human-typeable (8 chars,
+      ABCDEFGHJKMNPQRSTUVWXYZ23456789 alphabet — no 0/O, 1/I/L). It is
+      indexed but NOT a secret on its own; pairing with the device_code
+      hash is what authenticates the polling caller. We rate-limit
+      poll attempts at the route level.
+    * **Short TTL (10 min)** — generous enough for a real human to read
+      the code, switch windows, log in, and approve. Anything longer is
+      cheap to abuse.
+    * **One-shot** — once ``status`` flips to ``consumed`` (after the
+      CLI poll reads the key), the row is dead. Re-poll returns 410.
+
+    We deliberately do NOT support a ``polling_interval`` field beyond
+    the RFC 8628 minimum (5s). Slow-polling clients are tolerated; the
+    expiry kills runaways anyway.
+    """
+
+    __tablename__ = "device_auth_codes"
+    __table_args__ = (
+        # Polling reads by ``user_code``; lookup must be O(1).
+        Index("ux_device_auth_codes_user_code", "user_code", unique=True),
+        # Cleanup sweeps by expiry.
+        Index("ix_device_auth_codes_expires_at", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+
+    # Hash of the long random ``device_code`` returned to the CLI.
+    # SHA-256 → 64 hex chars. Storing only the hash means a DB leak
+    # can't be replayed.
+    device_code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    # The short code the user types in the SPA. ~8 chars from a
+    # restricted alphabet. Indexed unique.
+    user_code: Mapped[str] = mapped_column(String(16), nullable=False)
+
+    # Lifecycle: pending → approved → consumed. (denied is also a
+    # terminal state if the user clicks "Deny" in the SPA.) Once a row
+    # leaves ``pending``, ``status`` only moves to ``consumed`` (after
+    # the CLI reads the key) or ``denied`` (terminal); approved rows
+    # never go back to pending.
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+
+    # Set when the user approves; identifies the user the CLI is
+    # logging in as. Null in the pending state.
+    user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+
+    # The freshly-minted PlatformApiKey row (one per approval). The
+    # hash here matches a row in ``platform_api_keys.key_hash`` and is
+    # what the CLI's saved key authenticates against. Stored on the
+    # device-code row only as an audit pointer; the real auth surface
+    # is ``platform_api_keys``.
+    minted_key_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    # Plaintext of the minted key — held ONLY between approve-time and
+    # the CLI's first successful poll, then nulled. Never persisted to
+    # backups (we make no extra effort, but the wiping is what keeps
+    # the window short). Stored as plaintext in the row because the
+    # CLI poll is the only consumer and it needs the raw value.
+    minted_key_plaintext: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+    # Optional CLI-supplied human-readable name ("MacBook Pro – Dev")
+    # so the user can recognize the key in the approve UI.
+    client_name: Mapped[str] = mapped_column(String(200), default="Stryda CLI")
+
+    # IP that called /auth/device/start — written to platform_api_keys
+    # at approval time so the user can audit "where was this key minted
+    # from." Best-effort; behind a proxy this is the proxy IP.
+    initiated_ip: Mapped[str] = mapped_column(String(64), default="")
+
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

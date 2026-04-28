@@ -25,6 +25,7 @@ const BREADCRUMB_MAP: Record<string, { label: string; parent?: string }> = {
   '/compliance': { label: 'Compliance' },
   '/risk': { label: 'Risk' },
   '/register-agent': { label: 'MCP clients' },
+  '/developers': { label: 'Developers' },
   '/settings': { label: 'Account' },
   '/billing': { label: 'Billing' },
 };
