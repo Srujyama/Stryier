@@ -1,0 +1,73 @@
+---
+/**
+ * /integrations/langgraph — official adapter docs.
+ *
+ * Source: packages/stryda-langgraph/README.md.
+ * The policy node sits between the agent's LLM and its tool executor.
+ */
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const nodeExample = `import os
+from langgraph.graph import StateGraph, END, MessagesState
+from langgraph.prebuilt import ToolNode
+from stryda_sdk import StrydaClient
+from stryda_langgraph import stryda_policy_node
+
+stryda = StrydaClient(api_key=os.environ["STRYDA_API_KEY"])
+
+graph = StateGraph(MessagesState)
+graph.add_node("agent", agent_llm_node)
+graph.add_node(
+    "policy_check",
+    stryda_policy_node(
+        stryda_client=stryda,
+        action_type_map={
+            "refund":     "payments.refund",
+            "send_email": "comms.email_send",
+        },
+    ),
+)
+graph.add_node("tool_executor", ToolNode(tools))
+
+# Route every agent → tool transition through the policy node first.
+graph.add_edge("agent", "policy_check")
+graph.add_edge("policy_check", "tool_executor")
+graph.add_edge("tool_executor", "agent")`;
+---
+
+<IntegrationDoc
+  title="LangGraph — Stryda integrations"
+  description="Governance as a LangGraph node. Drop it between your agent LLM and your tool executor; every tool call gets gated before it runs."
+  heading="LangGraph"
+  lede="Drop a policy node into your state graph. Aggregates parallel tool decisions into a single allow/deny step so multi-tool agents don't flood the ledger with one row per branch."
+  tier="official"
+  install="pip install stryda-langgraph"
+  current="/integrations/langgraph"
+  source="packages/stryda-langgraph/"
+>
+  <h2 id="node">Policy node pattern</h2>
+  <p>
+    The node consumes the agent's pending tool-calls list, asks Stryda
+    once per tool, and emits the union of decisions back into the graph.
+    Allowed calls flow on to the tool executor; denied or escalated
+    calls return their reason as a tool message the agent can read.
+  </p>
+
+  <pre data-lang="Python"><code>{nodeExample}</code></pre>
+
+  <h2 id="action-types">Action-type mapping</h2>
+  <p>
+    The <code>action_type_map</code> arg routes each tool name to the
+    Stryda action_type your policies match against. Missing entries
+    fall back to the tool name itself, so a tool named
+    <code>refund</code> with no map entry queries Stryda with
+    <code>action_type="refund"</code>.
+  </p>
+
+  <h2 id="next">What it covers</h2>
+  <ul>
+    <li>7 tests in <code>packages/stryda-langgraph/tests/</code>.</li>
+    <li>Compatible with <code>langgraph &gt;= 0.2</code>.</li>
+    <li>Works against MCP tokens (post-F17 fix), not just SDK keys.</li>
+  </ul>
+</IntegrationDoc>

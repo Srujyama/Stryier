@@ -1,0 +1,70 @@
+---
+/**
+ * /integrations/langchain — official adapter docs.
+ *
+ * Source: packages/stryda-langchain/README.md (29-line CI-tested wrapper).
+ * Snippets here are the README's quickstart, condensed for first-touch.
+ */
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const wrapperExample = `import os
+from langchain_core.tools import tool
+from stryda_sdk import StrydaClient
+from stryda_langchain import StrydaToolWrapper
+
+stryda = StrydaClient(api_key=os.environ["STRYDA_API_KEY"])
+
+@tool
+def refund_charge(charge_id: str, amount_cents: int) -> dict:
+    """Refund a Stripe charge."""
+    return stripe.Refund.create(charge=charge_id, amount=amount_cents)
+
+# Wrap the tool. The LLM sees an identical tool — same name,
+# description, args_schema. The call now flows through Stryda first.
+governed_refund = StrydaToolWrapper(
+    tool=refund_charge,
+    action_type="payments.refund",
+    stryda_client=stryda,
+)
+
+# Drop into your existing AgentExecutor in place of the raw tool.
+agent = create_openai_tools_agent(llm, [governed_refund], prompt)`;
+---
+
+<IntegrationDoc
+  title="LangChain — Stryda integrations"
+  description="Drop Stryda governance into a LangChain agent. Wrap any BaseTool, or attach a single callback to your AgentExecutor."
+  heading="LangChain"
+  lede="Wrap any BaseTool, or attach a single callback to your AgentExecutor. Both async and sync paths are covered. The LLM sees an identical tool surface; we govern the call before it runs."
+  tier="official"
+  install="pip install stryda-langchain"
+  current="/integrations/langchain"
+  source="packages/stryda-langchain/"
+>
+  <h2 id="wrapper">Wrapper pattern</h2>
+  <p>
+    The recommended path. Wrap any <code>BaseTool</code> with
+    <code>StrydaToolWrapper</code>. The agent's view of the tool is
+    unchanged — the wrapper preserves <code>name</code>,
+    <code>description</code>, and <code>args_schema</code>. On
+    <code>deny</code>/<code>escalate</code>, the agent sees a readable
+    policy reason as the tool output and can course-correct.
+  </p>
+
+  <pre data-lang="Python"><code>{wrapperExample}</code></pre>
+
+  <h2 id="callback">Callback pattern</h2>
+  <p>
+    For agents you do not want to refactor, the package also ships a
+    <code>StrydaCallbackHandler</code>. Attach it to your
+    <code>AgentExecutor</code> and every tool start gets gated. See the
+    package README for the callback shape.
+  </p>
+
+  <h2 id="next">What it covers</h2>
+  <ul>
+    <li>15 tests in <code>packages/stryda-langchain/tests/</code> (sync + async).</li>
+    <li>Compatible with <code>langchain-core &gt;= 0.3</code>.</li>
+    <li>Works against MCP tokens (post-F17 fix), not just SDK keys.</li>
+  </ul>
+</IntegrationDoc>

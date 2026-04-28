@@ -1,0 +1,80 @@
+---
+/**
+ * /integrations/crewai — official adapter docs.
+ *
+ * Source: packages/stryda-crewai/README.md.
+ */
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const wrapperExample = `import os, stripe
+from pydantic import BaseModel, Field
+from crewai import Agent, Task, Crew
+from crewai.tools import BaseTool
+from stryda_sdk import StrydaClient
+from stryda_crewai import StrydaCrewToolWrapper
+
+
+class RefundArgs(BaseModel):
+    charge_id: str = Field(..., description="Stripe charge to refund")
+    amount_cents: int = Field(..., description="Refund amount in cents")
+
+
+class RefundTool(BaseTool):
+    name: str = "issue_refund"
+    description: str = "Refund a Stripe charge."
+    args_schema: type[BaseModel] = RefundArgs
+
+    def _run(self, charge_id: str, amount_cents: int) -> dict:
+        r = stripe.Refund.create(charge=charge_id, amount=amount_cents)
+        return {"id": r["id"], "amount_cents": amount_cents}
+
+
+# Reads STRYDA_API_KEY from the environment.
+stryda = StrydaClient()
+
+governed_refund = StrydaCrewToolWrapper(
+    tool=RefundTool(),
+    action_type="payments.refund",
+    stryda_client=stryda,
+)
+
+# Hand to your Crew exactly like a normal CrewAI tool.
+finance_agent = Agent(
+    role="Finance ops",
+    goal="Process customer refunds within policy.",
+    tools=[governed_refund],
+)`;
+---
+
+<IntegrationDoc
+  title="CrewAI — Stryda integrations"
+  description="Wrap a CrewAI BaseTool. The crew sees an identical tool; we gate the call. BYO-key — the host still runs the action."
+  heading="CrewAI"
+  lede="Wrap a CrewAI BaseTool. The crew sees an identical tool with the same name, description, and args_schema; we gate the call before it runs. BYO-key — the host still executes the action."
+  tier="official"
+  install="pip install stryda-crewai"
+  current="/integrations/crewai"
+  source="packages/stryda-crewai/"
+>
+  <h2 id="wrapper">Wrapper pattern</h2>
+  <pre data-lang="Python"><code>{wrapperExample}</code></pre>
+
+  <h2 id="pydantic">Note on pydantic</h2>
+  <p>
+    CrewAI 1.14.3 pins <code>pydantic~=2.11.9</code>. If pip warns about
+    a version conflict during install
+    (<code>crewai 1.14.3 requires pydantic~=2.11.9, but you have
+    pydantic 2.13.x which is incompatible</code>), this is upstream —
+    the install still succeeds and the wrapper works on either version.
+    Pin <code>pydantic&gt;=2.11,&lt;2.12</code> in your own project to
+    silence the warning.
+  </p>
+
+  <h2 id="next">What it covers</h2>
+  <ul>
+    <li>6 tests in <code>packages/stryda-crewai/tests/</code>.</li>
+    <li>Compatible with <code>crewai &gt;= 0.30</code> (BaseTool moved
+        from <code>crewai_tools</code> to <code>crewai.tools</code> in
+        0.30 — we support both at import time).</li>
+  </ul>
+</IntegrationDoc>

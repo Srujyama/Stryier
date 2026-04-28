@@ -1,0 +1,67 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const example = `from pydantic_ai import Agent
+from stryda_sdk import (
+    DeniedError, PendingApprovalError, StrydaClient, governed,
+)
+
+
+stryda = StrydaClient()
+
+agent = Agent("openai:gpt-4o", system_prompt="You handle refunds.")
+
+
+@agent.tool_plain
+def refund_charge(charge_id: str, amount_cents: int) -> str:
+    """Refund a Stripe charge.
+
+    Returns the refund ID on success. On policy block, returns the
+    deny reason as a plain string the LLM can read and react to.
+    """
+    try:
+        with governed(
+            stryda,
+            tool="stripe.create_refund",
+            action_type="payments.refund",
+            args={"charge_id": charge_id, "amount_cents": amount_cents},
+            cost_estimate=amount_cents / 100,
+        ) as decision:
+            # Real Stripe call goes here.
+            return f"re_{charge_id[-3:]}"
+    except DeniedError as e:
+        return f"denied: {e.reason}"
+    except PendingApprovalError as e:
+        return f"pending_approval (escalation_id={e.escalation_id})"`;
+---
+
+<IntegrationDoc
+  title="Pydantic AI — Stryda integrations"
+  description="Govern Pydantic AI tools. @agent.tool_plain decorator with the body in our context manager. Returns the deny reason as a string the LLM can read."
+  heading="Pydantic AI"
+  lede="Use @agent.tool_plain (or @agent.tool with RunContext) and put the body inside our governed() context manager. The LLM gets the deny reason as a readable string and can course-correct."
+  tier="example"
+  install="pip install stryda-sdk pydantic-ai"
+  current="/integrations/pydantic-ai"
+  source="packages/stryda-sdk-python/examples/pydantic_ai_governed_tool.py"
+>
+  <h2 id="example">Full example</h2>
+  <pre data-lang="Python"><code>{example}</code></pre>
+
+  <h2 id="why-string">Why return strings on deny</h2>
+  <p>
+    Pydantic AI passes the tool function's return value straight to the
+    LLM as the tool result. Returning a string like
+    <code>"denied: budget cap exceeded"</code> means the agent can read
+    the reason and decide what to do next — ask for clarification, fall
+    back to a different action, escalate to a human. Throwing
+    <code>DeniedError</code> instead would surface as an opaque error
+    the LLM can't reason about.
+  </p>
+
+  <h2 id="status">Status</h2>
+  <p>
+    Reference example, not yet covered by Stryda CI. Works against the
+    public Pydantic AI API at the time of writing.
+  </p>
+</IntegrationDoc>

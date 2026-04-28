@@ -1,0 +1,67 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const claudeDesktop = `{
+  "mcpServers": {
+    "stryda": {
+      "url": "https://mcp.stryda.ai/api/mcp",
+      "headers": {
+        "Authorization": "Bearer stryda_..."
+      }
+    }
+  }
+}`;
+
+const toolsList = `curl -X POST https://mcp.stryda.ai/api/mcp \\
+  -H "Authorization: Bearer stryda_..." \\
+  -H "content-type: application/json" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
+---
+
+<IntegrationDoc
+  title="MCP-native — Stryda integrations"
+  description="Your existing MCP client connects to Stryda's endpoint with a bearer token. No SDK install, no code changes."
+  heading="MCP-native"
+  lede="If your agent already speaks MCP — Claude Desktop, Cursor, or a custom MCP client — point it at our endpoint with a bearer token. No SDK install, no code changes. The full pipeline runs server-side."
+  tier="native"
+  current="/integrations/raw-mcp"
+  source="backend/mcp_server.py"
+>
+  <h2 id="endpoint">Endpoint</h2>
+  <p>
+    The MCP transport lives at:
+  </p>
+  <pre data-lang="URL"><code>https://mcp.stryda.ai/api/mcp</code></pre>
+
+  <p>
+    JSON-RPC 2.0 over HTTP POST. Authenticates with a
+    <code>stryda_</code> bearer token (mint one in Settings → MCP
+    Clients on stryda.ai). The two governance tools — <code>stryda.check_action</code>
+    and <code>stryda.record_outcome</code> — are registered automatically.
+  </p>
+
+  <h2 id="claude-desktop">Claude Desktop config</h2>
+  <p>
+    Drop this into your Claude Desktop MCP config
+    (<code>~/Library/Application Support/Claude/claude_desktop_config.json</code>
+    on macOS, the equivalent on other platforms):
+  </p>
+  <pre data-lang="JSON"><code>{claudeDesktop}</code></pre>
+
+  <h2 id="probe">Probe with curl</h2>
+  <p>
+    Confirm the connection by listing the registered governance tools:
+  </p>
+  <pre data-lang="Shell"><code>{toolsList}</code></pre>
+
+  <p>
+    Expected response: <code>{`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"stryda.check_action",...},{"name":"stryda.record_outcome",...}]}}`}</code>
+  </p>
+
+  <h2 id="next">Next</h2>
+  <ul>
+    <li><a href="/api-reference">API reference</a> — JSON-RPC envelope shapes for both tools.</li>
+    <li><a href="/concepts">Concepts</a> — what an action, policy, scope, escalation means in this system.</li>
+    <li><a href="/verify">Verify receipts</a> — how to verify the signed JWT receipts offline.</li>
+  </ul>
+</IntegrationDoc>
