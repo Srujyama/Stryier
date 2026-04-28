@@ -203,6 +203,38 @@ async def _run_alembic_upgrade(fresh: bool) -> None:
     """
     import asyncio as _asyncio
 
+    # ── Stale-revision-id rewrites ────────────────────────────────────
+    # When a migration's revision id is renamed in the codebase (the
+    # body stays identical), prod DBs that already recorded the OLD id
+    # in ``alembic_version`` would otherwise crash boot with
+    # ``Can't locate revision identified by '<old>'``. Each entry maps
+    # an old id → the current id with the same body. Safe because we
+    # only rewrite the version row; no DDL runs.
+    STALE_REVISION_REWRITES: dict[str, str] = {
+        # Add entries here when a migration's revision_id is renamed in
+        # the codebase (body unchanged) and prod DBs may have the old
+        # id recorded. Format: { "old_id": "new_id" }.
+    }
+    if not fresh and STALE_REVISION_REWRITES:
+        async with engine.begin() as conn:
+            try:
+                row = (
+                    await conn.execute(
+                        text("SELECT version_num FROM alembic_version LIMIT 1")
+                    )
+                ).first()
+            except Exception:
+                row = None
+            if row and row[0] in STALE_REVISION_REWRITES:
+                old, new = row[0], STALE_REVISION_REWRITES[row[0]]
+                logger.warning(
+                    "Rewriting stale alembic_version %r -> %r before upgrade", old, new
+                )
+                await conn.execute(
+                    text("UPDATE alembic_version SET version_num = :new WHERE version_num = :old"),
+                    {"old": old, "new": new},
+                )
+
     def _do_upgrade() -> None:
         from alembic import command
         from alembic.config import Config
