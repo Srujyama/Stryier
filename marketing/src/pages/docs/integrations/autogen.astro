@@ -1,0 +1,78 @@
+---
+import IntegrationDoc from '../../../layouts/IntegrationDoc.astro';
+
+const example = `from typing import Annotated, Callable, Any
+from autogen import ConversableAgent
+from stryda_sdk import (
+    DeniedError, PendingApprovalError, StrydaClient, StrydaError, governed,
+)
+
+
+def stryda_govern(
+    fn: Callable[..., Any],
+    *,
+    stryda_client: StrydaClient,
+    tool: str,
+    action_type: str,
+) -> Callable[..., Any]:
+    """Wrap a Python function so AutoGen executes it through Stryda."""
+    def wrapped(**kwargs: Any) -> Any:
+        try:
+            with governed(
+                stryda_client,
+                tool=tool,
+                action_type=action_type,
+                args=kwargs,
+                cost_estimate=kwargs.get("amount_cents", 0) / 100,
+            ) as decision:
+                return fn(**kwargs)
+        except DeniedError as e:
+            return {"error": "denied", "reason": e.reason}
+        except PendingApprovalError as e:
+            return {"error": "pending_approval", "escalation_id": e.escalation_id}
+    wrapped.__name__ = fn.__name__
+    wrapped.__doc__ = fn.__doc__
+    return wrapped
+
+
+stryda = StrydaClient()
+
+def refund_charge(charge_id: Annotated[str, "Stripe charge"],
+                  amount_cents: Annotated[int, "Refund amount"]) -> dict:
+    """Refund a Stripe charge."""
+    return {"id": f"re_{charge_id[-3:]}", "amount_cents": amount_cents}
+
+agent = ConversableAgent(name="finance", llm_config={"model": "gpt-4o"})
+agent.register_for_execution(name="refund_charge")(
+    stryda_govern(
+        refund_charge,
+        stryda_client=stryda,
+        tool="stripe.create_refund",
+        action_type="payments.refund",
+    )
+)`;
+---
+
+<IntegrationDoc
+  title="AutoGen — Stryda integrations"
+  description="Govern AutoGen tool execution. Wrap any function before register_for_execution; works on both sides of a ConversableAgent pair."
+  heading="AutoGen"
+  lede="Wrap any Python function before register_for_execution. The LLM-side proposes the tool; the executor-side runs it through Stryda first. Works on both sides of a ConversableAgent pair."
+  tier="example"
+  install="pip install stryda-sdk pyautogen"
+  current="/integrations/autogen"
+  source="packages/stryda-sdk-python/examples/autogen_governed_tool.py"
+>
+  <h2 id="example">Full example</h2>
+  <pre data-lang="Python"><code>{example}</code></pre>
+
+  <h2 id="status">Status</h2>
+  <p>
+    Reference example, not yet covered by Stryda CI. Works against the
+    public AutoGen API (<code>pyautogen &gt;= 0.2</code> and the newer
+    <code>ag2</code> fork share the top-level <code>autogen</code>
+    name). If your distribution exposes a different shape, open an
+    issue against the
+    <a href="https://github.com/Srujyama/Stryda">stryda monorepo</a>.
+  </p>
+</IntegrationDoc>

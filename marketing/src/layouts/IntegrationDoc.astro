@@ -1,0 +1,102 @@
+---
+/**
+ * IntegrationDoc — shared layout for /integrations/<framework> docs pages.
+ *
+ * Built to close MA-12 (2026-04-27): the integrations.ts marketing-site
+ * source-of-truth links to docs.stryda.ai/integrations/<framework> for
+ * 12 frameworks; none of them existed, so every framework card on
+ * stryda.ai/integrations 404'd on click.
+ *
+ * Each page uses DocsLayout's chrome + a per-framework intro/install/
+ * code-snippet block. Content for each page comes from the corresponding
+ * package README or example file — never invented here.
+ *
+ * Pages live at marketing/src/pages/docs/integrations/<framework>.astro.
+ */
+import DocsLayout from './DocsLayout.astro';
+
+interface Props {
+  /** Page <title>. */
+  title: string;
+  /** Meta description. */
+  description: string;
+  /** Visible H1. */
+  heading: string;
+  /** One-line lede under the H1. */
+  lede: string;
+  /** "official" → has stryda-* package + tests; "example" → reference snippet only. */
+  tier: 'official' | 'example' | 'native';
+  /** Package install command, e.g. `pip install stryda-langchain`. Optional for native/example pages. */
+  install?: string;
+  /** Path under docs.stryda.ai for sidebar highlight (e.g. "/integrations/langchain"). */
+  current: string;
+  /** Optional: source-of-truth file in the monorepo this page mirrors. */
+  source?: string;
+}
+
+const { title, description, heading, lede, tier, install, current, source } = Astro.props;
+
+const tierLabel = {
+  official: 'Official adapter',
+  example:  'Reference example',
+  native:   'Native protocol',
+}[tier];
+---
+
+<DocsLayout title={title} description={description} current={current}>
+  <p class="tier-tag" data-tier={tier}>{tierLabel}</p>
+  <h1>{heading}</h1>
+  <p class="lede">{lede}</p>
+
+  {install && (
+    <>
+      <h2 id="install">Install</h2>
+      <pre data-lang="Shell"><code>{install}</code></pre>
+    </>
+  )}
+
+  <slot />
+
+  {source && (
+    <p class="source-note">
+      Source of truth: <code>{source}</code> in the
+      <a href="https://github.com/Srujyama/Stryda">stryda monorepo</a>.
+      If this page drifts from that file, the file wins.
+    </p>
+  )}
+</DocsLayout>
+
+<style>
+  .tier-tag {
+    display: inline-block;
+    font-family: var(--lp-font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin: 0 0 1rem;
+  }
+  .tier-tag[data-tier="official"] {
+    background: rgba(45, 140, 255, 0.12);
+    color: #2D8CFF;
+    border: 1px solid rgba(45, 140, 255, 0.35);
+  }
+  .tier-tag[data-tier="example"] {
+    background: rgba(123, 97, 255, 0.12);
+    color: #7B61FF;
+    border: 1px solid rgba(123, 97, 255, 0.35);
+  }
+  .tier-tag[data-tier="native"] {
+    background: rgba(52, 199, 89, 0.12);
+    color: #34C759;
+    border: 1px solid rgba(52, 199, 89, 0.35);
+  }
+  .source-note {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--dx-border, rgba(255,255,255,0.08));
+    font-size: 13px;
+    opacity: 0.7;
+  }
+</style>
