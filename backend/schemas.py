@@ -10,7 +10,6 @@ class UserOut(BaseModel):
     name: str
     avatar_url: str = ""
     plan: str = "free"
-    has_ai_access: bool = False
 
 
 class ProfileUpdate(BaseModel):
@@ -280,21 +279,6 @@ class ApiKeyOut(BaseModel):
 class ApiKeyCreated(ApiKeyOut):
     """Returned only on creation — includes the raw key (shown once)."""
     raw_key: str
-
-
-# ── User Provider Keys (BYOK) ──
-class ProviderKeySet(BaseModel):
-    provider: str  # anthropic, openai
-    api_key: str
-
-
-class ProviderKeyOut(BaseModel):
-    id: str
-    provider: str
-    key_prefix: str
-    is_valid: bool
-    last_tested_at: datetime | None
-    created_at: datetime
 
 
 # ── Team ──

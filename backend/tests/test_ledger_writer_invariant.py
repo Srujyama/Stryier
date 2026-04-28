@@ -7,8 +7,9 @@ MISSION.md (and CLAUDE.md):
 > a governance surface that writes somewhere else.
 
 Originally (2026-04-26) this rule was violated by:
-  * ``backend/routes_byok.py`` — wrote a ledger row directly with a
-    home-grown integrity_hash that had NO previous_hash linkage.
+  * ``backend/routes_byok.py`` (since deleted, 2026-04-27) — wrote a
+    ledger row directly with a home-grown integrity_hash that had NO
+    previous_hash linkage.
   * ``backend/routes_platform_connectors.py`` — wrote a ledger row
     directly without setting integrity_hash AT ALL.
 
@@ -17,9 +18,11 @@ in ``backend/ledger_verify.py``. Any user who used either feature had a
 corrupted chain.
 
 **Fix shipped 2026-04-26 (option A from
-``docs/loop-question-2026-04-26-ledger-writers.md``)**: both writers
-now route through ``governance_engine.append_observation``, the
-single non-pipeline-but-still-canonical chain writer.
+``docs/loop-question-2026-04-26-ledger-writers.md``)**:
+``routes_platform_connectors.py`` now routes through
+``governance_engine.append_observation``, the single
+non-pipeline-but-still-canonical chain writer. ``routes_byok.py`` was
+deleted entirely 2026-04-27 when BYOK was removed.
 
 This test scans the codebase for direct ``AccountabilityLedger(``
 constructor calls and asserts only the canonical writer is allowed.
@@ -46,10 +49,10 @@ ALLOWED_WRITERS = {
     "models.py",             # the class definition itself
 }
 
-# Known-broken files. Empty after the F8 fix landed 2026-04-26 — both
-# original violators (routes_byok.py + routes_platform_connectors.py)
-# now call governance_engine.append_observation. If a new bypass writer
-# appears, the main test fails immediately.
+# Known-broken files. Empty: routes_platform_connectors.py now calls
+# governance_engine.append_observation (F8 fix, 2026-04-26), and
+# routes_byok.py was deleted entirely (BYOK removal, 2026-04-27). If a
+# new bypass writer appears, the main test fails immediately.
 KNOWN_VIOLATIONS: set[str] = set()
 
 
@@ -113,21 +116,17 @@ def test_only_canonical_writer_constructs_ledger_rows():
         )
 
 
-def test_byok_writer_routes_through_append_observation():
-    """F8 fix landed: routes_byok.py no longer constructs
-    AccountabilityLedger directly. Pin the fix so any future regression
-    that re-introduces the bypass writer trips the suite."""
-    src = (BACKEND / "routes_byok.py").read_text()
-    assert "append_observation" in src, (
-        "routes_byok.py must call governance_engine.append_observation "
-        "to record BYOK ledger rows on the canonical chain."
-    )
-    bad_pattern = re.compile(
-        r"hash_input\s*=\s*f?[\"'][^\"']*\{entry\.id\}[^\"']*\{entry\.user_id\}[^\"']*"
-    )
-    assert not bad_pattern.search(src), (
-        "Detected the F8 bug pattern (hash_input without previous_hash) "
-        "back in routes_byok.py. Use append_observation instead."
+def test_byok_route_module_remains_deleted():
+    """BYOK removal (2026-04-27): ``routes_byok.py`` was deleted along
+    with the rest of the provider-credential surface. If anyone re-adds
+    it, this test trips so the historical F8 ledger-corruption pattern
+    can't sneak back in. The main scanner test above is the actual
+    canonical-writer enforcer; this is a tripwire for re-introduction."""
+    assert not (BACKEND / "routes_byok.py").exists(), (
+        "routes_byok.py is back. BYOK was removed (CLAUDE.md: 'Do not hold "
+        "provider credentials'). If you genuinely need to govern an LLM "
+        "call, use the SDK pattern (caller runs the LLM, calls "
+        "/api/v1/check-action), not a hosted proxy."
     )
 
 

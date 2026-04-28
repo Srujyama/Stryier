@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import async_session
 from encryption import reencrypt_value
-from models import Integration, Secret, UserProviderKey
+from models import Integration, Secret
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -81,7 +81,6 @@ async def main(commit: bool) -> int:
     targets = [
         (Integration, "access_token_encrypted"),
         (Integration, "refresh_token_encrypted"),
-        (UserProviderKey, "encrypted_key"),
         (Secret, "encrypted_value"),
     ]
     total_touched = total_skipped = total_errored = 0
