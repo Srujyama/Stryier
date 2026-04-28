@@ -352,7 +352,7 @@ async def _require_audit_tier(user: User, db: AsyncSession):
 
 @router.get("/export")
 async def export_audit_logs(
-    format: str = Query("csv", regex="^(csv|json)$"),
+    format: str = Query("csv", pattern="^(csv|json)$"),
     days: int = Query(30, ge=1, le=365),
     resource_type: str | None = Query(None),
     action: str | None = Query(None),
@@ -576,7 +576,7 @@ async def detect_anomalies(
 
 @router.get("/compliance-report")
 async def compliance_report(
-    period: str = Query("month", regex="^(week|month|quarter|year)$"),
+    period: str = Query("month", pattern="^(week|month|quarter|year)$"),
     user: User = Depends(get_current_user_or_api_key),
     db: AsyncSession = Depends(get_db),
 ):
