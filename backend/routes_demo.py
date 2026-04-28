@@ -170,15 +170,24 @@ async def _load_or_bootstrap_demo_user(db: AsyncSession) -> User:
     from starter_templates import apply_template
 
     await ensure_user_defaults(db, user)  # stamps defaults_seeded_at
+    await db.commit()  # commit the user + defaults_seeded_at stamp first
+
     if user.defaults_seeded_at is not None:
         # Template is idempotent on (user_id, name); double-applies
         # are no-ops. We still gate on defaults_seeded_at so a manual
         # delete on the demo user's policies doesn't re-resurrect.
+        # apply_template owns its own commit; do NOT double-commit
+        # afterward — that crashed the demo bootstrap on prod boot
+        # when apply_template's session interaction left things in an
+        # incompatible state for the outer transaction.
         try:
             await apply_template(db, user=user, template_id="refund-tiers")
         except Exception:
             logger.warning("demo template apply failed", exc_info=True)
-    await db.commit()
+            try:
+                await db.rollback()
+            except Exception:
+                pass
     return user
 
 
