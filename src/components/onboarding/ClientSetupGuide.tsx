@@ -47,14 +47,13 @@ export const SETUP_GUIDES: Record<ClientKind, SetupGuide> = {
     lede: (
       <>
         Claude Desktop reads MCP servers from a JSON config in your user
-        directory. Drop the snippet into <code className="font-mono text-xs">mcpServers.stryda</code>,
-        restart the app, and Stryda's two governance tools become available
-        in every conversation.
+        directory. The snippet to the right uses <code className="font-mono text-xs">mcp-remote</code> (a tiny npm bridge) so it works on every Claude Desktop build, including the ones that don't support remote HTTP natively. Needs Node.js installed (any version ≥18). Drop it into <code className="font-mono text-xs">mcpServers.stryda</code>, restart the app, and Stryda's two governance tools become available in every conversation.
       </>
     ),
     configPath: macConfig.claude_desktop,
     steps: [
-      <>Quit Claude Desktop completely (<code>⌘Q</code> on macOS, or right-click the tray icon → Quit on Windows).</>,
+      <>Confirm Node.js is installed: <code className="font-mono">node --version</code> in your terminal. If not, install with <code>brew install node</code> (macOS) or grab the LTS from <a href="https://nodejs.org" target="_blank" rel="noreferrer">nodejs.org</a>.</>,
+      <>Quit Claude Desktop completely (<code>⌘Q</code> on macOS, or right-click the tray icon → Quit on Windows). Closing the window is not enough — the menu-bar/tray process must exit.</>,
       <>Open the config file in your editor:
         <ul className="ml-6 mt-1 list-disc text-xs space-y-0.5">
           <li>macOS: <code className="font-mono">{macConfig.claude_desktop}</code></li>
@@ -62,22 +61,36 @@ export const SETUP_GUIDES: Record<ClientKind, SetupGuide> = {
         </ul>
         If the file doesn't exist, create it with <code>{`{ "mcpServers": {} }`}</code> as the starting content.
       </>,
-      <>Paste the snippet to the right into <code className="font-mono">mcpServers.stryda</code>. If you already have other MCP servers, add Stryda alongside them — don't overwrite.</>,
-      <>Save the file, then reopen Claude Desktop.</>,
-      <>Open any chat and ask <em>"What tools do you have?"</em>. Claude should mention <code className="font-mono">stryda.check_action</code> and <code className="font-mono">stryda.record_outcome</code>. If it does, your agent is live under governance.</>,
+      <>Paste the snippet to the right into <code className="font-mono">mcpServers.stryda</code>. If you already have other MCP servers, add Stryda alongside them as a sibling key — don't overwrite.</>,
+      <>Save the file, then reopen Claude Desktop. <strong>First launch will be slow</strong> (~5-10s) — npx downloads <code>mcp-remote</code> to your npm cache. After that, launches are instant.</>,
+      <>Open any chat and ask <em>"What tools do you have?"</em>. Claude should mention <code className="font-mono">stryda_check_action</code> and <code className="font-mono">stryda_record_outcome</code>. If it does, your agent is live under governance.</>,
     ],
     verify: (
       <>
-        In a Claude conversation: <em>"Use stryda.check_action to test a fake refund of $50."</em>
+        In a Claude conversation: <em>"Use stryda_check_action to test a fake refund of $50."</em>
         {' '}You should see the JSON-RPC request in Claude's tool-use UI and a response from Stryda with a <code className="font-mono">decision</code> + <code className="font-mono">ledger_entry_id</code>. If the call returns successfully, every Claude tool from this point onwards is governed.
       </>
     ),
     troubleshoot: [
       {
-        symptom: '"Some MCP servers could not be loaded" alert on launch — "skipped: stryda".',
+        symptom: '"Some MCP servers could not be loaded" alert — "skipped: stryda".',
         fix: (
           <>
-            Claude Desktop ≥0.7 requires <code className="font-mono">"type": "http"</code> on remote MCP servers; older shapes get rejected. The snippet to the right already includes it. If you copy-pasted from an older guide that omitted the field, add <code className="font-mono">"type": "http"</code> as the first key inside the stryda object, save, fully quit Claude (⌘Q), relaunch.
+            Either (1) your <code className="font-mono">claude_desktop_config.json</code> has a JSON syntax error — common when adding stryda alongside existing servers; check that <code>mcpServers</code> contains all entries inside one outer object with comma separators; or (2) Node isn't installed — the snippet uses <code className="font-mono">npx mcp-remote</code> which requires Node ≥18. Run <code>node --version</code> to confirm.
+          </>
+        ),
+      },
+      {
+        symptom: 'Newest Claude Desktop build supports remote HTTP — can I skip mcp-remote?',
+        fix: (
+          <>
+            Yes, on Claude Desktop ≥1.5 you can use the simpler shape (no Node.js needed):{' '}
+            <code className="font-mono text-[10px] block mt-1 whitespace-pre-wrap">{`"stryda": {
+  "type": "http",
+  "url": "https://mcp.stryda.ai/api/mcp",
+  "headers": { "Authorization": "Bearer stryda_..." }
+}`}</code>
+            If your build accepts it, this is faster on launch (no npx hop). If you get the "skipped" alert, your build doesn't support remote HTTP natively yet — stick with the snippet to the right.
           </>
         ),
       },
@@ -90,21 +103,7 @@ export const SETUP_GUIDES: Record<ClientKind, SetupGuide> = {
         ),
       },
       {
-        symptom: 'Older Claude Desktop build that doesn\'t support remote HTTP MCP at all.',
-        fix: (
-          <>
-            Use the <code className="font-mono">mcp-remote</code> stdio bridge (needs Node.js installed):{' '}
-            <code className="font-mono text-[10px] block mt-1 whitespace-pre-wrap">{`"stryda": {
-  "command": "npx",
-  "args": ["-y", "mcp-remote", "https://mcp.stryda.ai/api/mcp",
-           "--header", "Authorization: Bearer stryda_..."]
-}`}</code>
-            This wraps the HTTP transport into a stdio process Claude Desktop has supported since day one.
-          </>
-        ),
-      },
-      {
-        symptom: '401 "Invalid bearer token" when Claude calls stryda.check_action.',
+        symptom: '401 "Invalid bearer token" when Claude calls stryda_check_action.',
         fix: (
           <>
             The token in your config is wrong, expired, or revoked. Click <strong>Rotate</strong> on this client in the Registered clients list below to mint a fresh token, copy the new <code className="font-mono">stryda_…</code> value into your config, restart Claude Desktop. Old tokens stop working immediately.

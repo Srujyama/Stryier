@@ -66,18 +66,29 @@ function snippet(kind: ClientKind, token: string): string {
   const url = MCP_PUBLIC_URL;
   switch (kind) {
     case 'claude_desktop':
-      // Claude Desktop requires the explicit "type": "http" on remote MCP
-      // servers. Without it, current builds (≥0.7) reject the entry with
-      // "not a valid MCP server configuration and was skipped." We learned
-      // this 2026-04-28 when a user pasted the older shape and got the
-      // "skipped: stryda" alert dialog. Cursor accepts both shapes; Claude
-      // Desktop is the strict one.
+      // Claude Desktop's HTTP transport support varies by build:
+      //   - Newest (≥1.5): supports remote HTTP natively with `type: "http"`.
+      //   - Some shipped builds (1.4.x): reject every remote-HTTP shape and
+      //     only speak stdio. For those, `mcp-remote` is the workaround —
+      //     a tiny npm package that runs as a stdio MCP server and
+      //     forwards calls over HTTP.
+      // We default the snippet to the stdio-via-mcp-remote form because it
+      // works on ALL Claude Desktop versions. ClientSetupGuide notes the
+      // simpler {type: "http"} alternative for newest builds. Bug history:
+      // 2026-04-28 a user with build 1.4.7 pasted the bare "url+headers"
+      // shape and got "Some MCP servers could not be loaded — skipped:
+      // stryda." mcp-remote fixed it.
       return JSON.stringify({
         mcpServers: {
           stryda: {
-            type: 'http',
-            url,
-            headers: { Authorization: `Bearer ${token}` },
+            command: 'npx',
+            args: [
+              '-y',
+              'mcp-remote',
+              url,
+              '--header',
+              `Authorization: Bearer ${token}`,
+            ],
           },
         },
       }, null, 2);
