@@ -51,7 +51,7 @@ export const officialAdapters = {
       install: 'pip install stryda-langchain',
       blurb:
         'Wrap any BaseTool, or attach a single callback to your AgentExecutor. Both async and sync paths covered.',
-      docs: '/docs/integrations/langchain',
+      docs: 'https://docs.stryda.ai/integrations/langchain',
     },
     {
       name: 'LangGraph',
@@ -59,7 +59,7 @@ export const officialAdapters = {
       install: 'pip install stryda-langgraph',
       blurb:
         'Drop a policy node into your state graph. Aggregates parallel tool decisions into a single allow/deny step.',
-      docs: '/docs/integrations/langgraph',
+      docs: 'https://docs.stryda.ai/integrations/langgraph',
     },
     {
       name: 'CrewAI',
@@ -67,7 +67,7 @@ export const officialAdapters = {
       install: 'pip install stryda-crewai',
       blurb:
         'Wrap a CrewAI BaseTool. The crew sees an identical tool; we gate the call. BYO-key — the host still runs the action.',
-      docs: '/docs/integrations/crewai',
+      docs: 'https://docs.stryda.ai/integrations/crewai',
     },
     {
       name: 'OpenAI Agents SDK',
@@ -75,7 +75,7 @@ export const officialAdapters = {
       install: 'pip install stryda-openai-agents',
       blurb:
         'Wrap a FunctionTool. Returns a new FunctionTool with the same name, description, and schema; the call flows through us.',
-      docs: '/docs/integrations/openai-agents',
+      docs: 'https://docs.stryda.ai/integrations/openai-agents',
     },
   ],
 } as const;
@@ -102,37 +102,37 @@ export const examples = {
       name: 'Vercel AI SDK',
       kind: 'TypeScript example',
       blurb: 'tool({ ... }) wrapped in our governed() helper. Stripe-flavored refund tool included.',
-      docs: '/docs/integrations/vercel-ai',
+      docs: 'https://docs.stryda.ai/integrations/vercel-ai',
     },
     {
       name: 'Raw OpenAI function-calling',
       kind: 'TypeScript example',
       blurb: 'A hand-rolled tool-calling loop against the OpenAI Chat Completions API — no agent framework required.',
-      docs: '/docs/integrations/openai-function-calling',
+      docs: 'https://docs.stryda.ai/integrations/openai-function-calling',
     },
     {
       name: 'Mastra',
       kind: 'TypeScript example',
       blurb: 'createTool() with the execute body funnelled through governed(). Wires into Mastra Agents unchanged.',
-      docs: '/docs/integrations/mastra',
+      docs: 'https://docs.stryda.ai/integrations/mastra',
     },
     {
       name: 'AutoGen',
       kind: 'Python example',
       blurb: 'Wrap any function before register_for_execution. Works on both sides of a ConversableAgent pair.',
-      docs: '/docs/integrations/autogen',
+      docs: 'https://docs.stryda.ai/integrations/autogen',
     },
     {
       name: 'Pydantic AI',
       kind: 'Python example',
       blurb: '@agent.tool_plain decorator with the body in our context manager. Returns the deny reason as a string the LLM can read.',
-      docs: '/docs/integrations/pydantic-ai',
+      docs: 'https://docs.stryda.ai/integrations/pydantic-ai',
     },
     {
       name: 'LlamaIndex',
       kind: 'Python example',
       blurb: 'FunctionTool.from_defaults pointed at a governed function. Drop into ReActAgent.from_tools as usual.',
-      docs: '/docs/integrations/llamaindex',
+      docs: 'https://docs.stryda.ai/integrations/llamaindex',
     },
   ],
 } as const;
@@ -154,13 +154,13 @@ export const native = {
       name: 'MCP-native (Claude Desktop, Cursor, custom)',
       kind: 'Native protocol',
       blurb: 'Your existing MCP client connects to our endpoint with a bearer token. No SDK install, no code changes.',
-      docs: '/docs/integrations/raw-mcp',
+      docs: 'https://docs.stryda.ai/integrations/raw-mcp',
     },
     {
       name: 'Raw HTTP',
       kind: 'curl-friendly',
       blurb: 'Two POST endpoints, x-api-key auth. Anything that can POST JSON can integrate in five minutes.',
-      docs: '/docs/integrations/raw-http',
+      docs: 'https://docs.stryda.ai/integrations/raw-http',
     },
   ],
 } as const;
