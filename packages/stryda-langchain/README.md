@@ -20,11 +20,13 @@ Requires Python 3.10+ and `langchain-core >= 0.3`.
 Wrap any `BaseTool`. The LLM sees the same tool (same `name`, `description`, `args_schema`), but every invocation goes through Stryda first. On `deny`/`escalate` the agent sees a readable policy reason as the tool output and can course-correct.
 
 ```python
+import os
 from langchain.agents import create_openai_tools_agent, AgentExecutor
 from langchain_core.tools import tool
 from stryda_sdk import StrydaClient
 from stryda_langchain import StrydaToolWrapper
 
+# StrydaClient() also reads STRYDA_API_KEY from the env if you set it.
 stryda = StrydaClient(api_key=os.environ["STRYDA_API_KEY"])
 
 @tool
@@ -87,7 +89,7 @@ Every authorized tool call produces a signed Ed25519 JWT. To verify stored attes
 ```python
 from stryda_sdk import fetch_jwks, verify_attestation
 
-jwks = fetch_jwks("https://api.stryda.ai")   # cache per-process
+jwks = fetch_jwks("https://mcp.stryda.ai")   # cache per-process
 claims = verify_attestation(jwt_token, jwks, audience="mcp-governance")
 ```
 

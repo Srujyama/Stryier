@@ -214,31 +214,29 @@ export const firestoreDashboard = {
 // ══════════════════════════════════════════════════════════════
 // ── Platform Keys ──
 // ══════════════════════════════════════════════════════════════
+//
+// As of 2026-04-27, SDK API keys are minted by the backend (NOT
+// client-side and written to Firestore). The previous client-side
+// implementation produced strings that looked like keys but never
+// reached the SQL ``platform_api_keys`` table — every SDK call returned
+// 401. The backend route lives in ``backend/routes_platform_keys.py``.
+
+import { authedFetch } from '../lib/authedFetch';
 
 export const firestorePlatformKeys = {
   list: async (): Promise<PlatformKeyOut[]> => {
-    return getAllDocs<PlatformKeyOut>('platformKeys');
+    return authedFetch<PlatformKeyOut[]>('/api/platform-keys');
   },
 
   create: async (name: string = 'Default'): Promise<PlatformKeyOut> => {
-    const id = `pk-${Date.now()}`;
-    const keyBytes = new Uint8Array(32);
-    crypto.getRandomValues(keyBytes);
-    const rawKeySuffix = Array.from(keyBytes, b => b.toString(36).padStart(2, '0')).join('').slice(0, 40);
-    const key: PlatformKeyOut = {
-      id,
-      name,
-      key_prefix: `stryda_live_${rawKeySuffix.slice(0, 4)}`,
-      raw_key: `stryda_live_${rawKeySuffix}`,
-      last_used_at: null,
-      created_at: new Date().toISOString(),
-    };
-    await setDoc(userDoc('platformKeys', id), key);
-    return key;
+    return authedFetch<PlatformKeyOut>('/api/platform-keys', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
   },
 
   revoke: async (id: string): Promise<{ status: string }> => {
-    await deleteDoc(userDoc('platformKeys', id));
+    await authedFetch<void>(`/api/platform-keys/${id}`, { method: 'DELETE' });
     return { status: 'revoked' };
   },
 };

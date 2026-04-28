@@ -6,7 +6,7 @@ import {
   LogOut, Settings, MoreHorizontal, HelpCircle, Sun, Moon,
   ClipboardList, CreditCard, BookOpen, Users, Zap,
   ShieldCheck, AlertTriangle, ScrollText, Search, Sparkles,
-  ChevronDown,
+  ChevronDown, Code,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { governance, qk } from '../../api/governance';
@@ -82,6 +82,7 @@ const sections: SectionDef[] = [
     label: 'Settings',
     items: [
       { to: '/register-agent', icon: Sparkles, label: 'MCP clients' },
+      { to: '/developers', icon: Code, label: 'Developers' },
       { to: '/billing', icon: CreditCard, label: 'Billing' },
       { to: '/settings', icon: Settings, label: 'Account' },
     ],

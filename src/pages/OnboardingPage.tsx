@@ -375,6 +375,30 @@ export default function OnboardingPage() {
             </table>
           )}
         </Panel>
+
+        {/* ── SDK keys (Layer 3 surface — non-MCP buyers) ─────────────────
+            Some buyers can't route through MCP — custom Python scripts,
+            CrewAI / LangChain agents that aren't MCP-aware. They use
+            stryda-sdk against /api/v1/check-action with an
+            ``stryda_live_*`` key minted on /developers. Surface a
+            pointer here so the onboarding flow doesn't pretend MCP is
+            the only path. */}
+        <Panel
+          title="Need an SDK key too?"
+          subtitle="For non-MCP agents — CrewAI, LangChain, OpenAI Agents, raw Python. The SDK calls /api/v1/check-action with an stryda_live_* key."
+        >
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">
+              Generate a key, set <code className="font-mono text-xs bg-muted px-1 py-0.5 rounded">STRYDA_API_KEY</code> in your environment, and follow the framework quickstart.
+            </p>
+            <Link
+              to="/developers"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-border hover:bg-muted transition-colors whitespace-nowrap"
+            >
+              Open Developers <ArrowUpRight size={12} />
+            </Link>
+          </div>
+        </Panel>
       </div>
     </div>
   );

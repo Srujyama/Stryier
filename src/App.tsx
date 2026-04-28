@@ -60,6 +60,8 @@ const CompliancePage = lazyLoad(() => import('./pages/CompliancePage'));
 const RiskPage = lazyLoad(() => import('./pages/RiskPage'));
 const AiRegistryPage = lazyLoad(() => import('./pages/AiRegistryPage'));
 const OnboardingPage = lazyLoad(() => import('./pages/OnboardingPage'));
+const DevelopersPage = lazyLoad(() => import('./pages/DevelopersPage'));
+const AuthDevicePage = lazyLoad(() => import('./pages/AuthDevicePage'));
 const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
 const ScopesPage = lazyLoad(() => import('./pages/ScopesPage'));
 const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
@@ -198,6 +200,8 @@ export default function App() {
               <Route path="risk" element={<RiskPage />} />
               <Route path="ai-registry" element={<AiRegistryPage />} />
               <Route path="register-agent" element={<OnboardingPage />} />
+              <Route path="developers" element={<DevelopersPage />} />
+              <Route path="auth/device" element={<AuthDevicePage />} />
               {/* Legacy paths — permanent redirects. */}
               <Route path="onboarding" element={<Navigate to="/register-agent" replace />} />
               <Route path="agents/new" element={<Navigate to="/register-agent" replace />} />

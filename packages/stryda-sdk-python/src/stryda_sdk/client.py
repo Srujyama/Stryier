@@ -31,6 +31,7 @@ the ledger row always lands.
 
 from __future__ import annotations
 
+import os
 import time
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
@@ -40,6 +41,14 @@ from urllib.parse import urljoin
 import httpx
 
 from .exceptions import DeniedError, PendingApprovalError, StrydaError
+
+# ── Env-var convention ─────────────────────────────────────────────────────
+# The SDK reads STRYDA_API_KEY and STRYDA_BASE_URL when the constructor
+# kwargs are omitted. This is the single canonical convention documented in
+# every README and quickstart — keep them in sync if either is renamed.
+_ENV_API_KEY = "STRYDA_API_KEY"
+_ENV_BASE_URL = "STRYDA_BASE_URL"
+_DEFAULT_BASE_URL = "https://mcp.stryda.ai"
 
 
 # ── Response shape ──────────────────────────────────────────────────────────
@@ -122,22 +131,57 @@ class StrydaClient:
     def __init__(
         self,
         *,
-        api_key: str,
-        base_url: str = "https://api.stryda.ai",
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
         timeout: float = 10.0,
         client: Optional[httpx.Client] = None,
+        profile: Optional[str] = None,
     ):
-        if not api_key:
-            raise StrydaError("StrydaClient: api_key is required")
-        self._api_key = api_key
-        self._base_url = base_url.rstrip("/") + "/"
+        # Resolution order:
+        #   1. explicit kwarg
+        #   2. STRYDA_API_KEY / STRYDA_BASE_URL env vars
+        #   3. ~/.config/stryda/credentials (CLI-managed; profile = 'default'
+        #      unless STRYDA_PROFILE / kwarg overrides)
+        #   4. raise
+        # The credentials-file step is what makes ``stryda login`` →
+        # ``StrydaClient()`` work with no boilerplate. JS SDK only does
+        # steps 1–2 (no CLI, no file).
+        resolved_key = api_key if api_key is not None else os.environ.get(_ENV_API_KEY, "")
+        resolved_base: Optional[str] = (
+            base_url if base_url is not None else os.environ.get(_ENV_BASE_URL)
+        )
+        if not resolved_key:
+            # Lazy import to avoid pulling argparse machinery into a
+            # bare ``from stryda_sdk import StrydaClient``.
+            try:
+                from .cli import credentials_for_profile
+            except ImportError:  # pragma: no cover
+                credentials_for_profile = None  # type: ignore[assignment]
+            if credentials_for_profile is not None:
+                creds = credentials_for_profile(
+                    profile or os.environ.get("STRYDA_PROFILE", "default")
+                )
+                if creds is not None:
+                    resolved_key, file_base_url = creds
+                    if resolved_base is None:
+                        resolved_base = file_base_url
+        if not resolved_key:
+            raise StrydaError(
+                "StrydaClient: api_key is required. Pass api_key=, set "
+                f"the {_ENV_API_KEY} environment variable, or run "
+                "`stryda login`."
+            )
+        if resolved_base is None:
+            resolved_base = _DEFAULT_BASE_URL
+        self._api_key = resolved_key
+        self._base_url = resolved_base.rstrip("/") + "/"
         self._timeout = timeout
         self._owns_client = client is None
         self._client = client or httpx.Client(
-            timeout=timeout, headers={"x-api-key": api_key}
+            timeout=timeout, headers={"x-api-key": resolved_key}
         )
         if not self._owns_client:
-            self._client.headers.setdefault("x-api-key", api_key)
+            self._client.headers.setdefault("x-api-key", resolved_key)
 
     def close(self) -> None:
         if self._owns_client:
@@ -426,22 +470,47 @@ class AsyncStrydaClient:
     def __init__(
         self,
         *,
-        api_key: str,
-        base_url: str = "https://mcp.stryda.ai",
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
         timeout: float = 10.0,
         client: Optional[httpx.AsyncClient] = None,
+        profile: Optional[str] = None,
     ):
-        if not api_key:
-            raise StrydaError("AsyncStrydaClient: api_key is required")
-        self._api_key = api_key
-        self._base_url = base_url.rstrip("/") + "/"
+        # Same three-step resolution as the sync client.
+        resolved_key = api_key if api_key is not None else os.environ.get(_ENV_API_KEY, "")
+        resolved_base: Optional[str] = (
+            base_url if base_url is not None else os.environ.get(_ENV_BASE_URL)
+        )
+        if not resolved_key:
+            try:
+                from .cli import credentials_for_profile
+            except ImportError:  # pragma: no cover
+                credentials_for_profile = None  # type: ignore[assignment]
+            if credentials_for_profile is not None:
+                creds = credentials_for_profile(
+                    profile or os.environ.get("STRYDA_PROFILE", "default")
+                )
+                if creds is not None:
+                    resolved_key, file_base_url = creds
+                    if resolved_base is None:
+                        resolved_base = file_base_url
+        if not resolved_key:
+            raise StrydaError(
+                "AsyncStrydaClient: api_key is required. Pass api_key=, "
+                f"set the {_ENV_API_KEY} environment variable, or run "
+                "`stryda login`."
+            )
+        if resolved_base is None:
+            resolved_base = _DEFAULT_BASE_URL
+        self._api_key = resolved_key
+        self._base_url = resolved_base.rstrip("/") + "/"
         self._timeout = timeout
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
-            timeout=timeout, headers={"x-api-key": api_key}
+            timeout=timeout, headers={"x-api-key": resolved_key}
         )
         if not self._owns_client:
-            self._client.headers.setdefault("x-api-key", api_key)
+            self._client.headers.setdefault("x-api-key", resolved_key)
 
     async def aclose(self) -> None:
         if self._owns_client:
