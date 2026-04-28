@@ -334,16 +334,6 @@ export interface MemorySimilarResult {
   similar: { id: string; content: string; score: number; type: string }[];
 }
 
-// ── Settings / Provider Keys ──
-export interface ProviderKeyOut {
-  id: string;
-  provider: string;
-  key_prefix: string;
-  is_valid: boolean;
-  last_tested_at: string | null;
-  created_at: string;
-}
-
 // ── Integrations ──
 export interface ActionField {
   key: string;

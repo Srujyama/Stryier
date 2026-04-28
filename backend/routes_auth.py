@@ -1,4 +1,8 @@
-"""Auth routes — Firebase-based. Sync, profile, and provider-key management."""
+"""Auth routes — Firebase-based. Sync, profile, account lifecycle.
+
+Provider-key (BYOK) endpoints were removed 2026-04-27 — Stryda no longer
+holds provider credentials. The host executes; we govern.
+"""
 
 import json
 import logging
@@ -9,10 +13,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from models import User, Budget, Workflow, WorkflowRun, UserProviderKey, Memory
+from models import User, Budget, Workflow, WorkflowRun, Memory
 from auth import get_current_user, verify_firebase_token_sync, get_token_from_request
-from schemas import UserOut, ProfileUpdate, ProviderKeySet, ProviderKeyOut
-from encryption import encrypt_value, decrypt_value
+from schemas import UserOut, ProfileUpdate
 from pydantic import BaseModel
 from audit_helpers import audit_log
 from rate_limit import rate_limit
@@ -26,9 +29,6 @@ import re
 MAX_NAME_LENGTH = 200
 MAX_EMAIL_LENGTH = 320
 MAX_AVATAR_URL_LENGTH = 2000
-MAX_API_KEY_LENGTH = 500
-MIN_API_KEY_LENGTH = 10
-VALID_PROVIDERS = {"anthropic", "openai", "google"}
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -123,32 +123,10 @@ async def sync_user(req: SyncRequest, request: Request, db: AsyncSession = Depen
 
 @router.get("/me", response_model=UserOut)
 async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    # Check if user has AI access (paid plan, trial, or has their own API key)
-    has_ai = False
-    paid_plans = {"cloud", "self-hosted", "enterprise", "pro", "team", "business"}
-    if user.plan in paid_plans:
-        has_ai = True
-    elif user.trial_ends_at:
-        from datetime import datetime, timezone
-        trial_dt = user.trial_ends_at if user.trial_ends_at.tzinfo else user.trial_ends_at.replace(tzinfo=timezone.utc)
-        if trial_dt > datetime.now(timezone.utc):
-            has_ai = True
-    if not has_ai:
-        # Check if user has their own API key
-        result = await db.execute(
-            select(UserProviderKey).where(UserProviderKey.user_id == user.id, UserProviderKey.is_valid == True)
-        )
-        if result.scalar_one_or_none():
-            has_ai = True
-    # Guest/anon users get AI access for demo
-    if user.email and user.email.endswith("@stryda.app"):
-        has_ai = True
-
     return UserOut(
         id=user.id, email=user.email, name=user.name,
         avatar_url=getattr(user, 'avatar_url', '') or '',
         plan=user.plan or 'free',
-        has_ai_access=has_ai,
     )
 
 
@@ -437,201 +415,3 @@ async def export_data(
     return export
 
 
-# ── Provider Keys (BYOK) ──
-
-@router.get("/provider-keys", response_model=list[ProviderKeyOut])
-async def list_provider_keys(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """List user's saved provider API keys (prefixes only)."""
-    result = await db.execute(
-        select(UserProviderKey).where(UserProviderKey.user_id == user.id)
-    )
-    keys = result.scalars().all()
-    return [
-        ProviderKeyOut(
-            id=k.id, provider=k.provider, key_prefix=k.key_prefix,
-            is_valid=k.is_valid, last_tested_at=k.last_tested_at,
-            created_at=k.created_at,
-        )
-        for k in keys
-    ]
-
-
-@router.post("/provider-keys", response_model=ProviderKeyOut)
-async def set_provider_key(
-    req: ProviderKeySet,
-    request: Request,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Save or update a provider API key (encrypted at rest)."""
-    if req.provider not in VALID_PROVIDERS:
-        raise HTTPException(status_code=400, detail=f"Provider must be one of: {sorted(VALID_PROVIDERS)}")
-    if not req.api_key or len(req.api_key.strip()) < MIN_API_KEY_LENGTH:
-        raise HTTPException(status_code=400, detail=f"API key must be at least {MIN_API_KEY_LENGTH} characters")
-    if len(req.api_key) > MAX_API_KEY_LENGTH:
-        raise HTTPException(status_code=400, detail=f"API key must be under {MAX_API_KEY_LENGTH} characters")
-
-    encrypted = encrypt_value(req.api_key)
-    prefix = req.api_key[:10] + "..." + req.api_key[-4:]
-
-    # Upsert
-    result = await db.execute(
-        select(UserProviderKey).where(
-            UserProviderKey.user_id == user.id,
-            UserProviderKey.provider == req.provider,
-        )
-    )
-    existing = result.scalar_one_or_none()
-    if existing:
-        existing.encrypted_key = encrypted
-        existing.key_prefix = prefix
-        existing.is_valid = False  # Reset until tested
-        existing.last_tested_at = None
-        key = existing
-    else:
-        key = UserProviderKey(
-            user_id=user.id, provider=req.provider,
-            encrypted_key=encrypted, key_prefix=prefix,
-        )
-        db.add(key)
-
-    await db.commit()
-    await db.refresh(key)
-    await audit_log(db, user.id, "provider_key_set", "provider_key", key.id, {"provider": req.provider, "key_prefix": prefix}, request)
-    await db.commit()
-    return ProviderKeyOut(
-        id=key.id, provider=key.provider, key_prefix=key.key_prefix,
-        is_valid=key.is_valid, last_tested_at=key.last_tested_at,
-        created_at=key.created_at,
-    )
-
-
-@router.post("/provider-keys/{provider}/test")
-async def test_provider_key(
-    provider: str,
-    request: Request,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Test a saved provider API key by making a minimal API call."""
-    if provider not in VALID_PROVIDERS:
-        raise HTTPException(status_code=400, detail=f"Invalid provider. Valid: {sorted(VALID_PROVIDERS)}")
-
-    result = await db.execute(
-        select(UserProviderKey).where(
-            UserProviderKey.user_id == user.id,
-            UserProviderKey.provider == provider,
-        )
-    )
-    key_record = result.scalar_one_or_none()
-    if not key_record:
-        raise HTTPException(status_code=404, detail="No key saved for this provider")
-
-    # Decrypt may fail if the ENCRYPTION_KEY was rotated or the ciphertext
-    # was corrupted. Without this guard the route returned a raw 500 with a
-    # cryptography.fernet.InvalidToken stack trace — not exploitable but a
-    # user-facing usability bug that masks the real problem.
-    try:
-        api_key = decrypt_value(key_record.encrypted_key)
-    except Exception:
-        logger.warning(
-            "decrypt_value failed for provider_key id=%s user=%s — key cannot be tested",
-            key_record.id, user.id,
-        )
-        return {"valid": False, "error": "Stored key could not be decrypted; please re-enter it."}
-    is_valid = False
-    error_msg = ""
-
-    logger.info("Testing %s provider key for user %s", provider, user.id)
-
-    try:
-        import httpx
-        async with httpx.AsyncClient(timeout=15) as client:
-            if provider == "anthropic":
-                resp = await client.post(
-                    "https://api.anthropic.com/v1/messages",
-                    headers={
-                        "x-api-key": api_key,
-                        "anthropic-version": "2023-06-01",
-                        "content-type": "application/json",
-                    },
-                    json={
-                        "model": "claude-sonnet-4-20250514",
-                        "max_tokens": 1,
-                        "messages": [{"role": "user", "content": "hi"}],
-                    },
-                )
-                is_valid = resp.status_code == 200
-                if not is_valid:
-                    try:
-                        body = resp.json()
-                        detail = body.get("error", {}).get("message", resp.text[:200])
-                    except Exception:
-                        detail = resp.text[:200]
-                    error_msg = f"Anthropic API {resp.status_code}: {detail}"
-                    logger.warning(f"Anthropic key test failed: {error_msg}")
-            elif provider == "openai":
-                resp = await client.get(
-                    "https://api.openai.com/v1/models",
-                    headers={"Authorization": f"Bearer {api_key}"},
-                )
-                is_valid = resp.status_code == 200
-                if not is_valid:
-                    error_msg = f"OpenAI API {resp.status_code}: {resp.text[:200]}"
-            else:  # google
-                resp = await client.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
-                    json={"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 1}},
-                    headers={"content-type": "application/json"},
-                )
-                is_valid = resp.status_code == 200
-                if not is_valid:
-                    try:
-                        body = resp.json()
-                        detail = body.get("error", {}).get("message", resp.text[:200])
-                    except Exception:
-                        detail = resp.text[:200]
-                    error_msg = f"Google API {resp.status_code}: {detail}"
-    except Exception as e:
-        error_msg = str(e)
-
-    key_record.is_valid = is_valid
-    key_record.last_tested_at = datetime.now(timezone.utc)
-    await db.commit()
-    await audit_log(db, user.id, "provider_key_test", "provider_key", key_record.id, {"provider": provider, "valid": is_valid}, request)
-    await db.commit()
-
-    return {"valid": is_valid, "error": error_msg or None}
-
-
-@router.delete("/provider-keys/{provider}")
-async def delete_provider_key(
-    provider: str,
-    request: Request,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Remove a saved provider API key."""
-    if provider not in VALID_PROVIDERS:
-        raise HTTPException(status_code=400, detail=f"Invalid provider. Valid: {sorted(VALID_PROVIDERS)}")
-
-    result = await db.execute(
-        select(UserProviderKey).where(
-            UserProviderKey.user_id == user.id,
-            UserProviderKey.provider == provider,
-        )
-    )
-    key_record = result.scalar_one_or_none()
-    if not key_record:
-        raise HTTPException(status_code=404, detail="No key saved for this provider")
-
-    await db.delete(key_record)
-    await db.commit()
-
-    await audit_log(db, user.id, "provider_key_deleted", "provider_key", provider, {"provider": provider}, request)
-    await db.commit()
-
-    return {"ok": True, "provider": provider}

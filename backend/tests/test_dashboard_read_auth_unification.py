@@ -1,16 +1,19 @@
 """F2: dashboard read endpoints accept MCP tokens (one-pipeline-three-transports).
 
 Per MISSION.md, MCP tokens are first-class auth for the user's own
-data. Before this change, /api/dashboard, /api/budget*, /api/byok/usage,
-/api/audit*, /api/logs all used Depends(get_current_user) which is
-Firebase-only — agents using their MCP token got 401 on the same
-data they could write to via /api/mcp.
+data. Before this change, /api/dashboard, /api/budget*, /api/audit*,
+/api/logs all used Depends(get_current_user) which is Firebase-only —
+agents using their MCP token got 401 on the same data they could
+write to via /api/mcp.
 
 Tier A (READ-only GETs) is now unified to get_current_user_or_api_key.
 Tier B (POST/PUT/PATCH/DELETE — mutating) is intentionally NOT
-extended; MCP tokens cannot mutate billing config or BYOK keys via
-HTTP routes. That's a deliberate scope boundary, codified here as a
-regression test.
+extended; MCP tokens cannot mutate billing config via HTTP routes.
+That's a deliberate scope boundary, codified here as a regression
+test.
+
+(BYOK routes were removed 2026-04-27; their entries are gone from
+both tier lists.)
 """
 
 from __future__ import annotations
@@ -36,7 +39,6 @@ def _read_endpoints():
         ("routes_budget", "router", "/api/budget/logs"),
         ("routes_budget", "router", "/api/budget/analytics"),
         ("routes_budget", "router", "/api/budget/export"),
-        ("routes_byok", "router", "/api/byok/usage"),
         ("routes_audit", "router", "/api/audit"),
         ("routes_audit", "router", "/api/audit/stats"),
         ("routes_audit", "router", "/api/audit/anomalies"),
@@ -117,8 +119,6 @@ def _write_endpoints():
         ("routes_budget", "router", "DELETE", "/api/budget/budgets/{budget_id}"),
         ("routes_budget", "router", "POST", "/api/budget/pause"),
         ("routes_budget", "router", "POST", "/api/budget/resume"),
-        ("routes_byok", "router", "POST", "/api/byok/chat"),
-        ("routes_byok", "router", "POST", "/api/byok/validate"),
     ]
 
 

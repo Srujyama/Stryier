@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import (
-    User, UserAddon, Budget, UserProviderKey, new_id,
+    User, UserAddon, Budget, new_id,
     Agent, AgentRun, AgentActionLog, AgentApproval,
     Workflow, WorkflowRun, CostLog,
     AccountabilityLedger, Escalation, AuditLog,
@@ -25,7 +25,6 @@ from models import (
     AuthorizationScope,
 )
 from auth import get_current_user
-from encryption import encrypt_value
 from audit_helpers import audit_log
 
 logger = logging.getLogger(__name__)
@@ -278,31 +277,6 @@ async def bootstrap_admin(
                 current_period_end=datetime.now(timezone.utc) + timedelta(days=3650),
             ))
         activated_addons.append(addon_key)
-
-    # Step 5: Store the Anthropic API key from .env as the user's provider key
-    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if anthropic_key:
-        pk_result = await db.execute(
-            select(UserProviderKey).where(
-                UserProviderKey.user_id == user.id,
-                UserProviderKey.provider == "anthropic",
-            )
-        )
-        existing_pk = pk_result.scalar_one_or_none()
-        encrypted = encrypt_value(anthropic_key)
-        prefix = anthropic_key[:10] + "..." + anthropic_key[-4:]
-        if existing_pk:
-            existing_pk.encrypted_key = encrypted
-            existing_pk.key_prefix = prefix
-            existing_pk.is_valid = True
-        else:
-            db.add(UserProviderKey(
-                user_id=user.id,
-                provider="anthropic",
-                encrypted_key=encrypted,
-                key_prefix=prefix,
-                is_valid=True,
-            ))
 
     await db.commit()
     await audit_log(db, uid, "admin_bootstrap", "user", uid, {"email": email, "plan": "enterprise", "addons": activated_addons}, request)
