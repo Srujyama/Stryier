@@ -49,10 +49,11 @@ import tool_grants
 # sees and signs up against). Marketing is the contract: backend matches.
 # -1 = unlimited.
 #
-# Free / unset plans get the Starter cap so a brand-new account can
-# register exactly one MCP client to try the product before they've
-# picked a plan.
-PLAN_AGENT_CONNECTION_LIMITS: dict[str, int] = {
+# The metering unit is "MCP server connections" per CLAUDE.md (do-not-do
+# list: never "connected agents"). Free / unset plans get the Starter
+# cap so a brand-new account can register exactly one MCP client to try
+# the product before they've picked a plan.
+PLAN_MCP_SERVER_CONNECTION_LIMITS: dict[str, int] = {
     "free":       1,
     "starter":    1,
     "governance": 5,
@@ -71,7 +72,9 @@ async def _enforce_connection_limit(user: User, db: AsyncSession) -> None:
         Starter = 1, Governance = 5, Compliance = unlimited.
     """
     plan = (user.plan or "free").lower()
-    limit = PLAN_AGENT_CONNECTION_LIMITS.get(plan, PLAN_AGENT_CONNECTION_LIMITS["starter"])
+    limit = PLAN_MCP_SERVER_CONNECTION_LIMITS.get(
+        plan, PLAN_MCP_SERVER_CONNECTION_LIMITS["starter"]
+    )
     if limit == -1:
         return  # unlimited
 
@@ -84,13 +87,13 @@ async def _enforce_connection_limit(user: User, db: AsyncSession) -> None:
         raise HTTPException(
             status_code=402,  # Payment Required — upsell signal, not a bug
             detail={
-                "error": "agent_connection_limit_reached",
+                "error": "mcp_server_connection_limit_reached",
                 "plan": plan,
                 "limit": limit,
                 "current": current,
                 "upgrade_url": "/pricing",
                 "message": (
-                    f"Your {plan.title()} plan allows {limit} connected agent"
+                    f"Your {plan.title()} plan allows {limit} MCP server connection"
                     f"{'s' if limit != 1 else ''}. Upgrade to Governance for 5, "
                     f"or Compliance for unlimited."
                 ),
