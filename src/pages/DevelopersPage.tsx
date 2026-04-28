@@ -182,7 +182,7 @@ export default function DevelopersPage() {
   const code = useMemo(() => snippetForLang(lang), [lang]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Developers</h1>
         <p className="text-sm text-muted-foreground mt-1">
@@ -203,7 +203,7 @@ export default function DevelopersPage() {
             automatically.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3">
           {newRawKey && (
             <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-lg p-4 space-y-2">
               <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -250,17 +250,17 @@ export default function DevelopersPage() {
           </div>
 
           {loading ? (
-            <div className="text-center py-4">
+            <div className="text-center py-2">
               <Loader2 size={16} className="animate-spin text-muted-foreground mx-auto" aria-hidden="true" />
             </div>
           ) : keys.length === 0 && !newRawKey ? (
             // CLAUDE.md seed-honesty rule 2: empty must render honestly.
-            // py-1 (vs py-4) keeps the empty-state visually adjacent to the
-            // create-key input above, so the card doesn't bloat with empty
-            // padding on a fresh account.
-            <p className="text-xs text-muted-foreground text-center py-1">
-              No API keys yet. Create one to start governing SDK calls.
-            </p>
+            // The input row above is the call-to-action; we don't need a
+            // separate "No keys yet" full-width band that doubles the
+            // card's vertical reach (caused a reported bloated-card UI
+            // bug 2026-04-27). Render nothing — the empty Card with just
+            // the input IS the honest empty state.
+            null
           ) : (
             <div className="space-y-2">
               {keys.map((k) => (
