@@ -24,6 +24,7 @@ Keep this file free of business logic — it is pure metadata + dispatch.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
@@ -54,9 +55,24 @@ class ToolDef:
     # key.
     side_effects: str = "write"
     tags: list[str] = field(default_factory=list)
+    # Backwards-compat aliases — additional names that resolve to this tool
+    # in get(). Used to migrate from dotted names ("stryda.check_action")
+    # to underscored names ("stryda_check_action") without breaking any
+    # caller that still references the old name. The aliases are NOT
+    # surfaced in tools/list; only ``name`` appears there.
+    aliases: list[str] = field(default_factory=list)
 
 
 _REGISTRY: dict[str, ToolDef] = {}
+_ALIASES: dict[str, str] = {}  # alias_name -> canonical name
+
+
+# Anthropic's MCP spec requires tool names to match ^[a-zA-Z0-9_-]{1,64}$.
+# Claude Desktop enforces this strictly on tools/list and refuses to load
+# any server that returns a non-matching name. The previous "must be
+# namespaced with a dot" rule directly contradicted this — fixed
+# 2026-04-28 after a Claude Desktop user hit the validation error.
+_VALID_NAME = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 
 def register(tool: ToolDef) -> ToolDef:
@@ -64,16 +80,28 @@ def register(tool: ToolDef) -> ToolDef:
     import time so a collision is a real bug, not user input."""
     if tool.name in _REGISTRY:
         raise ValueError(f"Duplicate MCP tool name: {tool.name}")
-    if "." not in tool.name:
+    if not _VALID_NAME.match(tool.name):
         raise ValueError(
-            f"Tool '{tool.name}' must be namespaced — use e.g. 'comms.send_slack_message'."
+            f"Tool name '{tool.name}' must match ^[a-zA-Z0-9_-]{{1,64}}$ "
+            f"(Anthropic MCP spec). No dots; use underscores."
         )
     _REGISTRY[tool.name] = tool
+    for alias in tool.aliases:
+        if alias in _REGISTRY or alias in _ALIASES:
+            raise ValueError(f"Tool alias '{alias}' collides with existing name")
+        _ALIASES[alias] = tool.name
     return tool
 
 
 def get(name: str) -> Optional[ToolDef]:
-    return _REGISTRY.get(name)
+    """Resolve a tool by canonical name OR by alias. Aliases are present so
+    legacy code paths and customer agents still calling the old dotted
+    names ('stryda.check_action') resolve to the new canonical
+    ('stryda_check_action') without having to rewrite call sites."""
+    if name in _REGISTRY:
+        return _REGISTRY[name]
+    canonical = _ALIASES.get(name)
+    return _REGISTRY.get(canonical) if canonical else None
 
 
 def all_tools() -> list[ToolDef]:

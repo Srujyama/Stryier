@@ -107,7 +107,7 @@ def stub_tool():
         return res.data
 
     tool = mcp_registry.ToolDef(
-        name="test.atom_echo",
+        name="test_atom_echo",
         description="Echo for atomicity tests.",
         input_schema={
             "type": "object",

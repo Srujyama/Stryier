@@ -74,10 +74,32 @@ export const SETUP_GUIDES: Record<ClientKind, SetupGuide> = {
     ),
     troubleshoot: [
       {
+        symptom: '"Some MCP servers could not be loaded" alert on launch — "skipped: stryda".',
+        fix: (
+          <>
+            Claude Desktop ≥0.7 requires <code className="font-mono">"type": "http"</code> on remote MCP servers; older shapes get rejected. The snippet to the right already includes it. If you copy-pasted from an older guide that omitted the field, add <code className="font-mono">"type": "http"</code> as the first key inside the stryda object, save, fully quit Claude (⌘Q), relaunch.
+          </>
+        ),
+      },
+      {
         symptom: '"Stryda" doesn\'t appear in Claude\'s tools list after restart.',
         fix: (
           <>
             Three usual causes: (1) JSON syntax error in the config — open the file in an editor that highlights JSON parse errors. (2) The file isn't where Claude expects — check the exact path for your OS above. (3) You restarted but Claude was still running in the menu bar — fully quit (⌘Q) instead of just closing the window.
+          </>
+        ),
+      },
+      {
+        symptom: 'Older Claude Desktop build that doesn\'t support remote HTTP MCP at all.',
+        fix: (
+          <>
+            Use the <code className="font-mono">mcp-remote</code> stdio bridge (needs Node.js installed):{' '}
+            <code className="font-mono text-[10px] block mt-1 whitespace-pre-wrap">{`"stryda": {
+  "command": "npx",
+  "args": ["-y", "mcp-remote", "https://mcp.stryda.ai/api/mcp",
+           "--header", "Authorization: Bearer stryda_..."]
+}`}</code>
+            This wraps the HTTP transport into a stdio process Claude Desktop has supported since day one.
           </>
         ),
       },

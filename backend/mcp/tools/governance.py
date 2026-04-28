@@ -824,7 +824,13 @@ async def _check_action_handler(
 
 
 register(ToolDef(
-    name="stryda.check_action",
+    # Renamed from "stryda.check_action" 2026-04-28: Anthropic's MCP tool-name
+    # pattern ^[a-zA-Z0-9_-]{1,64}$ rejects dots, so Claude Desktop refused
+    # to load the server. The dotted name is preserved as an alias for
+    # back-compat with internal call sites and any customer agents already
+    # wired up to it.
+    name="stryda_check_action",
+    aliases=["stryda.check_action"],
     description=(
         "Ask Stryda whether an action is authorized. Returns allow / deny / "
         "escalate plus a signed Ed25519 JWT attestation the agent can present "
@@ -1071,7 +1077,10 @@ async def _record_outcome_handler(
 
 
 register(ToolDef(
-    name="stryda.record_outcome",
+    # Renamed from "stryda.record_outcome" 2026-04-28; same reason as
+    # stryda_check_action above. Dotted alias preserved for back-compat.
+    name="stryda_record_outcome",
+    aliases=["stryda.record_outcome"],
     description=(
         "Report the result of an action Stryda previously authorized. Ties an "
         "execution outcome back to a prior check_action attestation so the "
