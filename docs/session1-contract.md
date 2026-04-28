@@ -512,3 +512,33 @@ issued on a Claude `PlatformConnection`". That's stale — the S1 rewrite
 replaced webhook_secret with argon2-hashed `MCPClientToken` rows. Session
 1 corrects that docstring inline. Mentioning here so sessions 2/4 don't
 independently fix it and merge-conflict.
+
+---
+
+## 14. Post-S1 module map updates
+
+These modules landed after session 1 closed. They're listed here so the
+contract's module list stays current — none of them changes the
+session-1 surface, but a reader walking the codebase from this contract
+should know they exist.
+
+- `backend/agt_compatibility.py` — **AGT translator surface** (added
+  with the AGT-compatibility work). Single-source-of-truth for
+  translating Stryda evidence/policy/attestation shapes to and from the
+  Microsoft Agent Governance Toolkit's schema, plus the strict-mode
+  verifier slice that customers run in CI. Schema version constants
+  `AGT_EVIDENCE_SCHEMA` / `AGT_ATTESTATION_SCHEMA` are mirrored from AGT
+  by value. Test contract: `backend/tests/test_agt_compatibility.py`
+  (round-trip translation, OWASP Agentic Top 10 vectors ASI-01..10).
+  The CI-side verifier wrapper is `tools/agt-verify.sh`. See `CLAUDE.md`
+  → "AGT compatibility" for the do-not-fork / single-entry-point rules.
+
+- `backend/routes_platform_keys.py` — SDK API key minting (shipped
+  2026-04-27). Backs `/developers` in the SPA. Mints `stryda_live_*`
+  keys that authenticate against `routes_sdk.py::get_api_user`.
+
+- `backend/routes_auth_device.py` — RFC 8628 device-flow CLI auth
+  (shipped 2026-04-27). Backs the `stryda` CLI binary. Five endpoints:
+  `/start`, `/poll`, `/info/{user_code}`, `/{user_code}/approve`,
+  `/{user_code}/deny`. New `DeviceAuthCode` model + alembic migration
+  `0010`. Includes the email-binding defense from the security review.
