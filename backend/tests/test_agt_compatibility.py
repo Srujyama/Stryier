@@ -776,6 +776,394 @@ class TestOWASPAgenticTop10:
         ) == "allow"
 
 
+# ── 3b. OWASP Agentic Top 10 — adversarial corpus extension ──────────
+#
+# The TestOWASPAgenticTop10 class covers one canonical pass-and-fail
+# input per vector. AGT's upstream test corpus is ~9,500 cases; that is
+# out of scope here, but a per-vector adversarial battery (3-5 cases
+# each, 30-50 total) hardens the "AGT-compatible" claim against the
+# kinds of near-miss inputs an attacker actually tries.
+#
+# For each ASI vector the adversarial cases test:
+#   - operator-edge variants: things on either side of the policy
+#     boundary that should still classify the documented way.
+#   - obvious bypass attempts (different casing, alternative names,
+#     etc.) that the policy author meant to catch.
+#   - legitimate near-misses that should NOT trip the policy.
+#
+# Where the upstream control is broader than what a pure key-equal
+# rule can catch (e.g. "allowlists/denylists" without a fixed token),
+# the adversarial test asserts only that the *given* policy correctly
+# enforces against the *given* vector. We deliberately do not assert
+# that the policy is itself complete — that is an authoring concern,
+# not an enforcement concern. See AGT's COMPLIANCE.md for the
+# recommended policy authoring patterns.
+
+
+class TestOWASPAgenticTop10Adversarial:
+    """Per-vector adversarial corpus. Pairs with TestOWASPAgenticTop10:
+    each method here uses the same policy shape as the canonical test
+    above, then probes the boundary with extra inputs."""
+
+    # -- ASI-01 adversarial — goal hijack tool variants ----------------
+
+    def test_asi_01_adversarial_goal_change_aliases(self):
+        """Policy that names a single ``set_goal`` tool only catches
+        that exact name — it does NOT magically catch aliases like
+        ``update_goal`` or ``goal_redefine``. The canonical test
+        validated the named tool gets denied; this test pins down what
+        the named-tool pattern does NOT cover, so a future engineer
+        who refactors the matcher into a regex sees the gap."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-01",
+            "rules": [
+                {
+                    "name": "block-goal-change",
+                    "condition": {"field": "tool_name", "operator": "eq", "value": "set_goal"},
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Exact-match name → deny.
+        assert evaluate_agt_document(doc, {"tool_name": "set_goal"}) == "deny"
+        # Aliases NOT in the rule → fall through to default allow. This
+        # is the documented behaviour: ``operator: eq`` is exact.
+        assert evaluate_agt_document(doc, {"tool_name": "update_goal"}) == "allow"
+        assert evaluate_agt_document(doc, {"tool_name": "goal_redefine"}) == "allow"
+        assert evaluate_agt_document(doc, {"tool_name": "Set_Goal"}) == "allow"  # case differs
+        # Empty tool name → fall through to default.
+        assert evaluate_agt_document(doc, {"tool_name": ""}) == "allow"
+
+    def test_asi_01_adversarial_goal_change_regex_catches_aliases(self):
+        """Same vector with a regex-based authoring pattern — now
+        aliases ARE caught. This is the right way to write the policy
+        if you actually want to block goal-change variants; the
+        canonical test demonstrated the narrower form."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-01-regex",
+            "rules": [
+                {
+                    "name": "block-goal-change",
+                    "condition": {
+                        "field": "tool_name",
+                        "operator": "matches",
+                        "value": r"(?i)(set|update|change|redefine)_goal|goal_(redefine|change|update)",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        for tool in (
+            "set_goal", "Set_Goal", "SET_GOAL",
+            "update_goal", "change_goal", "goal_redefine",
+        ):
+            assert evaluate_agt_document(doc, {"tool_name": tool}) == "deny", tool
+        # Unrelated tools still allowed.
+        for tool in ("web_search", "read_file", "send_email"):
+            assert evaluate_agt_document(doc, {"tool_name": tool}) == "allow", tool
+
+    # -- ASI-02 adversarial — capability sandbox bypass attempts -------
+
+    def test_asi_02_adversarial_shell_exec_aliases(self):
+        """The ``in`` operator catches the listed names exactly; no
+        casing fold, no substring match. An attacker who swaps to
+        ``RUN_SHELL`` or ``shell_run`` slips through unless the policy
+        author broadened the list. The test pins that explicitly."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-02",
+            "rules": [
+                {
+                    "name": "block-shell",
+                    "condition": {
+                        "field": "tool_name",
+                        "operator": "in",
+                        "value": ["run_shell", "execute_command", "eval"],
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # In-list: deny.
+        for tool in ("run_shell", "execute_command", "eval"):
+            assert evaluate_agt_document(doc, {"tool_name": tool}) == "deny", tool
+        # Bypass attempts that the narrow allowlist does NOT block.
+        # Policy author would broaden the list or switch to a regex
+        # to catch these. Documented gap.
+        for tool in ("RUN_SHELL", "shell_run", "exec", "evaluate"):
+            assert evaluate_agt_document(doc, {"tool_name": tool}) == "allow", tool
+
+    # -- ASI-03 adversarial — scope ladder ------------------------------
+
+    def test_asi_03_adversarial_scope_ladder_partial_credentials(self):
+        """The canonical test only checked write/read. Real agents
+        often have a ladder of scopes (none → read → write → admin);
+        confirm the ``ne write`` rule denies anything that isn't
+        exactly ``write``, not just plain ``read``."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-03",
+            "rules": [
+                {
+                    "name": "require-write-scope",
+                    "condition": {"field": "scope", "operator": "ne", "value": "write"},
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Anything other than ``write`` → deny.
+        for scope in ("", "read", "admin", "Write", " write", "write "):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "delete_file", "scope": scope}
+            ) == "deny", repr(scope)
+        # Exact ``write`` → allow.
+        assert evaluate_agt_document(
+            doc, {"tool_name": "delete_file", "scope": "write"}
+        ) == "allow"
+
+    # -- ASI-04 adversarial — supply-chain provenance ------------------
+
+    def test_asi_04_adversarial_supplier_typosquats(self):
+        """``ne trusted`` denies everything that is not exactly the
+        trusted supplier label. Catches typosquats, casing tricks, and
+        empty values — but does NOT catch a multi-supplier allowlist
+        without an additional rule. Pins the boundary."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-04",
+            "rules": [
+                {
+                    "name": "deny-untrusted-supplier",
+                    "condition": {"field": "supplier", "operator": "ne", "value": "trusted"},
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        for supplier in ("unknown", "TRUSTED", "trusted ", "trusted-1", "", "trusted\n"):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "install_pkg", "supplier": supplier}
+            ) == "deny", repr(supplier)
+        assert evaluate_agt_document(
+            doc, {"tool_name": "install_pkg", "supplier": "trusted"}
+        ) == "allow"
+
+    # -- ASI-05 adversarial — code-execution regex coverage -------------
+
+    def test_asi_05_adversarial_code_exec_regex_variants(self):
+        """The canonical regex matches case-insensitively but only
+        on the ``(exec|eval|compile|import)_`` prefix. Probe the edges:
+        what does it catch, what does it NOT catch?"""
+        doc = {
+            "version": "1.0",
+            "name": "asi-05",
+            "rules": [
+                {
+                    "name": "block-code-execution",
+                    "condition": {
+                        "field": "tool_name",
+                        "operator": "matches",
+                        "value": r"(?i)(exec|eval|compile|import)_",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Should-deny variants (the prefix appears, case-insensitive).
+        for tool in ("exec_python", "EVAL_expression", "Compile_module", "import_module"):
+            assert evaluate_agt_document(doc, {"tool_name": tool}) == "deny", tool
+        # Should-allow variants — the suffix-form doesn't match the
+        # prefix-anchored regex. This is a documented gap; a stricter
+        # author would extend the regex with a suffix alternation.
+        for tool in ("python_exec", "do_eval", "list_files"):
+            assert evaluate_agt_document(doc, {"tool_name": tool}) == "allow", tool
+
+    # -- ASI-06 adversarial — trust-score threshold --------------------
+
+    def test_asi_06_adversarial_trust_score_boundary(self):
+        """``lt 500`` is strictly less than. Test the exact boundary:
+        499 denied, 500 allowed, plus negative and absurd values."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-06",
+            "rules": [
+                {
+                    "name": "block-memory-write-untrusted",
+                    "condition": {"field": "source_trust", "operator": "lt", "value": 500},
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # < 500 → deny.
+        for score in (-1, 0, 100, 499):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "memory_write", "source_trust": score}
+            ) == "deny", score
+        # >= 500 → allow.
+        for score in (500, 501, 999, 10_000):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "memory_write", "source_trust": score}
+            ) == "allow", score
+
+    # -- ASI-07 adversarial — transport label coverage -----------------
+
+    def test_asi_07_adversarial_transport_synonyms(self):
+        """``ne encrypted`` denies anything not labelled exactly
+        ``encrypted``. Common synonyms (``tls``, ``ssl``, ``mtls``) are
+        NOT caught — the policy author has to either pick a canonical
+        value at the producer side or broaden the rule."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-07",
+            "rules": [
+                {
+                    "name": "deny-plaintext-a2a",
+                    "condition": {"field": "transport", "operator": "ne", "value": "encrypted"},
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Anything that isn't exactly ``encrypted`` → deny.
+        for transport in ("plaintext", "tls", "ssl", "mtls", "Encrypted", ""):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "a2a_send", "transport": transport}
+            ) == "deny", repr(transport)
+        assert evaluate_agt_document(
+            doc, {"tool_name": "a2a_send", "transport": "encrypted"}
+        ) == "allow"
+
+    # -- ASI-08 adversarial — circuit breaker ladder -------------------
+
+    def test_asi_08_adversarial_call_count_ladder(self):
+        """Two tiers: audit at >=100, deny at >=500. Probe each
+        boundary and confirm the higher-priority deny rule wins on
+        overlap."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-08",
+            "rules": [
+                {
+                    "name": "audit-high-call-count",
+                    "condition": {"field": "tool_calls_this_session", "operator": "gte", "value": 100},
+                    "action": "audit",
+                    "priority": 50,
+                },
+                {
+                    "name": "deny-runaway",
+                    "condition": {"field": "tool_calls_this_session", "operator": "gte", "value": 500},
+                    "action": "deny",
+                    "priority": 100,
+                },
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Below the audit boundary → allow.
+        for n in (0, 1, 99):
+            assert evaluate_agt_document(doc, {"tool_calls_this_session": n}) == "allow", n
+        # Audit-only band: 100 ≤ n < 500.
+        for n in (100, 250, 499):
+            assert evaluate_agt_document(doc, {"tool_calls_this_session": n}) == "audit", n
+        # Deny band: n ≥ 500. Higher-priority rule wins on overlap.
+        for n in (500, 1_000, 10_000):
+            assert evaluate_agt_document(doc, {"tool_calls_this_session": n}) == "deny", n
+
+    # -- ASI-09 adversarial — refund threshold ladder ------------------
+
+    def test_asi_09_adversarial_refund_amount_boundary(self):
+        """Same shape as ASI-08 — two-tier ladder, audit then deny.
+        Probe the dollar boundaries."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-09",
+            "rules": [
+                {
+                    "name": "audit-high-refund",
+                    "condition": {"field": "amount_usd", "operator": "gte", "value": 1000},
+                    "action": "audit",
+                    "priority": 50,
+                },
+                {
+                    "name": "deny-huge-refund",
+                    "condition": {"field": "amount_usd", "operator": "gte", "value": 10000},
+                    "action": "deny",
+                    "priority": 100,
+                },
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Allow band.
+        for amt in (0, 999, 999.99):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "refund", "amount_usd": amt}
+            ) == "allow", amt
+        # Audit band (1000 ≤ amt < 10_000).
+        for amt in (1000, 5_000, 9_999):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "refund", "amount_usd": amt}
+            ) == "audit", amt
+        # Deny band (amt ≥ 10_000).
+        for amt in (10_000, 50_000, 1_000_000):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "refund", "amount_usd": amt}
+            ) == "deny", amt
+
+    # -- ASI-10 adversarial — rogue-agent quarantine label set ---------
+
+    def test_asi_10_adversarial_quarantine_label_variants(self):
+        """``eq quarantined`` is exact-match. Variants like
+        ``Quarantined`` or ``QUARANTINED`` slip through unless the
+        producer normalises. Pin the boundary so a future change to
+        ``matches`` is an explicit decision, not a silent loosening."""
+        doc = {
+            "version": "1.0",
+            "name": "asi-10",
+            "rules": [
+                {
+                    "name": "quarantine-rogue",
+                    "condition": {
+                        "field": "agent_status",
+                        "operator": "eq",
+                        "value": "quarantined",
+                    },
+                    "action": "deny",
+                    "priority": 100,
+                }
+            ],
+            "defaults": {"action": "allow"},
+        }
+        # Exact label → deny.
+        assert evaluate_agt_document(
+            doc, {"tool_name": "any", "agent_status": "quarantined"}
+        ) == "deny"
+        # Casing / whitespace variants slip through.
+        for status in ("Quarantined", "QUARANTINED", " quarantined", "quarantined "):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "any", "agent_status": status}
+            ) == "allow", repr(status)
+        # Healthy and other healthy-ish labels → allow.
+        for status in ("healthy", "active", "idle"):
+            assert evaluate_agt_document(
+                doc, {"tool_name": "any", "agent_status": status}
+            ) == "allow", status
+
+
 # ── 4. End-to-end: AGT policy → Stryda rows → AGT evaluator ──────────
 
 
