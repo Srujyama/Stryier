@@ -21,12 +21,14 @@ from database import get_db
 from routes_scopes import router as scopes_router, _recent_calls
 from scope_import import (
     ImportError_,
+    MAX_DESCRIPTION_CHARS,
     Proposal,
     ProposedCostCaps,
     ProposedRule,
     ProposedScope,
     extract_text,
     proposal_to_dict,
+    _check_catalog_coverage,
     _validate_and_coerce,
 )
 from tests.harness.fixtures import make_user
@@ -300,3 +302,171 @@ async def test_propose_route_rate_limit_fires_after_hourly_cap(db_session):
             )
     assert r.status_code == 429
     assert "limit reached" in r.json()["detail"].lower()
+
+
+# ── Two-stage coverage check ──────────────────────────────────────────
+
+
+def test_coverage_check_passes_when_every_synonym_has_a_pattern():
+    """The coverage check is the safety net that catches Stage 2's
+    rare misses. If catalog says agent might emit ``stripe_refund``
+    but no rule pattern matches, return that action_type as uncovered.
+    Wildcard rule patterns count as matches via fnmatch."""
+    catalog = {
+        "tools": [
+            {
+                "canonical_action_type": "payments.refund",
+                "synonyms": ["stripe_refund", "refund_charge"],
+            },
+            {
+                "canonical_action_type": "doc_read",
+                "synonyms": ["docs.read", "document_lookup"],
+            },
+        ],
+    }
+    # Wildcards that catch every catalog entry — including the
+    # underscore variant via the *refund* glob.
+    scope_blob = {
+        "scopes": [
+            {"rules": [
+                {"action_type": "*refund*", "permission": "require_approval"},
+                {"action_type": "*_read", "permission": "auto_approve"},
+                {"action_type": "docs.*", "permission": "auto_approve"},
+                {"action_type": "document_lookup", "permission": "auto_approve"},
+            ]},
+        ],
+    }
+    uncovered = _check_catalog_coverage(catalog, scope_blob)
+    assert uncovered == [], f"unexpected gaps: {uncovered}"
+
+
+def test_coverage_check_flags_synonyms_no_rule_catches():
+    """If the LLM proposes a rule for the canonical name only, the
+    underscore synonym slips through unless covered by wildcard.
+    Coverage check must surface it."""
+    catalog = {
+        "tools": [
+            {
+                "canonical_action_type": "payments.refund",
+                "synonyms": ["stripe_refund"],   # underscore form
+            },
+        ],
+    }
+    scope_blob = {
+        "scopes": [
+            {"rules": [
+                # Only catches the canonical, not the underscore synonym.
+                {"action_type": "payments.refund", "permission": "require_approval"},
+            ]},
+        ],
+    }
+    uncovered = _check_catalog_coverage(catalog, scope_blob)
+    assert uncovered == ["stripe_refund"], (
+        f"expected stripe_refund flagged as uncovered, got: {uncovered}"
+    )
+
+
+# ── /propose-from-description route ───────────────────────────────────
+
+
+async def test_propose_from_description_returns_proposal(db_session):
+    """Happy path on the textarea route. Proposal builder is mocked;
+    we test the route shape, auth wiring, and response envelope."""
+    user = await make_user(db_session)
+    fake = Proposal(
+        summary="fake-from-description",
+        scopes=[ProposedScope(
+            name="Read tools",
+            description="d",
+            rules=[ProposedRule(action_type="*_read", permission="auto_approve")],
+        )],
+        source_format="description",
+        source_chars=42,
+    )
+    fake.catalog = {"tools": []}  # type: ignore[attr-defined]
+    fake.uncovered_tools = []  # type: ignore[attr-defined]
+
+    app = _build_app(db_session, user)
+    with patch("routes_scopes.propose_from_description", return_value=fake):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/api/governance/scopes/propose-from-description",
+                json={"description": "agent that handles refunds and emails"},
+            )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["proposal"]["summary"] == "fake-from-description"
+    assert body["proposal"]["source_format"] == "description"
+    # New fields surfaced in response shape:
+    assert "catalog" in body["proposal"]
+    assert "uncovered_tools" in body["proposal"]
+
+
+async def test_propose_from_description_rejects_empty_string(db_session):
+    """Pydantic min_length=1 catches the empty case at the route level
+    before the handler runs."""
+    user = await make_user(db_session)
+    app = _build_app(db_session, user)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r = await client.post(
+            "/api/governance/scopes/propose-from-description",
+            json={"description": ""},
+        )
+    assert r.status_code == 422  # Pydantic validation error
+
+
+async def test_propose_from_description_rejects_oversized_description(db_session):
+    """Pydantic max_length cap fires before the LLM call. Saves Anthropic
+    spend on accidental spec-PDF pastes into the textarea."""
+    user = await make_user(db_session)
+    app = _build_app(db_session, user)
+    too_big = "x" * (MAX_DESCRIPTION_CHARS + 1)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r = await client.post(
+            "/api/governance/scopes/propose-from-description",
+            json={"description": too_big},
+        )
+    assert r.status_code == 422
+
+
+async def test_propose_from_description_shares_rate_limit_with_upload(db_session):
+    """Both routes must share the per-user rate limit — otherwise a user
+    can drain Anthropic spend by alternating between them. Five calls
+    across the two endpoints should hit the cap on the sixth."""
+    user = await make_user(db_session)
+    fake = Proposal(
+        summary="x",
+        scopes=[ProposedScope(
+            name="x", description="",
+            rules=[ProposedRule(action_type="x", permission="deny")],
+        )],
+        source_format="description",
+        source_chars=5,
+    )
+    fake.catalog = {"tools": []}  # type: ignore[attr-defined]
+    fake.uncovered_tools = []  # type: ignore[attr-defined]
+
+    app = _build_app(db_session, user)
+    with (
+        patch("routes_scopes.propose_from_description", return_value=fake),
+        patch("routes_scopes.propose_from_document", return_value=fake),
+    ):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            # Mix of both endpoints — limit is per-user, not per-route.
+            for i in range(5):
+                if i % 2 == 0:
+                    r = await client.post(
+                        "/api/governance/scopes/propose-from-description",
+                        json={"description": f"call {i}"},
+                    )
+                else:
+                    r = await client.post(
+                        "/api/governance/scopes/propose-from-document",
+                        files={"file": (f"s{i}.txt", b"x", "text/plain")},
+                    )
+                assert r.status_code == 200, f"call {i}: {r.text}"
+            r = await client.post(
+                "/api/governance/scopes/propose-from-description",
+                json={"description": "should be rate-limited"},
+            )
+    assert r.status_code == 429
