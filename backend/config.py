@@ -19,6 +19,43 @@ IS_PRODUCTION = bool(
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
+# Scope-import uses a dedicated Anthropic key isolated from the rest of
+# the platform. The general ANTHROPIC_API_KEY (above) is for any code
+# path that needs Claude; this one is specifically for the scope-import
+# feature so usage + cost are attributable and the key can be rotated
+# without disturbing other Claude-using flows.
+#
+# Resolution order:
+#   1. STRYDA_SCOPE_IMPORT_API_KEY env var (production path, set in
+#      AWS Secrets Manager).
+#   2. STRYDA_SCOPE_IMPORT_API_KEY_FILE pointing at a file that contains
+#      ONLY the key (local-dev convenience). Path is read; bytes are not
+#      logged. The default points at the user's known dev location, but
+#      the file must exist and be readable for the fallback to fire.
+#   3. Empty — scope-import returns 503 instead of falling back to
+#      ANTHROPIC_API_KEY. Don't conflate budgets across features.
+#
+# The key value is never logged, echoed, returned in any HTTP response,
+# or written to disk. Never log the variable below.
+def _read_scope_import_key() -> str:
+    direct = os.getenv("STRYDA_SCOPE_IMPORT_API_KEY", "").strip()
+    if direct:
+        return direct
+    # Local-dev fallback. Default location is the one documented for
+    # the dev environment; an env var override exists for tests.
+    key_file = os.getenv(
+        "STRYDA_SCOPE_IMPORT_API_KEY_FILE",
+        os.path.expanduser("~/Downloads/Stryda/SYTRAMAINKEY.txt"),
+    )
+    try:
+        with open(key_file, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, IOError):
+        return ""
+
+
+SCOPE_IMPORT_API_KEY = _read_scope_import_key()
+
 _jwt_secret = os.getenv("JWT_SECRET", "")
 if not _jwt_secret and IS_PRODUCTION:
     raise RuntimeError("JWT_SECRET environment variable must be set in production")

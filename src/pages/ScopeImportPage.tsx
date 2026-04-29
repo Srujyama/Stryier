@@ -1,29 +1,43 @@
 /**
- * Scope Import — drop a PDF / .txt / .md / .json describing the agent
- * and Stryda proposes scope rules using Claude. Customer reviews
- * per-rule (with rationale visible) and applies what they want.
+ * Scope authoring — generate scopes from a description OR a spec file.
  *
- * Three states:
- *   1. Upload    — pick a file, send to /api/governance/scopes/propose-from-document
- *   2. Review    — render scopes/rules with per-row checkboxes + rationale
- *   3. Applying  — POST each accepted scope to /api/governance/scopes
+ * Two input modes (tabs):
+ *   1. Describe — textarea where the user types what their agent does
+ *      → POST /api/governance/scopes/propose-from-description
+ *   2. Upload   — pick a PDF / .txt / .md / .json
+ *      → POST /api/governance/scopes/propose-from-document
+ *
+ * Both paths run the same two-stage pipeline server-side (catalog
+ * extraction → scope generation with coverage check) and return the
+ * same ProposalDTO shape. The UI doesn't care which mode produced the
+ * proposal once it lands in review.
+ *
+ * Three flow states:
+ *   1. Input    — user picks Describe or Upload
+ *   2. Review   — render scopes/rules with per-row checkboxes + rationale,
+ *                 the inferred tool catalog, and any uncovered tools
+ *   3. Applying — POST each accepted scope to /api/governance/scopes
  *
  * Anti-foot-gun rules:
  *  - Nothing is created until the customer hits "Apply".
- *  - Each rule shows its rationale so the reviewer can sanity-check before
- *    accepting.
+ *  - Each rule shows its rationale so the reviewer can sanity-check.
  *  - "Download proposal JSON" is always available so the customer can
  *    archive the LLM output for security review before applying.
+ *  - Uncovered-tool warnings surface tool names that no rule pattern
+ *    catches — visual signal that the rules will silently deny those
+ *    calls if applied as-is.
  */
 
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   Download,
   FileText,
   Loader2,
+  Pencil,
   Sparkles,
   Upload,
   CheckCircle2,
@@ -59,12 +73,34 @@ interface ProposedScopeDTO {
   cost_caps: ProposedCostCapsDTO;
 }
 
+// Stage-1 output: enumeration of tools the agent will plausibly call,
+// with synonym lists. Surfaced to the reviewer so they can sanity-check
+// "did Stryda guess my agent's tool surface correctly?" BEFORE looking
+// at the rules.
+interface CatalogToolDTO {
+  name: string;
+  intent: string;
+  canonical_action_type: string;
+  synonyms: string[];
+  side_effect: 'read' | 'write' | 'money' | 'external_send' | 'delete';
+  estimated_cost_usd: number | null;
+  notes: string;
+}
+
+interface CatalogDTO {
+  agent_summary: string;
+  tools: CatalogToolDTO[];
+}
+
 interface ProposalDTO {
   summary: string;
   source_format: string;
   source_chars: number;
   model: string;
   scopes: ProposedScopeDTO[];
+  // New for the two-stage pipeline (2026-04-29):
+  catalog: CatalogDTO | null;
+  uncovered_tools: string[];
 }
 
 // Per-scope review state — which scopes/rules are checked, plus
@@ -80,17 +116,29 @@ interface ScopeReviewState {
 
 // ── Component ───────────────────────────────────────────────────────────
 
+// Mirrors backend MAX_DESCRIPTION_CHARS in scope_import.py. Kept in sync
+// manually because the SPA can't import Python — if the backend cap moves,
+// move this too. Render the counter in red when the user crosses 90% so
+// they have warning before the textarea hard-locks.
+const MAX_DESCRIPTION_CHARS = 8_000;
+
+type InputMode = 'describe' | 'upload';
+
 export default function ScopeImportPage() {
-  usePageTitle('Import scopes');
+  usePageTitle('Generate scope');
   const navigate = useNavigate();
+
+  const [mode, setMode] = useState<InputMode>('describe');
+  const [description, setDescription] = useState('');
   const [file, setFile] = useState<File | null>(null);
+
   const [proposal, setProposal] = useState<ProposalDTO | null>(null);
   const [review, setReview] = useState<ScopeReviewState[]>([]);
   const [applying, setApplying] = useState(false);
 
-  // ── Step 1: upload ────────────────────────────────────────────────
+  // ── Step 1a: upload path ──────────────────────────────────────────
 
-  const propose = useMutation({
+  const proposeFromUpload = useMutation({
     mutationFn: async (f: File) => {
       const fd = new FormData();
       fd.append('file', f);
@@ -106,24 +154,7 @@ export default function ScopeImportPage() {
     },
     onSuccess: (p) => {
       setProposal(p);
-      // Default review state — every scope and every rule pre-checked,
-      // first scope marked is_default. Reviewer flips off what they
-      // don't want; opt-out is friendlier than opt-in here because the
-      // LLM has already filtered to suggestions worth reviewing.
-      setReview(
-        p.scopes.map((s, i) => ({
-          enabled: true,
-          name: s.name,
-          description: s.description,
-          ruleEnabled: s.rules.map(() => true),
-          capsEnabled: !!(
-            s.cost_caps.per_run ||
-            s.cost_caps.daily ||
-            s.cost_caps.monthly
-          ),
-          isDefault: i === 0,
-        })),
-      );
+      setReview(buildInitialReviewState(p));
     },
     onError: (e: Error) => {
       toast({
@@ -133,6 +164,34 @@ export default function ScopeImportPage() {
       });
     },
   });
+
+  // ── Step 1b: describe path ────────────────────────────────────────
+
+  const proposeFromDescription = useMutation({
+    mutationFn: async (desc: string) => {
+      const r = await authedFetch<{ proposal: ProposalDTO }>(
+        '/api/governance/scopes/propose-from-description',
+        {
+          method: 'POST',
+          body: JSON.stringify({ description: desc }),
+        },
+      );
+      return r.proposal;
+    },
+    onSuccess: (p) => {
+      setProposal(p);
+      setReview(buildInitialReviewState(p));
+    },
+    onError: (e: Error) => {
+      toast({
+        title: 'Couldn’t generate proposal',
+        description: e.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const isPending = proposeFromUpload.isPending || proposeFromDescription.isPending;
 
   // ── Step 3: apply ─────────────────────────────────────────────────
 
@@ -206,6 +265,7 @@ export default function ScopeImportPage() {
 
   function reset() {
     setFile(null);
+    setDescription('');
     setProposal(null);
     setReview([]);
   }
@@ -230,17 +290,24 @@ export default function ScopeImportPage() {
           <ArrowLeft size={12} /> Back to scopes
         </Link>
         <PageHeader
-          eyebrow="Import"
-          title="Generate scopes from a document"
-          subtitle="Upload your agent spec (PDF, .txt, .md, .json). Claude proposes scope rules with rationale. You review per-rule before anything is created."
+          eyebrow="Generate"
+          title="Generate a scope from your agent"
+          subtitle="Tell Stryda what your agent does — by typing it out or uploading a spec — and Claude proposes scope rules that cover every action it can take. You review per-rule before anything is created."
         />
 
         {!proposal ? (
-          <UploadStep
+          <InputStep
+            mode={mode}
+            setMode={setMode}
+            description={description}
+            setDescription={setDescription}
             file={file}
             setFile={setFile}
-            onPropose={() => file && propose.mutate(file)}
-            isPending={propose.isPending}
+            isPending={isPending}
+            onProposeFromDescription={() =>
+              description.trim() && proposeFromDescription.mutate(description.trim())
+            }
+            onProposeFromUpload={() => file && proposeFromUpload.mutate(file)}
           />
         ) : (
           <ReviewStep
@@ -259,18 +326,49 @@ export default function ScopeImportPage() {
   );
 }
 
-// ── Upload step ─────────────────────────────────────────────────────────
+// ── Helpers ─────────────────────────────────────────────────────────────
 
-function UploadStep({
+// Default per-scope review state — every scope and every rule pre-checked,
+// first scope marked as default. Reviewer flips off what they don't want;
+// opt-out is friendlier than opt-in here because the LLM has already
+// filtered to suggestions worth reviewing.
+function buildInitialReviewState(p: ProposalDTO): ScopeReviewState[] {
+  return p.scopes.map((s, i) => ({
+    enabled: true,
+    name: s.name,
+    description: s.description,
+    ruleEnabled: s.rules.map(() => true),
+    capsEnabled: !!(
+      s.cost_caps.per_run ||
+      s.cost_caps.daily ||
+      s.cost_caps.monthly
+    ),
+    isDefault: i === 0,
+  }));
+}
+
+// ── Input step (Describe / Upload tabs) ─────────────────────────────────
+
+function InputStep({
+  mode,
+  setMode,
+  description,
+  setDescription,
   file,
   setFile,
-  onPropose,
   isPending,
+  onProposeFromDescription,
+  onProposeFromUpload,
 }: {
+  mode: InputMode;
+  setMode: (m: InputMode) => void;
+  description: string;
+  setDescription: (s: string) => void;
   file: File | null;
   setFile: (f: File | null) => void;
-  onPropose: () => void;
   isPending: boolean;
+  onProposeFromDescription: () => void;
+  onProposeFromUpload: () => void;
 }) {
   const [dragOver, setDragOver] = useState(false);
 
@@ -287,90 +385,166 @@ function UploadStep({
     setFile(f);
   }
 
+  // Live counter; flip warning color past 90% so the user sees a soft
+  // ceiling before the hard 8K cap kicks in.
+  const charCount = description.length;
+  const charPctUsed = charCount / MAX_DESCRIPTION_CHARS;
+
+  const canSubmit =
+    mode === 'describe'
+      ? description.trim().length > 0 && charCount <= MAX_DESCRIPTION_CHARS
+      : !!file;
+
   return (
-    <Panel>
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          onPick(e.dataTransfer.files?.[0]);
-        }}
-        className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-          dragOver ? 'border-primary bg-primary/5' : 'border-border'
-        }`}
-      >
-        {file ? (
-          <div className="flex items-center justify-center gap-3">
-            <FileText size={20} className="text-muted-foreground" />
-            <div className="text-sm">
-              <div className="font-medium">{file.name}</div>
-              <div className="text-xs text-muted-foreground">
-                {(file.size / 1024).toFixed(1)} KB
-              </div>
-            </div>
-            <button
-              onClick={() => setFile(null)}
-              className="text-xs text-muted-foreground hover:text-foreground underline ml-2"
-            >
-              change
-            </button>
-          </div>
-        ) : (
-          <>
-            <Upload size={28} className="mx-auto text-muted-foreground/60" />
-            <div className="mt-3 text-sm font-medium">
-              Drop your agent spec here
-            </div>
-            <div className="text-xs text-muted-foreground mt-1">
-              PDF, .txt, .md, or .json &middot; max 5&nbsp;MB
-            </div>
-            <label className="inline-block mt-4 px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:opacity-90 cursor-pointer">
-              Pick a file
-              <input
-                type="file"
-                accept=".pdf,.txt,.md,.json,.yaml,.yml"
-                className="hidden"
-                onChange={(e) => onPick(e.target.files?.[0] ?? null)}
-              />
-            </label>
-          </>
-        )}
+    <Panel padded={false}>
+      {/* Tabs */}
+      <div className="flex border-b border-border">
+        <button
+          onClick={() => setMode('describe')}
+          className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
+            mode === 'describe'
+              ? 'border-foreground text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Pencil size={14} /> Describe
+        </button>
+        <button
+          onClick={() => setMode('upload')}
+          className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
+            mode === 'upload'
+              ? 'border-foreground text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Upload size={14} /> Upload spec
+        </button>
       </div>
 
-      <div className="mt-6 flex items-center justify-between">
-        <div className="text-xs text-muted-foreground space-y-1">
-          <div className="flex items-start gap-1.5">
-            <Sparkles size={11} className="mt-0.5" />
-            <span>
-              Claude reads the spec and proposes scopes with per-rule
-              rationale. Stryda pays for the call.
-            </span>
+      <div className="p-5">
+        {mode === 'describe' ? (
+          <>
+            <label className="block">
+              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                What does your agent do?
+              </div>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={10}
+                maxLength={MAX_DESCRIPTION_CHARS}
+                placeholder="e.g. Customer-support bot that processes Stripe refunds up to $500, looks up Salesforce records for context, and sends Gmail follow-ups. Refunds always require human approval; reads can auto-approve."
+                className="w-full bg-muted/30 border border-border rounded-md p-3 text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-ring/20 resize-y"
+              />
+            </label>
+            <div className="flex items-center justify-between mt-2 text-xs">
+              <div className="text-muted-foreground space-y-0.5">
+                <div>
+                  Be specific about: what tools the agent calls, any
+                  spending limits, what should require human approval.
+                </div>
+                <div className="opacity-70">
+                  Stryda extracts the agent's tool catalog from your
+                  description before writing rules — covers synonyms
+                  too (e.g. <code className="font-mono">stripe.refund</code> vs <code className="font-mono">payments.refund</code>).
+                </div>
+              </div>
+              <span
+                className={`font-mono shrink-0 ml-3 ${
+                  charPctUsed > 0.9 ? 'text-[color:var(--decision-deny)]' : 'text-muted-foreground'
+                }`}
+              >
+                {charCount.toLocaleString()} / {MAX_DESCRIPTION_CHARS.toLocaleString()}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              onPick(e.dataTransfer.files?.[0]);
+            }}
+            className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+              dragOver ? 'border-primary bg-primary/5' : 'border-border'
+            }`}
+          >
+            {file ? (
+              <div className="flex items-center justify-center gap-3">
+                <FileText size={20} className="text-muted-foreground" />
+                <div className="text-sm">
+                  <div className="font-medium">{file.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {(file.size / 1024).toFixed(1)} KB
+                  </div>
+                </div>
+                <button
+                  onClick={() => setFile(null)}
+                  className="text-xs text-muted-foreground hover:text-foreground underline ml-2"
+                >
+                  change
+                </button>
+              </div>
+            ) : (
+              <>
+                <Upload size={28} className="mx-auto text-muted-foreground/60" />
+                <div className="mt-3 text-sm font-medium">
+                  Drop your agent spec here
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  PDF, .txt, .md, or .json &middot; max 5&nbsp;MB
+                </div>
+                <label className="inline-block mt-4 px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:opacity-90 cursor-pointer">
+                  Pick a file
+                  <input
+                    type="file"
+                    accept=".pdf,.txt,.md,.json,.yaml,.yml"
+                    className="hidden"
+                    onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+              </>
+            )}
           </div>
-          <div className="flex items-start gap-1.5">
-            <CheckCircle2 size={11} className="mt-0.5" />
-            <span>Nothing is created until you review and apply.</span>
+        )}
+
+        <div className="mt-6 flex items-center justify-between">
+          <div className="text-xs text-muted-foreground space-y-1">
+            <div className="flex items-start gap-1.5">
+              <Sparkles size={11} className="mt-0.5" />
+              <span>
+                Stryda enumerates the tool catalog, then writes rules that
+                cover every tool — including synonym variants.
+              </span>
+            </div>
+            <div className="flex items-start gap-1.5">
+              <CheckCircle2 size={11} className="mt-0.5" />
+              <span>Nothing is created until you review and apply.</span>
+            </div>
           </div>
+          <button
+            disabled={!canSubmit || isPending}
+            onClick={
+              mode === 'describe' ? onProposeFromDescription : onProposeFromUpload
+            }
+            className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40"
+          >
+            {isPending ? (
+              <>
+                <Loader2 size={14} className="animate-spin" /> Generating&hellip;
+              </>
+            ) : (
+              <>
+                <Sparkles size={14} /> Generate scope
+              </>
+            )}
+          </button>
         </div>
-        <button
-          disabled={!file || isPending}
-          onClick={onPropose}
-          className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40"
-        >
-          {isPending ? (
-            <>
-              <Loader2 size={14} className="animate-spin" /> Generating&hellip;
-            </>
-          ) : (
-            <>
-              <Sparkles size={14} /> Generate proposal
-            </>
-          )}
-        </button>
       </div>
     </Panel>
   );
@@ -436,6 +610,72 @@ function ReviewStep({
           </button>
         </div>
       </Panel>
+
+      {/* Tool catalog Stryda inferred from the description / spec.
+          Surfaced BEFORE the rules so the reviewer can sanity-check
+          "did Stryda guess my tools right?" before tweaking permissions. */}
+      {proposal.catalog && proposal.catalog.tools.length > 0 && (
+        <Panel className="mb-4">
+          <div className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide mb-2">
+            Tools Stryda thinks your agent has ({proposal.catalog.tools.length})
+          </div>
+          <div className="space-y-1.5">
+            {proposal.catalog.tools.map((t, i) => (
+              <div key={i} className="flex items-start gap-2 text-xs">
+                <SideEffectBadge se={t.side_effect} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium">{t.intent}</span>
+                    <MonoChip>{t.canonical_action_type}</MonoChip>
+                    {t.synonyms.length > 0 && (
+                      <span className="text-[10px] text-muted-foreground">
+                        also: {t.synonyms.slice(0, 4).map((s) => (
+                          <code key={s} className="font-mono mx-1">{s}</code>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                  {t.notes && (
+                    <div className="text-[11px] text-muted-foreground/80 mt-0.5">
+                      {t.notes}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {/* Uncovered-tools warning. Empty list → don't render. Non-empty
+          → user must see this before they apply, because every entry
+          is an action_type that will silently land in deny if applied. */}
+      {proposal.uncovered_tools.length > 0 && (
+        <Panel className="mb-4 border-[color:var(--decision-deny)]/40 bg-[color:var(--decision-deny)]/5">
+          <div className="flex items-start gap-3">
+            <AlertTriangle
+              size={16}
+              className="text-[color:var(--decision-deny)] mt-0.5 shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium">
+                {proposal.uncovered_tools.length} tool{proposal.uncovered_tools.length === 1 ? '' : 's'} no rule covers
+              </div>
+              <div className="text-xs text-muted-foreground mt-1">
+                Stryda thinks your agent might emit these action_type strings,
+                but no generated rule pattern matches them. If applied as-is,
+                calls with these names will land in <strong>deny</strong>.
+                Add a rule manually, or regenerate.
+              </div>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {proposal.uncovered_tools.map((t) => (
+                  <MonoChip key={t}>{t}</MonoChip>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       {proposal.scopes.map((ps, scopeIdx) => {
         const rs = review[scopeIdx];
@@ -618,6 +858,29 @@ function PermissionBadge({ permission }: { permission: Permission }) {
   return (
     <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${styles[permission]}`}>
       {permission}
+    </span>
+  );
+}
+
+// Catalog tools come tagged with one of these side-effect classes
+// (read | write | money | external_send | delete). Side-effect drives
+// the LLM's permission default and the badge color so the reviewer can
+// scan the catalog at a glance.
+type SideEffect = CatalogToolDTO['side_effect'];
+
+function SideEffectBadge({ se }: { se: SideEffect }) {
+  const styles: Record<SideEffect, string> = {
+    read: 'bg-[color:var(--decision-allow)]/10 text-[color:var(--decision-allow)]',
+    write: 'bg-[color:var(--decision-escalate)]/10 text-[color:var(--decision-escalate)]',
+    money: 'bg-[color:var(--decision-deny)]/10 text-[color:var(--decision-deny)]',
+    external_send: 'bg-[color:var(--decision-escalate)]/10 text-[color:var(--decision-escalate)]',
+    delete: 'bg-[color:var(--decision-deny)]/10 text-[color:var(--decision-deny)]',
+  };
+  return (
+    <span
+      className={`text-[10px] font-mono uppercase tracking-wide px-1.5 py-0.5 rounded shrink-0 mt-0.5 ${styles[se]}`}
+    >
+      {se.replace('_', ' ')}
     </span>
   );
 }
