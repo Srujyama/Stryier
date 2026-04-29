@@ -63,6 +63,7 @@ const OnboardingPage = lazyLoad(() => import('./pages/OnboardingPage'));
 const DevelopersPage = lazyLoad(() => import('./pages/DevelopersPage'));
 const AuthDevicePage = lazyLoad(() => import('./pages/AuthDevicePage'));
 const ScopeBuilderPage = lazyLoad(() => import('./pages/ScopeBuilderPage'));
+const ScopeImportPage = lazyLoad(() => import('./pages/ScopeImportPage'));
 const ScopesPage = lazyLoad(() => import('./pages/ScopesPage'));
 const AgentDetailPage = lazyLoad(() => import('./pages/AgentDetailPage'));
 const VerifyPage = lazyLoad(() => import('./pages/VerifyPage'));
@@ -208,6 +209,7 @@ export default function App() {
               <Route path="connections/setup" element={<Navigate to="/register-agent" replace />} />
               <Route path="scopes" element={<ScopesPage />} />
               <Route path="scopes/new" element={<ScopeBuilderPage />} />
+              <Route path="scopes/import" element={<ScopeImportPage />} />
               <Route path="scopes/:id/edit" element={<ScopeBuilderPage />} />
               <Route path="agents/:id/governance" element={<AgentDetailPage />} />
             </Route>

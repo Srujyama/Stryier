@@ -166,6 +166,20 @@ export default function OnboardingPage() {
     },
   });
 
+  // Onboarding requires at least one scope before the user is "fully
+  // set up." Without a scope, every check_action lands in secure-by-
+  // default deny — the agent appears connected but every action gets
+  // refused, which is confusing. The "Next steps" panel below converts
+  // step 1 into a real gate using this count.
+  const { data: scopesCount = 0 } = useQuery({
+    queryKey: ['governance', 'scopes', 'count'],
+    queryFn: async () => {
+      const r = await authedFetch<{ scopes: { id: string }[] }>('/api/governance/scopes');
+      return (r.scopes || []).length;
+    },
+  });
+  const hasScope = scopesCount > 0;
+
   const [fresh, setFresh] = useState<{ clientId: string; token: string; name: string } | null>(null);
   const [name, setName] = useState('');
   const [activeTab, setActiveTab] = useState<ClientKind>('claude_desktop');
@@ -315,15 +329,68 @@ export default function OnboardingPage() {
           </div>
         )}
 
+        {/* ── Setup gate: a client without a scope is not really set up. ── */}
+        {clients.length > 0 && !hasScope && (
+          <Panel className="mb-4 border-[color:var(--decision-escalate)]/40 bg-[color:var(--decision-escalate)]/5">
+            <div className="flex items-start gap-3">
+              <Info size={16} className="text-[color:var(--decision-escalate)] mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <div className="text-sm font-medium">
+                  You have an agent registered, but no scope is defined.
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  Every <span className="font-mono">check_action</span> call will land in secure-by-default <strong>deny</strong> until you create a scope. Two ways:
+                </div>
+                <div className="flex items-center gap-2 mt-3">
+                  <Link
+                    to="/scopes/import"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:opacity-90"
+                  >
+                    Import from a document
+                  </Link>
+                  <Link
+                    to="/scopes/new"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-border hover:bg-muted"
+                  >
+                    Build manually
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </Panel>
+        )}
+
         {/* ── Next steps ──────────────────────────────────────────────── */}
         {fresh && (
           <Panel className="mb-8" title="Next steps" subtitle="Three things to get this agent live under governance.">
             <ol className="space-y-3 text-sm">
               {/* Step 1 — ?agent=<clientId> binds the new scope to this
-                  agent on save. Without it the user has no way to say
-                  "this scope is for this agent." */}
-              <StepItem n={1} to={`/scopes/new?agent=${fresh.clientId}`} label="define">
-                <div>Define a <strong>scope</strong> for <span className="font-mono text-xs">{fresh.name}</span> — which action types it's allowed, at what cost caps.</div>
+                  agent on save. The status pill flips to ✅ once any
+                  scope exists; we don't gate on per-agent assignment yet
+                  (per-agent scopes are the F-overnight-6 work). */}
+              <StepItem
+                n={1}
+                to={hasScope ? '/scopes' : `/scopes/import`}
+                label={hasScope ? 'view' : 'import'}
+                done={hasScope}
+              >
+                <div>
+                  {hasScope ? (
+                    <>
+                      <strong>Scope defined</strong> — {scopesCount} scope{scopesCount === 1 ? '' : 's'} configured. Click <em>view</em> to review or add more.
+                    </>
+                  ) : (
+                    <>
+                      Define a <strong>scope</strong> for <span className="font-mono text-xs">{fresh.name}</span> — which action types it's allowed, at what cost caps.
+                      <Link
+                        to="/scopes/import"
+                        className="block text-xs text-primary hover:underline mt-1"
+                      >
+                        Or upload an agent spec — Stryda proposes scopes from it.
+                      </Link>
+                    </>
+                  )}
+                </div>
               </StepItem>
               {/* Step 2 — scrolls back up to the snippet pane. The bearer
                   is only visible on the token-just-minted panel; if the
@@ -456,12 +523,16 @@ function StepItem({
   hash,
   label,
   children,
+  done,
 }: {
   n: number;
   to?: string;
   hash?: string;
   label?: string;
   children: React.ReactNode;
+  // When true, the step number is replaced with a green check and the
+  // row visually reads as a passed gate.
+  done?: boolean;
 }) {
   const action = hash ? (
     <a
@@ -477,7 +548,13 @@ function StepItem({
   ) : null;
   return (
     <li className="flex items-start gap-3">
-      <span className="shrink-0 w-6 h-6 rounded-full border border-border flex items-center justify-center text-xs font-mono">{n}</span>
+      {done ? (
+        <span className="shrink-0 w-6 h-6 rounded-full bg-[color:var(--decision-allow)]/15 text-[color:var(--decision-allow)] flex items-center justify-center">
+          <CheckCircle2 size={14} />
+        </span>
+      ) : (
+        <span className="shrink-0 w-6 h-6 rounded-full border border-border flex items-center justify-center text-xs font-mono">{n}</span>
+      )}
       <div className="flex-1">{children}</div>
       {action}
     </li>
