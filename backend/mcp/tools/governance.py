@@ -288,7 +288,11 @@ _CHECK_ACTION_SCHEMA = {
             "type": "string",
             "description": (
                 "Canonical action category matched against the scope rules. "
-                "Must match /^[a-z][a-z0-9_.]{0,63}$/."
+                "Use snake_case + dotted form, e.g. 'payments.refund', "
+                "'doc_read', 'report_read', 'calendar_write', 'email_send'. "
+                "If no scope rule matches the type you pass, the action is "
+                "denied secure-by-default — pick an existing rule's pattern "
+                "where possible. Must match /^[a-z][a-z0-9_.]{0,63}$/."
             ),
             "pattern": "^[a-z][a-z0-9_.]{0,63}$",
         },
@@ -685,6 +689,10 @@ async def _check_action_handler(
                 "scope_id": replayed.get("scope_id"),
                 "escalation_id": replayed.get("escalation_id"),
                 "ledger_entry_id": replayed.get("engine_ledger_entry_id") or "",
+                # F-overnight-3 (2026-04-29): mirror the linker field on
+                # the replay branch too, so replays look identical to
+                # fresh decisions from the agent's perspective.
+                "check_id": attestation.jti,
                 "attestation": {
                     "jwt": attestation.jwt,
                     "jti": attestation.jti,
@@ -802,6 +810,12 @@ async def _check_action_handler(
         "scope_id": scope_id,
         "escalation_id": decision.escalation_id,
         "ledger_entry_id": decision.ledger_entry_id or "",
+        # F-overnight-3 (2026-04-29): the record_outcome schema accepts
+        # `check_id` or `attestation_jti` as the linker. We surface
+        # `check_id` here too — same value as attestation.jti — so an
+        # agent reading both schemas sees a shared field name and doesn't
+        # have to discover the attestation.jti → check_id mapping itself.
+        "check_id": attestation.jti,
         # PLAN #1.5: matched-rule evidence so SDK callers (Layer 3) can
         # log/forensics-replay the decision without an extra round-trip
         # to /api/governance/ledger. Always present from this version on.
@@ -863,9 +877,15 @@ _RECORD_OUTCOME_SCHEMA = {
     # status OR outcome must be supplied. JSON Schema can't express
     # "one-of-pair-A" combined with "one-of-pair-B" cleanly across
     # additionalProperties:false, so the handler enforces both
-    # imperatively with structured 400 errors. Leaving 'required'
-    # empty here means we don't reject calls that use the docs aliases.
-    "required": [],
+    # imperatively with structured 400 errors.
+    #
+    # F-overnight-4 (2026-04-29): idempotency_key must appear in
+    # `required` because the runtime treats record_outcome as a
+    # write-side tool (idempotency.claim raises KeyMissing when it's
+    # absent). Advertising it as required matches what the handler
+    # actually enforces — agents reading the schema now see what they
+    # have to send.
+    "required": ["idempotency_key"],
     "properties": {
         "attestation_jti": {
             "type": "string",
@@ -951,9 +971,12 @@ _RECORD_OUTCOME_SCHEMA = {
             "type": "string",
             "maxLength": 128,
             "description": (
-                "Optional client-generated idempotency key for retry "
-                "deduplication. Same key returns the prior recorded "
-                "outcome instead of writing a second row."
+                "REQUIRED. Client-generated idempotency key for retry "
+                "deduplication. Use a fresh UUID per outcome attempt — "
+                "do NOT reuse example UUIDs. Same key with the same "
+                "args replays the prior recorded outcome instead of "
+                "writing a second row; same key with different args is "
+                "rejected as a conflict."
             ),
         },
         # SDK passes these on record_outcome too (per api-reference); we

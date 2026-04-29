@@ -359,6 +359,13 @@ async def record_outcome(
     )
     synth_idem_key = "sdk-" + hashlib.sha256(idem_basis.encode("utf-8")).hexdigest()[:48]
 
+    # F-overnight-4 (2026-04-29): the record_outcome tool now declares
+    # idempotency_key required in its inputSchema, so the pipeline's
+    # JSON-Schema validator runs before it gets a chance to fall back
+    # to ctx.idempotency_key. Inject the synthesized key into args so
+    # validation passes; the handler reads from args first either way.
+    pipeline_args["idempotency_key"] = synth_idem_key
+
     ctx = CallContext(
         user=user,
         db=db,

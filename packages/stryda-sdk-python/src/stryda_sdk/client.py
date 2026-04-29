@@ -79,6 +79,14 @@ class Decision:
     def allowed(self) -> bool:
         return self.decision == "authorized"
 
+    @property
+    def ledger_entry_id(self) -> str:
+        """L1 MCP returns this as ``ledger_entry_id``; L3 returns it as
+        ``check_id``. Same value, two names. Exposed here as an alias so
+        agents written against either contract see one canonical accessor.
+        """
+        return self.check_id
+
     def record_outcome(
         self,
         *,
@@ -408,6 +416,11 @@ class AsyncDecision:
     @property
     def allowed(self) -> bool:
         return self.decision == "authorized"
+
+    @property
+    def ledger_entry_id(self) -> str:
+        """Alias of ``check_id`` — see :class:`Decision.ledger_entry_id`."""
+        return self.check_id
 
     async def record_outcome(
         self,
