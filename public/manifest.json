@@ -1,7 +1,7 @@
 {
   "name": "Stryda",
   "short_name": "Stryda",
-  "description": "AI Agent Accountability Platform — governance, compliance, and cost controls for AI agents on Zapier, n8n, and Make.",
+  "description": "Runtime control plane for MCP-native AI agents — validate, policy, idempotency, budget, and signed audit on every tool call.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#FAFAF8",

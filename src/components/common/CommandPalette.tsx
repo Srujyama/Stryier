@@ -27,7 +27,7 @@ const COMMANDS: CommandItem[] = [
   { id: 'audit', label: 'Decisions', description: 'Hash-chained decision log', icon: BookOpen, path: '/audit', section: 'Observe', keywords: ['log', 'ledger', 'trail', 'audit'] },
   { id: 'compliance', label: 'Compliance', description: 'Framework tracking', icon: ShieldCheck, path: '/compliance', section: 'Observe', keywords: ['framework', 'regulation', 'eu', 'soc2'] },
   { id: 'risk', label: 'Risk', description: 'Per-agent risk scoring', icon: AlertTriangle, path: '/risk', section: 'Observe', keywords: ['assess', 'score'] },
-  { id: 'register', label: 'MCP clients', description: 'Register an agent, mint a token', icon: Globe, path: '/register-agent', section: 'Settings', keywords: ['add', 'new', 'agent', 'zapier', 'n8n', 'make', 'gumloop', 'claude', 'cursor', 'mcp', 'token'] },
+  { id: 'register', label: 'MCP clients', description: 'Register an agent, mint a token', icon: Globe, path: '/register-agent', section: 'Settings', keywords: ['add', 'new', 'agent', 'claude', 'cursor', 'mcp', 'token'] },
   { id: 'developers', label: 'Developers', description: 'SDK API keys + quickstart', icon: Code, path: '/developers', section: 'Settings', keywords: ['sdk', 'api', 'key', 'developer', 'platform', 'stryda_live', 'langchain', 'crewai', 'integration'] },
   { id: 'billing', label: 'Billing', description: 'Subscription & usage', icon: CreditCard, path: '/billing', section: 'Settings', keywords: ['plan', 'upgrade', 'payment'] },
   { id: 'settings', label: 'Account', description: 'Profile, API keys, team', icon: Settings, path: '/settings', section: 'Settings', keywords: ['profile', 'workspace', 'account'] },

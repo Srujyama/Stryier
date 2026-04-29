@@ -10,8 +10,7 @@ These tests run offline (no server needed) and validate that:
 6. No HIPAA claims in user-facing pages
 7. New features (evidence, discovery, search, anomaly) are structurally sound
 
-Usage:
-  cd /path/to/zapier
+Usage (run from the repo root):
   python -m pytest tests/test_honesty.py -v
   # or without pytest:
   python tests/test_honesty.py

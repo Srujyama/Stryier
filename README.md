@@ -3,8 +3,9 @@
 **MCP-native governance and enforcement for AI agents.**
 
 Stryda is a *control plane*, not a runtime. Agents execute wherever they
-already do — Claude Desktop, Cursor, Zapier, n8n, Make, a Python script
-on a laptop. Stryda answers two questions about each action:
+already do — Claude Desktop, Cursor, the Anthropic API + MCP, a Python
+or TypeScript script on a laptop. Stryda answers two questions about
+each action:
 
 1. **`stryda.check_action`** — *may this agent take this action right now?*
    → `allow` / `deny` / `escalate`, with a signed Ed25519 JWT attestation.
@@ -20,7 +21,7 @@ than an aspiration.
 ## Architecture at a glance
 
 ```
-Agent (Claude Desktop, Cursor, Zapier, n8n, Make, custom)
+Agent (Claude Desktop, Cursor, MCP-compatible client, SDK-wrapped script)
     │   Bearer stryda_<Argon2id-hashed>
     ▼
 POST /api/mcp                          ← JSON-RPC 2.0 transport
@@ -53,27 +54,24 @@ integrations; Stryda decides and records.
 
 ## Ingress
 
-Three HTTP paths lead to the same pipeline:
+Two HTTP paths lead to the same pipeline:
 
 1. **`POST /api/mcp`** — MCP JSON-RPC, bearer auth (`Argon2id` hashed).
    Claude Desktop / Cursor / any MCP client.
-2. **`POST /api/governance/webhook/ingest`** — HMAC-signed HTTP for
-   platforms that can't speak MCP (Zapier, Make, n8n Webhook nodes).
-   Translates to `stryda.check_action`.
-3. **`POST /api/v1/check-action`** / **`/record-outcome`** — SDK shim
-   with `x-api-key` auth. The JS SDK at `packages/stryda-sdk-js/`
-   consumes this.
+2. **`POST /api/v1/check-action`** / **`/record-outcome`** — SDK shim
+   with `x-api-key` auth. The JS and Python SDKs in `packages/`
+   consume this.
 
-All three routes end at `mcp.pipeline.run`. No code path bypasses it.
+Both routes end at `mcp.pipeline.run`. No code path bypasses it.
 
 ## Repo layout
 
 ```
 backend/                   FastAPI + SQLAlchemy + aiosqlite/asyncpg
   main.py                  app entry, router mount, lifespan
-  worker.py                background loops (escalation expiry, token
-                           warning, audit-retry drain). Holds a Postgres
-                           advisory lock so N replicas are safe.
+  worker.py                background loops (escalation expiry, audit
+                           retry drain). Holds a Postgres advisory lock
+                           so N replicas are safe.
   mcp/                     the MCP governance plane (see docs)
   mcp_server.py            JSON-RPC transport (Streamable HTTP + SSE)
   mcp_auth.py              Argon2id bearer token lookup
@@ -128,6 +126,6 @@ Every commit has to preserve:
 - The attestation signing key is Ed25519; production refuses the
   dev seed.
 
-See [`AUDIT.md`](AUDIT.md) for the full architectural brief that drove
-this shape, and [`REBUILD_LOG.md`](REBUILD_LOG.md) for the per-phase
-rebuild record.
+See [`MISSION.md`](MISSION.md) for product positioning and
+[`docs/system-architecture.md`](docs/system-architecture.md) for the
+full architectural brief.

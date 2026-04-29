@@ -1,16 +1,14 @@
 """SDK enforcement surface — ``/api/v1/check-action`` + ``/api/v1/record-outcome``.
 
 These endpoints back the ``stryda-sdk-js`` and ``stryda-sdk-python`` wrappers.
-They are the **third** enforcement layer documented in
+They are the SDK enforcement layer documented in
 ``docs/system-architecture.md``:
 
-    Layer 1: MCP-native        — /api/mcp tools/call (full pipeline)
-    Layer 2: Non-MCP webhook   — /api/governance/webhook/ingest (legacy
-                                 Zapier/Make/n8n platforms)
-    Layer 3: SDK wrapper       — /api/v1/check-action + /api/v1/record-outcome
-                                 (agents we can't route through MCP at all,
-                                 e.g. a custom Python script calling OpenAI
-                                 directly that still wants governance on top)
+    Layer 1: MCP-native    — /api/mcp tools/call (full pipeline)
+    Layer 3: SDK wrapper   — /api/v1/check-action + /api/v1/record-outcome
+                             (agents we can't route through MCP at all,
+                             e.g. a custom Python script calling OpenAI
+                             directly that still wants governance on top)
 
 Contract
 --------

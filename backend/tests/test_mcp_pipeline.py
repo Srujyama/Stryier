@@ -102,7 +102,6 @@ def test_registry_contains_governance_tools_only():
         "comms.calendar.create_event",
         "payments.create_refund",
         "crm.create_contact",
-        "workflow.zapier_action",
     ):
         assert legacy not in names, f"legacy middleware tool {legacy} still registered"
     # Every registered tool must match Anthropic's MCP name pattern.

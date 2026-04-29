@@ -158,6 +158,11 @@ def _validate_optional_filter(value: str | None, field: str, valid_set: set[str]
         raise HTTPException(status_code=400, detail=f"Invalid {field} '{value}'. Valid: {sorted(valid_set)}")
     return value
 
+# Historical default literal — the live HMAC key in environments without an
+# AUDIT_SIGNING_KEY env var. DO NOT change this value: it is the de-facto
+# signing secret in production and rotating it would invalidate every existing
+# audit-record hash signed under it. Set AUDIT_SIGNING_KEY in deployment
+# config to override.
 _AUDIT_SIGNING_KEY = os.environ.get("AUDIT_SIGNING_KEY", "zapier-audit-default-key-change-me")
 
 

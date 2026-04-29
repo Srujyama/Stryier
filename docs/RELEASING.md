@@ -99,8 +99,10 @@ rm -rf /tmp/release-test
 For the JS package:
 
 ```bash
+# Run from the repo root so the relative path resolves.
+REPO=$(pwd)
 cd /tmp && mkdir release-test-js && cd release-test-js && npm init -y
-npm install /Users/srujanyamali/Downloads/Coding/Websites/zapier/packages/stryda-sdk-js/stryda-sdk-*.tgz
+npm install "$REPO/packages/stryda-sdk-js/"stryda-sdk-*.tgz
 node -e "const { StrydaClient } = require('stryda-sdk'); console.log('ok')"
 cd .. && rm -rf release-test-js
 ```

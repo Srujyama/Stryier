@@ -1,13 +1,13 @@
 # Stryda MCP Architecture
 
-> **STALE (2026-04-20).** This doc predates the governance-plane pivot and
-> still describes the native/workflow adapters (Slack, Gmail, Stripe,
-> Zapier, n8n, Make) that were deleted when the registry shrank to
-> `stryda.check_action` + `stryda.record_outcome`. Treat
-> **`docs/system-architecture.md`** as the current source of truth for
-> the request lifecycle, the three enforcement layers (MCP / webhook /
-> SDK), attestation, and the ledger. The MCP-transport mechanics below
-> (JSON-RPC framing, bearer auth, SSE fallback) are still accurate.
+> **STALE (2026-04-20).** This doc predates the governance-plane pivot
+> and still describes the native and workflow adapters that were deleted
+> when the registry shrank to `stryda.check_action` +
+> `stryda.record_outcome`. Treat **`docs/system-architecture.md`** as
+> the current source of truth for the request lifecycle, the two
+> enforcement layers (MCP-native and SDK), attestation, and the ledger.
+> The MCP-transport mechanics below (JSON-RPC framing, bearer auth, SSE
+> fallback) are still accurate.
 
 Single hosted MCP server. One URL for every agent, adapters behind it for
 everything the agent can do, and a centralized pipeline that enforces
@@ -19,13 +19,12 @@ policy + audit before any adapter runs.
    agent connects once. They do not set up a separate MCP per SaaS.
 2. **Policy before execution.** Every `tools/call` goes through the same
    validation → policy → approval → adapter → audit path. No bypasses.
-3. **Pluggable adapters.** Native SaaS (Slack, Gmail, Stripe, HubSpot) and
-   workflow platforms (Zapier, n8n, Make) share one interface so tools are
-   easy to add.
+3. **Pluggable adapters.** *Pre-pivot:* native SaaS adapters (Slack, Gmail,
+   Stripe, HubSpot) and workflow platforms shared one interface so tools
+   were easy to add. *Post-pivot:* the registry is just the two governance
+   tools; agents execute providers themselves.
 4. **No pasted platform API keys.** The onboarding flow is Agent → Tools
-   → Rules. Users retrofitting an existing Zap / n8n workflow / Make
-   scenario connect that platform as an OAuth tool in step 2 and drive it
-   from their MCP client via `workflow.zapier_action` (etc.).
+   → Rules.
 
 ## Request lifecycle
 

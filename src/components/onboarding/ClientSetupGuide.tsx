@@ -16,9 +16,7 @@
 import type { ReactNode } from 'react';
 import { ChevronRight, Terminal, FileText, CheckCircle2, AlertTriangle } from 'lucide-react';
 
-export type ClientKind =
-  | 'claude_desktop' | 'cursor' | 'curl' | 'custom'
-  | 'zapier' | 'n8n' | 'make' | 'gumloop' | 'elevenlabs';
+export type ClientKind = 'claude_desktop' | 'cursor' | 'curl' | 'custom';
 
 interface SetupGuide {
   /** Three-line summary surfaced as the lede above the steps. */
@@ -215,95 +213,6 @@ export const SETUP_GUIDES: Record<ClientKind, SetupGuide> = {
     ],
   },
 
-  // ── Webhook fallbacks (compatibility-only, not the hero motion) ───────────
-
-  zapier: {
-    lede: (
-      <>
-        Zapier doesn't speak MCP, but you can govern any Zap step by inserting a <strong>Webhook by Zapier → Custom Request</strong> action between the trigger and the action. That webhook hits Stryda's compatibility endpoint, which translates the call into a governed <code className="font-mono">stryda.check_action</code> internally.
-      </>
-    ),
-    steps: [
-      <>In your Zap, after the trigger, add a step → <strong>Webhooks by Zapier</strong> → <strong>Custom Request</strong>.</>,
-      <>Set Method = POST, URL = <code className="font-mono">https://mcp.stryda.ai/api/mcp</code>, and add a Header <code className="font-mono">Authorization: Bearer &lt;your-token&gt;</code>.</>,
-      <>Paste the JSON body from the snippet to the right, replacing <code className="font-mono">{'{{previous_step.tool_name}}'}</code> with the actual tool name from your trigger.</>,
-      <>Add a <strong>Filter by Zapier</strong> step after the webhook: only continue if <code className="font-mono">result.decision = allow</code>. This gates downstream actions on Stryda's decision.</>,
-      <>Test the Zap. The Stryda webhook should return a 200 with a decision body.</>,
-    ],
-    verify: <>Trigger the Zap manually. The webhook step's "View data sent" should show your governed payload, and "View response" should show a decision.</>,
-    troubleshoot: [
-      {
-        symptom: 'Webhook returns 401 Missing X-Stryda-Signature.',
-        fix: <>That endpoint is the L2 webhook compatibility path which requires HMAC signing. For Zapier the simpler path is to use <code className="font-mono">/api/mcp</code> directly (Bearer auth), which is what the snippet shows. Make sure you're hitting <code>/api/mcp</code> not <code>/api/governance/webhook/ingest</code>.</>,
-      },
-      {
-        symptom: 'Filter step always fails — decision is never "allow."',
-        fix: <>Either your scope rules are denying the action (check Decisions on the dashboard), or you're reading the wrong field. The decision is at <code className="font-mono">result.content[0].text</code> as a JSON string — Zapier's filter needs to parse it first.</>,
-      },
-    ],
-  },
-
-  n8n: {
-    lede: (
-      <>
-        n8n's HTTP Request node can call Stryda's MCP endpoint directly. Drop the request between your trigger and your tool-execution node, then use an IF node to branch on the decision.
-      </>
-    ),
-    steps: [
-      <>Add an <strong>HTTP Request</strong> node. Method = POST. URL = <code className="font-mono">https://mcp.stryda.ai/api/mcp</code>.</>,
-      <>Add a header <code className="font-mono">Authorization: Bearer &lt;your-token&gt;</code> and <code className="font-mono">Content-Type: application/json</code>.</>,
-      <>Paste the JSON body from the snippet. Use n8n expressions <code className="font-mono">{'{{ $json.tool_name }}'}</code> to pull values from the previous node.</>,
-      <>Add an <strong>IF</strong> node after: condition = <code className="font-mono">{`{{ $json.result.decision === "allow" }}`}</code>. True branch runs the tool; False branch logs the deny reason.</>,
-    ],
-    verify: <>Run the workflow once. The HTTP Request node's output panel should show the decision JSON. The IF node should branch correctly.</>,
-    troubleshoot: [
-      {
-        symptom: 'Request times out.',
-        fix: <>n8n's default HTTP timeout is short. In the HTTP Request node options, set timeout to 30 seconds. Stryda's policy + budget pipeline can take 200-500ms; with cold-start latency you want headroom.</>,
-      },
-    ],
-  },
-
-  make: {
-    lede: <>Make's HTTP module ("Make a Request") talks to Stryda the same way every other webhook does — POST JSON-RPC 2.0 to <code className="font-mono">/api/mcp</code> with a Bearer header.</>,
-    steps: [
-      <>Add a <strong>HTTP → Make a Request</strong> module after your trigger.</>,
-      <>URL = <code className="font-mono">https://mcp.stryda.ai/api/mcp</code>, Method = POST, Body = Raw, Content-Type = application/json.</>,
-      <>Paste the snippet body. Map <code className="font-mono">{'{{previous_step.tool_name}}'}</code> to your bundle fields.</>,
-      <>Add a Router with two routes: filter on <code className="font-mono">decision = allow</code> for the success path; filter on anything else for the deny/escalate path.</>,
-    ],
-    verify: <>Run once. The HTTP module should show 200 status and a decision body in the output bundle.</>,
-    troubleshoot: [
-      {
-        symptom: 'Make returns the body as a string, not parsed JSON.',
-        fix: <>In the HTTP module, set "Parse response" to "Yes". Otherwise downstream filters can't see the fields.</>,
-      },
-    ],
-  },
-
-  gumloop: {
-    lede: <>Gumloop's HTTP Request node hits Stryda's MCP endpoint. The pattern is identical to n8n.</>,
-    steps: [
-      <>Add an <strong>HTTP Request</strong> node. Method=POST. URL=<code className="font-mono">https://mcp.stryda.ai/api/mcp</code>.</>,
-      <>Headers: <code className="font-mono">Authorization: Bearer &lt;token&gt;</code>, <code className="font-mono">Content-Type: application/json</code>.</>,
-      <>Paste the body. Use Gumloop's variable syntax to inject tool name + args from prior nodes.</>,
-      <>Branch on the decision before calling the actual tool.</>,
-    ],
-    verify: <>Run with a sample input. Confirm you get a 200 + decision back before adding it to a production flow.</>,
-    troubleshoot: [],
-  },
-
-  elevenlabs: {
-    lede: <>ElevenLabs custom tools can be governed by inserting a Stryda check before the actual tool execution. Use a webhook tool that POSTs to <code className="font-mono">/api/mcp</code> first.</>,
-    steps: [
-      <>In the ElevenLabs agent UI, add a <strong>custom tool</strong> with method=POST, URL=<code className="font-mono">https://mcp.stryda.ai/api/mcp</code>.</>,
-      <>Add the Authorization header with your bearer token.</>,
-      <>Paste the body template. ElevenLabs tools receive args from the agent's tool-call; map them into the JSON body.</>,
-      <>Configure the tool's response handling: only continue the conversation flow if decision=allow.</>,
-    ],
-    verify: <>Have your voice agent invoke the tool in a test conversation. The ElevenLabs UI shows the request + response inline.</>,
-    troubleshoot: [],
-  },
 };
 
 export function ClientSetupGuide({ kind }: { kind: ClientKind }) {
