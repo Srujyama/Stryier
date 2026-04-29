@@ -1556,7 +1556,7 @@ class AccountabilityLedger(Base):
     # Enables cross-row tamper detection: deleting or reordering a row breaks the chain.
     previous_hash: Mapped[str] = mapped_column(String(64), default="")
     human_reviewer: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    source_platform: Mapped[str] = mapped_column(String(50), default="")  # zapier, make, n8n, gumloop, elevenlabs, api, manual
+    source_platform: Mapped[str] = mapped_column(String(50), default="")  # mcp, sdk, api, manual
     ip_address: Mapped[str] = mapped_column(String(45), default="")
     scope_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)  # snapshot of scope rules at evaluation time
     # [PLAN #1.1/#1.4] Forensics evidence for the matched rule that drove this
@@ -1639,31 +1639,26 @@ class Escalation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-# ── Platform Connector Models ──
+# ── MCP Client Registration ──
 
 
 class PlatformConnection(Base):
-    """Connection between a user's platform account (Zapier/Make/n8n/Gumloop/ElevenLabs) and Stryda governance."""
+    """Bearer-token row for a registered MCP client (Claude Desktop, Cursor,
+    custom). Table name is historical."""
     __tablename__ = "platform_connections"
     __table_args__ = (Index("ix_platform_connections_user", "user_id"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n, gumloop, elevenlabs
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # "claude" for the MCP client bucket
     status: Mapped[str] = mapped_column(String(20), default="connected")  # connected, disconnected, error
-    # Fernet-encrypted at rest. NEVER read directly — go through
-    # platform_connection_tokens.get_access_token / set_access_token so
-    # decrypt happens and legacy plaintext rows stay backward-compatible.
-    # Column names are historical (kept to avoid a schema migration);
-    # contents are ciphertext. Size is ~1.33x plaintext + ~100 bytes of
-    # Fernet overhead, so 1000 comfortably covers keys up to ~650 chars.
     access_token: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     refresh_token: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # unique webhook URL
-    webhook_secret: Mapped[str | None] = mapped_column(String(100), nullable=True)  # HMAC secret
+    webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    webhook_secret: Mapped[str | None] = mapped_column(String(100), nullable=True)
     discovered_agents: Mapped[int] = mapped_column(Integer, default=0)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # default scope
+    scope_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     config: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
@@ -1778,11 +1773,7 @@ class AgencyApplication(Base):
 
 
 class AgentDataLake(Base):
-    """Comprehensive data lake for all agent activity across platforms.
-
-    Every run, step, input, output, error, and metric from Zapier, Make, n8n,
-    Gumloop, and ElevenLabs is stored here for safe-keeping.
-    """
+    """Data lake for agent run activity (steps, inputs, outputs, errors, metrics)."""
     __tablename__ = "agent_data_lake"
     __table_args__ = (
         Index("ix_datalake_user_id", "user_id"),
@@ -1801,9 +1792,9 @@ class AgentDataLake(Base):
     # whole _finalize transaction. Migration 0007 widens on prod.
     agent_id: Mapped[str] = mapped_column(String(64), nullable=False)  # DiscoveredAgent or Agent ID
     connection_id: Mapped[str] = mapped_column(String(36), default="")  # PlatformConnection ID
-    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # zapier, make, n8n, gumloop, elevenlabs
-    external_run_id: Mapped[str] = mapped_column(String(200), default="")  # Platform's run/execution ID
-    external_agent_id: Mapped[str] = mapped_column(String(200), default="")  # Zap ID, scenario ID, etc.
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)  # MCP client kind (e.g. "claude")
+    external_run_id: Mapped[str] = mapped_column(String(200), default="")  # External run/execution ID
+    external_agent_id: Mapped[str] = mapped_column(String(200), default="")  # External agent ID
 
     # Event classification
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -2277,10 +2268,9 @@ class ToolCallUsageSnapshot(Base):
 # ── Escalation channels (multi-platform routing of pipeline escalations) ──
 #
 # Distinct from the legacy workflow-era ``NotificationChannel``/
-# ``NotificationRule`` models above — those belong to the retired
-# Zapier-clone surface. This pair backs the MCP pipeline's escalation
-# fan-out to Slack / Telegram / WhatsApp / SMS / Discord / email /
-# generic webhook.
+# ``NotificationRule`` models above. This pair backs the MCP pipeline's
+# escalation fan-out to Slack / Telegram / WhatsApp / SMS / Discord /
+# email / generic webhook.
 
 
 class EscalationChannel(Base):

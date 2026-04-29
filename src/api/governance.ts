@@ -91,17 +91,39 @@ export interface LedgerEntry {
   id: string;
   user_id: string;
   agent_id?: string;
+  agent_name?: string;
   run_id?: string;
   action_type: string;
+  action_detail?: Record<string, unknown>;
   authorization_result: string;
+  authorization_reason?: string;
   reason?: string;
+  scope_id?: string | null;
+  policy_id?: string | null;
   cost_usd?: number;
+  tokens_used?: number;
+  model_used?: string;
+  duration_ms?: number;
+  // mcp | sdk | api | manual — which Stryda enforcement surface produced this row.
+  source_platform?: string;
+  human_reviewer?: string;
+  ip_address?: string;
   created_at: string;
   integrity_hash?: string;
   previous_hash?: string;
   // PLAN #1.6: optional — present on rows written at payload_version >= 2.
   policy_evidence?: PolicyEvidence | null;
   payload_version?: number;
+}
+
+export interface LedgerStats {
+  period_days: number;
+  total_actions: number;
+  by_result: { authorized?: number; escalated?: number; denied?: number };
+  total_cost_usd: number;
+  total_tokens: number;
+  avg_duration_ms: number;
+  by_platform: Record<string, number>;
 }
 
 export interface AiRegistryEntry {
@@ -145,24 +167,27 @@ export const governance = {
     authedFetch<DashboardSummary>('/api/governance/dashboard'),
 
   // ── Ledger / audit ────────────────────────────────────────────────────────
-  // Backend: GET /api/governance/ledger/live?limit=N → {entries:[...]}
-  // No server-side pagination or filters — AuditPage filters client-side.
+  // Backend: GET /api/governance/ledger?limit=N&action_type=... → {entries, total, limit, offset}.
+  // The richer endpoint returns agent_name, source_platform, model_used,
+  // duration_ms, tokens_used, scope_id, policy_id, action_detail — all of
+  // which the SPA renders. The /live variant strips most of those out.
   listLedgerEntries: async (params: {
     limit?: number;
     action_type?: string;
   } = {}): Promise<{ entries: LedgerEntry[]; total: number }> => {
     const qs = new URLSearchParams();
     if (params.limit != null) qs.set('limit', String(params.limit));
+    if (params.action_type) qs.set('action_type', params.action_type);
     const suffix = qs.toString() ? `?${qs}` : '';
-    const r = await authedFetch<{ entries: LedgerEntry[] }>(
-      `/api/governance/ledger/live${suffix}`,
+    const r = await authedFetch<{ entries: LedgerEntry[]; total?: number }>(
+      `/api/governance/ledger${suffix}`,
     );
-    let entries = r.entries ?? [];
-    if (params.action_type) {
-      entries = entries.filter((e) => e.action_type === params.action_type);
-    }
-    return { entries, total: entries.length };
+    const entries = r.entries ?? [];
+    return { entries, total: r.total ?? entries.length };
   },
+
+  ledgerStats: (days = 30): Promise<LedgerStats> =>
+    authedFetch<LedgerStats>(`/api/governance/ledger/stats?days=${days}`),
 
   // Backend: GET /api/ledger/verify (chain verify for current user).
   verifyLedger: (): Promise<{
@@ -209,6 +234,7 @@ export const qk = {
   dashboardSummary: ['governance', 'dashboard'] as const,
   ledger: (params: object = {}) =>
     ['governance', 'ledger', params] as const,
+  ledgerStats: (days: number) => ['governance', 'ledger', 'stats', days] as const,
   registry: ['governance', 'registry'] as const,
   mcpClients: ['mcp', 'clients'] as const,
   auditQueue: ['admin', 'audit-queue'] as const,

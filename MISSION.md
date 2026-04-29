@@ -38,8 +38,8 @@ L5  Offline compliance        ← Credo AI, Holistic AI, IBM watsonx.gov, Zenity
 **Secondary (longer sales cycle, higher ACV):**
 - Regulated Series A–B: fintech, healthtech, legal AI
 
-**Explicitly not our ICP anymore (as of this pivot):**
-- Zapier / Make / n8n / Gumloop automation agencies. The webhook compatibility layer exists for retrofits; it is not the sales motion and not the homepage hero.
+**Explicitly not our ICP:**
+- No-code automation agencies. We govern MCP-native and SDK-wrapped agent runtimes, not webhook automations.
 
 ## The wedge (our moat, stated plainly)
 
@@ -126,6 +126,6 @@ The 2026-03-10 ruling in *Amazon v. Perplexity* (N.D. Cal., Judge Chesney) — g
 
 ## Changelog
 
-- 2026-04-22 — Initial mission pin. Pivot away from Zapier/Make/n8n-as-primary-ICP codified. MCP-native positioning locked. Metering unit flagged for change.
+- 2026-04-22 — Initial mission pin. MCP-native positioning locked. Metering unit flagged for change.
 - 2026-04-25 — Added "Palantir for AI agents" as internal compass (substrate + system-of-record framing). Explicitly forbidden as external copy. Hardening plan tracked in `PLAN.md` at repo root.
 - 2026-04-25 — Added "Why now (legal ground)" capturing the *Amazon v. Perplexity* ruling. Internal positioning ground; not a pivot, not a marketing campaign.

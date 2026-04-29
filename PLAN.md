@@ -96,7 +96,7 @@ These are the items that move us from "good substrate" to "you can put a regulat
 
 ## Non-goals (things the plan deliberately does NOT include)
 
-- **No Zapier/n8n/Make-flavored expansion.** `CLAUDE.md` already prohibits this; restated here so the plan can't drift.
+- **No no-code automation expansion.** `CLAUDE.md` already prohibits this; restated here so the plan can't drift.
 - **No prompt-layer features.** That's L1, not us.
 - **No "AI safety" or "responsible AI" framing in any new copy.** Engineering reliability for agent fleets, not ethics.
 - **No second MCP server, no second pipeline, no second attestation format.** Single chokepoint or it isn't a chokepoint.

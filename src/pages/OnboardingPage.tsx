@@ -5,21 +5,15 @@
  * Flow:
  *   1. Click "Generate token" → POST /api/mcp/clients → returns a fresh
  *      bearer once. (Plaintext shown once; we store only the Argon2id hash.)
- *   2. Primary tabs: MCP-native clients (Claude Desktop, Cursor, curl,
- *      Custom). These speak JSON-RPC 2.0 to /api/mcp natively.
- *   3. Webhook fallback expander: Zapier, n8n, Make, Gumloop, ElevenLabs.
- *      These don't speak MCP — they POST to /api/governance/webhook/ingest
- *      which synthesises a stryda.check_action call. MISSION.md:
- *      compatibility path, not the sales motion. Hidden by default so
- *      MCP-native buyers aren't confused into thinking Zapier is a
- *      first-class client.
- *   4. Link to Scopes + Policies so the new agent lands with guardrails.
+ *   2. Tabs: MCP-native clients (Claude Desktop, Cursor, curl, Custom).
+ *      These speak JSON-RPC 2.0 to /api/mcp natively.
+ *   3. Link to Scopes + Policies so the new agent lands with guardrails.
  */
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, RotateCcw, Trash2, CheckCircle2, ArrowUpRight, Info, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, RotateCcw, Trash2, CheckCircle2, ArrowUpRight, Info } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { governance, qk } from '../api/governance';
 import { toast } from '../hooks/useToast';
@@ -40,26 +34,14 @@ const MCP_PUBLIC_URL =
   (typeof window !== 'undefined' && (window as { __STRYDA_MCP_URL__?: string }).__STRYDA_MCP_URL__) ||
   'https://mcp.stryda.ai/api/mcp';
 
-type ClientKind = 'claude_desktop' | 'cursor' | 'curl' | 'zapier' | 'n8n' | 'make' | 'gumloop' | 'elevenlabs' | 'custom';
+type ClientKind = 'claude_desktop' | 'cursor' | 'curl' | 'custom';
 
-// Primary — native MCP clients speaking JSON-RPC 2.0 to /api/mcp.
+// Native MCP clients speaking JSON-RPC 2.0 to /api/mcp.
 const MCP_CLIENT_TABS: { kind: ClientKind; label: string; sub: string }[] = [
   { kind: 'claude_desktop', label: 'Claude Desktop', sub: 'claude_desktop_config.json' },
   { kind: 'cursor',         label: 'Cursor',         sub: '.cursor/mcp.json' },
   { kind: 'curl',           label: 'curl',           sub: 'raw JSON-RPC' },
   { kind: 'custom',         label: 'Custom',         sub: 'Any MCP client' },
-];
-
-// Webhook fallback — non-MCP orchestrators. These POST to
-// /api/governance/webhook/ingest which synthesises a stryda.check_action
-// call. Compatibility path per MISSION.md; hidden behind an expander so
-// they don't appear equal to the MCP-native clients above.
-const WEBHOOK_FALLBACK_TABS: { kind: ClientKind; label: string; sub: string }[] = [
-  { kind: 'zapier',     label: 'Zapier',     sub: 'Webhook → Custom Request' },
-  { kind: 'n8n',        label: 'n8n',        sub: 'HTTP Request node' },
-  { kind: 'make',       label: 'Make',       sub: 'HTTP — Make a Request' },
-  { kind: 'gumloop',    label: 'Gumloop',    sub: 'HTTP Request node' },
-  { kind: 'elevenlabs', label: 'ElevenLabs', sub: 'Custom tool' },
 ];
 
 function snippet(kind: ClientKind, token: string): string {
@@ -107,30 +89,6 @@ function snippet(kind: ClientKind, token: string): string {
       }
     }
   }'`;
-    case 'zapier':
-      return `URL:    ${url}
-Method: POST
-Headers:
-  Authorization: Bearer ${token}
-  Content-Type:  application/json
-Body (JSON):
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "tools/call",
-  "params": {
-    "name": "stryda.check_action",
-    "arguments": {
-      "tool": "{{previous_step.tool_name}}",
-      "action_type": "{{previous_step.action_type}}",
-      "args": {{previous_step.args_json}}
-    }
-  }
-}`;
-    case 'n8n':
-    case 'make':
-    case 'gumloop':
-    case 'elevenlabs':
     case 'custom':
       return `POST ${url}
 Authorization: Bearer ${token}
@@ -321,10 +279,6 @@ export default function OnboardingPage() {
                 <ClientSetupGuide kind={activeTab} />
               </div>
             </div>
-            <WebhookFallback
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
           </Panel>
           </div>
         )}
@@ -561,66 +515,3 @@ function StepItem({
   );
 }
 
-/**
- * Webhook fallback — collapsed by default.
- *
- * Non-MCP orchestrators (Zapier/n8n/Make/Gumloop/ElevenLabs) don't speak
- * JSON-RPC 2.0 natively; they hit /api/governance/webhook/ingest which
- * synthesises a stryda.check_action call. MISSION.md frames this as a
- * compatibility path, not the sales motion — so we hide the tabs behind
- * a disclosure expander rather than rendering them equal to the MCP-
- * native clients. If an expanded webhook tab is already selected we
- * auto-open the section so the user's selection remains visible.
- */
-function WebhookFallback({
-  activeTab,
-  setActiveTab,
-}: {
-  activeTab: ClientKind;
-  setActiveTab: (kind: ClientKind) => void;
-}) {
-  const fallbackKinds = WEBHOOK_FALLBACK_TABS.map((t) => t.kind) as ClientKind[];
-  const activeIsFallback = fallbackKinds.includes(activeTab);
-  const [open, setOpen] = useState<boolean>(activeIsFallback);
-
-  return (
-    <div className="border-t border-border">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-5 py-3 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors"
-        aria-expanded={open}
-      >
-        <span className="flex items-center gap-2">
-          Not using MCP? Show webhook fallback for Zapier / n8n / Make / Gumloop / ElevenLabs
-        </span>
-        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </button>
-      {open && (
-        <>
-          <p className="px-5 pb-2 text-[11px] text-muted-foreground/80 leading-relaxed">
-            These orchestrators don't speak MCP. They POST to{' '}
-            <span className="font-mono">/api/governance/webhook/ingest</span>,
-            which synthesises a <span className="font-mono">stryda.check_action</span>{' '}
-            call on their behalf. Same pipeline, different transport.
-          </p>
-          <div className="flex border-t border-border overflow-x-auto">
-            {WEBHOOK_FALLBACK_TABS.map((t) => (
-              <button
-                key={t.kind}
-                onClick={() => setActiveTab(t.kind)}
-                className={`px-4 py-3 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
-                  activeTab === t.kind
-                    ? 'border-foreground text-foreground'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <div>{t.label}</div>
-                <div className="text-[10px] font-mono mt-0.5 opacity-70">{t.sub}</div>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}

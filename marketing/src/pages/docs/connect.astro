@@ -18,7 +18,7 @@ import DocsLayout from '../../layouts/DocsLayout.astro';
 
 <DocsLayout
   title="Connect any client — Stryda Docs"
-  description="Step-by-step setup for every supported MCP client and SDK framework. Claude Desktop, Cursor, LangChain, LangGraph, CrewAI, OpenAI Agents, Vercel AI, Mastra, AutoGen, Pydantic AI, LlamaIndex, plus webhook fallbacks for Zapier, n8n, Make, Gumloop, ElevenLabs."
+  description="Step-by-step setup for every supported MCP client and SDK framework. Claude Desktop, Cursor, LangChain, LangGraph, CrewAI, OpenAI Agents, Vercel AI, Mastra, AutoGen, Pydantic AI, LlamaIndex."
   current="/connect"
   prev={{ href: '/concepts', label: 'Concepts' }}
   next={{ href: '/policies', label: 'Writing policies' }}
@@ -191,36 +191,6 @@ await governed(
     <li><a href="/integrations/autogen">AutoGen</a> — wrap functions before <code>register_for_execution</code>.</li>
     <li><a href="/integrations/pydantic-ai">Pydantic AI</a> — <code>@agent.tool_plain</code> with the body in <code>governed()</code>.</li>
     <li><a href="/integrations/llamaindex">LlamaIndex</a> — <code>FunctionTool.from_defaults</code> on a governed function.</li>
-  </ul>
-
-  <h2 id="webhooks">Webhook fallbacks</h2>
-  <p>For orchestrators that don't speak MCP and don't have a Python/TypeScript runtime — Zapier, n8n, Make, Gumloop, ElevenLabs — Stryda exposes the same governance pipeline behind an HTTP webhook.</p>
-
-  <p>The endpoint is <code>https://mcp.stryda.ai/api/mcp</code>; auth is the same Bearer token. The body is a standard JSON-RPC 2.0 envelope wrapping a <code>tools/call</code> for <code>stryda.check_action</code>:</p>
-
-  <pre data-lang="JSON"><code>{`{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "tools/call",
-  "params": {
-    "name": "stryda.check_action",
-    "arguments": {
-      "tool":        "<your-tool-name>",
-      "action_type": "<canonical-action-type>",
-      "args":        { /* tool args */ },
-      "cost_estimate": 0
-    }
-  }
-}`}</code></pre>
-
-  <p>Common pattern: insert the webhook between the trigger and the action; branch on the decision (<code>result.decision === "allow"</code>) before running the tool.</p>
-
-  <ul>
-    <li><strong>Zapier</strong> — Webhooks by Zapier → Custom Request → POST. Add a Filter step on the response.</li>
-    <li><strong>n8n</strong> — HTTP Request node → IF node on <code>{`{{ $json.result.decision === "allow" }}`}</code>.</li>
-    <li><strong>Make</strong> — HTTP → Make a Request → Router branching on decision. Set "Parse response" to Yes.</li>
-    <li><strong>Gumloop</strong> — HTTP Request node, same pattern as n8n.</li>
-    <li><strong>ElevenLabs</strong> — Custom tool with method=POST + Authorization header.</li>
   </ul>
 
   <h2 id="next">Next</h2>

@@ -12,13 +12,12 @@ These rules apply to every session in this repo. Read them before touching code.
 - An AI firewall (L1 — that's WitnessAI, Lakera, Prompt Security)
 - An observability/trace tool (L2 — that's LangSmith, Arize, Galileo)
 - An offline compliance dashboard (L5 — that's Credo AI, Holistic AI, IBM watsonx.governance)
-- A Zapier/n8n/Make marketplace app (we expose a webhook layer for compatibility but it is not the hero motion)
+- A no-code automation marketplace app
 - A SaaS-credential broker (we never hold provider keys — the host executes)
 
 **Our ICP (in priority order):**
 1. **AI-native startups running MCP-compatible agents in production** — Claude Desktop/Cursor shops, Anthropic API + MCP, custom Python/TS agents.
 2. **Regulated Series A–B with agents in product** — fintech, healthtech, legal AI.
-3. **NOT an ICP anymore:** Zapier/n8n/Make/Gumloop automation agencies. The webhook-layer code still ships for compatibility, but it is not a sales motion. Do not frame messaging around it.
 
 **Our wedge (the four-way intersection nobody else occupies):**
 - MCP-native transport
@@ -36,11 +35,11 @@ These are the **only** authoritative files for product direction. If any of thes
 |---|---|
 | **Mission + positioning (one-pager)** | `MISSION.md` at repo root |
 | **Architecture contract (Session 1)** | `docs/session1-contract.md` |
-| **Full system architecture** | `docs/system-architecture.md` (names Layers 1/2/3 explicitly) |
+| **Full system architecture** | `docs/system-architecture.md` |
 | **MCP control-plane design** | `docs/mcp-architecture.md` |
 | **Tool surface (the only two tools)** | `backend/mcp/tools/governance.py` — `stryda.check_action`, `stryda.record_outcome` |
 | **The pipeline (the chokepoint)** | `backend/mcp/pipeline.py` |
-| **Enforcement layer entry points** | `backend/mcp_server.py` (L1 MCP), `backend/routes_webhook_governance.py` (L2 webhook — compatibility only), `backend/routes_sdk.py` (L3 SDK wrapper) |
+| **Enforcement layer entry points** | `backend/mcp_server.py` (L1 MCP), `backend/routes_sdk.py` (L3 SDK wrapper) |
 | **Public verifiability** | `backend/ledger_verify.py`, `backend/routes_ledger.py`, `backend/mcp/attestations.py`, JWKS at `/api/.well-known/jwks.json` |
 | **Marketing copy (structured)** | `marketing/src/content/landing.ts`, `marketing/src/content/pricing.ts` — every claim must cite a backend file in a comment |
 
@@ -61,9 +60,8 @@ We are the only **hosted SaaS** at L3 with verifiable ledger + attestations + id
 
 ## ⛔ Do-not-do list (things that steer us off-course)
 
-- Do **not** add messaging or features framed around Zapier/n8n/Make as primary integrations. They are L2-orchestrator compatibility, not the pitch.
 - Do **not** add a second MCP server per platform. One server, namespaced tools.
-- Do **not** bypass `mcp.pipeline.run`. Every enforcement layer (MCP / webhook / SDK) funnels into it.
+- Do **not** bypass `mcp.pipeline.run`. Every enforcement layer (MCP / SDK) funnels into it.
 - Do **not** hold provider credentials (Stripe key, OpenAI key, etc.). BYO-key is a non-negotiable product principle.
 - Do **not** claim capabilities that aren't in `backend/` — if it's not shipped, it belongs in `NOT_CLAIMED` in `landing.ts`.
 - Do **not** meter on "connected agents." Meter on tool calls / MCP client connections. Agents is not a clean unit for MCP-native buyers.
@@ -152,31 +150,29 @@ When the user reports an `Internal Server Error`, the first action is to read th
 - **Onboarding is `/onboarding`, not `/connections/setup`.** The legacy pasted-API-key page stays
   around for workflow retrofits but is not the primary flow.
 
-## Enforcement-layer invariants (three layers, no fourth)
+## Enforcement-layer invariants (two layers, no third)
 
-Stryda governs calls at exactly three layers. Every new governance surface
-must fit into one of them; there is no fourth. See
+Stryda governs calls at exactly two layers. Every new governance surface
+must fit into one of them; there is no third. See
 `docs/system-architecture.md` for the full mental model.
 
 - **Layer 1 — MCP-native.** `POST /api/mcp`. Full pipeline, adapter runs
   inside Stryda. Preferred layer whenever the agent speaks MCP.
-- **Layer 2 — Non-MCP webhook.** `POST /api/governance/webhook/ingest`,
-  HMAC-signed. Platform runs the tool; Stryda governs via webhook. This
-  is compatibility-only — not the hero motion.
 - **Layer 3 — SDK wrapper.** `POST /api/v1/check-action` +
   `POST /api/v1/record-outcome`, `x-api-key` auth. Caller runs the tool
   locally; Stryda sits in front of the decision and behind the receipt.
+  (Numbered "3" historically; the L2 webhook layer was retired.)
 
 Invariants:
 
-- **Adapter execution happens only in Layer 1.** Layers 2 and 3 must
-  never gain a "Stryda-runs-the-tool" path — that is Layer 1 by another
-  name, and duplicating it guarantees drift.
-- **All three layers share the same ledger.** Every call goes through
+- **Adapter execution happens only in Layer 1.** Layer 3 must never
+  gain a "Stryda-runs-the-tool" path — that is Layer 1 by another name,
+  and duplicating it guarantees drift.
+- **Both layers share the same ledger.** Every call goes through
   `governance_engine.evaluate_action` and writes an `AccountabilityLedger`
   row on the per-user hash chain. Do not add a governance surface that
   writes somewhere else.
-- **All three layers produce the same attestation format.** EdDSA JWT,
+- **Both layers produce the same attestation format.** EdDSA JWT,
   signed by the active key in `backend/mcp/attestation_keys.py`,
   verifiable via the JWKS at `/api/.well-known/jwks.json`. Do not invent
   a second attestation format — `mcp.attestations.issue_attestation` is
