@@ -132,6 +132,31 @@ class WipeUserByEmailRequest(BaseModel):
         return v
 
 
+class WipeAllUsersRequest(BaseModel):
+    """Nukes every non-admin User row and (best-effort) their Firebase
+    records. Footgun-guarded by ``confirm`` literal — must be exactly
+    ``"WIPE_ALL"`` so curl typos can't trigger it. Admins (User.is_admin)
+    are skipped so an operator can't lock themselves out.
+    """
+    secret: str
+    confirm: str
+
+    @field_validator("secret")
+    @classmethod
+    def validate_secret(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v or len(v) > MAX_SECRET_LENGTH:
+            raise ValueError(f"secret must be 1-{MAX_SECRET_LENGTH} characters")
+        return v
+
+    @field_validator("confirm")
+    @classmethod
+    def validate_confirm(cls, v: str) -> str:
+        if v != "WIPE_ALL":
+            raise ValueError('confirm must be exactly the string "WIPE_ALL"')
+        return v
+
+
 def _verify_admin_secret(secret: str):
     """Verify the admin secret from the request matches the environment variable."""
     admin_secret = os.environ.get("ADMIN_SECRET")
@@ -996,3 +1021,108 @@ async def audit_queue_drain(user: User = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail=f"drainer unavailable: {e}")
     drained = await drain_once()
     return {"drained": int(drained or 0)}
+
+
+def _try_delete_firebase_user(uid: str) -> tuple[bool, str | None]:
+    """Best-effort Firebase delete. Returns (deleted, error_message).
+    Never raises — caller decides what to do with the result.
+    """
+    try:
+        from auth import _HAS_FIREBASE_ADMIN, _has_service_account
+        if not (_HAS_FIREBASE_ADMIN and _has_service_account):
+            return False, "Firebase service account not configured (FIREBASE_SERVICE_ACCOUNT_JSON unset)"
+        from firebase_admin import auth as firebase_auth
+        try:
+            firebase_auth.delete_user(uid)
+            return True, None
+        except firebase_auth.UserNotFoundError:
+            return False, "Firebase user not found (already deleted)"
+    except Exception as e:  # noqa: BLE001
+        return False, f"{type(e).__name__}: {e}"
+
+
+@router.post("/wipe-user-by-email")
+async def wipe_user_by_email(
+    req: WipeUserByEmailRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a single User row by email (case-insensitive). Best-effort
+    Firebase delete too. Used to unblock the "Email already linked to a
+    different account" 409 when a Firebase record was nuked from the
+    console without going through DELETE /api/auth/me.
+
+    FK-dependent rows (policies, ledger, scopes, etc.) stay behind tied
+    to the defunct UID. They are user-scoped by UID so the new signup
+    will never see them.
+    """
+    _verify_admin_secret(req.secret)
+
+    email = req.email  # already lowercased by validator
+    result = await db.execute(select(User).where(func.lower(User.email) == email))
+    matches = result.scalars().all()
+
+    if not matches:
+        raise HTTPException(status_code=404, detail=f"No user with email={email}")
+    if len(matches) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Found {len(matches)} users with email={email} (should be unique). Investigate manually.",
+        )
+
+    (victim,) = matches
+    uid = victim.id
+    fb_deleted, fb_error = _try_delete_firebase_user(uid)
+
+    await db.delete(victim)
+    await db.commit()
+
+    logger.warning(
+        "Admin wipe: email=%s uid=%s row_deleted=true firebase_deleted=%s firebase_error=%s",
+        email, uid, fb_deleted, fb_error,
+    )
+    return {
+        "status": "wiped",
+        "email": email,
+        "uid": uid,
+        "firebase_deleted": fb_deleted,
+        "firebase_error": fb_error,
+    }
+
+
+@router.post("/wipe-all-users")
+async def wipe_all_users(
+    req: WipeAllUsersRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete every non-admin User row and (best-effort) their Firebase
+    records. Admins (``User.is_admin == True``) are skipped so an
+    operator never locks themselves out.
+
+    FK-dependent rows are NOT cascaded — they stay tied to defunct UIDs
+    and are filtered out of every per-user query. If you want a true
+    clean slate, run a DB-level truncate; this endpoint is for unsticking
+    auth, not for compliance erasure.
+    """
+    _verify_admin_secret(req.secret)
+
+    result = await db.execute(select(User).where(User.is_admin.is_not(True)))
+    victims = result.scalars().all()
+
+    deleted: list[dict] = []
+    for v in victims:
+        fb_deleted, fb_error = _try_delete_firebase_user(v.id)
+        deleted.append({
+            "uid": v.id,
+            "email": v.email,
+            "firebase_deleted": fb_deleted,
+            "firebase_error": fb_error,
+        })
+        await db.delete(v)
+    await db.commit()
+
+    logger.warning("Admin wipe-all: deleted %d non-admin users", len(deleted))
+    return {
+        "status": "wiped",
+        "count": len(deleted),
+        "users": deleted,
+    }
