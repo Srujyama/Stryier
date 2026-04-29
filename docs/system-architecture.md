@@ -38,20 +38,13 @@ these layers.**
 │           │    Stryda runs the full pipeline AND calls the adapter.    │
 │           │    Used when: the agent speaks MCP at all.                 │
 │           │                                                            │
-│  Layer 2  │  Non-MCP webhook                                           │
-│           │    Zapier / Make / n8n / Gumloop / ElevenLabs              │
-│           │    calls    POST /api/governance/webhook/ingest            │
-│           │    HMAC'd with STRYDA_WEBHOOK_SECRET.                      │
-│           │    Platform runs the tool; Stryda governs via webhook.     │
-│           │    Used when: a no-code platform already owns execution.   │
-│           │                                                            │
 │  Layer 3  │  SDK wrapper                                               │
 │           │    Custom Python / Node process, internal service, etc.    │
 │           │    calls    POST /api/v1/check-action                      │
 │           │    (runs the tool locally)                                 │
 │           │    calls    POST /api/v1/record-outcome                    │
 │           │    Used when: the agent calls its tools directly and       │
-│           │    neither MCP nor a no-code platform is in the picture.   │
+│           │    MCP is not in the picture.                              │
 │           │                                                            │
 ├────────────────────────────────────────────────────────────────────────┤
 │                         Stryda control plane                           │
@@ -150,9 +143,8 @@ call.
 embeds a Stryda library in each platform that calls out to a Stryda
 decision endpoint. More flexible, but:
 
-1. Every platform has a different SDK surface. Slack App, Zapier Zap code,
-   n8n custom node, Make Connection, Gumloop tool — five integrations
-   before a single customer value-demo.
+1. Every platform has a different SDK surface — many integrations before
+   a single customer value-demo.
 2. Governance becomes "trust the customer to install our SDK." A missing
    import is a missing audit row. For a compliance product that is a
    contradiction in terms.
@@ -168,7 +160,7 @@ the "trust the customer to call us" door for cases where MCP isn't
 available. The door is deliberately narrow: the SDK exposes only
 `check_action` and `record_outcome`, not adapter execution.
 
-## 5. The three layers in detail
+## 5. The two layers in detail
 
 ### 5.1 Layer 1 — MCP-native
 
@@ -189,27 +181,7 @@ adapter boundary via `engine._get_integration_credentials`.
 per policy evaluation (with integrity hash chain), one signed JWT
 attestation.
 
-### 5.2 Layer 2 — Non-MCP webhook
-
-**Route:** `POST /api/governance/webhook/ingest`.
-
-**Auth:** HMAC-SHA256 `X-Stryda-Signature` over the raw body, key
-`STRYDA_WEBHOOK_SECRET`. No per-tenant secret today — prod boot refuses
-to start without the env var.
-
-**What executes the tool:** the platform (Zapier / Make / n8n / Gumloop /
-ElevenLabs) that POSTs to Stryda. Stryda returns `authorized`,
-`escalated`, or `denied`; the platform decides whether to continue.
-
-**Audit rows produced:** same as Layer 1 — one `AuditLog`, one
-`AccountabilityLedger`, one attestation. The `source_platform` column
-tells analytics which side-of-the-pipe ran the call.
-
-**Escalation callback:** if the webhook sets `action_detail.callback_url`,
-`_send_escalation_callback` POSTs the approval decision back when a human
-approves/rejects. See `backend/routes_escalations.py`.
-
-### 5.3 Layer 3 — SDK wrapper (this session's addition)
+### 5.3 Layer 3 — SDK wrapper
 
 **Routes:**
 

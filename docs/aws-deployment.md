@@ -2,12 +2,11 @@
 
 > **PARTIALLY STALE (2026-04-20).** The deployment mechanics (ECS Fargate,
 > ALB, ECR, `buildspec.yml`, secrets, rollback) are still accurate. The
-> tool-name examples in the smoke-test section reference the pre-pivot
-> adapter tools (`comms.send_slack_message`, `payments.create_refund`,
-> `workflow.zapier_action`) which no longer exist — after the governance
-> pivot the registry is just `stryda.check_action` and
-> `stryda.record_outcome`. See `docs/system-architecture.md` for the
-> current architecture.
+> tool-name examples in the smoke-test section reference pre-pivot
+> adapter tools (e.g. `comms.send_slack_message`, `payments.create_refund`)
+> which no longer exist — after the governance pivot the registry is
+> just `stryda.check_action` and `stryda.record_outcome`. See
+> `docs/system-architecture.md` for the current architecture.
 
 The hosted MCP server runs on **ECS Fargate** behind an ALB fronted by
 `mcp.stryda.ai`. ECR already hosts the image (wired by `buildspec.yml`), so
@@ -147,8 +146,9 @@ curl -sS -X POST https://mcp.stryda.ai/api/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '.result.tools[].name'
 ```
 
-You should see `comms.send_slack_message`, `payments.create_refund`,
-`workflow.zapier_action`, …
+You should see `stryda.check_action` and `stryda.record_outcome`.
+(Smoke-test instructions above describe the pre-pivot adapter tools;
+see the warning at the top of this file.)
 
 ## Rollback
 

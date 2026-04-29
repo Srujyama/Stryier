@@ -60,7 +60,6 @@ from routes_policies import router as policies_router
 from routes_compliance import router as compliance_router
 from routes_risk import router as risk_router
 from routes_registry import router as registry_router
-from routes_webhook_governance import router as webhook_governance_router
 from routes_scopes import router as scopes_router
 from routes_escalations import router as escalations_router
 from routes_ledger import (
@@ -68,13 +67,11 @@ from routes_ledger import (
     verify_router as ledger_verify_router,
     admin_verify_router as ledger_admin_verify_router,
 )
-from routes_platform_connectors import router as platform_connectors_router
 from routes_slack import router as slack_router
 from routes_channels import router as channels_router
 from routes_channel_webhooks import router as channel_webhooks_router
 from routes_evidence import router as evidence_router
 from routes_policy_packs import router as policy_packs_router
-from routes_integrations import router as integrations_router
 from mcp_server import router as mcp_router
 from routes_mcp_clients import (
     router as mcp_clients_router,
@@ -147,39 +144,6 @@ async def _escalation_expiry_loop():
             await asyncio.sleep(10)
 
 
-async def _token_expiry_warning_loop():
-    """Once every 6 hours, email users whose OAuth tokens are within the warning
-    window. The idempotence key (last-sent timestamp) lives on the Integration
-    row itself, so parallel workers and restarts don't re-send.
-    """
-    from database import async_session
-    from routes_integrations import check_and_notify_expiring_tokens
-
-    # Stagger initial run 60s after startup so we don't spam during deploys.
-    try:
-        await asyncio.sleep(60)
-    except asyncio.CancelledError:
-        return
-
-    # 6 hours between checks. The per-integration email interval (3 days) is
-    # what actually rate-limits the user-visible mail — this interval just
-    # bounds how long after token rotation we could miss the window.
-    interval_seconds = 6 * 60 * 60
-
-    while True:
-        try:
-            async with async_session() as db:
-                summary = await check_and_notify_expiring_tokens(db)
-            if summary["sent"]:
-                logger.info(f"Token expiry warnings: {summary}")
-            await asyncio.sleep(interval_seconds)
-        except asyncio.CancelledError:
-            break
-        except Exception as e:
-            logger.error(f"Token expiry warning loop failed: {e}", exc_info=True)
-            await asyncio.sleep(600)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Fail fast if required env vars are missing in production — better to
@@ -226,7 +190,6 @@ async def lifespan(app: FastAPI):
     tasks: list[asyncio.Task] = []
     if run_background_loops:
         tasks.append(asyncio.create_task(_escalation_expiry_loop()))
-        tasks.append(asyncio.create_task(_token_expiry_warning_loop()))
         logger.info("API tier started background tasks (dev mode)")
 
     yield
@@ -430,11 +393,9 @@ app.include_router(compliance_router)
 app.include_router(risk_router)
 app.include_router(registry_router)
 app.include_router(governance_dashboard_router)
-app.include_router(webhook_governance_router)
 app.include_router(scopes_router)
 app.include_router(escalations_router)
 app.include_router(ledger_router)
-app.include_router(platform_connectors_router)
 app.include_router(audit_report_router)
 app.include_router(slack_router)
 app.include_router(channels_router)
@@ -443,7 +404,6 @@ app.include_router(gov_billing_router)
 app.include_router(evidence_router)
 app.include_router(anomaly_router)
 app.include_router(policy_packs_router)
-app.include_router(integrations_router)
 app.include_router(mcp_router)
 app.include_router(mcp_clients_router)
 app.include_router(mcp_public_router)
