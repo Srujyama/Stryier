@@ -14,7 +14,7 @@ Requires: requests
 import requests
 import sys
 
-FIREBASE_API_KEY = "AIzaSyCyszLMM9Mu6Twzeu8mByIfWR58nzPRN84"
+FIREBASE_API_KEY = "AIzaSyC9hqzATBmnwUKm4F0b8GLXvIASoQbwXbA"
 
 def get_anonymous_token():
     """Sign in anonymously to Firebase and return an ID token."""
