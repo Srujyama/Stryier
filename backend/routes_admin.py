@@ -1046,14 +1046,17 @@ async def wipe_user_by_email(
     req: WipeUserByEmailRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a single User row by email (case-insensitive). Best-effort
-    Firebase delete too. Used to unblock the "Email already linked to a
-    different account" 409 when a Firebase record was nuked from the
-    console without going through DELETE /api/auth/me.
+    """Free up an email slot so re-registration works. Soft-delete only —
+    the User row is renamed (email rewritten to a tombstone value) rather
+    than hard-deleted, because FK-dependent tables (audit_logs, ledger,
+    policies, etc.) reference users.id without ON DELETE CASCADE and would
+    raise ForeignKeyViolation on a real delete.
 
-    FK-dependent rows (policies, ledger, scopes, etc.) stay behind tied
-    to the defunct UID. They are user-scoped by UID so the new signup
-    will never see them.
+    Effect:
+    - The original email becomes available for fresh signup.
+    - Best-effort Firebase delete (Admin SDK) so no orphaned Firebase user.
+    - Old data (audit, ledger, policies) stays in place under the original
+      uid; it is per-user-scoped and will never surface to the new signup.
     """
     _verify_admin_secret(req.secret)
 
@@ -1073,11 +1076,13 @@ async def wipe_user_by_email(
     uid = victim.id
     fb_deleted, fb_error = _try_delete_firebase_user(uid)
 
-    await db.delete(victim)
+    # Soft delete: rewrite email to a tombstone so the original slot is free.
+    # uid is the unique suffix so the tombstone is itself unique.
+    victim.email = f"deleted+{uid}@stryda.invalid"
     await db.commit()
 
     logger.warning(
-        "Admin wipe: email=%s uid=%s row_deleted=true firebase_deleted=%s firebase_error=%s",
+        "Admin wipe: email=%s uid=%s soft_deleted=true firebase_deleted=%s firebase_error=%s",
         email, uid, fb_deleted, fb_error,
     )
     return {
@@ -1086,6 +1091,7 @@ async def wipe_user_by_email(
         "uid": uid,
         "firebase_deleted": fb_deleted,
         "firebase_error": fb_error,
+        "tombstone_email": victim.email,
     }
 
 
@@ -1094,35 +1100,34 @@ async def wipe_all_users(
     req: WipeAllUsersRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete every non-admin User row and (best-effort) their Firebase
-    records. Admins (``User.is_admin == True``) are skipped so an
-    operator never locks themselves out.
+    """Soft-delete every non-admin User. Admins (``User.is_admin``) are
+    skipped so an operator never locks themselves out.
 
-    FK-dependent rows are NOT cascaded — they stay tied to defunct UIDs
-    and are filtered out of every per-user query. If you want a true
-    clean slate, run a DB-level truncate; this endpoint is for unsticking
-    auth, not for compliance erasure.
+    Same mechanism as wipe-user-by-email: rewrite email to a tombstone so
+    the slot is free for fresh signup; FK-dependent rows are kept intact.
+    For compliance erasure, run a DB-level truncate instead.
     """
     _verify_admin_secret(req.secret)
 
     result = await db.execute(select(User).where(User.is_admin.is_not(True)))
     victims = result.scalars().all()
 
-    deleted: list[dict] = []
+    wiped: list[dict] = []
     for v in victims:
+        original_email = v.email
         fb_deleted, fb_error = _try_delete_firebase_user(v.id)
-        deleted.append({
+        v.email = f"deleted+{v.id}@stryda.invalid"
+        wiped.append({
             "uid": v.id,
-            "email": v.email,
+            "email": original_email,
             "firebase_deleted": fb_deleted,
             "firebase_error": fb_error,
         })
-        await db.delete(v)
     await db.commit()
 
-    logger.warning("Admin wipe-all: deleted %d non-admin users", len(deleted))
+    logger.warning("Admin wipe-all: soft-deleted %d non-admin users", len(wiped))
     return {
         "status": "wiped",
-        "count": len(deleted),
-        "users": deleted,
+        "count": len(wiped),
+        "users": wiped,
     }
