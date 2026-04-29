@@ -10,7 +10,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Trash2, Pencil } from 'lucide-react';
+import { Plus, Search, Trash2, Pencil, Sparkles } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -80,12 +80,21 @@ export default function ScopesPage() {
           title="Scopes"
           subtitle="What each agent is allowed to do. Rules + cost caps; evaluated most-specific-first at every check_action."
           actions={
-            <Link
-              to="/scopes/new"
-              className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
-            >
-              <Plus size={14} /> New scope
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/scopes/import"
+                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md border border-border hover:bg-muted"
+                title="Upload an agent spec; Stryda proposes scope rules from it."
+              >
+                <Sparkles size={14} /> Import from document
+              </Link>
+              <Link
+                to="/scopes/new"
+                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
+              >
+                <Plus size={14} /> New scope
+              </Link>
+            </div>
           }
         />
 
@@ -122,12 +131,20 @@ export default function ScopesPage() {
               }
               action={
                 scopes.length === 0 ? (
-                  <Link
-                    to="/scopes/new"
-                    className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground"
-                  >
-                    <Plus size={14} /> Create your first scope
-                  </Link>
+                  <div className="flex items-center gap-2 justify-center">
+                    <Link
+                      to="/scopes/import"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground"
+                    >
+                      <Sparkles size={14} /> Import from document
+                    </Link>
+                    <Link
+                      to="/scopes/new"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md border border-border hover:bg-muted"
+                    >
+                      <Plus size={14} /> Or build manually
+                    </Link>
+                  </div>
                 ) : undefined
               }
             />

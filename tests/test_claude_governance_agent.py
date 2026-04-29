@@ -15,10 +15,9 @@ What gets tested:
 
 How to run (from repo root):
 
-    cd /Users/srujanyamali/Downloads/Coding/Websites/zapier
     python tests/test_claude_governance_agent.py
 
-Reads the Claude API key from /Users/srujanyamali/Downloads/Stryda/API.txt
+Reads the Claude API key from ~/Downloads/Stryda/API.txt
 (or env ANTHROPIC_API_KEY). Assumes the backend is already running on
 http://localhost:8000 — if it isn't, start it with:
 
@@ -54,7 +53,9 @@ import get_token  # noqa: E402
 # ── Config ─────────────────────────────────────────────────────────────
 
 DEFAULT_BASE_URL = "http://localhost:8000"
-API_KEY_FILE = Path("/Users/srujanyamali/Downloads/Stryda/API.txt")
+# Local-dev convenience: same file path the rest of the harness reads.
+# Uses ~ so the test still works after cloning to a different homedir.
+API_KEY_FILE = Path("~/Downloads/Stryda/API.txt").expanduser()
 CLAUDE_MODEL = "claude-opus-4-7"
 
 

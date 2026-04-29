@@ -5,11 +5,14 @@ auto-approved, which require human review, and which are denied outright.
 Each scope also defines cost caps (per-run, daily, monthly).
 """
 
+import asyncio
 import logging
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select, and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, AuthorizationScope, new_id
 from auth import get_current_user_or_api_key as get_current_user
+from scope_import import (
+    ImportError_,
+    MAX_TEXT_BYTES,
+    Proposal,
+    propose_from_document,
+    proposal_to_dict,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -354,3 +364,124 @@ async def create_default_scope(
 
     logger.info("Default scope created for user %s", user.id)
     return {"scope": _scope_to_dict(scope), "already_existed": False}
+
+
+# ── Import-from-document ────────────────────────────────────────────────
+
+
+# Hard upload ceiling — bigger than the post-extraction text ceiling
+# because PDFs include a lot of non-text bytes that get discarded.
+# 5 MB is the sweet spot: covers typical 10-30 page agent specs without
+# letting someone upload a video.
+_MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+# Per-user rate limits so a single account can't drain Stryda's
+# Anthropic budget. In-memory deque is fine because we run on one ECS
+# task today; if we move to multi-replica we'll swap to Upstash Redis
+# (the same pattern used by /api/governance/webhook/ingest).
+_HOURLY_LIMIT = 5
+_DAILY_LIMIT = 20
+
+# Maps user_id → deque of unix timestamps of recent calls. Trimmed in
+# place during admit. The `_rate_lock` makes the read-trim-write atomic
+# under asyncio's cooperative scheduler — without it a quick burst of
+# concurrent requests can both pass the check before either appends.
+_recent_calls: dict[str, deque] = defaultdict(deque)
+_rate_lock = asyncio.Lock()
+
+
+async def _admit_or_429(user_id: str) -> None:
+    """Append the current call to the user's window if they're under
+    both limits, else raise 429 with the relevant retry hint. Stryda
+    pays for these LLM calls so the limit is on us — keep this tight."""
+    now = time.time()
+    one_hour = now - 3_600
+    one_day = now - 86_400
+    async with _rate_lock:
+        dq = _recent_calls[user_id]
+        # Drop anything older than 24h while we're at it.
+        while dq and dq[0] < one_day:
+            dq.popleft()
+        in_hour = sum(1 for t in dq if t >= one_hour)
+        in_day = len(dq)
+        if in_hour >= _HOURLY_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"Scope-import limit reached: {_HOURLY_LIMIT} uploads/hour. "
+                    f"Try again in an hour."
+                ),
+            )
+        if in_day >= _DAILY_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"Scope-import limit reached: {_DAILY_LIMIT} uploads/day. "
+                    f"Try again tomorrow."
+                ),
+            )
+        dq.append(now)
+
+
+@router.post("/propose-from-document")
+async def propose_scopes_from_document(
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+):
+    """Propose scopes by sending an uploaded agent spec (PDF / .txt /
+    .md / .json) through Claude.
+
+    This endpoint **does not** create scopes. It returns a draft
+    proposal the customer reviews; they POST chosen scopes back to
+    ``POST /api/governance/scopes`` (the existing CRUD endpoint) to
+    apply them. Review-first by design — F-overnight-style schema
+    drift on an LLM-generated rule shouldn't go live silently.
+
+    Hard limits: 5 uploads/hour, 20/day per user; 5 MB upload, 250 KB
+    extracted text. Stryda pays for the Anthropic call (Haiku-4-5,
+    ~$0.05/upload) so the rate limits exist to keep that cost bounded.
+    """
+    await _admit_or_429(user.id)
+
+    # File-size guardrail BEFORE we read into memory. UploadFile streams,
+    # so we read in chunks and abort if we cross the ceiling — never
+    # buffers the full body when the upload is way too big.
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > _MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=(
+                    f"Upload exceeds {_MAX_UPLOAD_BYTES // (1024 * 1024)} MB. "
+                    f"Trim the spec or split across uploads."
+                ),
+            )
+        chunks.append(chunk)
+    content = b"".join(chunks)
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty upload.")
+
+    try:
+        proposal = propose_from_document(
+            filename=file.filename or "upload",
+            content=content,
+        )
+    except ImportError_ as e:
+        raise HTTPException(status_code=e.status, detail=e.message) from e
+
+    logger.info(
+        "scope_import: user=%s file=%s fmt=%s chars=%s scopes=%s rules=%s",
+        user.id,
+        (file.filename or "upload")[:60],
+        proposal.source_format,
+        proposal.source_chars,
+        len(proposal.scopes),
+        sum(len(s.rules) for s in proposal.scopes),
+    )
+
+    return {"proposal": proposal_to_dict(proposal)}

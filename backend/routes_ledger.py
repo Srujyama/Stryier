@@ -194,9 +194,9 @@ async def ledger_stats(
         select(func.avg(AccountabilityLedger.duration_ms)).where(base)
     )).scalar() or 0
 
-    # By source platform
+    # By source platform (mcp, sdk, api, manual)
     by_platform = {}
-    for platform in ("zapier", "make", "n8n", "gumloop", "elevenlabs", "api", "manual"):
+    for platform in ("mcp", "sdk", "api", "manual"):
         count = (await db.execute(
             select(func.count(AccountabilityLedger.id)).where(
                 and_(base, AccountabilityLedger.source_platform == platform)
@@ -516,13 +516,11 @@ async def verify_chain_admin(
 # ``action_detail`` redacted via :func:`redact_payload` so the stream never
 # surfaces sensitive argument material (e.g. refund memos, tokens).
 #
-# Why poll instead of pub/sub: audit writes happen in several call paths
-# (governance_engine.py, routes_platform_connectors.py, routes_byok.py) and
-# the rules for this task explicitly forbid modifying ``backend/mcp/audit.py``
-# and ``governance_engine.py``'s write path. A SELECT-on-cursor poll at 1 Hz
-# is cheap (indexed on created_at+id, per-user filter) and avoids touching
-# any writer. If Redis becomes available we can swap in pub/sub without
-# changing the endpoint's contract.
+# Why poll instead of pub/sub: a SELECT-on-cursor poll at 1 Hz is cheap
+# (indexed on created_at+id, per-user filter) and avoids touching the
+# write path in ``governance_engine.py`` / ``backend/mcp/audit.py``. If
+# Redis becomes available we can swap in pub/sub without changing the
+# endpoint's contract.
 
 
 _LEDGER_POLL_SECONDS = 1.0  # 1 Hz — low-latency enough for "aha", cheap on SQLite.

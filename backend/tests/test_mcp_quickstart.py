@@ -45,15 +45,11 @@ def _build_app(db_session, user):
 
 
 async def _seed_client(db_session, user):
-    """``make_mcp_client_with_token`` uses ``platform='zapier'`` by default
-    but ``_get_client`` filters on ``platform='claude'`` — so seed
-    deterministically here and fetch what we created.
-    """
+    """Seed a PlatformConnection row deterministically with platform='claude'
+    so ``_get_client``'s filter matches."""
     stub, plaintext = await make_mcp_client_with_token(
         db_session, user, platform="claude", label="harness-claude"
     )
-    # The harness fixture sets platform=zapier by default; above we passed
-    # platform="claude" so _get_client's filter matches.
     return stub, plaintext
 
 

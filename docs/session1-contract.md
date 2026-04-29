@@ -19,7 +19,7 @@ session 4 (SDK + docs).
 ## 1. Architectural decision (fixed)
 
 Stryda is a pure governance plane. No SaaS credential brokering. No adapter
-code that proxies calls to Slack/Gmail/Stripe/HubSpot/Calendar/Zapier/n8n/Make.
+code that proxies provider calls.
 
 The MCP server exposes exactly two tools:
 
@@ -38,8 +38,7 @@ Session 2/3/4 **must not import from these**:
 
 - `backend/mcp/adapters/native.py` (whole file — gmail, slack, stripe,
   hubspot, google_calendar adapters)
-- `backend/mcp/adapters/workflow.py` (whole file — zapier/n8n/make workflow
-  middleware)
+- `backend/mcp/adapters/workflow.py` (whole file — workflow middleware)
 - `backend/mcp/tools/comms.py` (whole file)
 - `backend/mcp/tools/crm.py` (whole file)
 - `backend/mcp/tools/payments.py` (whole file)

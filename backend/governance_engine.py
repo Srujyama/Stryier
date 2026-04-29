@@ -1,9 +1,10 @@
 """Governance Engine — evaluates every AI agent action against authorization scopes.
 
 This is the core decision engine for Stryda. It receives action requests from
-external tools (Zapier, Make, n8n, Gumloop, ElevenLabs) via webhook, evaluates them against
-authorization scopes, checks cost caps, logs to the accountability ledger,
-and returns AUTHORIZED / ESCALATED / DENIED.
+the MCP transport (``backend/mcp_server.py``) and the SDK wrapper
+(``backend/routes_sdk.py``), evaluates them against authorization scopes,
+checks cost caps, logs to the accountability ledger, and returns
+AUTHORIZED / ESCALATED / DENIED.
 
 Target: sub-100ms for the authorization check path.
 """
@@ -1681,23 +1682,14 @@ async def _finalize(
     }
 
 
-# ── F8 fix: observation-only chain writer ─────────────────────────────
+# ── Observation-only chain writer ─────────────────────────────────────
 #
-# Some surfaces produce a ledger row WITHOUT a fresh policy/budget/adapter
-# decision — the action already happened (BYOK proxy, platform-run import).
-# They still belong on the per-user hash chain so /api/ledger/verify reports
-# an unbroken chain for those users.
-#
-# Before this helper existed, two routes (routes_byok.py,
-# routes_platform_connectors.py) constructed AccountabilityLedger rows
-# directly with bogus or missing integrity_hash, silently corrupting the
-# chain for any user who used those features. Captured as F8 by the
-# autonomous loop on 2026-04-26 — see
-# docs/loop-question-2026-04-26-ledger-writers.md (option A).
-#
-# This helper is the SINGLE legitimate non-pipeline ledger writer. Tests in
-# test_ledger_writer_invariant.py grandfather it alongside governance_engine
-# itself — any new direct constructor call elsewhere trips the suite.
+# Helper for callers that produce a ledger row WITHOUT a fresh
+# policy/budget/adapter decision — the action already happened upstream.
+# They still belong on the per-user hash chain so /api/ledger/verify
+# reports an unbroken chain for those users. This is the only legitimate
+# non-pipeline ledger writer; any direct AccountabilityLedger(...)
+# construction elsewhere is a regression.
 
 
 async def append_observation(

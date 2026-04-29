@@ -487,7 +487,7 @@ export interface ComplianceRequirement {
 // ── Governance Agent Registry ──
 
 export type AgentStatus = 'active' | 'paused' | 'suspended';
-export type SourcePlatform = 'zapier' | 'n8n' | 'make' | 'gumloop' | 'elevenlabs' | 'webhook';
+export type SourcePlatform = 'mcp' | 'sdk' | 'api' | 'manual';
 export type ReputationTier = 'new' | 'established' | 'trusted' | 'verified' | 'certified';
 
 export interface GovernanceAgent {

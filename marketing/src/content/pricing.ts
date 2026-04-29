@@ -11,7 +11,7 @@
  *  - Tier descriptions: one sentence. Features: short noun phrases.
  *  - Metering unit is "tool calls per month" / "actions per month".
  *    Never "connected agents".
- *  - Spare, confident. Linear / Vercel / Stripe — not Zapier.
+ *  - Spare, confident. Linear / Vercel / Stripe.
  *  - Numeric facts (prices, included quantities, seat counts, retention)
  *    are LIVE billing facts. Do not change them.
  */

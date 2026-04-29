@@ -4,13 +4,11 @@ Why this exists
 ---------------
 Phase 5 extracts the ``asyncio`` background loops that used to live in
 ``main.py`` so the API tier can scale horizontally without double-firing
-ticks. Two things the worker owns today:
+ticks. The worker owns:
 
 1. ``_escalation_expiry_loop`` — flip ``Escalation`` rows whose
    ``expires_at`` has passed to ``status='expired'`` so stale
    approvals don't sit pending forever.
-2. ``_token_expiry_warning_loop`` — email users whose OAuth integration
-   tokens are about to expire.
 
 Leader election
 ---------------
@@ -135,25 +133,6 @@ async def _escalation_expiry_loop() -> None:
         except Exception:
             logger.exception("Escalation expiry tick failed")
             await asyncio.sleep(10)
-
-
-async def _token_expiry_warning_loop() -> None:
-    interval = int(os.getenv("STRYDA_TOKEN_EXPIRY_INTERVAL_SECONDS", str(6 * 60 * 60)))
-    # Stagger first run so a rolling deploy doesn't spam.
-    await asyncio.sleep(60)
-    while True:
-        try:
-            async with async_session() as db:
-                from routes_integrations import check_and_notify_expiring_tokens
-                summary = await check_and_notify_expiring_tokens(db)
-            if summary and summary.get("sent"):
-                logger.info("Token expiry warnings: %s", summary)
-            await asyncio.sleep(interval)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("Token expiry warning tick failed")
-            await asyncio.sleep(600)
 
 
 async def _compliance_export_sweep_loop() -> None:
@@ -297,7 +276,6 @@ async def main() -> None:
     lock = await _wait_for_lock()
     loops = [
         asyncio.create_task(_escalation_expiry_loop(), name="escalation-expiry"),
-        asyncio.create_task(_token_expiry_warning_loop(), name="token-expiry"),
         asyncio.create_task(_audit_retry_drain_loop(), name="audit-drain"),
         asyncio.create_task(
             _compliance_export_sweep_loop(), name="compliance-export-sweep"

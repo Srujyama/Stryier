@@ -102,7 +102,7 @@ async def make_mcp_client_with_token(
     db: AsyncSession,
     user: User,
     *,
-    platform: str = "zapier",
+    platform: str = "claude",
     label: str = "harness-client",
 ) -> tuple[MCPClientStub, str]:
     """Return a (stub, plaintext_token) pair.

@@ -1,4 +1,4 @@
-"""drop legacy zero-reference tables from the Zapier-clone era.
+"""drop legacy zero-reference tables from the pre-pivot workflow surface.
 
 Only tables with ZERO references from surviving code are dropped here.
 Workflow / WorkflowRun / Agent / Chatbot / Table / Form and similar
