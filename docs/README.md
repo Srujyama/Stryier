@@ -50,7 +50,7 @@ Each framework has its own one-page reference plus links to the package README a
 
 ## Architecture & deeper reading
 
-- [System architecture](./system-architecture.md) — how the three enforcement layers funnel into one pipeline.
+- [System architecture](./system-architecture.md) — how the two enforcement layers (MCP-native and SDK) funnel into one pipeline.
 - [MCP control-plane design](./mcp-architecture.md) — protocol-level treatment of the MCP transport.
 - Public website: [stryda.ai/architecture](https://stryda.ai/architecture), [stryda.ai/security](https://stryda.ai/security).
 
