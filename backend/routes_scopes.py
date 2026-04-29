@@ -22,8 +22,10 @@ from models import User, AuthorizationScope, new_id
 from auth import get_current_user_or_api_key as get_current_user
 from scope_import import (
     ImportError_,
+    MAX_DESCRIPTION_CHARS,
     MAX_TEXT_BYTES,
     Proposal,
+    propose_from_description,
     propose_from_document,
     proposal_to_dict,
 )
@@ -482,6 +484,63 @@ async def propose_scopes_from_document(
         proposal.source_chars,
         len(proposal.scopes),
         sum(len(s.rules) for s in proposal.scopes),
+    )
+
+    return {"proposal": proposal_to_dict(proposal)}
+
+
+# ── Describe-from-text path (textarea, no file) ────────────────────────
+
+
+class ProposeFromDescriptionRequest(BaseModel):
+    """Free-text description of what the agent does. Same two-stage
+    pipeline as the upload path, just without the PDF/JSON extraction.
+    Cap is enforced both here (Pydantic) and inside scope_import for
+    defense in depth — Pydantic gives a clean 422 on oversized inputs."""
+
+    description: str = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_DESCRIPTION_CHARS,
+        description=(
+            "Plain-text description of what the agent does, what tools "
+            "it calls, what authority limits it has."
+        ),
+    )
+
+
+@router.post("/propose-from-description")
+async def propose_scopes_from_description(
+    body: ProposeFromDescriptionRequest,
+    user: User = Depends(get_current_user),
+):
+    """Propose scopes from a free-text description, no file upload.
+
+    Same two-stage Claude pipeline as ``propose-from-document``:
+      1. Extract a tool catalog (tools the agent has, with synonyms)
+      2. Generate scopes whose rules cover every catalog tool
+
+    Same rate limits (5/hour, 20/day per user). Same review-first
+    semantics — nothing is created until the customer applies the
+    proposal via the existing CRUD endpoint.
+
+    This endpoint exists so first-run users without a written spec
+    can still get a starting scope by typing what their agent does.
+    """
+    await _admit_or_429(user.id)
+
+    try:
+        proposal = propose_from_description(description=body.description)
+    except ImportError_ as e:
+        raise HTTPException(status_code=e.status, detail=e.message) from e
+
+    logger.info(
+        "scope_import: user=%s source=description chars=%s scopes=%s rules=%s uncovered=%s",
+        user.id,
+        proposal.source_chars,
+        len(proposal.scopes),
+        sum(len(s.rules) for s in proposal.scopes),
+        len(getattr(proposal, "uncovered_tools", []) or []),
     )
 
     return {"proposal": proposal_to_dict(proposal)}

@@ -10,7 +10,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, Trash2, Pencil, Sparkles } from 'lucide-react';
+import { Search, Trash2, Pencil, Sparkles } from 'lucide-react';
 import { authedFetch } from '../lib/authedFetch';
 import { toast } from '../hooks/useToast';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -80,21 +80,18 @@ export default function ScopesPage() {
           title="Scopes"
           subtitle="What each agent is allowed to do. Rules + cost caps; evaluated most-specific-first at every check_action."
           actions={
-            <div className="flex items-center gap-2">
-              <Link
-                to="/scopes/import"
-                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md border border-border hover:bg-muted"
-                title="Upload an agent spec; Stryda proposes scope rules from it."
-              >
-                <Sparkles size={14} /> Import from document
-              </Link>
-              <Link
-                to="/scopes/new"
-                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
-              >
-                <Plus size={14} /> New scope
-              </Link>
-            </div>
+            // Generate-flow is now the canonical authoring path. The
+            // manual CRUD page (/scopes/new) still works for power
+            // users but is no longer surfaced as a primary CTA — it's
+            // accessible from the empty state's "build manually" link
+            // below or by typing the URL directly.
+            <Link
+              to="/scopes/import"
+              className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground hover:opacity-90"
+              title="Describe your agent or upload a spec; Stryda proposes scope rules."
+            >
+              <Sparkles size={14} /> Generate scope
+            </Link>
           }
         />
 
@@ -126,7 +123,7 @@ export default function ScopesPage() {
               title={scopes.length === 0 ? 'No scopes yet' : 'No scopes match'}
               body={
                 scopes.length === 0
-                  ? "Define what an MCP client is allowed to do. Start with a permissive scope and tighten after watching decisions for a day."
+                  ? "Tell Stryda what your agent does — by describing it or uploading a spec — and we'll propose the rules. Two-stage generation extracts the agent's tool catalog first, then writes rules that cover every tool."
                   : undefined
               }
               action={
@@ -136,13 +133,14 @@ export default function ScopesPage() {
                       to="/scopes/import"
                       className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md bg-primary text-primary-foreground"
                     >
-                      <Sparkles size={14} /> Import from document
+                      <Sparkles size={14} /> Generate scope
                     </Link>
                     <Link
                       to="/scopes/new"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-md border border-border hover:bg-muted"
+                      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      title="For power users — opens the manual rule builder."
                     >
-                      <Plus size={14} /> Or build manually
+                      Or build manually
                     </Link>
                   </div>
                 ) : undefined

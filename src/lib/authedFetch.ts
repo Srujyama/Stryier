@@ -35,14 +35,32 @@ export function waitForAuth(): Promise<void> {
   return _authReady;
 }
 
-/** Build headers with an optional auth token */
+/** Build headers with an optional auth token.
+ *
+ * FormData bodies must NOT carry a hardcoded Content-Type. The browser
+ * generates `multipart/form-data; boundary=…` per request and any
+ * pre-set Content-Type prevents that — the server then sees the body as
+ * malformed JSON and rejects with `Field required`. Only set the JSON
+ * default when the body is absent or already JSON-serialised. The same
+ * goes for Blob and URLSearchParams which need their own browser-set
+ * content types. (Bug surfaced 2026-04-29 on the scope-import upload
+ * path — file disappeared because authedFetch forced JSON on FormData.)
+ */
 async function buildHeaders(opts: RequestInit, forceRefresh = false): Promise<HeadersInit> {
   const token = await auth.currentUser?.getIdToken(forceRefresh);
-  return {
-    'Content-Type': 'application/json',
+  const body = opts.body;
+  const isBrowserSerialised =
+    body instanceof FormData ||
+    body instanceof Blob ||
+    body instanceof URLSearchParams ||
+    body instanceof ArrayBuffer ||
+    (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream);
+  const headers: Record<string, string> = {
+    ...(isBrowserSerialised ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(opts.headers ?? {}),
+    ...((opts.headers ?? {}) as Record<string, string>),
   };
+  return headers;
 }
 
 /** In-flight GET request deduplication */

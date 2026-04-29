@@ -33,7 +33,12 @@ from typing import Optional
 
 from anthropic import Anthropic
 
-from config import ANTHROPIC_API_KEY
+# Scope-import uses a dedicated Anthropic key — see config.py for the
+# resolution rules. We deliberately do NOT fall back to the global
+# ANTHROPIC_API_KEY when the dedicated key is missing; mixing budgets
+# across features is exactly what the dedicated key avoids. Missing key
+# returns 503 from the route layer.
+from config import SCOPE_IMPORT_API_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -216,29 +221,188 @@ def _extract_pdf(content: bytes) -> str:
         raise ImportError_(f"PDF parse failed: {e}")
 
 
-# ── Prompt ─────────────────────────────────────────────────────────────
+# ── Two-stage prompts ───────────────────────────────────────────────────
+#
+# The original single-shot prompt asked Claude to invent rule patterns
+# from the spec. The failure mode: the agent's actual action_type at
+# runtime ("stripe_refund") didn't match the rule pattern Claude
+# guessed ("payments.refund"), and the call landed in secure-by-default
+# deny. Day-one scopes that don't bind to the actual agent are worse
+# than no scope at all.
+#
+# Fix: two stages. Stage 1 enumerates the *agent's tool catalog* —
+# what tools the agent has, what action_type strings each one would
+# emit, and *what synonyms* an LLM agent would plausibly use for the
+# same action ("stripe_refund" vs "payments.refund" vs "issue_refund").
+# Stage 2 writes scope rules whose patterns cover every entry in the
+# catalog, including the synonyms.
+#
+# Cost: ~2x stage-1 (~$0.05 + ~$0.05 = ~$0.10 per scope generation on
+# Haiku). Still inside the rate-limit budget.
 
 
-# The schema we ask Claude for. Defining the JSON-shape contract here
-# (rather than relying on the prose alone) means we can validate the
-# response programmatically and surface a clean error if Claude returns
-# garbage instead of silently producing a broken proposal.
-_OUTPUT_SCHEMA_HINT = """\
+# Stage 1 — extract a tool catalog from the description.
+
+_CATALOG_SYSTEM_PROMPT = """\
+You are Stryda's tool-catalog extractor. Your job is to read what an AI
+agent does and enumerate the concrete *tools* that agent would call,
+along with the action_type strings the agent would plausibly emit for
+each tool — including the common synonyms.
+
+Why this matters: Stryda's governance rules match incoming tool calls
+against action_type patterns. A rule like
+``{"action_type": "payments.refund", "permission": "require_approval"}``
+only fires if the agent emits ``action_type="payments.refund"``. Real
+LLM agents are inconsistent — the same model might emit
+``stripe_refund`` once, ``payments.refund`` next, ``refund_charge``
+the time after that. We need to enumerate every plausible spelling so
+the next stage can write rules with wildcards or aliases that catch
+all of them.
+
+Be exhaustive. If the agent description mentions "handles refunds and
+sends emails", you should emit entries for refunds AND for email sends
+AND for the read-side operations the agent surely performs to support
+them (looking up the order, fetching the customer record). When in
+doubt, include the tool — Stage 2 will decide whether to govern it
+separately or fold it under a wildcard.
+
+Stryda's canonical action_type vocabulary:
+- snake_case is preferred ("doc_read", "calendar_write", "email_send")
+- dotted namespaces are allowed and common ("payments.refund",
+  "stripe.create_refund", "google_calendar.create_event")
+- pattern: /^[a-z][a-z0-9_.]{0,63}$/
+
+For each tool, list 3–5 synonyms the agent might emit. Cover both
+dotted and underscored variants, and the most common provider
+prefixes (stripe.*, gmail.*, salesforce.*). Don't list rare or made-up
+strings — only ones an LLM trained on agent code would actually use.
+"""
+
+
+_CATALOG_OUTPUT_SCHEMA = """\
 Return EXACTLY one JSON object with this shape (no prose, no markdown
 fences, no explanation outside the object):
 
 {
-  "summary": "One short paragraph: what this agent does and what governance posture you suggest.",
+  "agent_summary": "One short paragraph: what this agent does, in your own words.",
+  "tools": [
+    {
+      "name": "Human-readable tool name, e.g. 'Process a Stripe refund'",
+      "intent": "Verb-phrase: 'refund a customer payment', 'send an email', etc.",
+      "canonical_action_type": "Single best Stryda-style action_type, e.g. 'payments.refund'",
+      "synonyms": [
+        "Other action_type strings an LLM agent might emit for the SAME tool.",
+        "Include both dotted and underscore forms.",
+        "3-5 entries; don't list rare or invented strings."
+      ],
+      "side_effect": "read" | "write" | "money" | "external_send" | "delete",
+      "estimated_cost_usd": <number or null>,
+      "notes": "Anything the user said about authority limits, e.g. 'capped at $500'."
+    }
+  ]
+}
+
+CONSTRAINTS:
+- Every tool MUST have a canonical_action_type matching /^[a-z][a-z0-9_.]{0,63}$/
+- Every synonym MUST also match that pattern
+- side_effect MUST be one of: read | write | money | external_send | delete
+  - "read" = look-up only, no state change
+  - "write" = mutates a record but stays inside one system
+  - "money" = moves money (refunds, charges, payouts, transfers)
+  - "external_send" = sends an external message (email, SMS, Slack)
+  - "delete" = destructive, irreversible (delete account, drop table)
+- estimated_cost_usd is the *typical* amount touched by one call (not
+  Stryda's cost — the action's downstream cost). Null when not
+  applicable (reads, sends).
+- Be EXHAUSTIVE on synonyms. The next stage's rules depend on this.
+"""
+
+
+_CATALOG_USER_PROMPT_TEMPLATE = """\
+Below is the agent description ({source}).
+
+Enumerate every tool this agent would call, with synonyms. Return only
+the JSON object described.
+
+----- BEGIN AGENT DESCRIPTION -----
+{text}
+----- END AGENT DESCRIPTION -----
+
+{schema_hint}
+"""
+
+
+# Stage 2 — generate scope rules from the catalog.
+
+_SCOPE_SYSTEM_PROMPT = """\
+You are Stryda's scope-proposal generator. You receive a *tool catalog*
+that enumerates exactly what an AI agent will do, including the
+action_type synonyms it might emit. Your job is to write a set of
+authorization scopes whose rules COVER EVERY tool in the catalog,
+including its synonyms.
+
+Coverage is the contract. If a tool exists in the catalog, the
+generated rules MUST match it (via exact pattern OR wildcard). A
+catalog entry that no rule catches is a bug — secure-by-default deny
+will silently fire on that action at runtime, and the customer will
+think the system is broken.
+
+How to use the catalog:
+- For each tool, decide a permission level based on side_effect:
+  - read → auto_approve
+  - write → auto_approve UNLESS the catalog notes authority limits;
+    then require_approval
+  - external_send → require_approval (always — emails, SMS, Slack
+    posts can't be unsent)
+  - money → require_approval (always)
+  - delete → deny
+- Then group tools that share permission and prefix into wildcard
+  rules where possible. Wildcards are how we catch the synonyms
+  cleanly.
+  - Example: catalog has 'crm_read', 'doc_read', 'report_read' all
+    auto_approve → emit ONE rule {"action_type": "*_read",
+    "permission": "auto_approve"} that catches all three plus future
+    read-side variants.
+  - Example: catalog has canonical 'payments.refund' with synonyms
+    'stripe_refund', 'refund_charge' → emit either:
+      a. ONE rule {"action_type": "*refund*", "permission":
+         "require_approval"} (catches all variants), or
+      b. ONE rule per synonym, all require_approval (verbose but
+         explicit). Prefer (a).
+- For ANY pattern in your rules, mentally check: does it match every
+  catalog entry it should? If not, add another rule.
+
+Cost limits:
+- If a catalog entry has estimated_cost_usd, the matching rule should
+  have a cost_limit at or below that value (never above — that's how
+  agents accidentally drain budgets).
+- Set scope-level cost_caps based on the highest-cost tool in the
+  catalog × a sane multiple (per_run = max single-tool cost; daily =
+  per_run × 10; monthly = per_run × 200).
+
+Output is conservative. When in doubt, prefer require_approval over
+auto_approve. The customer can loosen rules after watching decisions
+for a day; tightening rules after a costly mistake is much harder.
+"""
+
+
+_SCOPE_OUTPUT_SCHEMA = """\
+Return EXACTLY one JSON object with this shape (no prose, no markdown
+fences, no explanation outside the object):
+
+{
+  "summary": "One short paragraph: what governance posture you applied to this agent and why.",
   "scopes": [
     {
       "name": "Concise scope name, 3-6 words",
       "description": "1-2 sentence description of what this scope covers.",
       "rules": [
         {
-          "action_type": "snake_case_or_dotted, e.g. 'crm_read' or 'payments.refund'. Use wildcards (*_read, delete_*) for whole categories.",
+          "action_type": "snake_case, dotted, or wildcard pattern. Must match action_types in the catalog.",
           "permission": "auto_approve" | "require_approval" | "deny",
           "cost_limit": <number or null>,
-          "rationale": "Why this rule. Cite the spec where possible."
+          "covers_catalog_entries": ["names of tools from the catalog this rule covers — must be non-empty"],
+          "rationale": "Why this rule, citing the catalog tools it covers."
         }
       ],
       "cost_caps": {
@@ -247,116 +411,161 @@ fences, no explanation outside the object):
         "monthly": <number or null>,
         "rationale": "Why these caps."
       },
-      "rationale": "Why this whole scope exists separately from the others."
+      "rationale": "Why this scope exists separately from any others."
     }
+  ],
+  "uncovered_tools": [
+    "If you couldn't write a rule that covers a catalog tool, list its name here. SHOULD BE EMPTY in a good output."
   ]
 }
 
 CONSTRAINTS:
 - permission MUST be one of: auto_approve | require_approval | deny
-- action_type matches /^[a-z][a-z0-9_.*]{0,63}$/ (lowercase, snake_case,
-  may include dots and shell-glob wildcards)
-- cost_limit / cost_caps fields are USD; omit (null) when the spec
-  doesn't justify a number — don't invent caps to look thorough
-- prefer 1–3 scopes; only emit more if the agent has clearly distinct
-  permission domains (e.g. read-only research vs. write-side actions)
+- action_type matches /^[a-z][a-z0-9_.*]{0,63}$/
+- prefer 1–3 scopes
 - prefer 3–8 rules per scope; bigger rule lists are noise
-- ALWAYS include rationale on every rule and cap — the customer reads
-  these to decide whether to apply the rule
+- EVERY catalog tool must appear in at least one rule's
+  covers_catalog_entries — that's the coverage contract. If you
+  can't cover one, list it under uncovered_tools and say why.
 """
 
 
-_SYSTEM_PROMPT = """\
-You are Stryda's scope-proposal assistant. The user uploaded a document
-describing what their AI agent does. Your job is to propose
-*authorization scopes* — Stryda's mechanism for declaring which
-action_types an agent may perform without approval, which require human
-review, and which are denied outright.
+_SCOPE_USER_PROMPT_TEMPLATE = """\
+Here is the catalog of tools the agent will call:
 
-Stryda governs agent tool calls at runtime: every action the agent takes
-flows through stryda_check_action which evaluates the user's scope
-rules and returns allow / escalate / deny. Your proposal becomes those
-rules.
+----- BEGIN CATALOG -----
+{catalog_json}
+----- END CATALOG -----
 
-Be conservative by default. When the spec is ambiguous, prefer
-require_approval over auto_approve. Read-only operations are usually
-safe to auto_approve; anything that mutates state, sends external
-messages, or moves money should require_approval unless the spec is
-explicit that the agent is authorized for it.
+Write scopes that cover every tool in the catalog, returning only the
+JSON object described.
 
-Action_type is a coarse category, not a specific function. A rule like
-{"action_type": "*_read", "permission": "auto_approve"} covers every
-read-side category (doc_read, crm_read, file_read, etc.). Use wildcards
-when the spec describes a class of operations.
-
-Cite the source spec in your rationale fields. "The spec says X →
-therefore rule Y" is the framing. If you're inferring rather than
-citing, say so ("the spec doesn't specify, so I'm defaulting to
-require_approval").
+{schema_hint}
 """
 
 
-def _user_prompt(text: str, source_format: str) -> str:
-    return f"""\
-Below is the agent spec the customer uploaded ({source_format}).
-Propose authorization scopes per the system instructions, returning only
-the JSON object described.
-
------ BEGIN SPEC -----
-{text}
------ END SPEC -----
-
-{_OUTPUT_SCHEMA_HINT}
-"""
-
-
-# ── LLM call ───────────────────────────────────────────────────────────
+# ── Anthropic client ───────────────────────────────────────────────────
 
 
 def _client() -> Anthropic:
-    if not ANTHROPIC_API_KEY:
+    if not SCOPE_IMPORT_API_KEY:
+        # Don't expose the env-var name in the error — it's a small
+        # information leak that's never useful to a customer. The
+        # operator (us) gets the same 503 + a descriptive log.
+        logger.error(
+            "scope_import: SCOPE_IMPORT_API_KEY is empty. Set "
+            "STRYDA_SCOPE_IMPORT_API_KEY in env or place the key file "
+            "at the path STRYDA_SCOPE_IMPORT_API_KEY_FILE points to."
+        )
         raise ImportError_(
-            "Scope import isn't available: ANTHROPIC_API_KEY is not "
-            "configured on this Stryda instance.",
+            "Scope import isn't available on this Stryda instance.",
             status=503,
         )
-    return Anthropic(api_key=ANTHROPIC_API_KEY)
+    return Anthropic(api_key=SCOPE_IMPORT_API_KEY)
 
 
-def _call_claude(text: str, source_format: str, model: str) -> dict:
-    """Call Claude with the spec, expect strict JSON back. We use a low
-    max_tokens because the proposal shape is bounded — runaway output
-    means the model is hallucinating, and a hard cap saves us money +
-    surfaces the issue instead of returning a giant unusable blob."""
-    client = _client()
-    resp = client.messages.create(
-        model=model,
-        max_tokens=4096,
-        system=_SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": _user_prompt(text, source_format)}],
-    )
-    raw = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
-
-    # Strip any accidental markdown code fences. We told the model not to
-    # emit them, but Haiku occasionally wraps JSON in ```json…``` anyway.
+def _strip_code_fences(raw: str) -> str:
+    """Haiku occasionally wraps JSON in ```json…``` despite instructions.
+    Strip the outermost fence pair if present."""
+    raw = raw.strip()
     if raw.startswith("```"):
         first_newline = raw.find("\n")
         if first_newline != -1:
-            raw = raw[first_newline + 1 :]
+            raw = raw[first_newline + 1:]
         if raw.endswith("```"):
-            raw = raw[: -3]
+            raw = raw[:-3]
         raw = raw.strip()
+    return raw
 
+
+def _call_claude_json(*, system: str, user: str, model: str, max_tokens: int = 4096) -> dict:
+    """Call Claude with a strict-JSON expectation. Returns the parsed dict.
+    Surfaces parse failures as ImportError_ with a 502 so the route can
+    distinguish "model misbehaved" from "user input was bad" (4xx)."""
+    client = _client()
+    resp = client.messages.create(
+        model=model,
+        max_tokens=max_tokens,
+        system=system,
+        messages=[{"role": "user", "content": user}],
+    )
+    raw = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
+    raw = _strip_code_fences(raw)
     try:
-        parsed = json.loads(raw)
+        return json.loads(raw)
     except json.JSONDecodeError as e:
         raise ImportError_(
             f"Claude returned non-JSON output we couldn't parse: {e}. "
-            f"Try a cleaner version of the spec, or retry — Haiku is "
-            f"deterministic on this prompt but not perfectly reliable.",
+            f"Try again — Haiku is deterministic on this prompt but "
+            f"occasionally lapses.",
             status=502,
         )
-    return parsed
+
+
+def _extract_tool_catalog(text: str, source_format: str, model: str) -> dict:
+    """Stage 1 — enumerate the agent's tools + synonyms from the spec/description."""
+    user_prompt = _CATALOG_USER_PROMPT_TEMPLATE.format(
+        source=source_format,
+        text=text,
+        schema_hint=_CATALOG_OUTPUT_SCHEMA,
+    )
+    return _call_claude_json(
+        system=_CATALOG_SYSTEM_PROMPT,
+        user=user_prompt,
+        model=model,
+    )
+
+
+def _generate_scope_from_catalog(catalog: dict, model: str) -> dict:
+    """Stage 2 — write scope rules that cover every tool in the catalog."""
+    catalog_json = json.dumps(catalog, indent=2)
+    user_prompt = _SCOPE_USER_PROMPT_TEMPLATE.format(
+        catalog_json=catalog_json,
+        schema_hint=_SCOPE_OUTPUT_SCHEMA,
+    )
+    return _call_claude_json(
+        system=_SCOPE_SYSTEM_PROMPT,
+        user=user_prompt,
+        model=model,
+    )
+
+
+# ── Coverage check ─────────────────────────────────────────────────────
+
+
+def _check_catalog_coverage(catalog: dict, scope_blob: dict) -> list[str]:
+    """Server-side fitness check: every catalog tool's canonical_action_type
+    AND every synonym must be matched by at least one scope rule's pattern.
+    Returns a list of action_types the rules failed to cover.
+
+    This is the safety net behind Stage 2's coverage contract — if the
+    LLM forgot to cover a tool (it happens at low rates), we catch it
+    here rather than shipping a hole to the customer."""
+    import fnmatch
+    rule_patterns: list[str] = []
+    for s in scope_blob.get("scopes") or []:
+        if not isinstance(s, dict):
+            continue
+        for r in s.get("rules") or []:
+            if isinstance(r, dict) and isinstance(r.get("action_type"), str):
+                rule_patterns.append(r["action_type"])
+
+    needed: set[str] = set()
+    for t in catalog.get("tools") or []:
+        if not isinstance(t, dict):
+            continue
+        canonical = t.get("canonical_action_type")
+        if isinstance(canonical, str) and canonical:
+            needed.add(canonical)
+        for syn in t.get("synonyms") or []:
+            if isinstance(syn, str) and syn:
+                needed.add(syn)
+
+    uncovered: list[str] = []
+    for action_type in sorted(needed):
+        if not any(fnmatch.fnmatch(action_type, p) for p in rule_patterns):
+            uncovered.append(action_type)
+    return uncovered
 
 
 # ── Validation ─────────────────────────────────────────────────────────
@@ -444,15 +653,82 @@ def _validate_and_coerce(blob: dict) -> tuple[str, list[ProposedScope]]:
 # ── Public entry ───────────────────────────────────────────────────────
 
 
+# Free-text descriptions need a much smaller upper bound than spec PDFs.
+# A "describe your agent" textarea isn't useful past ~3K characters; if
+# the user pastes an entire spec PDF in there, force them to use the
+# upload path instead so the size guardrail still has teeth.
+MAX_DESCRIPTION_CHARS = 8_000
+
+
+def _propose_from_text(
+    *,
+    text: str,
+    source_format: str,
+    model: str = DEFAULT_MODEL,
+) -> Proposal:
+    """Two-stage core: extract a tool catalog, then generate scopes
+    that cover the catalog. Used by both the upload and textarea paths.
+    Raises ImportError_ on any stage failure; the route layer maps
+    those to HTTP statuses."""
+
+    # Stage 1 — what tools does this agent have?
+    catalog = _extract_tool_catalog(text, source_format, model)
+    if not isinstance(catalog.get("tools"), list) or not catalog["tools"]:
+        raise ImportError_(
+            "Couldn't infer any tools from the description. Be more "
+            "specific about what the agent does — e.g. 'processes Stripe "
+            "refunds and sends Gmail follow-ups' beats 'support agent'.",
+            status=422,
+        )
+
+    # Stage 2 — write scopes that cover every catalog entry.
+    scope_blob = _generate_scope_from_catalog(catalog, model)
+
+    # Belt-and-braces: did the LLM actually cover every catalog tool?
+    uncovered = _check_catalog_coverage(catalog, scope_blob)
+    if uncovered:
+        # Don't raise — surface to the user so they can decide. But log
+        # because this is the failure mode the two-stage approach is
+        # supposed to eliminate.
+        logger.warning(
+            "scope_import: stage 2 left %d action_types uncovered: %s",
+            len(uncovered), uncovered[:10],
+        )
+        # Inject into the blob so the UI can surface "Stryda thinks the
+        # agent might also call these but no rule was generated for them."
+        existing = scope_blob.get("uncovered_tools") or []
+        if isinstance(existing, list):
+            scope_blob["uncovered_tools"] = sorted(set(existing) | set(uncovered))
+        else:
+            scope_blob["uncovered_tools"] = uncovered
+
+    summary, scopes = _validate_and_coerce(scope_blob)
+
+    p = Proposal(
+        summary=summary,
+        scopes=scopes,
+        source_format=source_format,
+        source_chars=len(text),
+        model=model,
+    )
+    # Stash the catalog + uncovered list on the proposal so the route
+    # can return them to the UI for rendering. We attach as attributes
+    # rather than dataclass fields to avoid breaking the existing
+    # Proposal contract that some callers depend on.
+    p.catalog = catalog  # type: ignore[attr-defined]
+    p.uncovered_tools = scope_blob.get("uncovered_tools") or []  # type: ignore[attr-defined]
+    return p
+
+
 def propose_from_document(
     *,
     filename: str,
     content: bytes,
     model: str = DEFAULT_MODEL,
 ) -> Proposal:
-    """End-to-end: extract text → validate size → call Claude → validate
-    response → return a typed Proposal. The caller (route layer) handles
-    auth, rate-limiting, and persistence of the proposal."""
+    """End-to-end for the upload path: extract text → validate size →
+    run two-stage proposal → return a typed Proposal. The caller (route
+    layer) handles auth, rate-limiting, and persistence of the proposal."""
 
     text, fmt = extract_text(filename, content)
     text_bytes = len(text.encode("utf-8"))
@@ -465,15 +741,33 @@ def propose_from_document(
     if not text.strip():
         raise ImportError_("Document is empty after extraction.")
 
-    blob = _call_claude(text, fmt, model)
-    summary, scopes = _validate_and_coerce(blob)
+    return _propose_from_text(text=text, source_format=fmt, model=model)
 
-    return Proposal(
-        summary=summary,
-        scopes=scopes,
-        source_format=fmt,
-        source_chars=len(text),
-        model=model,
+
+def propose_from_description(
+    *,
+    description: str,
+    model: str = DEFAULT_MODEL,
+) -> Proposal:
+    """End-to-end for the textarea path: a customer typing what their
+    agent does, no file involved. Smaller text ceiling than uploads —
+    if a user wants to paste 50K chars of spec they should use upload
+    so the PDF/JSON parsing path applies."""
+
+    description = (description or "").strip()
+    if not description:
+        raise ImportError_(
+            "Description is empty. Tell us what your agent does — what "
+            "tools it calls, what limits it has."
+        )
+    if len(description) > MAX_DESCRIPTION_CHARS:
+        raise ImportError_(
+            f"Description is {len(description):,} characters — over the "
+            f"{MAX_DESCRIPTION_CHARS:,} character ceiling. Trim or use "
+            f"the file upload path for longer specs."
+        )
+    return _propose_from_text(
+        text=description, source_format="description", model=model,
     )
 
 
@@ -483,12 +777,25 @@ def propose_from_document(
 def proposal_to_dict(p: Proposal) -> dict:
     """JSON-serializable dict for the HTTP response and the downloadable
     artifact. Keep this stable — customers may save the JSON and re-apply
-    later, or pipe it into a script."""
+    later, or pipe it into a script.
+
+    Two new fields shipped 2026-04-29 with the two-stage refactor:
+      * ``catalog`` — Stage 1 output: the LLM's enumeration of the
+        agent's tools + synonyms. The UI renders this as "Stryda thinks
+        your agent has these tools" so the customer can sanity-check
+        BEFORE accepting any rules.
+      * ``uncovered_tools`` — action_types from the catalog that no
+        generated rule covers. Empty list means coverage is complete.
+        Surfaced so the customer sees exactly which calls would land
+        in deny if they accept the proposal as-is.
+    """
     return {
         "summary": p.summary,
         "source_format": p.source_format,
         "source_chars": p.source_chars,
         "model": p.model,
+        "catalog": getattr(p, "catalog", None),
+        "uncovered_tools": getattr(p, "uncovered_tools", []),
         "scopes": [
             {
                 "name": s.name,
