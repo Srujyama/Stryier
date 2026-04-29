@@ -21,7 +21,7 @@ from models import User
 
 logger = logging.getLogger(__name__)
 
-FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "zapier-dac4e")
+FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "stryda-f9569")
 
 # Single source of truth for "are we running in production?" — config.py already
 # checks AWS_EXECUTION_ENV / EC2_INSTANCE_ID / FLY_APP_NAME / RAILWAY / RENDER /
