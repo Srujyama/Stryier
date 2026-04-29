@@ -80,20 +80,31 @@ Structurally, Stryda occupies the same position for agent tool calls that Palant
 ## Product surface (what actually ships)
 
 **The tool surface is two tools**, registered in `backend/mcp/tools/governance.py`:
-- `stryda.check_action` — agent asks for authorization; returns allow/deny/escalate + signed Ed25519 attestation
-- `stryda.record_outcome` — agent reports the result; binds provider_ref + cost to the attestation
+- `stryda_check_action` — agent asks for authorization; returns allow/deny/escalate + signed Ed25519 attestation
+- `stryda_record_outcome` — agent reports the result; binds provider_ref + cost to the attestation
 
-**Three enforcement-layer entry points, one pipeline:**
-- L1 MCP-native — `backend/mcp_server.py` — JSON-RPC 2.0 over HTTP + SSE (the hero motion)
-- L2 Webhook — `backend/routes_webhook_governance.py` — compatibility for non-MCP orchestrators (not the pitch)
-- L3 SDK wrapper — `backend/routes_sdk.py` — for server-side code that isn't MCP-aware
+(Names use underscores to satisfy Anthropic's MCP tool-name pattern `^[a-zA-Z0-9_-]{1,64}$`. Dotted aliases `stryda.check_action` / `stryda.record_outcome` are preserved at the registry layer for back-compat.)
 
-All three synthesize a `stryda.check_action` call and run it through `backend/mcp/pipeline.py::run`. There is no second code path.
+**Two enforcement-layer entry points, one pipeline:**
+- MCP-native — `backend/mcp_server.py` — JSON-RPC 2.0 over HTTP + SSE (the hero motion)
+- SDK wrapper — `backend/routes_sdk.py` — for server-side code that isn't MCP-aware
+
+Both synthesize a `check_action` call and run it through `backend/mcp/pipeline.py::run`. There is no second code path.
+
+(The webhook layer that previously fronted Zapier/n8n/Make/Gumloop/ElevenLabs was retired
+2026-04-29. The 228-entry integration catalog and credential-broker code went with it.)
 
 **Public verifiability:**
 - `GET /api/ledger/verify` — walks the hash chain, returns first_bad_row_id
 - `GET /api/.well-known/jwks.json` — Ed25519 public keys for attestation verification
 - Anyone with an attestation JWT can verify it offline
+
+**Scope authoring (shipped 2026-04-29):**
+- Manual via `/scopes/new` (the original CRUD flow)
+- LLM-assisted via `/scopes/import` — customer uploads a PDF / .txt / .md / .json describing
+  the agent's capabilities; Claude proposes scope rules with rationale; customer reviews
+  per-rule and applies. Stryda-pays for the LLM call (Haiku-4-5, ~$0.05/upload), rate-limited
+  5/hour and 20/day per user. Backed by `backend/scope_import.py`.
 
 ## Pricing (current, under review)
 

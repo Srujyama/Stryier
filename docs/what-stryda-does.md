@@ -120,18 +120,18 @@ These exist because they're the only way the product makes sense:
 
 1. **BYO-key, always.** We never hold your Stripe key, Gmail token, or internal API tokens. Your agent runs the action; we authorize and record. This is a security guarantee, not a feature.
 2. **Cross-model, cross-host.** Anthropic, OpenAI, Gemini, self-hosted — Stryda governs the call, not the model. Single-vendor governance is your model vendor's job, not ours.
-3. **One pipeline.** Every transport (MCP, SDK, webhook) lands in the same five-layer pipeline. There is no escape hatch. No "fast path." No exception that skips audit.
+3. **One pipeline.** Both transports (MCP and SDK) land in the same five-layer pipeline. There is no escape hatch. No "fast path." No exception that skips audit.
 4. **Verifiable, not just logged.** Hash-chained ledger + Ed25519 attestations + public verify endpoints. "We logged it" isn't governance; "an auditor can verify it themselves without calling us" is.
 
 ## What's live today
 
-- L1 MCP transport — production at `https://mcp.stryda.ai/api/mcp`
-- L3 SDK — `stryda-sdk` on PyPI 0.1.0, `@stryda/sdk` on npm
-- L2 webhook ingest — production, HMAC-signed
+- MCP transport — production at `https://mcp.stryda.ai/api/mcp`
+- SDK — `stryda-sdk` on PyPI 0.1.0, `@stryda/sdk` on npm
+- Scope import — upload a PDF/text/JSON agent spec, Claude proposes scope rules with rationale, customer reviews per-rule and applies
 - Public ledger verify — `GET /api/ledger/verify`
 - Public JWKS — `GET /api/.well-known/jwks.json`
-- Both governance tools registered, named to Anthropic's MCP pattern (post-2026-04-28 rename)
-- 554 backend tests + 14 SDK tests passing, every commit
+- Both governance tools registered (`stryda_check_action`, `stryda_record_outcome`), named to Anthropic's MCP pattern
+- 557 backend tests + 14 SDK tests passing on every commit
 
 ---
 
