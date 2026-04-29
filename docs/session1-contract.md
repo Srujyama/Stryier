@@ -494,9 +494,9 @@ To keep the blast radius bounded, session 1 leaves these alone:
 - `backend/governance_engine.py` — unchanged.
 - `backend/routes_agents.py` — unchanged. The Register Agent backend
   endpoint keeps working as-is.
-- `backend/integrations_catalog.py` — unchanged. OAuth catalog stays
-  because it's still used by the per-user Settings → Integrations page
-  (even though we don't push users through OAuth during registration).
+- ~~`backend/integrations_catalog.py`~~ — **deleted 2026-04-29**. The
+  OAuth catalog and the Settings → Integrations page were retired with
+  the L2 webhook layer. Stryda no longer brokers SaaS credentials.
 - Frontend files — session 3 owns those.
 
 If session 1 ends up needing to touch any of these, this contract gets

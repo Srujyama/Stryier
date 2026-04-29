@@ -20,12 +20,18 @@ attestation of every action your agent took, with a tamper-evident hash
 chain and approval record, I can sign off on your SOC-2 control."* The
 architecture below exists to make that claim survive a real audit.
 
-## 2. The three enforcement layers
+## 2. The two enforcement layers
 
-An agent can be governed at one of three layers, depending on how much
+An agent can be governed at one of two layers, depending on how much
 control Stryda has over the call site. **This is the single most important
 mental model in the repo — everything else below is a detail of one of
 these layers.**
+
+(The historical numbering is preserved — Layer 1 = MCP, Layer 3 = SDK —
+because that's how all the code, comments, and customer-facing docs refer
+to them. The Layer 2 webhook surface was retired 2026-04-29 along with the
+228-entry integration catalog and credential-broker code; there is no
+Layer 2 in the live system.)
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -52,7 +58,7 @@ these layers.**
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-All three layers write to the same `AccountabilityLedger` and `AuditLog`
+Both layers write to the same `AccountabilityLedger` and `AuditLog`
 tables, hit the same `governance_engine.evaluate_action`, and produce the
 same JWT attestations. The auditor doesn't care which layer was used —
 they just see rows in the ledger and tokens they can verify.
@@ -60,7 +66,7 @@ they just see rows in the ledger and tokens they can verify.
 ## 3. The request lifecycle (single canonical flow)
 
 Below is the Layer-1 flow (MCP) because it is the one with the most moving
-parts. Layers 2 and 3 short-circuit steps and are shown in §5.
+parts. Layer 3 (SDK) short-circuits steps and is shown in §5.
 
 ```
   Agent                 mcp_server.py         mcp/pipeline.py        governance_engine.py        Adapter       Audit/Ledger
@@ -466,9 +472,10 @@ That's the sell. The rest of the architecture exists in service of it.
 | `PlatformConnection` | `routes_platform_connectors`, `routes_mcp_clients` | SaaS OAuth + MCP client rows. |
 | `MCPClientToken` | `routes_mcp_clients` | Argon2id-hashed MCP bearer tokens. |
 | `PlatformApiKey` | `routes_byok`, SDK key minting | SHA-256-hashed `x-api-key` values (used by `/api/v1/*` and the SDK). |
-| `Integration` | `routes_integrations` | Per-user OAuth tokens for SaaS adapters. |
-| `RegisteredCallback` | `routes_callbacks` | URLs Stryda is allowed to POST signed callbacks to. |
 | `AgentApproval`, `AgentRun`, `AgentActionLog` | `routes_agents`, `agent_engine` | Classic agent-run machinery. |
+| `AuthorizationScope` | `routes_scopes` | Per-user policy rules + cost caps. Scopes can be authored manually or imported from a document via `POST /api/governance/scopes/propose-from-document` (Claude proposes; user reviews per-rule). |
+
+(Removed 2026-04-29: `Integration` / `routes_integrations` and `RegisteredCallback` / `routes_callbacks` were retired with the L2 webhook layer. Stryda no longer brokers OAuth tokens for SaaS adapters or signs outbound webhook callbacks.)
 
 ### 9.2 Routes (governance surface)
 
@@ -479,10 +486,10 @@ That's the sell. The rest of the architecture exists in service of it.
 | `GET /api/mcp/info` | L1 | public | Capability probe. |
 | `POST /api/mcp/clients` | L1 | Firebase | Mint/rotate/revoke MCP bearer. |
 | `GET /api/mcp/tools` (+ `/api/v1/mcp/tools`) | — | public | Tool catalog for docs. |
-| `POST /api/governance/webhook/ingest` | L2 | HMAC | Non-MCP platform governance hook. |
 | `POST /api/governance/escalations/{id}/approve` | shared | Firebase | Approve a parked action. |
 | `POST /api/v1/check-action` | L3 | `x-api-key` | Pre-flight policy check. |
 | `POST /api/v1/record-outcome` | L3 | `x-api-key` | Post-call audit + attestation. |
+| `POST /api/governance/scopes/propose-from-document` | shared | Firebase / API key | Upload PDF / .txt / .md / .json; Claude proposes scope rules with rationale. Stryda-pays Anthropic; rate-limited 5/hour, 20/day per user. |
 | `GET /api/.well-known/jwks.json` | shared | public | Public JWKS for attestation verifiers. |
 | `POST /api/attestations/verify` | shared | Firebase/API key | Convenience verifier for internal use. |
 | `GET /api/ledger/verify` | shared | Firebase | Walk the caller's hash chain. |

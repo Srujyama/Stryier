@@ -37,7 +37,7 @@ These four close the gaps the audit flagged. Order matters: (1) is the prerequis
 
 - **File:** `backend/mcp/pipeline.py` (new gate near the top of `run()`, before validation).
 - **Change:** in-process token bucket keyed on `(user_id, window)`; default 60 calls / 10s burst, configurable per-tier. On exceed: return a structured `rate_limited` result, write a single audit row marking the rejection, do NOT call policy/budget/adapter. Use the same lock primitive as `budget_service.py` (per-user asyncio.Lock) so the limiter and the reservation lock compose cleanly.
-- **Why:** webhook (`routes_webhook_governance.py:58`) has its own limiter; MCP transport has none inside the pipeline. An agent hammering `tools/call` only hits the wall at the budget layer, after spending CPU on validation + policy. Worse, it grows the ledger unboundedly with attack traffic. The pipeline must be the gate.
+- **Why:** webhook (`routes_webhook_governance.py:58`, retired 2026-04-29 with the L2 layer) had its own limiter; MCP transport has none inside the pipeline. An agent hammering `tools/call` only hits the wall at the budget layer, after spending CPU on validation + policy. Worse, it grows the ledger unboundedly with attack traffic. The pipeline must be the gate.
 - **Acceptance test:** new pytest that fires N+1 calls under the limit in one second, asserts the (N+1)th returns `rate_limited`, and asserts exactly one audit row was written for the rejected call (not zero, not N+1).
 - **Out-of-scope (deliberately):** distributed rate limiting (Redis/dynamo). Single-process is the right default for current scale; revisit when the backend runs >1 ECS task concurrently for the same tenant. Mark as a Phase 2 item when that day comes.
 

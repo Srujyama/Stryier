@@ -137,18 +137,26 @@ When the user reports an `Internal Server Error`, the first action is to read th
 - SDK wrapper (Layer 3): `packages/stryda-sdk-js/`, `packages/stryda-sdk-python/`. Backing routes in
   `backend/routes_sdk.py`.
 - Whole-system doc: `docs/system-architecture.md`. Read this first if you are touching governance,
-  attestation, or any path labelled "Layer 1/2/3".
+  attestation, or any path labelled "Layer 1" (MCP) or "Layer 3" (SDK).
+  (The L2 webhook layer was retired 2026-04-29 — the integration framework went with it. There
+  is no Layer 2 in the live system.)
 
 ## MCP guardrails
 
-- **One server, not one per platform.** All tools hang off `/api/mcp` via the namespaced registry
-  (`comms.*`, `payments.*`, `crm.*`, `workflow.*`). Do not spin up a second MCP server for a
-  specific SaaS.
+- **One server, two governance tools.** The entire customer-facing tool surface is
+  `stryda_check_action` + `stryda_record_outcome` (registered in
+  `backend/mcp/tools/governance.py`). We do not ship per-SaaS adapters at the MCP layer
+  — the host runs the action; we authorize and record.
 - **Never bypass the pipeline.** Tool handlers must go through `mcp.pipeline.run` — that is what
-  enforces validation → policy → approval → adapter → audit. If you need something the pipeline
-  does not expose, extend the pipeline, don't sidestep it.
-- **Onboarding is `/onboarding`, not `/connections/setup`.** The legacy pasted-API-key page stays
-  around for workflow retrofits but is not the primary flow.
+  enforces auth → validation → policy → idempotency → budget → audit. If you need something the
+  pipeline does not expose, extend the pipeline, don't sidestep it.
+- **Onboarding is `/onboarding`.** Until the user has at least one scope assigned, the page
+  shows a hard reminder — every `check_action` lands in secure-by-default deny without a
+  scope, which looks broken to first-run users.
+- **Scopes can be imported from a document.** `/scopes/import` accepts PDF / .txt / .md /
+  .json describing an agent's capabilities; Claude proposes scope rules with rationale; user
+  reviews per-rule and applies. See `backend/scope_import.py`. Stryda-pays for the LLM call,
+  rate-limited 5/hour 20/day per user.
 
 ## Enforcement-layer invariants (two layers, no third)
 
