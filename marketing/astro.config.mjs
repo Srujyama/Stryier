@@ -14,16 +14,19 @@ export default defineConfig({
   output: 'static',
   integrations: [
     react(),
-    // Unlisted pages (e.g. /pitch, /pitch/*) are share-by-link only —
-    // they exist on disk so anyone with the URL can load them, but they
-    // must never appear in sitemap.xml or be discoverable via crawl.
-    // robots.txt and per-page <meta name="robots"> back this up.
+    // Unlisted pages (currently /pitch, /pitch/*, /manifesto,
+    // /manifesto/*) are share-by-link only — they exist on disk so
+    // anyone with the URL can load them, but they must never appear
+    // in sitemap.xml or be discoverable via crawl. robots.txt and
+    // per-page <meta name="robots"> back this up.
     //
-    // The regex is anchored to the start of the path (^/pitch) so it
-    // only excludes the unlisted page itself, not any legitimate
-    // sub-paths that happen to share a substring.
+    // The regex is anchored to the start of the path so it only
+    // excludes the unlisted pages themselves, not any legitimate
+    // sub-paths that happen to share a substring. If you add another
+    // unlisted top-level path, extend the alternation here.
     sitemap({
-      filter: (page) => !/^https?:\/\/[^/]+\/pitch(\/|$)/.test(page),
+      filter: (page) =>
+        !/^https?:\/\/[^/]+\/(pitch|manifesto)(\/|$)/.test(page),
     }),
   ],
   build: {
