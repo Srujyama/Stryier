@@ -31,7 +31,7 @@ if SENTRY_DSN:
         # Sentry's Python integration auto-captures unhandled exceptions from
         # the FastAPI app and any logging record at ERROR+ as breadcrumbs.
         send_default_pii=False,
-        environment="production" if os.getenv("PRODUCTION") or os.getenv("FLY_APP_NAME") else "development",
+        environment="production" if (os.getenv("PRODUCTION") or os.getenv("AWS_EXECUTION_ENV")) else "development",
     )
     logging.getLogger(__name__).info("Sentry initialized")
 from fastapi.responses import FileResponse

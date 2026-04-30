@@ -13,7 +13,7 @@ def _reload_config(monkeypatch, env: dict[str, str] | None = None, *, prod: bool
     otherwise a developer's local .env leaks into test state.
     """
     for k in (
-        "PRODUCTION", "AWS_EXECUTION_ENV", "EC2_INSTANCE_ID", "FLY_APP_NAME",
+        "PRODUCTION", "AWS_EXECUTION_ENV", "EC2_INSTANCE_ID",
         "RAILWAY_ENVIRONMENT", "RENDER", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
         "JWT_SECRET", "ENCRYPTION_KEY", "DATABASE_URL", "FRONTEND_URL",
         "ALLOWED_ORIGINS", "EMBED_ALLOWED_ORIGINS", "SENTRY_DSN", "SMTP_HOST",
@@ -41,11 +41,6 @@ def test_is_production_detects_aws(monkeypatch):
     cfg = _reload_config(monkeypatch, env={
         "AWS_EXECUTION_ENV": "AWS_ECS_FARGATE", **_PROD_SECRETS,
     })
-    assert cfg.IS_PRODUCTION is True
-
-
-def test_is_production_detects_fly(monkeypatch):
-    cfg = _reload_config(monkeypatch, env={"FLY_APP_NAME": "stryda", **_PROD_SECRETS})
     assert cfg.IS_PRODUCTION is True
 
 

@@ -16,7 +16,7 @@ sys.path.insert(0, str(BACKEND))
 def test_config_imports_without_production_flag():
     """config.py should import cleanly in dev with no env vars set."""
     # Ensure we're not accidentally in production mode
-    for key in ("PRODUCTION", "AWS_EXECUTION_ENV", "FLY_APP_NAME",
+    for key in ("PRODUCTION", "AWS_EXECUTION_ENV", "EC2_INSTANCE_ID",
                 "RAILWAY_ENVIRONMENT", "RENDER"):
         os.environ.pop(key, None)
 
@@ -66,7 +66,7 @@ def test_validate_config_raises_in_prod_with_missing_keys(monkeypatch):
 def test_main_imports():
     """main.py should import without side effects crashing."""
     # Delete cached config module so it picks up a clean env.
-    for key in ("PRODUCTION", "AWS_EXECUTION_ENV", "FLY_APP_NAME"):
+    for key in ("PRODUCTION", "AWS_EXECUTION_ENV", "EC2_INSTANCE_ID"):
         os.environ.pop(key, None)
     sys.modules.pop("config", None)
     sys.modules.pop("main", None)
