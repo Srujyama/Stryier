@@ -15,6 +15,7 @@ per-platform adapters, and do not wire it into the MCP pipeline.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
@@ -23,6 +24,11 @@ from auth import get_current_user
 from schemas import SecretCreate, SecretOut
 from encryption import encrypt_value
 from audit_helpers import audit_log
+from validation_helpers import escape_like
+
+
+class SecretBulkDeleteRequest(BaseModel):
+    ids: list[str] = Field(..., min_length=1, max_length=100)
 
 router = APIRouter(prefix="/api/secrets", tags=["secrets"])
 
@@ -39,9 +45,9 @@ async def list_secrets(
     count_q = select(func.count(Secret.id)).where(Secret.user_id == user.id)
 
     if search:
-        pattern = f"%{search}%"
-        q = q.where(Secret.name.ilike(pattern))
-        count_q = count_q.where(Secret.name.ilike(pattern))
+        pattern = f"%{escape_like(search)}%"
+        q = q.where(Secret.name.ilike(pattern, escape="\\"))
+        count_q = count_q.where(Secret.name.ilike(pattern, escape="\\"))
 
     total = (await db.execute(count_q)).scalar() or 0
     result = await db.execute(q.order_by(Secret.created_at.desc()).limit(limit).offset(offset))
@@ -104,17 +110,12 @@ async def update_secret(
 
 @router.post("/bulk-delete")
 async def bulk_delete_secrets(
-    payload: dict,
+    payload: SecretBulkDeleteRequest,
     request: Request,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    ids = payload.get("ids", [])
-    if not isinstance(ids, list) or len(ids) == 0:
-        raise HTTPException(status_code=400, detail="ids must be a non-empty list")
-    if len(ids) > 100:
-        raise HTTPException(status_code=400, detail="Maximum 100 secrets per request")
-    str_ids = [str(i) for i in ids]
+    str_ids = [str(i) for i in payload.ids]
     result = await db.execute(
         delete(Secret).where(Secret.id.in_(str_ids), Secret.user_id == user.id)
     )

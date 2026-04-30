@@ -221,6 +221,57 @@ app = FastAPI(
 from config import ALLOWED_ORIGINS, IS_PRODUCTION, FRONTEND_URL, EMBED_ALLOWED_ORIGINS
 import time
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+# ── Trusted hosts ──────────────────────────────────────────────────────────
+# Reject Host-header spoofing in prod (cache poisoning, password-reset link
+# poisoning, SSRF against internal services). Dev keeps the wildcard so
+# `localhost`, `127.0.0.1`, and tunneling tools (ngrok) still work.
+if IS_PRODUCTION:
+    _trusted_hosts_env = os.getenv("TRUSTED_HOSTS", "stryda.ai,www.stryda.ai,docs.stryda.ai")
+    _trusted_hosts = [h.strip() for h in _trusted_hosts_env.split(",") if h.strip()]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_trusted_hosts)
+
+# ── Security headers ───────────────────────────────────────────────────────
+# Defaults applied to every response. Skip /api/embed/* (chatbot widget runs
+# on customer sites — embedding is the whole point) and /api/.well-known/*
+# (JWKS must be cacheable cross-origin by verifiers).
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/api/embed/"):
+            return response
+        # Always-safe headers (apply even in dev)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        # Block iframe embedding except for the embed widget path handled above.
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        # CSP: keep it permissive enough for the SPA + Sentry + Firebase, tight
+        # enough to block obvious XSS sinks. SPA bundle is hashed by Vite, so
+        # 'self' covers our scripts; 'unsafe-inline' on style-src is unavoidable
+        # for Tailwind injections.
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "img-src 'self' data: https:; "
+            "script-src 'self' 'unsafe-inline' https://apis.google.com https://*.firebaseapp.com; "
+            "style-src 'self' 'unsafe-inline'; "
+            "connect-src 'self' https: wss:; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'",
+        )
+        # HSTS only in prod (browsers ignore it on http://localhost anyway,
+        # but emitting it locally trains people not to notice the header).
+        if IS_PRODUCTION:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
@@ -445,16 +496,44 @@ async def health():
 
 
 # ── In-memory ring buffer for recent logs (viewable at /api/logs) ──
+#
+# Operator-only debug surface. Captures every record at INFO+ from any logger
+# in the process — including cross-tenant traffic — so it is admin-gated.
+# The MCP debug story (auth failures, pipeline decisions, audit retries) leans
+# on this buffer rendering full structured context, so we explicitly preserve
+# `record.name` and any `extra={...}` keys the caller attached.
 import collections
 _log_buffer: collections.deque = collections.deque(maxlen=5000)
 
+# Stdlib LogRecord attributes that aren't user-attached `extra` data. We
+# subtract this set from `record.__dict__` to recover only the keys the
+# caller passed in via `logger.warning(..., extra={...})`.
+_LOG_RECORD_BUILTIN_ATTRS = frozenset({
+    "args", "asctime", "created", "exc_info", "exc_text", "filename",
+    "funcName", "levelname", "levelno", "lineno", "message", "module",
+    "msecs", "msg", "name", "pathname", "process", "processName",
+    "relativeCreated", "stack_info", "thread", "threadName", "taskName",
+})
+
 class BufferLogHandler(logging.Handler):
     def emit(self, record):
+        try:
+            msg = record.getMessage()
+        except Exception:
+            msg = str(getattr(record, "msg", ""))
+        # Surface caller-attached extras (mcp_auth_reason, mcp_client_id, …)
+        # so the MCP audit/auth lines render with full diagnostic context.
+        extras = {
+            k: v for k, v in record.__dict__.items()
+            if k not in _LOG_RECORD_BUILTIN_ATTRS and not k.startswith("_")
+        }
         _log_buffer.append({
-            "ts": self.format(record).split(" ")[0] if hasattr(record, 'asctime') else "",
-            "time": time.strftime("%H:%M:%S"),
+            "time": time.strftime("%H:%M:%S", time.localtime(record.created)),
+            "ts_epoch": record.created,
             "level": record.levelname,
-            "msg": record.getMessage(),
+            "logger": record.name,
+            "msg": msg,
+            "extra": extras,
         })
 
 _buf_handler = BufferLogHandler()
@@ -463,9 +542,31 @@ logging.getLogger().addHandler(_buf_handler)
 logger.addHandler(_buf_handler)
 
 @app.get("/api/logs")
-async def get_logs(n: int = 100, _user=Depends(get_current_user_or_api_key)):
-    """View recent server logs (authenticated). Use ?n=200 for more lines."""
-    return {"logs": list(_log_buffer)[-n:]}
+async def get_logs(
+    n: int = 100,
+    logger_prefix: str | None = None,
+    level: str | None = None,
+    _user=Depends(get_current_user_or_api_key),
+):
+    """Operator-only: view recent in-memory server logs.
+
+    The ring buffer captures records from every tenant's traffic, so this
+    endpoint is admin-gated. Filter by ``?logger_prefix=mcp`` to scope to
+    MCP/audit lines, or ``?level=WARNING`` to drop INFO chatter. Bound by
+    the buffer cap (5000 records); use CloudWatch / Sentry for retention.
+    """
+    if not getattr(_user, "is_admin", False):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=403, detail="Admin access required")
+    n = max(1, min(int(n or 100), 5000))
+    items = list(_log_buffer)
+    if logger_prefix:
+        prefix = logger_prefix.strip()
+        items = [r for r in items if (r.get("logger") or "").startswith(prefix)]
+    if level:
+        want = level.strip().upper()
+        items = [r for r in items if (r.get("level") or "").upper() == want]
+    return {"logs": items[-n:], "total": len(items), "buffer_capacity": _log_buffer.maxlen}
 
 
 # ── Client-side error ingestion ──

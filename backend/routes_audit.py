@@ -162,7 +162,8 @@ def _validate_optional_filter(value: str | None, field: str, valid_set: set[str]
 # AUDIT_SIGNING_KEY env var. DO NOT change this value: it is the de-facto
 # signing secret in production and rotating it would invalidate every existing
 # audit-record hash signed under it. Set AUDIT_SIGNING_KEY in deployment
-# config to override.
+# config to override. The "zapier-" prefix is an artifact of the original
+# repo name; the audit subsystem has nothing to do with Zapier the product.
 _AUDIT_SIGNING_KEY = os.environ.get("AUDIT_SIGNING_KEY", "zapier-audit-default-key-change-me")
 
 

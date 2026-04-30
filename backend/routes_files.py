@@ -28,11 +28,18 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import User, StoredFile, new_id
 from auth import get_current_user
+from rate_limit import rate_limit
+from validation_helpers import escape_like
+
+
+class BulkDeleteRequest(BaseModel):
+    ids: list[str] = Field(..., min_length=1, max_length=100)
 
 # Simple in-memory rate limiter for public file downloads (per IP, 30 req/min)
 _public_file_requests: dict[str, collections.deque] = {}
@@ -111,7 +118,7 @@ def _safe_storage_path(stored_path: str) -> Path:
 
 # ── Upload ──
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(rate_limit("file_upload", 60, 60))])
 async def upload_file(
     file: UploadFile = File(...),
     folder: str = Query("/", description="Folder path"),
@@ -200,11 +207,12 @@ async def list_files(
     if folder:
         q = q.where(StoredFile.folder == folder)
     if mime_type:
-        q = q.where(StoredFile.mime_type.ilike(f"{mime_type}%"))
+        q = q.where(StoredFile.mime_type.ilike(f"{escape_like(mime_type)}%", escape="\\"))
     if search:
+        s_pattern = f"%{escape_like(search)}%"
         q = q.where(
-            StoredFile.original_name.ilike(f"%{search}%")
-            | StoredFile.description.ilike(f"%{search}%")
+            StoredFile.original_name.ilike(s_pattern, escape="\\")
+            | StoredFile.description.ilike(s_pattern, escape="\\")
         )
     # Tag filtering — SQLite JSON, check if any requested tag is in the tags array
     if tags:
@@ -283,19 +291,14 @@ async def create_folder(
     return {"path": folder_path, "created": True}
 
 
-@router.post("/bulk-delete")
+@router.post("/bulk-delete", dependencies=[Depends(rate_limit("file_bulk_delete", 30, 60))])
 async def bulk_delete_files(
-    payload: dict,
+    payload: BulkDeleteRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete multiple files by ID, including disk cleanup."""
-    ids = payload.get("ids", [])
-    if not isinstance(ids, list) or len(ids) == 0:
-        raise HTTPException(400, "ids must be a non-empty list")
-    if len(ids) > 100:
-        raise HTTPException(400, "Maximum 100 files per request")
-    str_ids = [str(i) for i in ids]
+    str_ids = [str(i) for i in payload.ids]
     # Fetch files to delete from disk
     result = await db.execute(
         select(StoredFile).where(StoredFile.id.in_(str_ids), StoredFile.user_id == user.id)

@@ -40,6 +40,12 @@ from channels.dispatch import resume_from_channel_reply
 from channels.magic_link import verify_token
 from database import get_db
 from models import EscalationChannel, Escalation, User
+from rate_limit import rate_limit
+
+# Public webhook ingress — no auth, signature-verified inside _handle_inbound.
+# Cap per IP to keep an attacker from burning CPU on signature verification.
+_INBOUND_LIMIT = Depends(rate_limit("channel_webhook_inbound", 120, 60))
+_DECIDE_LIMIT = Depends(rate_limit("channel_webhook_decide", 60, 60))
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +98,7 @@ async def _handle_inbound(
         raise HTTPException(status_code=403, detail=str(e))
 
 
-@router.post("/telegram/webhook/{channel_id}")
+@router.post("/telegram/webhook/{channel_id}", dependencies=[_INBOUND_LIMIT])
 async def telegram_inbound(
     channel_id: str,
     request: Request,
@@ -103,7 +109,7 @@ async def telegram_inbound(
     return JSONResponse({"ok": True, **result})
 
 
-@router.post("/whatsapp/webhook/{channel_id}")
+@router.post("/whatsapp/webhook/{channel_id}", dependencies=[_INBOUND_LIMIT])
 async def whatsapp_inbound(
     channel_id: str,
     request: Request,
@@ -114,7 +120,7 @@ async def whatsapp_inbound(
     return PlainTextResponse("<Response></Response>", media_type="application/xml")
 
 
-@router.post("/sms/webhook/{channel_id}")
+@router.post("/sms/webhook/{channel_id}", dependencies=[_INBOUND_LIMIT])
 async def sms_inbound(
     channel_id: str,
     request: Request,
@@ -124,7 +130,7 @@ async def sms_inbound(
     return PlainTextResponse("<Response></Response>", media_type="application/xml")
 
 
-@router.post("/discord/webhook/{channel_id}")
+@router.post("/discord/webhook/{channel_id}", dependencies=[_INBOUND_LIMIT])
 async def discord_inbound(
     channel_id: str,
     request: Request,
@@ -162,7 +168,7 @@ async def discord_inbound(
     return JSONResponse({"type": 7, "data": {"content": content, "components": []}})
 
 
-@router.get("/email/decide")
+@router.get("/email/decide", dependencies=[_DECIDE_LIMIT])
 async def email_decide(
     token: str,
     db: AsyncSession = Depends(get_db),

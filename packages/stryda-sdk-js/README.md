@@ -14,7 +14,7 @@ This package is not published to npm. Consume it from the repo:
 // your-project/package.json
 {
   "dependencies": {
-    "stryda-sdk": "file:../zapier/packages/stryda-sdk-js"
+    "stryda-sdk": "file:../stryda/packages/stryda-sdk-js"
   }
 }
 ```

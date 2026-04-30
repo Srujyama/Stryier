@@ -26,6 +26,7 @@ from models import (
 )
 from auth import get_current_user
 from audit_helpers import audit_log
+from validation_helpers import escape_like
 
 logger = logging.getLogger(__name__)
 
@@ -314,7 +315,6 @@ async def bootstrap_admin(
         "plan": "enterprise",
         "is_admin": True,
         "addons_activated": activated_addons,
-        "anthropic_key_stored": bool(anthropic_key),
         "firebase_token": id_token,
         "login_instructions": {
             "email": email,
@@ -412,8 +412,8 @@ async def list_users(
     count_q = select(func.count(User.id))
 
     if search:
-        pattern = f"%{search}%"
-        search_filter = User.email.ilike(pattern) | User.name.ilike(pattern)
+        pattern = f"%{escape_like(search)}%"
+        search_filter = User.email.ilike(pattern, escape="\\") | User.name.ilike(pattern, escape="\\")
         q = q.where(search_filter)
         count_q = count_q.where(search_filter)
     if plan:
@@ -960,12 +960,12 @@ async def admin_global_search(
     """Global search across users, agents, and ledger entries. Admin only."""
     _require_admin(user)
 
-    pattern = f"%{q}%"
+    pattern = f"%{escape_like(q)}%"
     results = []
 
     # Search users
     user_results = (await db.execute(
-        select(User).where(User.email.ilike(pattern) | User.name.ilike(pattern)).limit(limit)
+        select(User).where(User.email.ilike(pattern, escape="\\") | User.name.ilike(pattern, escape="\\")).limit(limit)
     )).scalars().all()
     for u in user_results:
         results.append({
@@ -975,7 +975,7 @@ async def admin_global_search(
 
     # Search agents
     agent_results = (await db.execute(
-        select(Agent).where(Agent.name.ilike(pattern) | Agent.goal.ilike(pattern)).limit(limit)
+        select(Agent).where(Agent.name.ilike(pattern, escape="\\") | Agent.goal.ilike(pattern, escape="\\")).limit(limit)
     )).scalars().all()
     for a in agent_results:
         results.append({
