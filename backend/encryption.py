@@ -10,7 +10,11 @@ from config import ENCRYPTION_KEY, ENCRYPTION_PREVIOUS_KEY
 
 logger = logging.getLogger(__name__)
 
-_is_production = bool(os.getenv("FLY_APP_NAME") or os.getenv("PRODUCTION"))
+_is_production = bool(
+    os.getenv("AWS_EXECUTION_ENV")
+    or os.getenv("EC2_INSTANCE_ID")
+    or os.getenv("PRODUCTION")
+)
 
 # Minimum entropy for a passphrase-style ENCRYPTION_KEY. Below this we refuse
 # to start rather than silently derive a weak Fernet key.

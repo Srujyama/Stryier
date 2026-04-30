@@ -17,7 +17,7 @@ def _reload_encryption(monkeypatch, key: str | None = None):
     import dotenv
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
 
-    for k in ("ENCRYPTION_KEY", "PRODUCTION", "FLY_APP_NAME"):
+    for k in ("ENCRYPTION_KEY", "PRODUCTION", "AWS_EXECUTION_ENV", "EC2_INSTANCE_ID"):
         monkeypatch.delenv(k, raising=False)
     if key is not None:
         monkeypatch.setenv("ENCRYPTION_KEY", key)

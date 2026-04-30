@@ -24,15 +24,15 @@ logger = logging.getLogger(__name__)
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "stryda-f9569")
 
 # Single source of truth for "are we running in production?" — config.py already
-# checks AWS_EXECUTION_ENV / EC2_INSTANCE_ID / FLY_APP_NAME / RAILWAY / RENDER /
-# PRODUCTION. Duplicating that list here meant prod detection drifted between
-# files and firebase-admin was silently booting with anonymous credentials on
-# AWS Fargate (AWS_EXECUTION_ENV was missing from the local check).
+# checks AWS_EXECUTION_ENV / EC2_INSTANCE_ID / RAILWAY / RENDER / PRODUCTION.
+# Duplicating that list here meant prod detection drifted between files and
+# firebase-admin was silently booting with anonymous credentials on AWS
+# Fargate (AWS_EXECUTION_ENV was missing from the local check).
 from config import IS_PRODUCTION as _is_production
 
 # Try to use firebase-admin for real token verification.
-# On Fly.io (or any non-GCP host) we must supply a service account credential
-# OR use the certificate-fetch approach which only needs the project ID.
+# On any non-GCP host we must supply a service account credential OR use the
+# certificate-fetch approach which only needs the project ID.
 # If GOOGLE_APPLICATION_CREDENTIALS is set, firebase-admin uses it automatically.
 # Otherwise we initialize with just the project ID — token signature verification
 # still works (it fetches Google's public certs via HTTPS), but check_revoked

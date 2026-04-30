@@ -6,11 +6,13 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-# Detect production environment (AWS, Fly.io, Railway, Render, or explicit flag)
+# Detect production environment (AWS, Railway, Render, or explicit flag).
+# AWS_EXECUTION_ENV / EC2_INSTANCE_ID are set automatically on ECS/Fargate
+# and EC2 respectively; PRODUCTION=1 is the explicit override for any
+# host that doesn't set one of the cloud sentinels.
 IS_PRODUCTION = bool(
     os.getenv("AWS_EXECUTION_ENV")
     or os.getenv("EC2_INSTANCE_ID")
-    or os.getenv("FLY_APP_NAME")
     or os.getenv("RAILWAY_ENVIRONMENT")
     or os.getenv("RENDER")
     or os.getenv("PRODUCTION")
