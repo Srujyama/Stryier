@@ -31,10 +31,23 @@ interface Scope {
   name: string;
   description: string;
   is_default: boolean;
+  agent_id: string | null;
   rules: ScopeRule[];
   cost_caps: CostCaps;
   created_at: string | null;
   updated_at: string | null;
+}
+
+interface RegistryEntry {
+  id: string;
+  name: string;
+  // ``linked_system_id`` (the underlying PlatformConnection id) is what
+  // mcp:<id> agent_ids resolve against, not ``id`` (the registry row id).
+  // Older payloads may omit it; absence means we fall back to the
+  // registry id and may still show "mcp:<uuid>" if the binding used the
+  // connection id directly. Either way the page renders — it just uses
+  // a less-friendly group label.
+  linked_system_id?: string;
 }
 
 function fmtUSD(n?: number) {
@@ -56,6 +69,19 @@ export default function ScopesPage() {
     },
   });
 
+  // Pull the registry so per-agent scope groups can show the MCP client's
+  // human name instead of the raw "mcp:<uuid>" agent_id. Stale data is
+  // fine here — the labels are advisory; the resolution is server-side.
+  const { data: registry = [] } = useQuery({
+    queryKey: ['governance', 'registry'],
+    queryFn: async () => {
+      const r = await authedFetch<{ systems?: RegistryEntry[] }>(
+        '/api/governance/registry',
+      );
+      return r.systems || [];
+    },
+  });
+
   const del = useMutation({
     mutationFn: async (id: string) => {
       await authedFetch(`/api/governance/scopes/${id}`, { method: 'DELETE' });
@@ -71,6 +97,59 @@ export default function ScopesPage() {
     const q = search.trim().toLowerCase();
     return scopes.filter((s) => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
   }, [scopes, search]);
+
+  // Group filtered scopes by agent_id so accounts running multiple
+  // agents see "billing-bot scopes / support-bot scopes / shared
+  // scopes" instead of one flat list. The shared bucket holds scopes
+  // with agent_id = null — those are the user-wide fallbacks the
+  // engine uses when no agent-specific scope matches.
+  const groups = useMemo(() => {
+    const labelByAgentId = new Map<string, string>();
+    for (const r of registry) {
+      // MCP synthetic ids are "mcp:<linked_system_id>"; pin both the
+      // raw and prefixed forms to the same label so binds via either
+      // shape resolve.
+      const display = r.name || r.id;
+      if (r.linked_system_id) {
+        labelByAgentId.set(`mcp:${r.linked_system_id}`, display);
+        labelByAgentId.set(r.linked_system_id, display);
+      }
+      labelByAgentId.set(r.id, display);
+      labelByAgentId.set(`mcp:${r.id}`, display);
+    }
+
+    const buckets = new Map<string, { label: string; scopes: Scope[] }>();
+    const sharedKey = '__shared__';
+    for (const s of filtered) {
+      if (!s.agent_id) {
+        if (!buckets.has(sharedKey)) {
+          buckets.set(sharedKey, { label: 'Shared (user-wide fallback)', scopes: [] });
+        }
+        buckets.get(sharedKey)!.scopes.push(s);
+        continue;
+      }
+      const key = s.agent_id;
+      if (!buckets.has(key)) {
+        buckets.set(key, {
+          label: labelByAgentId.get(key) || key,
+          scopes: [],
+        });
+      }
+      buckets.get(key)!.scopes.push(s);
+    }
+
+    // Render shared bucket last so per-agent groups read top-down.
+    const ordered: { key: string; label: string; scopes: Scope[] }[] = [];
+    for (const [key, val] of buckets) {
+      if (key === sharedKey) continue;
+      ordered.push({ key, ...val });
+    }
+    ordered.sort((a, b) => a.label.localeCompare(b.label));
+    if (buckets.has(sharedKey)) {
+      ordered.push({ key: sharedKey, ...buckets.get(sharedKey)! });
+    }
+    return ordered;
+  }, [filtered, registry]);
 
   return (
     <div className="min-h-screen py-10 px-6 md:px-10">
@@ -147,67 +226,81 @@ export default function ScopesPage() {
               }
             />
           ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Scope</th>
-                  <th>Rules</th>
-                  <th className="num">Per-call</th>
-                  <th className="num">Daily</th>
-                  <th className="num">Monthly</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-foreground">{s.name}</span>
-                        {s.is_default && <DecisionPill decision="allow" className="!text-[9px]" />}
-                      </div>
-                      {s.description && <div className="text-xs text-muted-foreground mt-0.5 max-w-md truncate">{s.description}</div>}
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1 flex-wrap">
-                        {s.rules.slice(0, 3).map((r, i) => (
-                          <MonoChip key={i}>
-                            {r.action_type}:{r.permission.replace('_', ' ')}
-                          </MonoChip>
-                        ))}
-                        {s.rules.length > 3 && (
-                          <span className="text-xs text-muted-foreground">+{s.rules.length - 3}</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="num text-muted-foreground">{fmtUSD(s.cost_caps.per_run)}</td>
-                    <td className="num text-muted-foreground">{fmtUSD(s.cost_caps.daily)}</td>
-                    <td className="num text-muted-foreground">{fmtUSD(s.cost_caps.monthly)}</td>
-                    <td>
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => navigate(`/scopes/${s.id}/edit`)}
-                          className="p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                          aria-label="Edit scope"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          disabled={del.isPending}
-                          onClick={() => {
-                            if (confirm(`Delete scope "${s.name}"?`)) del.mutate(s.id);
-                          }}
-                          className="p-1.5 rounded text-muted-foreground hover:text-[color:var(--decision-deny)] hover:bg-muted transition-colors disabled:opacity-40"
-                          aria-label="Delete scope"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="divide-y divide-border">
+              {groups.map((group) => (
+                <div key={group.key}>
+                  <div className="flex items-center gap-2 px-5 py-2.5 bg-muted/30 border-b border-border">
+                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
+                      {group.label}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground/60 font-mono">
+                      {group.scopes.length}
+                    </span>
+                  </div>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Scope</th>
+                        <th>Rules</th>
+                        <th className="num">Per-call</th>
+                        <th className="num">Daily</th>
+                        <th className="num">Monthly</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.scopes.map((s) => (
+                        <tr key={s.id}>
+                          <td>
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-foreground">{s.name}</span>
+                              {s.is_default && <DecisionPill decision="allow" className="!text-[9px]" />}
+                            </div>
+                            {s.description && <div className="text-xs text-muted-foreground mt-0.5 max-w-md truncate">{s.description}</div>}
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {s.rules.slice(0, 3).map((r, i) => (
+                                <MonoChip key={i}>
+                                  {r.action_type}:{r.permission.replace('_', ' ')}
+                                </MonoChip>
+                              ))}
+                              {s.rules.length > 3 && (
+                                <span className="text-xs text-muted-foreground">+{s.rules.length - 3}</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="num text-muted-foreground">{fmtUSD(s.cost_caps.per_run)}</td>
+                          <td className="num text-muted-foreground">{fmtUSD(s.cost_caps.daily)}</td>
+                          <td className="num text-muted-foreground">{fmtUSD(s.cost_caps.monthly)}</td>
+                          <td>
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => navigate(`/scopes/${s.id}/edit`)}
+                                className="p-1.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                                aria-label="Edit scope"
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              <button
+                                disabled={del.isPending}
+                                onClick={() => {
+                                  if (confirm(`Delete scope "${s.name}"?`)) del.mutate(s.id);
+                                }}
+                                className="p-1.5 rounded text-muted-foreground hover:text-[color:var(--decision-deny)] hover:bg-muted transition-colors disabled:opacity-40"
+                                aria-label="Delete scope"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
           )}
         </Panel>
       </div>

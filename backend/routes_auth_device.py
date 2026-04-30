@@ -52,6 +52,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth import get_current_user
 from database import get_db
 from models import DeviceAuthCode, PlatformApiKey, User, new_id
+from rate_limit import rate_limit
 
 
 logger = logging.getLogger(__name__)
@@ -196,18 +197,23 @@ def _ts_naive(dt: Optional[datetime]) -> Optional[datetime]:
 # ── /start ─────────────────────────────────────────────────────────────
 
 
-@router.post("/start", response_model=DeviceStartOut)
+@router.post(
+    "/start",
+    response_model=DeviceStartOut,
+    # Per-IP rate limit. /start is unauthenticated (CLI doesn't have a
+    # session yet), so a flood would otherwise let an attacker generate
+    # an unbounded number of pending DeviceAuthCode rows + try to phish
+    # users into approving look-alike `verification_uri_complete` links.
+    # 30 starts/min is a comfortable ceiling for legitimate CLI use; the
+    # SPA approve flow runs a single device-flow per CLI session.
+    dependencies=[Depends(rate_limit("auth_device_start", 30, 60))],
+)
 async def start_device_flow(
     body: DeviceStartIn,
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> DeviceStartOut:
-    """Public endpoint — the CLI calls this with no auth.
-
-    No rate limit at v1 — abuse manifests as DB rows that expire in 10
-    minutes. If we see floods we add per-IP throttling here. The blast
-    radius is bounded by TTL, not by request count.
-    """
+    """Public endpoint — the CLI calls this with no auth."""
     device_code, device_code_hash = _generate_device_code()
 
     # In the unlikely event of a user_code collision (1 in 6.6e11),
@@ -342,7 +348,14 @@ async def _load_pending_row_by_user_code(
 # ── /poll ──────────────────────────────────────────────────────────────
 
 
-@router.post("/poll", response_model=DevicePollOut)
+@router.post(
+    "/poll",
+    response_model=DevicePollOut,
+    # Per-IP rate limit. The CLI is supposed to honor ``interval``
+    # (5 sec) so 60 polls/min is the natural ceiling per device-flow.
+    # We allow 120/min to be lenient with clock-drift / retries.
+    dependencies=[Depends(rate_limit("auth_device_poll", 120, 60))],
+)
 async def poll_device_flow(
     body: DevicePollIn,
     db: AsyncSession = Depends(get_db),

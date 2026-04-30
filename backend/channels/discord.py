@@ -26,13 +26,33 @@ import json
 import logging
 from typing import Any
 
+from urllib.parse import urlparse
+
 import httpx
 from fastapi import Request
 
+from callback_client import CallbackUrlError, validate_callback_url
 from channels.base import ChannelAdapter, InteractiveReply, register_adapter
 from channels.magic_link import make_token
 from encryption import decrypt_value
 from models import Escalation, EscalationChannel
+
+# Discord webhooks always live on these hosts. Pinning to the vendor
+# domain blocks the entire SSRF class — even if the user types
+# ``http://127.0.0.1/discord-look-alike``, we reject before sending.
+_DISCORD_HOSTS = {"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"}
+
+
+def _assert_discord_host(url: str) -> None:
+    try:
+        validate_callback_url(url)
+    except CallbackUrlError as e:
+        raise ValueError(f"discord webhook url rejected: {e}")
+    host = (urlparse(url).hostname or "").lower()
+    if host not in _DISCORD_HOSTS:
+        raise ValueError(
+            f"discord webhook host '{host}' is not a recognized discord domain"
+        )
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +129,8 @@ class DiscordAdapter:
             }
             payload = {"embeds": [embed]}
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        _assert_discord_host(webhook_url)
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             resp = await client.post(f"{webhook_url}?wait=true", json=payload)
         if resp.status_code >= 300:
             raise RuntimeError(
@@ -182,7 +203,8 @@ class DiscordAdapter:
         webhook_url = _decrypt(cfg.get("webhook_url_enc") or cfg.get("webhook_url") or "")
         if not webhook_url:
             raise ValueError("discord channel missing webhook_url")
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        _assert_discord_host(webhook_url)
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             resp = await client.post(
                 webhook_url, json={"content": "Stryda test notification ✅"}
             )

@@ -284,7 +284,14 @@ async def create_checkout(
         return {"url": checkout_url}
 
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # Our own service-config errors (e.g. "STRIPE_SECRET_KEY is not set",
+        # "No Stripe price configured for ..."). Safe to surface — they
+        # name the config gap, not provider internals or user PII.
+        logger.error("billing config error: %s", e)
+        raise HTTPException(
+            status_code=500,
+            detail="Billing configuration error. Please contact support.",
+        )
     except Exception as e:
         logger.error(f"Checkout creation failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create checkout session.")
@@ -310,7 +317,14 @@ async def create_portal(
         return {"url": portal_url}
 
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # Our own service-config errors (e.g. "STRIPE_SECRET_KEY is not set",
+        # "No Stripe price configured for ..."). Safe to surface — they
+        # name the config gap, not provider internals or user PII.
+        logger.error("billing config error: %s", e)
+        raise HTTPException(
+            status_code=500,
+            detail="Billing configuration error. Please contact support.",
+        )
     except Exception as e:
         logger.error(f"Portal creation failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create portal session.")
@@ -346,7 +360,14 @@ async def cancel_subscription(
         return result
 
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # Our own service-config errors (e.g. "STRIPE_SECRET_KEY is not set",
+        # "No Stripe price configured for ..."). Safe to surface — they
+        # name the config gap, not provider internals or user PII.
+        logger.error("billing config error: %s", e)
+        raise HTTPException(
+            status_code=500,
+            detail="Billing configuration error. Please contact support.",
+        )
     except Exception as e:
         logger.error(f"Cancellation failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to cancel subscription.")
@@ -480,7 +501,14 @@ async def create_addon_checkout(
         return {"url": checkout_url}
 
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # Our own service-config errors (e.g. "STRIPE_SECRET_KEY is not set",
+        # "No Stripe price configured for ..."). Safe to surface — they
+        # name the config gap, not provider internals or user PII.
+        logger.error("billing config error: %s", e)
+        raise HTTPException(
+            status_code=500,
+            detail="Billing configuration error. Please contact support.",
+        )
     except Exception as e:
         logger.error(f"Addon checkout failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create addon checkout.")

@@ -230,7 +230,7 @@ async def delete_account(
         logger.error("Backend user delete failed for uid=%s: %s", user_id, e, exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to delete backend account row: {e}. Retry after resolving the error.",
+            detail="Failed to delete backend account row. Retry after a moment; if the error persists, contact support.",
         )
 
     return {

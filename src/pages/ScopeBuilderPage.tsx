@@ -345,6 +345,102 @@ function CollapsibleSection({
 }
 
 /* ════════════════════════════════════════════════════════════════
+   CustomRulesSection — surfaces rules from import/generation that
+   don't match any template `perm.id` so the user can actually edit
+   them. Without this, the editor silently drops imported scope
+   rules on first open and overwrites them on save (the scope-edit
+   regression flagged in the 2026-04-29 screenshot).
+   ════════════════════════════════════════════════════════════════ */
+
+type CustomRule = { action_type: string; permission: string; cost_limit?: number };
+
+function CustomRulesSection({
+  rules,
+  onChange,
+}: {
+  rules: CustomRule[];
+  onChange: (next: CustomRule[]) => void;
+}) {
+  const updateAt = (idx: number, patch: Partial<CustomRule>) => {
+    onChange(rules.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  };
+  const removeAt = (idx: number) => {
+    onChange(rules.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.03] overflow-hidden">
+      <div className="px-5 py-3.5 border-b border-violet-500/20 flex items-center gap-3">
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-violet-500/15">
+          <Shield size={16} className="text-violet-400" />
+        </div>
+        <div className="flex-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-foreground">Custom rules</span>
+            <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 border-violet-500/30 text-violet-400/80 uppercase tracking-wider">
+              From import
+            </Badge>
+          </div>
+          <p className="text-[11px] text-muted-foreground/70 mt-0.5">
+            Action patterns specific to this agent — preserved as-is so the imported rule semantics survive editing.
+          </p>
+        </div>
+      </div>
+      <div className="divide-y divide-border/40">
+        {rules.map((r, i) => (
+          <div key={`${r.action_type}-${i}`} className="flex items-center gap-3 px-4 py-3">
+            <Input
+              value={r.action_type}
+              onChange={(e) => updateAt(i, { action_type: e.target.value })}
+              className="h-8 text-xs font-mono bg-muted/30 flex-1 min-w-0"
+              placeholder="action_type pattern (e.g. payment_refund, delete_*)"
+            />
+            <select
+              value={r.permission}
+              onChange={(e) => updateAt(i, { permission: e.target.value })}
+              className="h-8 text-xs rounded-md border border-border/60 bg-muted/30 px-2"
+            >
+              <option value="auto_approve">auto_approve</option>
+              <option value="require_approval">require_approval</option>
+              <option value="deny">deny</option>
+            </select>
+            <Input
+              type="number"
+              step="0.01"
+              min={0}
+              value={r.cost_limit ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                updateAt(i, { cost_limit: v === '' ? undefined : Number(v) });
+              }}
+              className="h-8 text-xs bg-muted/30 w-24"
+              placeholder="cost cap"
+            />
+            <button
+              onClick={() => removeAt(i)}
+              className="p-1.5 rounded hover:bg-red-500/10 text-muted-foreground hover:text-red-400 transition-colors"
+              aria-label="Remove rule"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ))}
+        <div className="px-4 py-2.5">
+          <button
+            onClick={() =>
+              onChange([...rules, { action_type: '', permission: 'require_approval' }])
+            }
+            className="text-[11px] text-violet-400 hover:text-violet-300 transition-colors"
+          >
+            + Add custom rule
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════
    LivePreview — right column
    ════════════════════════════════════════════════════════════════ */
 
@@ -516,6 +612,24 @@ export default function ScopeBuilderPage() {
   );
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Per-agent scope binding. NULL = user-wide; otherwise pins this scope
+  // to that agent (the engine will prefer it for actions from agent_id).
+  // Initialised from the ?agent= query param for the new-scope flow and
+  // hydrated from the saved row on edit.
+  const [boundAgentId, setBoundAgentId] = useState<string | null>(null);
+  // Rules from the saved scope that don't match any template `perm.id`.
+  // Imported / generated scopes (e.g. /scopes/import) emit action_types
+  // like "payment_refund", "crm_write", "delete_*" that aren't in
+  // defaultSections(). Pre-fix, the editor silently dropped them on
+  // load and overwrote them on save. Now we render them as a separate
+  // "Custom rules" section and preserve them through save.
+  const [customRules, setCustomRules] = useState<CustomRule[]>([]);
+
+  /* ── Seed agent binding from ?agent= for new scopes ── */
+  useEffect(() => {
+    if (isEditing) return;
+    if (agentToBind) setBoundAgentId(agentToBind);
+  }, [agentToBind, isEditing]);
 
   /* ── Load existing scope ── */
   useEffect(() => {
@@ -525,6 +639,7 @@ export default function ScopeBuilderPage() {
       scope?: {
         name?: string;
         description?: string;
+        agent_id?: string | null;
         rules?: { action_type: string; permission: string; cost_limit?: number }[];
       };
     }>(`/api/governance/scopes/${id}`)
@@ -533,9 +648,34 @@ export default function ScopeBuilderPage() {
         if (!scope) return;
         setScopeName(scope.name ?? '');
         setDescription(scope.description ?? '');
+        setBoundAgentId(scope.agent_id ?? null);
         const rules = Array.isArray(scope.rules) ? scope.rules : [];
+
+        // Bucket the saved rules into (a) ones that match a template
+        // perm.id — those drive the toggles — and (b) leftovers that
+        // are real authoritative rules from import/generation. The
+        // leftovers go into customRules so the editor surfaces them
+        // and the save path preserves them. Without this split, an
+        // imported scope's unique rules disappear the first time the
+        // user opens "Edit scope" (the screenshot bug).
+        const allTemplatePermIds = new Set<string>();
+        for (const section of defaultSections()) {
+          for (const perm of section.permissions) allTemplatePermIds.add(perm.id);
+        }
         const byAction = new Map<string, string>();
-        for (const r of rules) byAction.set(r.action_type, r.permission);
+        const leftover: CustomRule[] = [];
+        for (const r of rules) {
+          if (allTemplatePermIds.has(r.action_type)) {
+            byAction.set(r.action_type, r.permission);
+          } else {
+            leftover.push({
+              action_type: r.action_type,
+              permission: r.permission,
+              cost_limit: r.cost_limit,
+            });
+          }
+        }
+        setCustomRules(leftover);
 
         setSections((prev) =>
           prev.map((section) => ({
@@ -619,8 +759,27 @@ export default function ScopeBuilderPage() {
         }
       }
 
-      // Add default deny rules for locked permissions
-      if (!rules.find(r => r.action_type === 'delete_records')) {
+      // Carry over imported/generated custom rules whose action_types
+      // don't appear in the template. Without this, editing a scope
+      // produced by /scopes/import wipes its unique rules on save —
+      // which is the exact behaviour the screenshot bug reported.
+      for (const cr of customRules) {
+        rules.push({
+          action_type: cr.action_type,
+          permission: cr.permission,
+          ...(cr.cost_limit !== undefined ? { cost_limit: cr.cost_limit } : {}),
+        });
+      }
+
+      // Add default deny rules for locked permissions — only when the
+      // scope (template + custom) doesn't already cover them. Imported
+      // scopes routinely include their own delete_* / modify_own_scope
+      // patterns; auto-injecting duplicates here clobbers the imported
+      // rule order or stomps a stricter cost_limit.
+      const haveDeletePattern = rules.some(r =>
+        r.action_type === 'delete_records' || r.action_type.startsWith('delete_')
+      );
+      if (!haveDeletePattern) {
         rules.push({ action_type: 'delete_*', permission: 'deny' });
       }
       if (!rules.find(r => r.action_type === 'modify_own_scope')) {
@@ -630,6 +789,11 @@ export default function ScopeBuilderPage() {
       const body = JSON.stringify({
         name: scopeName,
         description,
+        // Send `agent_id` explicitly (including when null) so update_scope's
+        // unset-semantics path treats it as an authoritative value. Never
+        // omitting the key keeps the front- and backend wire shape obvious
+        // when triaging "why didn't my binding stick?" reports.
+        agent_id: boundAgentId,
         rules,
         cost_caps: { per_run: 5.0, daily: 50.0, monthly: 500.0 },
       });
@@ -647,7 +811,7 @@ export default function ScopeBuilderPage() {
     } finally {
       setSaving(false);
     }
-  }, [sections, scopeName, description, id, isEditing, navigate]);
+  }, [sections, customRules, scopeName, description, boundAgentId, id, isEditing, navigate]);
 
   /* ── Computed: has changes ── */
   const hasName = scopeName.trim().length > 0;
@@ -687,23 +851,31 @@ export default function ScopeBuilderPage() {
 
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 max-w-xl space-y-3">
-              {/* Bound-agent banner — shown when ScopeBuilder was opened
-                  from the onboarding Next-Steps link with ?agent=<id>.
-                  Until the full binding endpoint lands, this is just a
-                  visual signal so the user sees which agent they're
-                  authoring a scope for. Clears if they navigate away
-                  and come back without the query param. */}
-              {agentToBind && !isEditing && (
+              {/* Per-agent binding indicator. The engine resolves an
+                  agent-pinned scope before falling back to the user-wide
+                  default, so this label is the load-bearing signal a
+                  user needs to know "this scope only applies to that
+                  agent". Clearing the binding makes the scope user-wide.
+              */}
+              {boundAgentId && (
                 <div className="flex items-start gap-2 rounded-md border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-xs">
                   <Shield size={12} className="text-violet-400 mt-0.5 shrink-0" />
-                  <div>
+                  <div className="flex-1">
                     <div className="text-foreground font-medium">
-                      Scope for agent <span className="font-mono">{agentToBind.slice(0, 8)}…</span>
+                      Scope pinned to agent{' '}
+                      <span className="font-mono">{boundAgentId}</span>
                     </div>
                     <div className="text-muted-foreground mt-0.5">
-                      After save, assign this scope to that agent from the Agents page. Per-agent scope binding is rolling out — today all new scopes become candidates in the user's scope pool and the default scope catches everything else.
+                      Only check_action calls from this agent will resolve to this scope. Clear the binding to make it user-wide.
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setBoundAgentId(null)}
+                    className="text-[11px] text-violet-400/80 hover:text-violet-300 underline underline-offset-2"
+                  >
+                    Clear
+                  </button>
                 </div>
               )}
               <div>
@@ -757,6 +929,13 @@ export default function ScopeBuilderPage() {
                 />
               </div>
             ))}
+
+            {customRules.length > 0 && (
+              <CustomRulesSection
+                rules={customRules}
+                onChange={setCustomRules}
+              />
+            )}
 
             {/* Save bar */}
             <div className="sticky bottom-0 pt-4 pb-2 bg-gradient-to-t from-background via-background to-transparent">

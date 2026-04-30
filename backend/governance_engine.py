@@ -768,8 +768,26 @@ async def evaluate_action(
     # ── 2. Find the agent's assigned scope (or user's default scope) ──
     scope = None
 
-    # First try to find a scope explicitly linked via agent's permission_scopes
-    if agent and agent.permission_scopes:
+    # First try a scope pinned directly to this agent_id (per-agent scope
+    # binding from migration 0012). This takes precedence over the
+    # legacy permission_scopes list and the user-wide default. Without
+    # this lookup, an account running multiple agents has no way to
+    # express "billing-bot auto-approves refunds, support-bot does not"
+    # — every agent ends up under the same default scope.
+    if agent_id:
+        res = await db.execute(
+            select(AuthorizationScope).where(
+                and_(
+                    AuthorizationScope.user_id == user_id,
+                    AuthorizationScope.agent_id == agent_id,
+                )
+            ).order_by(AuthorizationScope.created_at.desc()).limit(1)
+        )
+        scope = res.scalar_one_or_none()
+
+    # Next try a scope explicitly linked via agent's permission_scopes
+    # list (legacy binding shape — pre-0012).
+    if not scope and agent and agent.permission_scopes:
         scopes_list = agent.permission_scopes
         if isinstance(scopes_list, list) and scopes_list:
             # permission_scopes may contain scope IDs
@@ -782,16 +800,18 @@ async def evaluate_action(
                     if scope:
                         break
 
-    # Fall back to user's default scope. F26.2: a user can legitimately
-    # have multiple is_default=True scopes (e.g. legacy autoseed left
-    # one and the user applied a template that added another). Take the
-    # newest by created_at instead of crashing with scalar_one_or_none.
+    # Fall back to user's default scope (agent_id IS NULL — user-wide).
+    # F26.2: a user can legitimately have multiple is_default=True scopes
+    # (e.g. legacy autoseed left one and the user applied a template that
+    # added another). Take the newest by created_at instead of crashing
+    # with scalar_one_or_none.
     if not scope:
         res = await db.execute(
             select(AuthorizationScope).where(
                 and_(
                     AuthorizationScope.user_id == user_id,
                     AuthorizationScope.is_default == True,
+                    AuthorizationScope.agent_id.is_(None),
                 )
             ).order_by(AuthorizationScope.created_at.desc()).limit(1)
         )
@@ -1578,7 +1598,8 @@ async def _finalize(
     payload_version = CURRENT_PAYLOAD_VERSION
 
     # Canonical payload for the per-user hash chain (see ledger_verify.py).
-    # ``policy_evidence`` is hashed at payload_version=2.
+    # ``policy_evidence`` is hashed at payload_version=2; ``authorization_reason``
+    # is added at payload_version=3.
     entry_dict = {
         "id": entry_id,
         "user_id": user_id,
@@ -1590,6 +1611,7 @@ async def _finalize(
         "created_at": created_at,
         "previous_hash": previous_hash,
         "policy_evidence": policy_evidence,
+        "authorization_reason": reason or "",
     }
     integrity_hash = compute_chain_hash(entry_dict, payload_version=payload_version)
 
@@ -1771,6 +1793,7 @@ async def append_observation(
         "created_at": created_at,
         "previous_hash": previous_hash,
         "policy_evidence": None,
+        "authorization_reason": authorization_reason or "",
     }
     integrity_hash = compute_chain_hash(entry_dict, payload_version=CURRENT_PAYLOAD_VERSION)
 

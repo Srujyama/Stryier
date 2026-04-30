@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import get_current_user
+from callback_client import CallbackUrlError, validate_callback_url
 from channels.base import all_kinds, get_adapter
 from channels.limits import (
     assert_plan_allows_new_channel,
@@ -27,6 +28,54 @@ from channels.limits import (
 from database import get_db
 from encryption import encrypt_value
 from models import EscalationChannel, User, new_id
+from urllib.parse import urlparse
+
+
+# Channels that POST to user-supplied URLs. We must SSRF-validate at
+# registration *and* at send time. Validating early gives the user a 400
+# instead of a silent failure later.
+_USER_SUPPLIED_URL_FIELDS: dict[str, list[str]] = {
+    "webhook": ["url"],
+    "slack": ["webhook_url"],
+    "discord": ["webhook_url"],
+}
+
+# Vendor-fixed hosts. Slack/Discord webhooks are issued by the vendor and
+# always live on these domains; rejecting anything else blocks the entire
+# class of "user typed http://internal.corp/" SSRF setups.
+_VENDOR_HOST_ALLOWLIST: dict[str, set[str]] = {
+    "slack": {"hooks.slack.com"},
+    "discord": {"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"},
+}
+
+
+def _validate_channel_urls(kind: str, config: dict) -> None:
+    """Reject any user-supplied URL that fails SSRF / vendor-host checks.
+
+    Raises ``HTTPException(400)`` with a friendly message — the SPA shows
+    this as a form error so the user sees exactly which field is wrong.
+    """
+    for field in _USER_SUPPLIED_URL_FIELDS.get(kind, []):
+        url = (config or {}).get(field)
+        if not url:
+            continue
+        try:
+            validate_callback_url(url)
+        except CallbackUrlError as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{kind}.{field}: {e}",
+            )
+        host = (urlparse(url).hostname or "").lower()
+        allowed = _VENDOR_HOST_ALLOWLIST.get(kind)
+        if allowed is not None and host not in allowed:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"{kind}.{field}: host '{host}' is not a recognized "
+                    f"{kind} domain (expected one of {sorted(allowed)})"
+                ),
+            )
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +186,7 @@ async def create_channel(
         )
 
     await assert_plan_allows_new_channel(db, user, body.kind)
+    _validate_channel_urls(body.kind, body.config)
 
     channel = EscalationChannel(
         id=new_id(),
@@ -176,6 +226,8 @@ async def update_channel(
             status_code=400,
             detail="Channel kind is immutable after creation — delete and recreate instead.",
         )
+
+    _validate_channel_urls(channel.kind, body.config)
 
     channel.name = body.name or channel.name
     if body.config:
@@ -239,8 +291,15 @@ async def test_channel(
     try:
         await adapter.send_test(channel)
     except Exception as e:
+        # Log the full exception server-side; surface only a generic
+        # message to the client. Returning ``str(e)`` here was reflecting
+        # adapter exception messages that occasionally embedded the
+        # decrypted webhook URL or fragments of the secret.
         logger.warning("channel test failed (%s/%s): %s", channel.kind, channel_id, e)
-        raise HTTPException(status_code=502, detail=f"Test send failed: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="Test send failed. Check server logs for details.",
+        )
 
     # Stamp verified_at — test succeeded at some point. Kept separate
     # from "active" so a user can verify once and pause the channel

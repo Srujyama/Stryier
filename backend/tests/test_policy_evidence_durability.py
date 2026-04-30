@@ -78,7 +78,8 @@ async def test_historical_evidence_survives_policy_mutation(db_session):
         )
     )).scalar_one()
     assert orig_row.policy_evidence == original_evidence
-    assert orig_row.payload_version == 2
+    from ledger_verify import CURRENT_PAYLOAD_VERSION
+    assert orig_row.payload_version == CURRENT_PAYLOAD_VERSION
     orig_integrity = orig_row.integrity_hash
 
     # Verify the chain BEFORE mutation.
@@ -168,6 +169,7 @@ async def test_policy_evidence_round_trip_via_ledger_api(db_session):
 
     assert "policy_evidence" in serialized
     assert "payload_version" in serialized
-    assert serialized["payload_version"] == 2
+    from ledger_verify import CURRENT_PAYLOAD_VERSION
+    assert serialized["payload_version"] == CURRENT_PAYLOAD_VERSION
     assert serialized["policy_evidence"]["matched_by"] == "scope_rule"
     assert serialized["policy_evidence"]["decision"] == "denied"

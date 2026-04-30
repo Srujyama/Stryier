@@ -12,7 +12,20 @@ import sitemap from '@astrojs/sitemap';
 export default defineConfig({
   site: process.env.ASTRO_SITE || 'https://stryda.ai',
   output: 'static',
-  integrations: [react(), sitemap()],
+  integrations: [
+    react(),
+    // Unlisted pages (e.g. /pitch, /pitch/*) are share-by-link only —
+    // they exist on disk so anyone with the URL can load them, but they
+    // must never appear in sitemap.xml or be discoverable via crawl.
+    // robots.txt and per-page <meta name="robots"> back this up.
+    //
+    // The regex is anchored to the start of the path (^/pitch) so it
+    // only excludes the unlisted page itself, not any legitimate
+    // sub-paths that happen to share a substring.
+    sitemap({
+      filter: (page) => !/^https?:\/\/[^/]+\/pitch(\/|$)/.test(page),
+    }),
+  ],
   build: {
     // Keep asset URLs stable so FastAPI cache headers behave predictably.
     assets: 'assets',

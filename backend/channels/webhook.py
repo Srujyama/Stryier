@@ -41,9 +41,17 @@ from typing import Any
 import httpx
 from fastapi import Request
 
+from callback_client import (
+    CallbackUrlError,
+    _is_private_ip,
+    _pinned_resolver,
+    _resolve_host,
+    validate_callback_url,
+)
 from channels.base import ChannelAdapter, InteractiveReply, register_adapter
 from encryption import decrypt_value
 from models import Escalation, EscalationChannel
+from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +93,24 @@ class WebhookAdapter:
             sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
             headers["X-Stryda-Signature"] = f"sha256={sig}"
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(url, content=body, headers=headers)
+        # Re-validate at send time + pin the resolver to the validated IPs.
+        # This is the SSRF defense: a user-registered hostname could rebind
+        # to 127.0.0.1 / 169.254.169.254 / a private CIDR between
+        # registration and delivery (TTL=0 record). validate_callback_url
+        # blocks the obvious SSRF targets, _pinned_resolver makes sure
+        # httpx's own getaddrinfo can't land on a different IP.
+        try:
+            validate_callback_url(url)
+        except CallbackUrlError as e:
+            raise ValueError(f"webhook url rejected by ssrf validator: {e}")
+        host = (urlparse(url).hostname or "").lower()
+        addrs = _resolve_host(host)
+        if not addrs or any(_is_private_ip(a) for a in addrs):
+            raise ValueError(f"webhook url '{host}' resolves to a private/loopback ip")
+
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+            with _pinned_resolver(host, addrs):
+                resp = await client.post(url, content=body, headers=headers)
         if resp.status_code >= 300:
             raise RuntimeError(
                 f"webhook POST returned {resp.status_code}: {resp.text[:200]}"
@@ -119,8 +143,17 @@ class WebhookAdapter:
                 "sha256="
                 + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
             )
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(url, content=body, headers=headers)
+        try:
+            validate_callback_url(url)
+        except CallbackUrlError as e:
+            raise ValueError(f"webhook url rejected by ssrf validator: {e}")
+        host = (urlparse(url).hostname or "").lower()
+        addrs = _resolve_host(host)
+        if not addrs or any(_is_private_ip(a) for a in addrs):
+            raise ValueError(f"webhook url '{host}' resolves to a private/loopback ip")
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            with _pinned_resolver(host, addrs):
+                resp = await client.post(url, content=body, headers=headers)
         if resp.status_code >= 300:
             raise RuntimeError(f"webhook test failed: {resp.status_code}")
 

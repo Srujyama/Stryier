@@ -53,7 +53,9 @@ GENESIS_PREV_HASH = "0" * 64
 # Canonical-payload schema version. Bump when the chain hash inputs change.
 # v1: original 9-field form (Session 2).
 # v2: adds ``policy_evidence`` (PLAN #1 — matched-rule capture).
-CURRENT_PAYLOAD_VERSION = 2
+# v3: adds ``authorization_reason`` so a DB-write attacker cannot rewrite
+#     the human-readable justification without breaking the chain.
+CURRENT_PAYLOAD_VERSION = 3
 
 
 # ── Canonical hashing ─────────────────────────────────────────────────
@@ -105,6 +107,20 @@ def _canonical_v2(entry: dict) -> dict:
     return payload
 
 
+def _canonical_v3(entry: dict) -> dict:
+    """v3 canonical form — v2 plus ``authorization_reason``.
+
+    Pre-v3 rows wrote the reason but did not hash it, so an attacker with
+    DB write could swap "denied: refund > cap" for "approved by manager"
+    without breaking the chain. Hashing the reason closes that gap for
+    new rows. Old rows still verify under v1/v2 (we do not retroactively
+    promote rows — the seed-honesty rule in CLAUDE.md applies here).
+    """
+    payload = _canonical_v2(entry)
+    payload["authorization_reason"] = entry.get("authorization_reason") or ""
+    return payload
+
+
 def canonical_payload(entry: dict, *, payload_version: int = 1) -> dict:
     """Return the canonical dict for chain hashing at the given version.
 
@@ -116,6 +132,8 @@ def canonical_payload(entry: dict, *, payload_version: int = 1) -> dict:
         return _canonical_v1(entry)
     if payload_version == 2:
         return _canonical_v2(entry)
+    if payload_version == 3:
+        return _canonical_v3(entry)
     raise ValueError(f"Unknown payload_version: {payload_version!r}")
 
 
@@ -142,8 +160,10 @@ def entry_to_hash_dict(e: AccountabilityLedger) -> dict:
         "authorization_result": e.authorization_result,
         "created_at": e.created_at,
         "previous_hash": e.previous_hash or GENESIS_PREV_HASH,
-        # v2-only — ignored by v1 canonical_payload, hashed by v2.
+        # v2-only — ignored by v1 canonical_payload, hashed by v2+.
         "policy_evidence": getattr(e, "policy_evidence", None),
+        # v3-only — ignored by v1/v2 canonical_payload, hashed by v3+.
+        "authorization_reason": e.authorization_reason or "",
     }
 
 

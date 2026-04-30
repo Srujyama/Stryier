@@ -61,6 +61,13 @@ logger = logging.getLogger(__name__)
 # drops (it starts hallucinating scopes for sections it skimmed).
 MAX_TEXT_BYTES = 250_000
 
+# Stage 2 input-size ceiling. The Stage 1 catalog (model-emitted) is
+# serialized as JSON into the Stage 2 prompt; cap its size to bound the
+# Stage 2 cost regardless of what Stage 1 chose to emit. 64 KB covers
+# even very fat catalogs (hundreds of tools with verbose synonym lists)
+# while still being a hard cliff a runaway LLM cannot push past.
+_MAX_CATALOG_SERIALIZED_BYTES = 64 * 1024
+
 
 # Live permission vocabulary in storage. The engine matches on these.
 # Keep this in lockstep with ``backend/routes_scopes.py::ScopeRuleSchema``
@@ -614,8 +621,26 @@ def _extract_tool_catalog(text: str, source_format: str, model: str) -> dict:
 
 
 def _generate_scope_from_catalog(catalog: dict, model: str) -> dict:
-    """Stage 2 — write scope rules that cover every tool in the catalog."""
+    """Stage 2 — write scope rules that cover every tool in the catalog.
+
+    The catalog is emitted by Stage 1's LLM call, so an injected/cooperative
+    model could theoretically blow up the size or nesting and force Stage 2
+    to spend a lot of tokens (cost) and memory. Cap the JSON-serialized
+    form before embedding — anything past 64KB indicates either an absurdly
+    large agent or a model that lost the plot, both of which we'd rather
+    fail fast than silently spend on.
+    """
     catalog_json = json.dumps(catalog, indent=2)
+    if len(catalog_json) > _MAX_CATALOG_SERIALIZED_BYTES:
+        logger.warning(
+            "scope_import: catalog serialized to %d bytes (cap=%d); refusing Stage 2",
+            len(catalog_json), _MAX_CATALOG_SERIALIZED_BYTES,
+        )
+        raise ImportError_(
+            "The agent description led to an over-sized tool catalog. Try a "
+            "shorter spec or split the agent into smaller scopes.",
+            status=413,
+        )
     user_prompt = _SCOPE_USER_PROMPT_TEMPLATE.format(
         catalog_json=catalog_json,
         schema_hint=_SCOPE_OUTPUT_SCHEMA,

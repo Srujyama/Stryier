@@ -333,12 +333,29 @@ if not IS_PRODUCTION:
 if FRONTEND_URL and FRONTEND_URL not in _cors_origins:
     _cors_origins.append(FRONTEND_URL)
 _cors_origins += [o for o in ALLOWED_ORIGINS if o not in _cors_origins]
+# When `allow_credentials=True`, browsers refuse to honor wildcard
+# `Access-Control-Allow-Methods` / `Access-Control-Allow-Headers`. Wildcards
+# here also widened the CSRF surface — any cross-origin caller could send
+# arbitrary methods + headers (Authorization, x-api-key) with credentials
+# attached. Pin both lists to what the SPA + SDK actually use.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "x-api-key",
+        "x-stryda-correlation-id",
+        "x-stryda-idempotency-key",
+        "x-stryda-tenant",
+        "x-requested-with",
+    ],
+    expose_headers=[
+        "x-stryda-correlation-id",
+    ],
+    max_age=600,
 )
 
 # ── Observability + safety middlewares ──────────────────────────────────────

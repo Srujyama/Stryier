@@ -434,8 +434,12 @@ async def record_outcome(
         ip_address=ip,
         user_agent=ua,
     )
-    # log_audit commits internally; reload the row we just wrote so we can
-    # bind its integrity_hash into the attestation claims.
+    # log_audit only flushes — commit here so the row is durable before
+    # we mint a JWT that references its id + integrity_hash. Without the
+    # commit, get_db's session rolls back on exit and the attestation
+    # carries a dangling audit_id/audit_integrity_hash that no fresh
+    # session (compliance export, subsequent request) can resolve.
+    await db.commit()
     sdk_audit_row = (
         await db.execute(
             select(_AuditLog)
