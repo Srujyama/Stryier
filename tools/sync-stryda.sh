@@ -82,9 +82,12 @@ find "$STAGE/packages" -name "README.md" -print0 | while IFS= read -r -d '' f; d
     "$f"
 done
 
-# 2. ../zapier/packages/ pre-launch install snippet → public-repo path
-#    (only stryda-sdk-js README references this).
+# 2. ../stryda/packages/ pre-launch install snippet → public-repo path
+#    (only stryda-sdk-js README references this). The legacy ../zapier/
+#    form is also rewritten so older clones of this script keep working
+#    if someone reverts the README on a side branch.
 sed -i '' \
+  -e 's|file:../stryda/packages/stryda-sdk-js|file:/path/to/Stryda/packages/stryda-sdk-js|g' \
   -e 's|file:../zapier/packages/stryda-sdk-js|file:/path/to/Stryda/packages/stryda-sdk-js|g' \
   "$STAGE/packages/stryda-sdk-js/README.md" 2>/dev/null || true
 

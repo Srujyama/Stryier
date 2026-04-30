@@ -32,11 +32,23 @@ __all__ = [
     "validate_enum_field",
     "validate_id_format",
     "validate_pagination",
+    "escape_like",
     "MAX_REQUEST_BODY_BYTES",
     "MAX_JSON_DEPTH",
     "json_depth",
     "RequestSizeAndDepthMiddleware",
 ]
+
+
+def escape_like(value: str) -> str:
+    """Escape SQL LIKE/ILIKE wildcards so user input is treated as literal.
+
+    Without escaping, a user passing ``%`` or ``_`` in a search query forces
+    the database to match anything — turning a "starts-with" filter into a
+    full scan or letting a search box match across columns it wasn't meant to.
+    Pair this with ``ilike(pattern, escape='\\\\')`` at the call site.
+    """
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 # ── Request-size + JSON-depth limits ────────────────────────────────────────

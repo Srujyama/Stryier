@@ -11,10 +11,18 @@ Usage:
 Requires: requests
 """
 
+import os
 import requests
 import sys
 
-FIREBASE_API_KEY = "AIzaSyC9hqzATBmnwUKm4F0b8GLXvIASoQbwXbA"
+# Firebase web API key is public-by-design (gated by Firebase Auth rules,
+# not key secrecy) — see src/lib/firebase.ts. Env override lets staging /
+# alternate-project test runs point elsewhere.
+FIREBASE_API_KEY = (
+    os.environ.get("FIREBASE_API_KEY")
+    or os.environ.get("VITE_FIREBASE_API_KEY")
+    or "AIzaSyC9hqzATBmnwUKm4F0b8GLXvIASoQbwXbA"
+)
 
 def get_anonymous_token():
     """Sign in anonymously to Firebase and return an ID token."""

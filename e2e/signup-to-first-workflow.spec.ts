@@ -15,7 +15,7 @@ test.describe('Signup → first workflow', () => {
   test('new user can sign up, create a workflow, run it, and see a result', async ({ page }) => {
     // ── 1. Landing page loads ──
     await page.goto('/');
-    await expect(page).toHaveTitle(/Stryda|Zapier/i);
+    await expect(page).toHaveTitle(/Stryda/i);
 
     // ── 2. Reach the dashboard (guest auth or explicit signup) ──
     // The app supports "continue as guest" for onboarding; this button

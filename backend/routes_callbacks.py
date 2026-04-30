@@ -18,6 +18,7 @@ from auth import get_current_user
 from audit_helpers import audit_log
 from database import get_db
 from models import RegisteredCallback, User
+from rate_limit import rate_limit
 from callback_client import (
     CallbackUrlError,
     generate_secret,
@@ -63,7 +64,7 @@ async def list_callbacks(
     return {"callbacks": [_public(cb) for cb in rows]}
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(rate_limit("callback_register", 10, 60))])
 async def create_callback(
     body: CallbackCreate,
     request: Request,
@@ -96,7 +97,7 @@ async def create_callback(
     return _public(cb, plaintext=plaintext)
 
 
-@router.post("/{cb_id}/rotate")
+@router.post("/{cb_id}/rotate", dependencies=[Depends(rate_limit("callback_rotate", 10, 60))])
 async def rotate_callback(
     cb_id: str,
     request: Request,
