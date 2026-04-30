@@ -312,6 +312,252 @@ const description =
         </div>
       </section>
 
+      <!-- ───────────── The competitive landscape (full graphic) ───────────── -->
+      <section class="vp-sec vp-land">
+        <div class="vp-inner vp-inner-wide">
+          <span class="vp-eyebrow">The competitive landscape</span>
+          <h2 class="vp-h2">Sixteen companies. Six layers. One unoccupied seat.</h2>
+          <p class="vp-p">
+            Every company people mention when they hear "AI agents + safety"
+            sits on a layer. Most cluster on L1 (prompt firewalls), L2
+            (observability + evals), and L5 (offline compliance dashboards).
+            <strong>Stryda is the only hosted SaaS at L3 — the tool call
+            itself.</strong> That is not a marketing claim. It is the seat.
+          </p>
+
+          <div class="vp-land-grid" role="list" aria-label="Competitive landscape by layer">
+            <!-- L0 ─────────────────────────────────────────────────────── -->
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L0</span>
+                <span class="vp-band-name">Human / UI</span>
+                <span class="vp-band-d">The user types something.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card vp-card-empty">
+                  <span class="vp-card-empty-t">No category — this is just the user.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- L1 ─────────────────────────────────────────────────────── -->
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L1</span>
+                <span class="vp-band-name">Model API call</span>
+                <span class="vp-band-d">Prompt firewalls. Block bad prompts on the way in.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">WitnessAI</span>
+                    <span class="vp-card-tag">L1</span>
+                  </div>
+                  <p class="vp-card-d">Prompt firewall.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> prompt-layer, not action-layer.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Lakera</span>
+                    <span class="vp-card-tag">L1</span>
+                  </div>
+                  <p class="vp-card-d">Prompt firewall + injection detection.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> prompt-layer, not action-layer.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Prompt Security</span>
+                    <span class="vp-card-tag">L1</span>
+                  </div>
+                  <p class="vp-card-d">Prompt firewall.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> prompt-layer, not action-layer.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- L2 ─────────────────────────────────────────────────────── -->
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L2</span>
+                <span class="vp-band-name">Agent reasoning</span>
+                <span class="vp-band-d">Observability, evals, prompt versioning. Watch the AI think.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Judgment Labs</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">Agent behavior monitoring · traces · evals · A/B tests · prompt versioning.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they observe reasoning post-hoc; we deny bad tool calls at runtime + emit signed receipts.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Lemma</span>
+                    <span class="vp-card-tag">L2 + L5</span>
+                  </div>
+                  <p class="vp-card-d">Eval platform · incident clustering · auto-RCA · auto-PR with prompt fixes.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they cluster failures and suggest prompt edits; we are a deterministic policy gate with a hash-chained ledger.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">LangSmith</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">Tracing + evals for LangChain.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> observability, not enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Arize · Phoenix</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">ML / LLM observability.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> observability, not enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Galileo</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">LLM evals + observability.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> observability, not enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Lasso Security</span>
+                    <span class="vp-card-tag">L1 / L2 + L3 toehold</span>
+                  </div>
+                  <p class="vp-card-d">"Intent security" — LLM-as-judge runtime classifier · red-teaming · AI-BOM · CISO-sold.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they use ML to <em>guess</em> intent; we run deterministic policy rules + BYO-key + MCP-native + verifiable attestations.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- L3 ─── STRYDA ──────────────────────────────────────────── -->
+            <div class="vp-band vp-band-us" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n vp-band-n-us">L3</span>
+                <span class="vp-band-name vp-band-name-us">Tool call</span>
+                <span class="vp-band-d vp-band-d-us">The action itself. Refunds, emails, DB writes.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card vp-card-us">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name vp-card-name-us">★ Stryda</span>
+                    <span class="vp-card-tag vp-card-tag-us">L3 · runtime</span>
+                  </div>
+                  <p class="vp-card-d vp-card-d-us">
+                    The runtime control plane for AI agent tool calls.
+                    Validate → policy → idempotency → budget → audit + signed
+                    receipt. A bad tool call is a recorded 403, not a
+                    postmortem.
+                  </p>
+                  <p class="vp-card-w vp-card-w-us">
+                    <span class="vp-card-w-k vp-card-w-k-us">The seat:</span>
+                    only hosted SaaS at L3 with verifiable ledger + Ed25519
+                    receipts + idempotency + budget reservations as one
+                    product. MCP-native, cross-model, BYO-key.
+                  </p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Microsoft AGT</span>
+                    <span class="vp-card-tag">L3-adjacent · OSS</span>
+                  </div>
+                  <p class="vp-card-d">Open-source library devs run inside their agent.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> OSS lib, not hosted SaaS. We are AGT-compatible (translator, not fork) — customers exporting evidence to AGT consumers get it for free.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Cloudflare MCP</span>
+                    <span class="vp-card-tag">L3-adjacent · infra</span>
+                  </div>
+                  <p class="vp-card-d">MCP transport / hosting.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win today:</span> infra layer, not policy / audit. <span class="vp-card-w-k">Long-term threat:</span> if they extend up-stack — we hedge by being already deployed with the verifiable-ledger and JWKS that they would have to replicate to displace us.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- L4 ─────────────────────────────────────────────────────── -->
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L4</span>
+                <span class="vp-band-name">Adapter / provider</span>
+                <span class="vp-band-d">Stripe · Gmail · Salesforce · the actual SaaS the agent talks to.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card vp-card-empty">
+                  <span class="vp-card-empty-t">
+                    Provider APIs themselves — not a competitive layer for us.
+                    Stryda sits in front of them, never holds their keys.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- L5 ─────────────────────────────────────────────────────── -->
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L5</span>
+                <span class="vp-band-name">Offline compliance</span>
+                <span class="vp-band-d">Dashboards, audit reports, post-hoc governance reviews.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Sentry</span>
+                    <span class="vp-card-tag">L0 / L4 / L5</span>
+                  </div>
+                  <p class="vp-card-d">17-yr-old APM with an AI debugger bolt-on (Seer) — error monitoring, tracing, session replay, RCA.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they explain why it broke; we prevent it from breaking and produce cryptographic proof.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Credo AI</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Offline AI governance / compliance dashboard.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc reporting, not runtime enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Holistic AI</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Offline AI governance.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc reporting, not runtime enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">IBM watsonx.governance</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Enterprise AI governance suite.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc, enterprise-RFP motion.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Zenity</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Agentic security / posture.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc, security-team sale.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="vp-foot">
+            Three of these companies are the ones a buyer most often cites
+            when they ask "isn't Stryda just X?" — Sentry, Judgment Labs,
+            Lemma. The short version: they are the dashcam (L2 / L5).
+            We are the brakes (L3). The bank running an AI that touches
+            money wants both — and they will buy the brakes first.
+          </p>
+        </div>
+      </section>
+
       <!-- ───────────── The wedge ───────────── -->
       <section class="vp-sec vp-wedge surface-paper">
         <div class="vp-inner">
@@ -548,6 +794,12 @@ const description =
     max-width: 920px;
     margin: 0 auto;
     padding: 0 clamp(20px, 4vw, 32px);
+  }
+  /* Wide variant for the landscape graphic — 16 cards across 6 bands
+     need extra horizontal room before they have to wrap. Stays narrow
+     on phones where the bands collapse to a single column anyway. */
+  .vp-inner-wide {
+    max-width: 1180px;
   }
 
   /* ───────────── Top bar ───────────── */
@@ -1102,6 +1354,205 @@ const description =
     max-width: 70ch;
   }
 
+  /* ───────────── Competitive landscape (L0–L5 graphic) ───────────── */
+  .vp-land-grid {
+    display: grid;
+    gap: 0;
+    margin-top: var(--s-7);
+    border-top: 1px solid var(--c-line);
+    border-bottom: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    overflow: hidden;
+  }
+  .vp-band {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-5);
+    padding: var(--s-7) var(--s-5);
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-bg-1);
+  }
+  .vp-band:last-child { border-bottom: 0; }
+  /* Desktop: rail on the left (fixed-ish), cards take the remaining
+     space. Mobile collapses to a single column with the rail on top. */
+  @media (min-width: 880px) {
+    .vp-band {
+      grid-template-columns: 220px 1fr;
+      gap: var(--s-7);
+      padding: var(--s-8) var(--s-7);
+    }
+  }
+
+  .vp-band-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    align-self: start;
+    position: relative;
+  }
+  .vp-band-rail::before {
+    content: "";
+    position: absolute;
+    left: -8px; top: 6px; bottom: 6px;
+    width: 2px;
+    background: var(--c-line-strong);
+    border-radius: 2px;
+  }
+  .vp-band-n {
+    font-family: var(--t-mono);
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--c-fg-2);
+    letter-spacing: 0.04em;
+  }
+  .vp-band-name {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.15;
+    color: var(--c-fg);
+  }
+  .vp-band-d {
+    font-family: var(--t-sans);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--c-fg-2);
+    max-width: 32ch;
+  }
+
+  .vp-band-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-4);
+  }
+  @media (min-width: 720px) {
+    .vp-band-cards { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 1100px) {
+    .vp-band-cards { grid-template-columns: 1fr 1fr 1fr; }
+  }
+
+  .vp-card {
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-2);
+    padding: var(--s-5) var(--s-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    transition:
+      border-color var(--m-fast) var(--m-ease),
+      transform var(--m-fast) var(--m-ease);
+  }
+  .vp-card:hover {
+    border-color: var(--c-fg-2);
+    transform: translateY(-1px);
+  }
+  .vp-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-3);
+    flex-wrap: wrap;
+  }
+  .vp-card-name {
+    font-family: var(--t-serif);
+    font-size: 18px;
+    font-weight: 400;
+    color: var(--c-fg);
+    line-height: 1.2;
+  }
+  .vp-card-tag {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    padding: 3px 8px;
+    background: var(--c-bg-3);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-pill);
+    white-space: nowrap;
+  }
+  .vp-card-d {
+    font-family: var(--t-sans);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--c-fg-1);
+    margin: 0;
+  }
+  .vp-card-w {
+    font-family: var(--t-sans);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--c-fg-2);
+    margin: 0;
+    padding-top: var(--s-3);
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-card-w em { color: var(--c-fg-1); font-style: italic; }
+  .vp-card-w-k {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg);
+    margin-right: 4px;
+  }
+
+  /* Empty bands (L0, L4) — quiet placeholder card so the visual rhythm
+     of all six bands is preserved without inventing competitors. */
+  .vp-card-empty {
+    background: transparent;
+    border: 1px dashed var(--c-line);
+    color: var(--c-fg-2);
+    font-style: italic;
+  }
+  .vp-card-empty:hover { transform: none; border-color: var(--c-line); }
+  .vp-card-empty-t {
+    font-family: var(--t-sans);
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--c-fg-2);
+  }
+
+  /* L3 — the Stryda band. Periwinkle accent everywhere. */
+  .vp-band-us {
+    background: linear-gradient(90deg, rgba(107,123,255,0.08), rgba(107,123,255,0.02) 70%);
+    border-top: 1px solid var(--c-accent-line);
+    border-bottom: 1px solid var(--c-accent-line);
+  }
+  .vp-band-us .vp-band-rail::before { background: var(--c-accent); }
+  .vp-band-n-us { color: var(--c-accent); }
+  .vp-band-name-us { color: var(--c-fg); }
+  .vp-band-d-us { color: var(--c-fg-1); }
+
+  .vp-card-us {
+    background: var(--c-accent-soft);
+    border-color: var(--c-accent-line);
+    box-shadow: 0 0 0 1px rgba(107,123,255,0.10) inset;
+  }
+  .vp-card-us:hover {
+    border-color: var(--c-accent);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px -8px var(--c-accent-glow);
+  }
+  .vp-card-name-us { color: var(--c-accent); }
+  .vp-card-tag-us {
+    background: var(--c-accent);
+    color: var(--c-accent-fg);
+    border-color: var(--c-accent);
+  }
+  .vp-card-d-us {
+    color: var(--c-fg);
+    font-size: 14px;
+  }
+  .vp-card-w-us {
+    color: var(--c-fg-1);
+    border-top-color: var(--c-accent-line);
+  }
+  .vp-card-w-k-us { color: var(--c-accent); }
+
   /* ───────────── Reduced motion ───────────── */
   @media (prefers-reduced-motion: reduce) {
     .vp-h1-accent {
@@ -1109,6 +1560,14 @@ const description =
       background: none;
       -webkit-text-fill-color: var(--c-fg);
       color: var(--c-fg);
+    }
+    .vp-card,
+    .vp-card-us {
+      transition: none !important;
+    }
+    .vp-card:hover,
+    .vp-card-us:hover {
+      transform: none !important;
     }
   }
 </style>
