@@ -221,16 +221,58 @@ app = FastAPI(
 from config import ALLOWED_ORIGINS, IS_PRODUCTION, FRONTEND_URL, EMBED_ALLOWED_ORIGINS
 import time
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # ── Trusted hosts ──────────────────────────────────────────────────────────
 # Reject Host-header spoofing in prod (cache poisoning, password-reset link
 # poisoning, SSRF against internal services). Dev keeps the wildcard so
 # `localhost`, `127.0.0.1`, and tunneling tools (ngrok) still work.
+#
+# Carve-outs (paths that MUST accept any Host):
+#   - /api/health            — ALB health checks send Host: <task-IP>, not
+#                              the public hostname. Without this carve-out
+#                              the ALB target deregisters us 30 seconds
+#                              after launch (HTTP 400 from TrustedHost).
+#                              Host-spoofing has no attack value on a
+#                              health endpoint that returns a fixed JSON.
+#   - /api/.well-known/*     — JWKS / external verifiers may call by IP
+#                              or via private-link DNS. The endpoint is
+#                              public, cacheable, and doesn't read Host.
+class HealthAwareTrustedHost(BaseHTTPMiddleware):
+    """TrustedHost with a path allowlist that bypasses validation.
+
+    Wraps the standard ``TrustedHostMiddleware`` so the configured
+    ``allowed_hosts`` still apply to every other route — we are not
+    relaxing the spoofing defense for the auth, billing, or ledger
+    surfaces. Only health + JWKS paths bypass the check.
+    """
+
+    BYPASS_PREFIXES: tuple[str, ...] = (
+        "/api/health",
+        "/api/.well-known/",
+    )
+
+    def __init__(self, app, allowed_hosts: list[str]) -> None:
+        super().__init__(app)
+        self._allowed = [h.lower() for h in allowed_hosts]
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if any(path.startswith(p) for p in self.BYPASS_PREFIXES):
+            return await call_next(request)
+        host = (request.headers.get("host") or "").split(":")[0].lower()
+        for allowed in self._allowed:
+            if allowed == "*" or host == allowed:
+                return await call_next(request)
+            if allowed.startswith("*.") and host.endswith(allowed[1:]):
+                return await call_next(request)
+        from starlette.responses import PlainTextResponse
+        return PlainTextResponse("Invalid host header", status_code=400)
+
+
 if IS_PRODUCTION:
     _trusted_hosts_env = os.getenv("TRUSTED_HOSTS", "stryda.ai,www.stryda.ai,docs.stryda.ai")
     _trusted_hosts = [h.strip() for h in _trusted_hosts_env.split(",") if h.strip()]
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_trusted_hosts)
+    app.add_middleware(HealthAwareTrustedHost, allowed_hosts=_trusted_hosts)
 
 # ── Security headers ───────────────────────────────────────────────────────
 # Defaults applied to every response. Skip /api/embed/* (chatbot widget runs
