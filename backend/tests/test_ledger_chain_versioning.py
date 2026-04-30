@@ -122,8 +122,13 @@ async def _append_v2_row(
 # ── Sanity ────────────────────────────────────────────────────────────
 
 
-def test_current_payload_version_is_two():
-    assert CURRENT_PAYLOAD_VERSION == 2
+def test_current_payload_version_is_three():
+    """Pin bumps in lockstep with ledger_verify so a silent version drift
+    (e.g. someone bumps the constant without updating canonical_payload)
+    is caught immediately. v3 added authorization_reason to the chain
+    payload so DB-write attackers cannot swap the human-readable
+    justification without breaking the chain."""
+    assert CURRENT_PAYLOAD_VERSION == 3
 
 
 # ── Pure v1 chain (legacy state) ───────────────────────────────────────
@@ -275,6 +280,126 @@ async def test_v1_row_unaffected_by_evidence_field(db_session):
         "scope_id": None,
         "scope_name": "",
     }
+    await db_session.flush()
+
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
+
+
+# ── v3 — authorization_reason in the canonical form ──────────────────
+
+
+async def _append_v3_row(
+    db, user, idx: int, *, reason: str = "ok", evidence: dict | None = None
+) -> AccountabilityLedger:
+    """Append a payload_version=3 row — v2 plus authorization_reason in hash."""
+    prev = await next_previous_hash(db, user.id)
+    created_at = datetime.now(timezone.utc) + timedelta(seconds=idx)
+    ev = evidence or {
+        "schema_version": 1,
+        "matched": True,
+        "matched_by": "scope_rule",
+        "rule_id": f"scope:test:rule-{idx}",
+        "rule_name": f"Test rule {idx}",
+        "expression": "action_type == 'modern_write'",
+        "decision": "authorized",
+        "decision_reason": reason,
+        "inspected_inputs": {"action_type": "modern_write"},
+        "scope_id": None,
+        "scope_name": "default",
+    }
+    row = AccountabilityLedger(
+        id=new_id(),
+        user_id=user.id,
+        agent_id=f"agent-v3-{idx}",
+        run_id=f"run-{idx}",
+        agent_name=f"Agent v3 {idx}",
+        action_type="modern_write",
+        action_detail={"index": idx},
+        authorization_result="authorized",
+        authorization_reason=reason,
+        scope_id=None,
+        policy_id=None,
+        cost_usd=0.0,
+        previous_hash=prev,
+        integrity_hash="",
+        policy_evidence=ev,
+        payload_version=3,
+        created_at=created_at,
+    )
+    row.integrity_hash = compute_chain_hash(
+        entry_to_hash_dict(row), payload_version=3
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def test_v3_only_chain_verifies(db_session):
+    user = await _mk_user(db_session, "v3@test.local")
+    [await _append_v3_row(db_session, user, i) for i in range(3)]
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
+    assert result.checked == 3
+
+
+async def test_mixed_v1_v2_v3_chain_verifies(db_session):
+    """A real production chain after the v3 deploy will be a mix: pre-0006
+    rows at v1, post-0006/pre-v3 rows at v2, fresh rows at v3."""
+    user = await _mk_user(db_session, "mixed3@test.local")
+    v1 = [await _append_v1_row(db_session, user, i) for i in range(2)]
+    v2 = [await _append_v2_row(db_session, user, i + 2) for i in range(2)]
+    v3 = [await _append_v3_row(db_session, user, i + 4) for i in range(2)]
+
+    assert v2[0].previous_hash == v1[-1].integrity_hash
+    assert v3[0].previous_hash == v2[-1].integrity_hash
+
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is True
+    assert result.checked == 6
+
+
+async def test_tamper_v3_authorization_reason_detected(db_session):
+    """Mutating authorization_reason on a v3 row breaks the chain at that row.
+    Pre-fix, the canonical form excluded reason and a DB-write attacker could
+    swap "denied: refund > cap" for "approved by manager" undetected.
+    """
+    user = await _mk_user(db_session, "tamper-reason@test.local")
+    [await _append_v3_row(db_session, user, i, reason=f"reason-{i}") for i in range(3)]
+
+    from sqlalchemy import select
+    res = await db_session.execute(
+        select(AccountabilityLedger)
+        .where(AccountabilityLedger.user_id == user.id)
+        .order_by(AccountabilityLedger.created_at.asc())
+    )
+    rows = list(res.scalars().all())
+    middle = rows[1]
+    middle.authorization_reason = "tampered-by-attacker"
+    await db_session.flush()
+
+    result = await verify_user_chain(db_session, user.id)
+    assert result.ok is False
+    assert result.first_bad_row_id == middle.id
+    assert "integrity_hash mismatch" in (result.reason or "")
+
+
+async def test_tamper_authorization_reason_on_v2_row_undetected(db_session):
+    """Sanity: v2 rows do NOT include authorization_reason in their hash,
+    so mutating it on a v2 row remains undetected. Documents the residual
+    gap for legacy rows still in the DB after the v3 cutover.
+    """
+    user = await _mk_user(db_session, "v2-reason-residual@test.local")
+    [await _append_v2_row(db_session, user, i) for i in range(3)]
+
+    from sqlalchemy import select
+    res = await db_session.execute(
+        select(AccountabilityLedger)
+        .where(AccountabilityLedger.user_id == user.id)
+        .order_by(AccountabilityLedger.created_at.asc())
+    )
+    rows = list(res.scalars().all())
+    rows[1].authorization_reason = "tampered"
     await db_session.flush()
 
     result = await verify_user_chain(db_session, user.id)

@@ -701,6 +701,11 @@ async def _check_action_handler(
                 "_cost_usd": 0.0,
             }
 
+    # Source platform follows the call's enforcement layer so audit
+    # filters (e.g. "show me all SDK denials") work. The pipeline stashes
+    # this on the user before invoking the handler; default to "mcp"
+    # for direct callers that bypassed the pipeline (test paths only).
+    inner_source = str(getattr(user, "_stryda_source", "") or "mcp")
     decision = await policy_mod.evaluate(
         user=user,
         tool_name=tool_name,
@@ -708,7 +713,7 @@ async def _check_action_handler(
         args=inner_args,
         db=db,
         requires_approval=False,
-        source="mcp",
+        source=inner_source,
         client_id=real_client_id,
         cost_estimate=cost_estimate,
     )

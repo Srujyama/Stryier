@@ -1578,10 +1578,21 @@ class AccountabilityLedger(Base):
 class AuthorizationScope(Base):
     """Defines what an AI agent is allowed to do — action permissions and cost caps."""
     __tablename__ = "authorization_scopes"
-    __table_args__ = (Index("ix_scopes_user_id", "user_id"),)
+    __table_args__ = (
+        Index("ix_scopes_user_id", "user_id"),
+        Index("ix_scopes_agent_id", "agent_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    # Per-agent binding. NULL = user-wide scope (today's behaviour, used as
+    # a fallback when no agent-specific scope matches). When set, the
+    # governance engine prefers this scope over the user-wide default for
+    # actions originating from agent_id. The column is the same shape as
+    # AccountabilityLedger.agent_id so synthetic ids like "mcp:<uuid>"
+    # fit. No FK enforced (agent_id is polymorphic across agents.id,
+    # discovered_agents.id, and MCP synthetic ids).
+    agent_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)

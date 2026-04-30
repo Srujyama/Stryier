@@ -162,6 +162,49 @@ async def test_check_action_returns_policy_evidence(app, api_user_and_key):
     )
 
 
+async def test_check_action_via_sdk_writes_ledger_row_with_sdk_source(
+    app, db_session, api_user_and_key
+):
+    """An SDK-routed check_action must persist its AccountabilityLedger
+    row with ``source_platform="sdk"``, not "mcp".
+
+    Pre-fix, mcp/tools/governance.py:_check_action_handler hard-coded
+    source="mcp" on the inner policy.evaluate call regardless of how
+    the pipeline was reached. That meant every SDK call got mislabelled
+    in the ledger column the compliance-export filter reads, even
+    though the JWT correctly carried source="sdk". The pipeline now
+    stashes ctx.source on the user so the inner handler can route the
+    real source through.
+    """
+    from models import AccountabilityLedger
+
+    user, api_key = api_user_and_key
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/v1/check-action",
+        headers={"x-api-key": api_key},
+        json={
+            "tool": "stripe.create_refund",
+            "action_type": "payment_refund",
+            "args": {"charge_id": "ch_src", "amount_cents": 100},
+            "cost_estimate": 1.0,
+            "agent_id": "billing-bot",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+
+    rows = (await db_session.execute(
+        select(AccountabilityLedger).where(AccountabilityLedger.user_id == user.id)
+    )).scalars().all()
+    assert rows, "expected at least one ledger row from the SDK check_action"
+    sources = {r.source_platform for r in rows}
+    assert sources == {"sdk"}, (
+        f"SDK check_action wrote rows with source_platform={sources!r}; "
+        f"expected only 'sdk'"
+    )
+
+
 async def test_record_outcome_writes_audit_and_signs_attestation(
     app, db_session, api_user_and_key
 ):
@@ -416,3 +459,117 @@ async def test_inner_attestation_helper_swallows_persistence_errors(
         decision="authorized",
         ledger_entry_id="test-ledger-id",
     )
+
+
+# ── Cross-session durability of the SDK AuditLog row ──────────────────
+
+
+async def test_record_outcome_audit_row_visible_in_fresh_session():
+    """The AuditLog row that record_outcome's JWT references via
+    ``audit_id`` / ``audit_integrity_hash`` must be durably committed —
+    a fresh session opened *after* the request returns must see it.
+
+    Pre-fix, ``record_outcome`` called ``log_audit`` (which only flushes)
+    and skipped ``await db.commit()``, so ``get_db``'s session-close
+    rolled the row back. The 200 response carried a JWT pointing at an
+    audit_id that no fresh session could resolve, breaking the
+    compliance-export binding called out in CLAUDE.md.
+
+    The shared ``db_session`` fixture used by the rest of this file
+    masks the bug because both the request and the assertion run on the
+    same in-flight session. This test builds its own engine so we can
+    close the request session and open a brand-new one for the read.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    import database as _database
+    from database import Base
+    import models  # noqa: F401 — registers tables
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+
+    # Make module-level async_session point at the same engine so dedicated-
+    # session writers (mcp.audit) land in the DB this test reads from.
+    original_async_session = _database.async_session
+    _database.async_session = Session
+
+    try:
+        # Seed user + API key in their own session.
+        async with Session() as setup:
+            u = User(
+                id=new_id(),
+                email=f"sdk-cross-{new_id()[:8]}@example.com",
+                hashed_password="!",
+                name="SDK Cross-Session",
+                plan="enterprise",
+            )
+            setup.add(u)
+            raw = f"stryda_live_{new_id().replace('-', '')}"
+            setup.add(PlatformApiKey(
+                user_id=u.id,
+                key_hash=hashlib.sha256(raw.encode()).hexdigest(),
+                key_prefix=raw[:12],
+            ))
+            await setup.commit()
+            user_id = u.id
+
+        # App with a new session per request — production semantics.
+        app = FastAPI()
+        app.include_router(sdk_router)
+
+        async def _per_request_session():
+            async with Session() as s:
+                yield s
+
+        app.dependency_overrides[get_db] = _per_request_session
+        client = TestClient(app)
+
+        resp = client.post(
+            "/api/v1/record-outcome",
+            headers={"x-api-key": raw},
+            json={
+                "tool": "stripe.create_refund",
+                "action_type": "payment_refund",
+                "check_id": "led-cross-1",
+                "outcome": "success",
+                "provider_ref": "re_cross_1",
+                "cost_usd": 1.0,
+                "latency_ms": 10,
+                "agent_id": "billing-bot",
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        claimed_audit_id = body["attestation_claims"]["audit_id"]
+        claimed_integrity = body["attestation_claims"]["audit_integrity_hash"]
+        assert claimed_audit_id, "JWT must carry an audit_id claim"
+        assert claimed_integrity, "JWT must carry an audit_integrity_hash claim"
+
+        # Fresh session — this is what compliance exports do.
+        async with Session() as fresh:
+            row = (
+                await fresh.execute(
+                    select(AuditLog).where(AuditLog.id == claimed_audit_id)
+                )
+            ).scalar_one_or_none()
+
+        assert row is not None, (
+            f"audit row {claimed_audit_id} from JWT not found in fresh session — "
+            f"record_outcome's session was never committed"
+        )
+        assert row.user_id == user_id
+        assert row.action == "sdk_tool_call:success"
+        assert (row.integrity_hash or "") == claimed_integrity, (
+            "AuditLog.integrity_hash must match the JWT's audit_integrity_hash claim"
+        )
+    finally:
+        _database.async_session = original_async_session
+        await engine.dispose()

@@ -26,6 +26,7 @@ from models import (
 )
 from auth import get_current_user
 from audit_helpers import audit_log
+from rate_limit import rate_limit
 from validation_helpers import escape_like
 
 logger = logging.getLogger(__name__)
@@ -167,7 +168,14 @@ def _verify_admin_secret(secret: str):
         raise HTTPException(status_code=403, detail="Invalid admin secret")
 
 
-@router.post("/bootstrap")
+@router.post(
+    "/bootstrap",
+    # Per-IP rate limit on secret-gated endpoints. ADMIN_SECRET is meant
+    # to be a long random string, but if an attacker discovers the
+    # endpoint exists they would otherwise be free to spray attempts.
+    # 5/minute is plenty for legitimate use (one-shot per deploy).
+    dependencies=[Depends(rate_limit("admin_secret_attempt", 5, 60))],
+)
 async def bootstrap_admin(
     req: BootstrapRequest,
     request: Request,
@@ -324,7 +332,11 @@ async def bootstrap_admin(
     }
 
 
-@router.post("/promote")
+@router.post(
+    "/promote",
+    # See bootstrap rationale — same per-IP brute-force defense.
+    dependencies=[Depends(rate_limit("admin_secret_attempt", 5, 60))],
+)
 async def promote_user(
     req: PromoteRequest,
     request: Request,
@@ -1018,7 +1030,8 @@ async def audit_queue_drain(user: User = Depends(get_current_user)):
     try:
         from scripts.reconcile_audit import drain_once
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail=f"drainer unavailable: {e}")
+        logger.error("drainer import failed: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="drainer unavailable")
     drained = await drain_once()
     return {"drained": int(drained or 0)}
 
@@ -1041,7 +1054,10 @@ def _try_delete_firebase_user(uid: str) -> tuple[bool, str | None]:
         return False, f"{type(e).__name__}: {e}"
 
 
-@router.post("/wipe-user-by-email")
+@router.post(
+    "/wipe-user-by-email",
+    dependencies=[Depends(rate_limit("admin_secret_attempt", 5, 60))],
+)
 async def wipe_user_by_email(
     req: WipeUserByEmailRequest,
     db: AsyncSession = Depends(get_db),
@@ -1095,7 +1111,10 @@ async def wipe_user_by_email(
     }
 
 
-@router.post("/wipe-all-users")
+@router.post(
+    "/wipe-all-users",
+    dependencies=[Depends(rate_limit("admin_secret_attempt", 5, 60))],
+)
 async def wipe_all_users(
     req: WipeAllUsersRequest,
     db: AsyncSession = Depends(get_db),

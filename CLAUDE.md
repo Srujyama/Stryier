@@ -42,6 +42,7 @@ These are the **only** authoritative files for product direction. If any of thes
 | **Enforcement layer entry points** | `backend/mcp_server.py` (L1 MCP), `backend/routes_sdk.py` (L3 SDK wrapper) |
 | **Public verifiability** | `backend/ledger_verify.py`, `backend/routes_ledger.py`, `backend/mcp/attestations.py`, JWKS at `/api/.well-known/jwks.json` |
 | **Marketing copy (structured)** | `marketing/src/content/landing.ts`, `marketing/src/content/pricing.ts` — every claim must cite a backend file in a comment |
+| **Unlisted share-by-link pages** | `marketing/src/pages/pitch.astro` (pitch one-pager). Rules in `marketing/CLAUDE.md` → "Unlisted pages". **Never link, never sitemap, never index.** |
 
 **If you are about to write copy, a feature, or a pitch, open `MISSION.md` first.** If `MISSION.md` is missing, stop and ask — do not guess.
 
@@ -67,6 +68,7 @@ We are the only **hosted SaaS** at L3 with verifiable ledger + attestations + id
 - Do **not** meter on "connected agents." Meter on tool calls / MCP client connections. Agents is not a clean unit for MCP-native buyers.
 - Do **not** position as "AI safety" or "responsible AI." Position as **runtime reliability for agent fleets** — it's an engineering line item, not an ethics line item.
 - Do **not** populate the marketing site, onboarding flow, or any product dashboard with invented/"example" data. A fresh account must render as fresh. When a feature isn't wired yet, render an empty state that says so honestly ("X isn't wired up yet — coming with the Y API") — do not seed fake rows/sessions/metrics as filler. The only exception is a clearly-framed demo sandbox ("Try a scenario") where a reasonable visitor cannot mistake the content for real customer activity.
+- Do **not** link, sitemap, or otherwise surface unlisted pages (currently `/pitch` — see `marketing/src/pages/pitch.astro`). They are share-by-link only. Adding them to Nav, Footer, the homepage, or `sitemap-index.xml` defeats the entire point. Full rules: `marketing/CLAUDE.md` → "Unlisted pages".
 
 ### Seed-honesty rules (derived from the 2026-04-22 post-deploy regression)
 

@@ -1,0 +1,879 @@
+---
+/**
+ * /pitch — UNLISTED pitch page (share-by-link only).
+ *
+ * ──────────────────────────────────────────────────────────────────────
+ *  IMPORTANT — for future Claude iterations and any human editor.
+ *
+ *  This page is share-by-link only. Anyone with the URL can load it,
+ *  but it must not be discoverable. That means:
+ *
+ *   1. NEVER add a link to /pitch from Nav.astro, Footer.astro, the
+ *      homepage, or any other page on the site. No internal nav.
+ *   2. NEVER add /pitch to sitemap.xml — it is filtered out in
+ *      astro.config.mjs and that filter must stay.
+ *   3. NEVER remove the <meta name="robots" content="noindex,nofollow">
+ *      below, and never add a canonical link to it.
+ *   4. NEVER remove "Disallow: /pitch" from public/robots.txt.
+ *   5. NEVER set Astro.site / og:image so that the page leaks via
+ *      OpenGraph cards into search-indexable surfaces.
+ *   6. The page intentionally does NOT use the shared Base.astro
+ *      layout — it ships without the site Nav/Footer so it reads
+ *      as a self-contained pitch artifact when shared.
+ *
+ *  If you are about to "fix" the missing Nav/Footer, or "add this to
+ *  the sitemap so it gets crawled", stop. That is the bug, not the
+ *  feature. Read the comment above this one again.
+ * ──────────────────────────────────────────────────────────────────────
+ */
+import '../styles/tokens.css';
+import '../styles/motion.css';
+
+const title = 'Stryda — the pitch';
+const description =
+  'The accountability layer for AI agents. One pipeline. Five enforcement layers. The runtime control plane for agent tool calls.';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>{title}</title>
+    <meta name="description" content={description} />
+
+    <!-- Unlisted: no canonical, no sitemap entry, no crawl. -->
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+    <meta name="googlebot" content="noindex, nofollow, noarchive" />
+    <meta name="bingbot" content="noindex, nofollow, noarchive" />
+    <!-- AI scraper opt-outs (informally honored — belt and suspenders). -->
+    <meta name="robots" content="noai, noimageai" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+
+  <body class="vbody">
+    <main class="vp" role="main">
+
+      <!-- ───────────── Header strip ───────────── -->
+      <header class="vp-top">
+        <div class="vp-top-inner">
+          <div class="vp-mark">
+            <span class="vp-dot" aria-hidden="true"></span>
+            <span class="vp-mark-text">stryda</span>
+          </div>
+          <div class="vp-top-meta">
+            <span class="vp-pill">Unlisted · Share-by-link only</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- ───────────── Hero ───────────── -->
+      <section class="vp-hero">
+        <div class="vp-hero-bg" aria-hidden="true">
+          <div class="vp-hero-grid"></div>
+          <div class="vp-hero-halo"></div>
+        </div>
+        <div class="vp-inner">
+          <span class="vp-eyebrow">The pitch · One page</span>
+          <h1 class="vp-h1">
+            The accountability layer<br />
+            <span class="vp-h1-accent">for AI agents.</span>
+          </h1>
+          <p class="vp-lede">
+            Stryda is an MCP-native runtime control plane for AI agent tool calls.
+            One pipeline. Five enforcement layers — validate, policy, idempotency,
+            budget, audit + signed receipt. A bad tool call becomes a recorded 403,
+            not a postmortem.
+          </p>
+          <div class="vp-hero-meta">
+            <div class="vp-meta-item">
+              <span class="vp-meta-k">Layer</span>
+              <span class="vp-meta-v">L3 — tool call</span>
+            </div>
+            <div class="vp-meta-item">
+              <span class="vp-meta-k">Transport</span>
+              <span class="vp-meta-v">MCP-native + SDK fallback</span>
+            </div>
+            <div class="vp-meta-item">
+              <span class="vp-meta-k">ICP</span>
+              <span class="vp-meta-v">AI-native startups · regulated Series A–B</span>
+            </div>
+            <div class="vp-meta-item">
+              <span class="vp-meta-k">Moat</span>
+              <span class="vp-meta-v">Hash-chained ledger · Ed25519 receipts</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───────────── What it is ───────────── -->
+      <section class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">What it is</span>
+          <h2 class="vp-h2">A chokepoint between an AI agent and the world.</h2>
+          <p class="vp-p">
+            Every action your agents take — refunds, emails, database writes,
+            API calls — passes through Stryda first. We check it against your
+            policies, deduplicate it, reserve budget, and only then let it
+            through. Every decision becomes a permanent, signed receipt.
+          </p>
+          <p class="vp-p">
+            The pipeline is the same whether the agent speaks MCP natively or
+            calls our SDK. One ledger. One receipt format. Cross-model and
+            cross-host by design.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── Where we sit (the stack) ───────────── -->
+      <section class="vp-sec vp-stack">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">Where we sit in the stack</span>
+          <h2 class="vp-h2">Five layers. One unoccupied seat.</h2>
+          <p class="vp-p">
+            Every other layer of the agent stack already has a category leader.
+            Layer 3 — the tool call itself — does not. That is the seat we are taking.
+          </p>
+
+          <ol class="vp-stack-list">
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L0</span>
+              <span class="vp-stack-name">Human / UI</span>
+              <span class="vp-stack-who">—</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L1</span>
+              <span class="vp-stack-name">Model API call</span>
+              <span class="vp-stack-who">WitnessAI · Lakera · Prompt Security</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L2</span>
+              <span class="vp-stack-name">Agent reasoning</span>
+              <span class="vp-stack-who">LangSmith · Arize · Skills · AgentKit</span>
+            </li>
+            <li class="vp-stack-row vp-stack-row-us">
+              <span class="vp-stack-n">L3</span>
+              <span class="vp-stack-name">Tool call <span class="vp-here">★ Stryda ★</span></span>
+              <span class="vp-stack-who">AGT (OSS) · Cloudflare MCP (infra)</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L4</span>
+              <span class="vp-stack-name">Adapter / provider</span>
+              <span class="vp-stack-who">Stripe · Gmail · Salesforce · internal APIs</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L5</span>
+              <span class="vp-stack-name">Offline compliance</span>
+              <span class="vp-stack-who">Credo AI · Holistic AI · IBM watsonx.gov · Zenity</span>
+            </li>
+          </ol>
+
+          <p class="vp-foot">
+            We are the only hosted SaaS at L3 with verifiable ledger, signed
+            receipts, idempotency, and budget reservations as one product.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── The wedge ───────────── -->
+      <section class="vp-sec vp-wedge surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">The wedge</span>
+          <h2 class="vp-h2 vp-h2-ink">A four-way intersection nobody else occupies.</h2>
+          <p class="vp-p vp-p-ink">
+            Each axis is real on its own. The intersection of all four is what
+            makes Stryda a category and not a feature.
+          </p>
+
+          <div class="vp-wedge-grid">
+            <div class="vp-wedge-card">
+              <span class="vp-wedge-n">01</span>
+              <h3 class="vp-wedge-t">MCP-native transport</h3>
+              <p class="vp-wedge-d">
+                One server. Two governance tools. Drops in front of any
+                MCP-compatible host without a rewrite — Claude Desktop,
+                Cursor, custom clients.
+              </p>
+            </div>
+            <div class="vp-wedge-card">
+              <span class="vp-wedge-n">02</span>
+              <h3 class="vp-wedge-t">Runtime action-layer pipeline</h3>
+              <p class="vp-wedge-d">
+                Not prompt-layer. Not offline. Decisions happen
+                <em>before</em> the refund posts, the email sends, the row drops.
+              </p>
+            </div>
+            <div class="vp-wedge-card">
+              <span class="vp-wedge-n">03</span>
+              <h3 class="vp-wedge-t">Hash-chained signed receipts</h3>
+              <p class="vp-wedge-d">
+                Every decision is an Ed25519-signed receipt on a per-tenant
+                chain. Tamper-evident by construction — neither the customer
+                nor we can quietly edit history.
+              </p>
+            </div>
+            <div class="vp-wedge-card">
+              <span class="vp-wedge-n">04</span>
+              <h3 class="vp-wedge-t">Cross-model, cross-host</h3>
+              <p class="vp-wedge-d">
+                Anthropic, OpenAI, self-hosted. The day a customer swaps
+                models or adds a second agent host, Stryda still works.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───────────── The objection ───────────── -->
+      <section class="vp-sec vp-obj">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">The objection we get most</span>
+          <h2 class="vp-h2">"Couldn't a team build this themselves?"</h2>
+
+          <p class="vp-p">
+            Yes — the same way a team could build their own auth, payments,
+            session store, error tracker, or feature-flag system. They don't,
+            because the v1 is easy and the v18 is the product.
+          </p>
+
+          <div class="vp-obj-grid">
+            <div class="vp-obj-col">
+              <h3 class="vp-obj-t">What's genuinely easy</h3>
+              <ul class="vp-obj-list">
+                <li>A FastAPI <code>/check_action</code> endpoint.</li>
+                <li>A Postgres table that stores decisions.</li>
+                <li>A regex / JSON-schema policy evaluator.</li>
+                <li>Basic per-route rate limiting.</li>
+              </ul>
+              <p class="vp-obj-foot">A weekend of work. We agree.</p>
+            </div>
+
+            <div class="vp-obj-col">
+              <h3 class="vp-obj-t">What's actually hard</h3>
+              <ul class="vp-obj-list">
+                <li>
+                  <strong>Tamper-evident history under adversarial conditions.</strong>
+                  Hash chain that the customer can't silently rewrite, that we
+                  can't either, with key rotation that doesn't break old receipts.
+                </li>
+                <li>
+                  <strong>Idempotency + budget under concurrency.</strong>
+                  Two agents fire the same refund at the same millisecond.
+                  The naive version double-pays. The correct version is a
+                  distributed reservation/commit protocol.
+                </li>
+                <li>
+                  <strong>The integration surface, not the core.</strong>
+                  MCP transport · two language SDKs · AGT-shape evidence
+                  bundles · cross-host, cross-model. The pipeline is 20% of
+                  the work.
+                </li>
+                <li>
+                  <strong>Tracking five evolving specs.</strong>
+                  MCP, AGT, OWASP Agentic Top 10, Anthropic + OpenAI tool-use
+                  shapes. Build it once, maintain it forever.
+                </li>
+              </ul>
+              <p class="vp-obj-foot">
+                Infra companies don't win on barrier-to-entry. They win on
+                distribution, trust, and switching cost — same as Auth0,
+                Stripe, and Vanta.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───────────── The honest risk slide ───────────── -->
+      <section class="vp-sec vp-risk surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">The honest risk slide</span>
+          <h2 class="vp-h2 vp-h2-ink">Three threats. One position.</h2>
+          <p class="vp-p vp-p-ink">
+            The threat to Stryda is not a weekend builder. The threats worth
+            hedging against are these three — and our positioning is built to
+            survive each of them.
+          </p>
+
+          <ul class="vp-risk-list">
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat</span>
+              <h3 class="vp-risk-t">Anthropic ships governance natively in MCP.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> we are MCP-native and cross-model. The
+                day Anthropic ships, OpenAI agents and self-hosted agents still
+                need us — and so do customers who refuse model lock-in.
+              </p>
+            </li>
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat</span>
+              <h3 class="vp-risk-t">Cloudflare bundles it with their MCP infra play.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> Cloudflare's wedge is transport &amp;
+                edge. Ours is the receipt format and the auditor-facing surface.
+                We win when a buyer has to hand evidence to
+                <em>somebody outside the building</em>.
+              </p>
+            </li>
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat</span>
+              <h3 class="vp-risk-t">An open-source AGT-style tool gets good enough to self-host.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> we are AGT-compatible, not
+                AGT-competitive. If a customer would rather self-host, our
+                evidence bundles already speak their format — which makes us
+                the obvious managed path the moment compliance pressure shows up.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ───────────── What's shipped ───────────── -->
+      <section class="vp-sec vp-bona">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">What's shipped</span>
+          <h2 class="vp-h2">Not roadmap. Code in the repo today.</h2>
+
+          <dl class="vp-bona-list">
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">MCP server</dt>
+              <dd class="vp-bona-dd">
+                One namespaced server, two governance tools. Every call routes
+                through a single pipeline — never bypassed.
+              </dd>
+            </div>
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">SDK fallback (L3)</dt>
+              <dd class="vp-bona-dd">
+                <code>x-api-key</code>-auth REST surface for non-MCP agents,
+                shipped as JS and Python clients. Both write to the same ledger
+                and produce the same receipt format.
+              </dd>
+            </div>
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">Verifiable ledger</dt>
+              <dd class="vp-bona-dd">
+                Per-tenant hash chain. Public verifier endpoint. Signed
+                Ed25519 receipts. Keys rotated and published.
+              </dd>
+            </div>
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">AGT compatibility</dt>
+              <dd class="vp-bona-dd">
+                Round-trip translation for Microsoft AGT policies and evidence
+                bundles. CI verifier covers ASI-01..ASI-10 from OWASP Agentic
+                Top 10.
+              </dd>
+            </div>
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">BYO-key, always</dt>
+              <dd class="vp-bona-dd">
+                Stryda never holds Stripe / OpenAI / vendor credentials. The
+                host executes the action; we authorize and record it.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ───────────── Close ───────────── -->
+      <section class="vp-sec vp-close">
+        <div class="vp-inner vp-close-inner">
+          <span class="vp-eyebrow">Talk to us</span>
+          <h2 class="vp-h2">If this is the seat you'd back, we'd like to hear from you.</h2>
+          <p class="vp-p">
+            This page is unlisted on purpose. Reply to whoever sent it.
+          </p>
+          <p class="vp-close-stamp">
+            <span class="vp-pill">Confidential · Do not redistribute without permission</span>
+          </p>
+        </div>
+      </section>
+
+    </main>
+  </body>
+</html>
+
+<style>
+  :global(.vbody) {
+    background: var(--c-bg);
+    color: var(--c-fg);
+    font-family: var(--t-sans);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .vp { display: block; }
+
+  .vp-inner {
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 0 clamp(20px, 4vw, 32px);
+  }
+
+  /* ───────────── Top bar ───────────── */
+  .vp-top {
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-bg);
+  }
+  .vp-top-inner {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 16px clamp(20px, 4vw, 32px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    flex-wrap: wrap;
+  }
+  .vp-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .vp-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--c-accent);
+    box-shadow: 0 0 12px var(--c-accent-glow);
+  }
+  .vp-mark-text {
+    font-family: var(--t-mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--c-fg);
+    letter-spacing: -0.005em;
+  }
+  .vp-top-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-3);
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-fg-2);
+    flex-wrap: wrap;
+  }
+  .vp-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--r-pill);
+    background: var(--c-accent-soft);
+    color: var(--c-accent);
+    border: 1px solid var(--c-accent-line);
+    font-family: var(--t-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  /* ───────────── Hero ───────────── */
+  .vp-hero {
+    position: relative;
+    padding: clamp(72px, 10vw, 128px) 0 clamp(56px, 8vw, 96px);
+    overflow: hidden;
+    isolation: isolate;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .vp-hero-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+  .vp-hero-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(242,239,231,0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(242,239,231,0.04) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 70% 70% at 50% 30%, black, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse 70% 70% at 50% 30%, black, transparent 80%);
+  }
+  .vp-hero-halo {
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 720px; height: 360px;
+    background: radial-gradient(ellipse 60% 60% at 50% 0%, rgba(107,123,255,0.16), transparent 70%);
+    filter: blur(40px);
+  }
+  .vp-hero .vp-inner { position: relative; z-index: 1; }
+
+  .vp-eyebrow {
+    display: inline-block;
+    font-family: var(--t-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+    margin-bottom: var(--s-5);
+  }
+  .vp-eyebrow-ink { color: var(--c-ink-2); }
+
+  .vp-h1 {
+    font-family: var(--t-serif);
+    font-size: clamp(40px, 6.5vw, 72px);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: var(--t-track-tight);
+    color: var(--c-fg);
+    margin: 0 0 var(--s-6);
+    max-width: 16ch;
+  }
+  .vp-h1-accent {
+    background: linear-gradient(110deg, #F2EFE7 0%, #6B7BFF 60%, #F2EFE7 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+            background-clip: text;
+    -webkit-text-fill-color: transparent;
+            color: transparent;
+    animation: vp-shimmer 14s linear infinite;
+  }
+  @keyframes vp-shimmer {
+    from { background-position:   0% 50%; }
+    to   { background-position: 200% 50%; }
+  }
+
+  .vp-lede {
+    font-size: clamp(16px, 1.4vw, 19px);
+    line-height: 1.6;
+    color: var(--c-fg-1);
+    max-width: 60ch;
+    margin: 0 0 var(--s-8);
+  }
+
+  .vp-hero-meta {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-3);
+    border-top: 1px solid var(--c-line);
+    padding-top: var(--s-6);
+    max-width: 720px;
+  }
+  @media (min-width: 720px) {
+    .vp-hero-meta { grid-template-columns: 1fr 1fr; gap: var(--s-4) var(--s-7); }
+  }
+  .vp-meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .vp-meta-k {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+  }
+  .vp-meta-v {
+    font-family: var(--t-sans);
+    font-size: 14px;
+    color: var(--c-fg);
+  }
+
+  /* ───────────── Section frames ───────────── */
+  .vp-sec {
+    padding: clamp(64px, 9vw, 120px) 0;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .vp-sec.surface-paper {
+    background: var(--c-paper);
+    color: var(--c-ink);
+    border-bottom-color: var(--c-line-ink);
+  }
+
+  .vp-h2 {
+    font-family: var(--t-serif);
+    font-size: clamp(28px, 3.6vw, 44px);
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--c-fg);
+    margin: 0 0 var(--s-5);
+    max-width: 22ch;
+  }
+  .vp-h2-ink { color: var(--c-ink); }
+
+  .vp-p {
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--c-fg-1);
+    margin: 0 0 var(--s-7);
+    max-width: 64ch;
+  }
+  .vp-p-ink { color: var(--c-ink-1); }
+
+  .vp-foot {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    margin: var(--s-7) 0 0;
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--c-line);
+    max-width: 70ch;
+  }
+
+  code {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    background: var(--c-bg-2);
+    color: var(--c-fg);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-1);
+    padding: 1px 6px;
+  }
+  .surface-paper code {
+    background: rgba(6, 7, 10, 0.04);
+    color: var(--c-ink);
+    border-color: var(--c-line-ink);
+  }
+
+  /* ───────────── Stack table ───────────── */
+  .vp-stack-list {
+    list-style: none;
+    margin: var(--s-5) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-stack-row {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: var(--s-3);
+    align-items: baseline;
+    padding: var(--s-4) 0;
+    border-bottom: 1px solid var(--c-line);
+    font-family: var(--t-sans);
+    font-size: 14px;
+  }
+  @media (min-width: 720px) {
+    .vp-stack-row {
+      grid-template-columns: 56px minmax(160px, 1fr) 2fr;
+    }
+  }
+  .vp-stack-n {
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.04em;
+  }
+  .vp-stack-name { color: var(--c-fg); }
+  .vp-stack-who {
+    color: var(--c-fg-2);
+    font-size: 13px;
+    grid-column: 2 / -1;
+  }
+  @media (min-width: 720px) {
+    .vp-stack-who { grid-column: auto; }
+  }
+  .vp-stack-row-us {
+    background: linear-gradient(90deg, rgba(107,123,255,0.10), transparent 70%);
+    border-left: 2px solid var(--c-accent);
+    padding-left: var(--s-3);
+  }
+  .vp-here {
+    color: var(--c-accent);
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    margin-left: var(--s-2);
+    letter-spacing: 0.04em;
+  }
+
+  /* ───────────── Wedge grid ───────────── */
+  .vp-wedge-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-5);
+    margin-top: var(--s-7);
+  }
+  @media (min-width: 720px) {
+    .vp-wedge-grid { grid-template-columns: 1fr 1fr; }
+  }
+  .vp-wedge-card {
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+    padding: var(--s-7) var(--s-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .vp-wedge-n {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-accent);
+  }
+  .vp-wedge-t {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .vp-wedge-d {
+    font-size: 14.5px;
+    line-height: 1.6;
+    color: var(--c-ink-1);
+    margin: 0;
+  }
+  .vp-wedge-d em { color: var(--c-ink); font-style: italic; }
+
+  /* ───────────── Objection ───────────── */
+  .vp-obj-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-9);
+    margin-top: var(--s-8);
+  }
+  @media (min-width: 760px) {
+    .vp-obj-grid { grid-template-columns: 1fr 1fr; gap: var(--s-10); }
+  }
+  .vp-obj-t {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+    margin: 0 0 var(--s-4);
+  }
+  .vp-obj-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-4);
+  }
+  .vp-obj-list li {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--c-fg-1);
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--c-line);
+  }
+  .vp-obj-list strong { color: var(--c-fg); }
+  .vp-obj-foot {
+    font-family: var(--t-sans);
+    font-style: italic;
+    font-size: 14px;
+    color: var(--c-fg-2);
+    margin: var(--s-5) 0 0;
+    max-width: 56ch;
+  }
+
+  /* ───────────── Risk slide (paper) ───────────── */
+  .vp-risk-list {
+    list-style: none;
+    margin: var(--s-7) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-7);
+  }
+  .vp-risk-item {
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+    padding: var(--s-7);
+    background: rgba(255, 255, 255, 0.7);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .vp-risk-tag {
+    align-self: flex-start;
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-accent);
+    background: var(--c-accent-soft);
+    border: 1px solid var(--c-accent-line);
+    border-radius: var(--r-pill);
+    padding: 3px 8px;
+  }
+  .vp-risk-t {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .vp-risk-d {
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--c-ink-1);
+    margin: 0;
+    max-width: 64ch;
+  }
+  .vp-risk-d strong { color: var(--c-ink); }
+  .vp-risk-d em { color: var(--c-ink-1); font-style: italic; }
+
+  /* ───────────── Bona fides ───────────── */
+  .vp-bona-list {
+    margin: var(--s-7) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-bona-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: var(--s-5) 0;
+    border-bottom: 1px solid var(--c-line);
+  }
+  @media (min-width: 720px) {
+    .vp-bona-row {
+      grid-template-columns: 220px 1fr;
+      gap: var(--s-7);
+    }
+  }
+  .vp-bona-dt {
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+    margin: 0;
+  }
+  .vp-bona-dd {
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--c-fg-1);
+    margin: 0;
+    max-width: 64ch;
+  }
+
+  /* ───────────── Close ───────────── */
+  .vp-close {
+    background: var(--c-bg);
+    border-bottom: 0;
+    padding: clamp(72px, 10vw, 128px) 0;
+  }
+  .vp-close-inner {
+    max-width: 720px;
+    text-align: left;
+  }
+  .vp-close-stamp {
+    margin: var(--s-7) 0 0;
+  }
+
+  /* ───────────── Reduced motion ───────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .vp-h1-accent {
+      animation: none;
+      background: none;
+      -webkit-text-fill-color: var(--c-fg);
+      color: var(--c-fg);
+    }
+  }
+</style>

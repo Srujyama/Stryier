@@ -767,6 +767,16 @@ async def run(name: str, args: dict, ctx: CallContext) -> dict:
             return payload
 
     # ── 6. Execute adapter ──
+    # Stash the call-context source on the user so handlers (specifically
+    # _check_action_handler, which routes through governance_engine again
+    # for the user-supplied inner action) can pass the right
+    # source_platform when they re-evaluate. Without this, a check_action
+    # invoked via /api/v1/check-action (ctx.source="sdk") writes a ledger
+    # row tagged source_platform="mcp" because the handler used to
+    # hard-code that string. Verifiable proxy: AccountabilityLedger row
+    # source matches the JWT's source claim. We use object.__setattr__ so
+    # the User SQLAlchemy model accepts the synthetic attribute.
+    object.__setattr__(ctx.user, "_stryda_source", ctx.source or "mcp")
     try:
         result = await tool.handler(ctx.user, args, ctx.db, tool.adapter)
     except AdapterError as e:

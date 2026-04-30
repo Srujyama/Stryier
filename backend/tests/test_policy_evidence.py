@@ -130,7 +130,8 @@ async def test_scope_rule_deny_captures_evidence(db_session):
     # And the row persists the same evidence the return value carries.
     row = await _latest_ledger(db_session, user.id)
     assert row.policy_evidence == ev
-    assert row.payload_version == 2
+    from ledger_verify import CURRENT_PAYLOAD_VERSION
+    assert row.payload_version == CURRENT_PAYLOAD_VERSION
 
 
 async def test_scope_rule_auto_approve_captures_evidence(db_session):

@@ -9,10 +9,33 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 
+from callback_client import CallbackUrlError, validate_callback_url
+
 logger = logging.getLogger(__name__)
+
+
+# Slack webhooks always live on hooks.slack.com. Slack response_urls live on
+# hooks.slack.com too. Pinning to the vendor host blocks SSRF — even if a
+# user's encrypted webhook decrypts to ``http://127.0.0.1`` (DB tampering)
+# or an attacker injects a response_url with a private IP via a forged
+# (but signed) interactive payload, we refuse to send.
+_SLACK_HOSTS = {"hooks.slack.com"}
+
+
+def _assert_slack_host(url: str) -> None:
+    try:
+        validate_callback_url(url)
+    except CallbackUrlError as e:
+        raise CallbackUrlError(f"slack url rejected: {e}")
+    host = (urlparse(url).hostname or "").lower()
+    if host not in _SLACK_HOSTS:
+        raise CallbackUrlError(
+            f"slack url host '{host}' is not hooks.slack.com"
+        )
 
 
 def _build_escalation_blocks(
@@ -200,7 +223,8 @@ async def send_escalation_to_slack(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        _assert_slack_host(webhook_url)
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             response = await client.post(webhook_url, json=payload)
 
         if response.status_code == 200 and response.text == "ok":
@@ -213,6 +237,9 @@ async def send_escalation_to_slack(
             )
             return False
 
+    except CallbackUrlError as e:
+        logger.error("Slack escalation %s blocked by ssrf check: %s", escalation_id, e)
+        return False
     except httpx.TimeoutException:
         logger.error("Slack webhook timed out for escalation %s", escalation_id)
         return False
@@ -251,7 +278,8 @@ async def update_slack_message(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        _assert_slack_host(response_url)
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             response = await client.post(response_url, json=payload)
 
         if response.status_code == 200:
@@ -264,6 +292,9 @@ async def update_slack_message(
             )
             return False
 
+    except CallbackUrlError as e:
+        logger.error("Slack response_url for %s blocked by ssrf check: %s", escalation_id, e)
+        return False
     except Exception as e:
         logger.error("Error updating Slack message for %s: %s", escalation_id, e)
         return False
@@ -311,7 +342,8 @@ async def send_test_message(webhook_url: str) -> bool:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        _assert_slack_host(webhook_url)
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             response = await client.post(webhook_url, json=payload)
 
         if response.status_code == 200 and response.text == "ok":
@@ -321,6 +353,9 @@ async def send_test_message(webhook_url: str) -> bool:
             logger.warning("Slack test failed: %d %s", response.status_code, response.text[:200])
             return False
 
+    except CallbackUrlError as e:
+        logger.error("Slack test blocked by ssrf check: %s", e)
+        return False
     except httpx.TimeoutException:
         logger.error("Slack test webhook timed out")
         return False

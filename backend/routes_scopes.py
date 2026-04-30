@@ -54,6 +54,12 @@ class ScopeCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: str = ""
     is_default: bool = False
+    # Per-agent scope binding (migration 0012). NULL = user-wide scope
+    # (today's behaviour); a populated value pins this scope to that
+    # agent and the engine will prefer it for actions from agent_id.
+    # Width matches AccountabilityLedger.agent_id so synthetic ids
+    # like "mcp:<client_id>" fit.
+    agent_id: Optional[str] = Field(default=None, max_length=64)
     rules: list[ScopeRuleSchema] = []
     cost_caps: CostCapsSchema = CostCapsSchema()
 
@@ -62,6 +68,7 @@ class ScopeUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     is_default: Optional[bool] = None
+    agent_id: Optional[str] = Field(default=None, max_length=64)
     rules: Optional[list[ScopeRuleSchema]] = None
     cost_caps: Optional[CostCapsSchema] = None
 
@@ -73,6 +80,7 @@ def _scope_to_dict(s: AuthorizationScope) -> dict:
     return {
         "id": s.id,
         "user_id": s.user_id,
+        "agent_id": s.agent_id,
         "name": s.name,
         "description": s.description,
         "is_default": s.is_default,
@@ -130,6 +138,7 @@ async def create_scope(
     scope = AuthorizationScope(
         id=new_id(),
         user_id=user.id,
+        agent_id=body.agent_id,
         name=body.name,
         description=body.description,
         is_default=body.is_default,
@@ -286,6 +295,12 @@ async def update_scope(
         scope.is_default = body.is_default
         if body.is_default:
             await _ensure_single_default(db, user.id, scope.id)
+    # agent_id uses unset-semantics: only mutate when the client actually
+    # sent the field (so PUTs that don't touch the binding don't
+    # accidentally clear it). Sending agent_id=null explicitly clears it
+    # back to a user-wide scope.
+    if "agent_id" in body.model_fields_set:
+        scope.agent_id = body.agent_id
 
     scope.updated_at = datetime.now(timezone.utc)
     await db.commit()
