@@ -765,6 +765,21 @@ if STATIC_DIR.exists():
                     target = f"{target}?{request.url.query}"
                 return RedirectResponse(target, status_code=301)
 
+        # /pitch/book[...] → /pitch (301). Legacy unlisted path.
+        # The pitch deep-dive used to live at /pitch/book; on 2026-04-30
+        # it was promoted to /pitch (and the share-friendly artifact at
+        # /pitch became /manifesto). Anyone who saved the old link
+        # otherwise hits the SPA fallback at /pitch/book — handle the
+        # redirect server-side so old shares don't quietly land on the
+        # React shell.
+        if not docs_subdomain:
+            normalized = full_path.strip("/")
+            if normalized == "pitch/book" or normalized.startswith("pitch/book/"):
+                target = "/pitch"
+                if request.url.query:
+                    target = f"{target}?{request.url.query}"
+                return RedirectResponse(target, status_code=301)
+
         # docs.stryda.ai serves the Astro docs subtree at the root of its
         # own domain. Every path on this host resolves against
         # marketing/dist/docs/ — anything outside that tree returns 404 so
