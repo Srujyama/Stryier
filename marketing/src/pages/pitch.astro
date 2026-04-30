@@ -115,10 +115,138 @@ const description =
         </div>
       </section>
 
+      <!-- ───────────── Explain it like I'm not a developer ───────────── -->
+      <section class="vp-sec vp-eli5">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">Explain it like I'm not a developer</span>
+          <h2 class="vp-h2">Think of an AI agent as a building with five floors.</h2>
+          <p class="vp-p">
+            An AI agent — a chatbot that can actually <em>do</em> things, not
+            just talk — has layers, like floors of a building.
+          </p>
+
+          <ol class="vp-floors">
+            <li class="vp-floor">
+              <span class="vp-floor-n">F1</span>
+              <div class="vp-floor-body">
+                <span class="vp-floor-t">The user types something.</span>
+              </div>
+            </li>
+            <li class="vp-floor">
+              <span class="vp-floor-n">F2</span>
+              <div class="vp-floor-body">
+                <span class="vp-floor-t">The AI "thinks" about what to do.</span>
+              </div>
+            </li>
+            <li class="vp-floor vp-floor-us">
+              <span class="vp-floor-n">F3</span>
+              <div class="vp-floor-body">
+                <span class="vp-floor-t">
+                  The AI decides to take an action — refund $500, send an
+                  email, delete a file. <span class="vp-floor-here">★ Stryda lives here ★</span>
+                </span>
+              </div>
+            </li>
+            <li class="vp-floor">
+              <span class="vp-floor-n">F4</span>
+              <div class="vp-floor-body">
+                <span class="vp-floor-t">
+                  The action actually happens — Stripe processes the refund,
+                  Gmail sends, etc.
+                </span>
+              </div>
+            </li>
+            <li class="vp-floor">
+              <span class="vp-floor-n">F5</span>
+              <div class="vp-floor-body">
+                <span class="vp-floor-t">Later, someone reviews what happened.</span>
+              </div>
+            </li>
+          </ol>
+
+          <p class="vp-p">
+            Stryda is the bouncer between "the AI decided to do something" and
+            "the thing actually happens." We check the AI's decision against
+            your rules — and if it's bad, we say NO before it happens. Then we
+            write a tamper-proof receipt an auditor can verify months later.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── How we're different from the others ───────────── -->
+      <section class="vp-sec vp-vs surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">How we're different from the others</span>
+          <h2 class="vp-h2 vp-h2-ink">They're the dashcam. We're the brakes.</h2>
+          <p class="vp-p vp-p-ink">
+            Three companies people mention when they hear "AI" + "governance."
+            All three answer the same question: <em>why did my AI mess up?</em>
+            Stryda answers a different one: <em>don't let it mess up in the
+            first place — and prove it to the auditor.</em>
+          </p>
+
+          <ul class="vp-vs-list">
+            <li class="vp-vs-item">
+              <div class="vp-vs-head">
+                <span class="vp-vs-name">Sentry</span>
+                <span class="vp-vs-floor">Floor 5 (and a bit of Floor 2)</span>
+              </div>
+              <p class="vp-vs-d">
+                17-year-old company. Watches your app and tells you why
+                something broke <em>after</em> it broke. Like a security
+                camera. Useful — but the refund already happened. They
+                can't stop it.
+              </p>
+            </li>
+            <li class="vp-vs-item">
+              <div class="vp-vs-head">
+                <span class="vp-vs-name">Judgment Labs</span>
+                <span class="vp-vs-floor">Floor 2</span>
+              </div>
+              <p class="vp-vs-d">
+                Watches the AI "think" and tells you when its reasoning seems
+                off. Like a therapist for your AI. They notice patterns.
+                They don't block actions.
+              </p>
+            </li>
+            <li class="vp-vs-item">
+              <div class="vp-vs-head">
+                <span class="vp-vs-name">Lemma</span>
+                <span class="vp-vs-floor">Floor 2 + Floor 5</span>
+              </div>
+              <p class="vp-vs-d">
+                Records what the AI did, clusters the failures, and suggests
+                "change your prompt." Like a coach reviewing game tape. The
+                game is already over.
+              </p>
+            </li>
+            <li class="vp-vs-item vp-vs-item-us">
+              <div class="vp-vs-head">
+                <span class="vp-vs-name">Stryda</span>
+                <span class="vp-vs-floor">Floor 3 — the tool call itself</span>
+              </div>
+              <p class="vp-vs-d">
+                A bank running an AI that touches money doesn't just want a
+                dashcam. They want <em>brakes</em>, and a signed receipt
+                they can show regulators saying "the AI tried to refund $50K
+                and we blocked it on April 22nd at 3:14pm, here's the
+                cryptographic proof." That's the part nobody else does.
+              </p>
+            </li>
+          </ul>
+
+          <p class="vp-vs-foot">
+            Sentry / Judgment / Lemma are the dashcam. We're the brakes.
+            Different product. Different problem. Not competing — we sit
+            on a floor none of them are trying to occupy.
+          </p>
+        </div>
+      </section>
+
       <!-- ───────────── What it is ───────────── -->
       <section class="vp-sec">
         <div class="vp-inner">
-          <span class="vp-eyebrow">What it is</span>
+          <span class="vp-eyebrow">What it is, technically</span>
           <h2 class="vp-h2">A chokepoint between an AI agent and the world.</h2>
           <p class="vp-p">
             Every action your agents take — refunds, emails, database writes,
@@ -865,6 +993,113 @@ const description =
   }
   .vp-close-stamp {
     margin: var(--s-7) 0 0;
+  }
+
+  /* ───────────── Floors metaphor (ELI5) ───────────── */
+  .vp-floors {
+    list-style: none;
+    margin: var(--s-7) 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-3);
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-floor {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: var(--s-4);
+    align-items: baseline;
+    padding: var(--s-4) 0;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .vp-floor-n {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.04em;
+  }
+  .vp-floor-body { display: flex; flex-direction: column; gap: 2px; }
+  .vp-floor-t {
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--c-fg-1);
+  }
+  .vp-floor-t em { color: var(--c-fg); font-style: italic; }
+  .vp-floor-us {
+    background: linear-gradient(90deg, rgba(107,123,255,0.10), transparent 70%);
+    border-left: 2px solid var(--c-accent);
+    padding-left: var(--s-3);
+  }
+  .vp-floor-us .vp-floor-t { color: var(--c-fg); }
+  .vp-floor-here {
+    color: var(--c-accent);
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    margin-left: var(--s-2);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  /* ───────────── vs. the others (paper) ───────────── */
+  .vp-vs-list {
+    list-style: none;
+    margin: var(--s-7) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-5);
+  }
+  .vp-vs-item {
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+    padding: var(--s-6) var(--s-7);
+    background: rgba(255, 255, 255, 0.65);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .vp-vs-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-4);
+    flex-wrap: wrap;
+  }
+  .vp-vs-name {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--c-ink);
+  }
+  .vp-vs-floor {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-ink-2);
+  }
+  .vp-vs-d {
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--c-ink-1);
+    margin: 0;
+    max-width: 64ch;
+  }
+  .vp-vs-d em { color: var(--c-ink); font-style: italic; }
+  .vp-vs-item-us {
+    background: var(--c-accent-soft);
+    border-color: var(--c-accent-line);
+  }
+  .vp-vs-item-us .vp-vs-name { color: var(--c-accent); }
+  .vp-vs-item-us .vp-vs-floor { color: var(--c-accent); }
+  .vp-vs-foot {
+    font-family: var(--t-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--c-ink-1);
+    margin: var(--s-7) 0 0;
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--c-line-ink);
+    max-width: 70ch;
   }
 
   /* ───────────── Reduced motion ───────────── */
