@@ -42,7 +42,7 @@ These are the **only** authoritative files for product direction. If any of thes
 | **Enforcement layer entry points** | `backend/mcp_server.py` (L1 MCP), `backend/routes_sdk.py` (L3 SDK wrapper) |
 | **Public verifiability** | `backend/ledger_verify.py`, `backend/routes_ledger.py`, `backend/mcp/attestations.py`, JWKS at `/api/.well-known/jwks.json` |
 | **Marketing copy (structured)** | `marketing/src/content/landing.ts`, `marketing/src/content/pricing.ts` — every claim must cite a backend file in a comment |
-| **Unlisted share-by-link pages** | `marketing/src/pages/pitch.astro` (pitch one-pager). Rules in `marketing/CLAUDE.md` → "Unlisted pages". **Never link, never sitemap, never index.** |
+| **Unlisted share-by-link pages** | `marketing/src/pages/pitch.astro` (short pitch — 2-min scan) and `marketing/src/pages/pitch/book.astro` (long-form pitch book). Rules in `marketing/CLAUDE.md` → "Unlisted pages". **Never link, never sitemap, never index.** |
 
 **If you are about to write copy, a feature, or a pitch, open `MISSION.md` first.** If `MISSION.md` is missing, stop and ask — do not guess.
 
@@ -63,12 +63,13 @@ We are the only **hosted SaaS** at L3 with verifiable ledger + attestations + id
 
 - Do **not** add a second MCP server per platform. One server, namespaced tools.
 - Do **not** bypass `mcp.pipeline.run`. Every enforcement layer (MCP / SDK) funnels into it.
-- Do **not** hold provider credentials (Stripe key, OpenAI key, etc.). BYO-key is a non-negotiable product principle.
+- Do **not** hold *customer tool-execution* credentials (Stripe key, Gmail OAuth, customer's own OpenAI key for their agent's reasoning, etc.). BYO-key for tool execution is a non-negotiable product principle. **Carve-out:** Stryda's own server-side reasoning keys — currently `SCOPE_IMPORT_API_KEY` (Anthropic, scope authoring) and `LLM_ADVISOR_OPENAI_API_KEY` (OpenAI gpt-4o-mini, advisory-only governance signal, see `backend/llm_advisor.py`) — are held by Stryda because they power Stryda's own reasoning *about* the customer's actions, not the customer's actions themselves. They are loaded from AWS Secrets Manager in production, rate-limited per-user, and never proxied to customer-controlled endpoints. If you add a third Stryda-owned LLM key, follow the same pattern: separate config var, separate rate limiter, separate audit attribution.
 - Do **not** claim capabilities that aren't in `backend/` — if it's not shipped, it belongs in `NOT_CLAIMED` in `landing.ts`.
 - Do **not** meter on "connected agents." Meter on tool calls / MCP client connections. Agents is not a clean unit for MCP-native buyers.
 - Do **not** position as "AI safety" or "responsible AI." Position as **runtime reliability for agent fleets** — it's an engineering line item, not an ethics line item.
+- Do **not** put an LLM call on the binding decision path (`_check_action_handler` / `policy.evaluate` / `governance_engine.evaluate_action`). The LLM advisor in `backend/llm_advisor.py` is **advisory only**: it runs as a fire-and-forget `asyncio.create_task` *after* the deterministic decision has been built and returned. The reviewer note / risk score is recorded onto the escalation row / ledger row but never mutates `decision`, `result`, `policy_id`, or `escalation_id`. An LLM in the binding path would (a) break determinism, (b) make signed attestations unreproducible, (c) add seconds of latency, and (d) put us in WitnessAI/Lakera territory we explicitly don't compete in. If you find yourself wanting to make an "exception" for a one-off case, stop — the next session will copy your pattern and the moat is gone.
 - Do **not** populate the marketing site, onboarding flow, or any product dashboard with invented/"example" data. A fresh account must render as fresh. When a feature isn't wired yet, render an empty state that says so honestly ("X isn't wired up yet — coming with the Y API") — do not seed fake rows/sessions/metrics as filler. The only exception is a clearly-framed demo sandbox ("Try a scenario") where a reasonable visitor cannot mistake the content for real customer activity.
-- Do **not** link, sitemap, or otherwise surface unlisted pages (currently `/pitch` — see `marketing/src/pages/pitch.astro`). They are share-by-link only. Adding them to Nav, Footer, the homepage, or `sitemap-index.xml` defeats the entire point. Full rules: `marketing/CLAUDE.md` → "Unlisted pages".
+- Do **not** link, sitemap, or otherwise surface unlisted pages (currently `/pitch` and `/pitch/book` — see `marketing/src/pages/pitch.astro` and `marketing/src/pages/pitch/book.astro`). They are share-by-link only. Adding them to Nav, Footer, the homepage, or `sitemap-index.xml` defeats the entire point. The Astro sitemap filter `^/pitch(/|$)` and `Disallow: /pitch` in robots.txt cover both. Full rules: `marketing/CLAUDE.md` → "Unlisted pages".
 
 ### Seed-honesty rules (derived from the 2026-04-22 post-deploy regression)
 

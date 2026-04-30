@@ -38,8 +38,21 @@ HTML.
 
 Currently unlisted:
 
-- `/pitch` — `src/pages/pitch.astro`. Investor / design-partner
-  pitch one-pager.
+- `/pitch` — `src/pages/pitch.astro`. The short pitch — a 2-minute
+  scan of what Stryda is, where it sits, and the wedge. Links once
+  to the full pitch book at `/pitch/book`.
+- `/pitch/book` — `src/pages/pitch/book.astro`. The long-form pitch
+  book — full L0–L5 landscape (16 named companies), the pipeline
+  broken open, receipts/JWKS detail, AGT compatibility, ICP,
+  objection handling, risk slide, what's shipped, the 3-year bet.
+  Covered by the same `^/pitch(/|$)` sitemap filter and the
+  `Disallow: /pitch` prefix in `robots.txt`.
+
+**Forbidden content on either pitch page** (per `MISSION.md`,
+internal-only framings):
+- "Palantir for AI agents" — internal compass only.
+- "Why now (legal ground)" / *Amazon v. Perplexity* ruling —
+  internal positioning ground only.
 
 Rules for any unlisted page:
 
