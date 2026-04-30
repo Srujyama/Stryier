@@ -56,6 +56,42 @@ def _read_scope_import_key() -> str:
 
 SCOPE_IMPORT_API_KEY = _read_scope_import_key()
 
+
+# Scope-import OpenAI fallback key. Used when SCOPE_IMPORT_PROVIDER is
+# set to "openai" — i.e. when Anthropic is unreachable (billing hold,
+# rate limit, or any other reason). Same handling discipline as the
+# Anthropic key: never logged, never echoed, only used by scope_import.
+def _read_scope_import_openai_key() -> str:
+    direct = os.getenv("STRYDA_SCOPE_IMPORT_OPENAI_API_KEY", "").strip()
+    if direct:
+        return direct
+    key_file = os.getenv(
+        "STRYDA_SCOPE_IMPORT_OPENAI_API_KEY_FILE",
+        os.path.expanduser("~/Downloads/openai-key.txt"),
+    )
+    try:
+        with open(key_file, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, IOError):
+        return ""
+
+
+SCOPE_IMPORT_OPENAI_API_KEY = _read_scope_import_openai_key()
+
+
+# Provider switch for scope-import. "anthropic" (default) uses Claude
+# via SCOPE_IMPORT_API_KEY; "openai" uses GPT via
+# SCOPE_IMPORT_OPENAI_API_KEY. Set via the SCOPE_IMPORT_PROVIDER env var.
+# The switch exists because Anthropic billing holds new accounts behind
+# a manual review queue that no API or console action can lift.
+SCOPE_IMPORT_PROVIDER = os.getenv("SCOPE_IMPORT_PROVIDER", "anthropic").strip().lower()
+if SCOPE_IMPORT_PROVIDER not in ("anthropic", "openai"):
+    logger.warning(
+        "SCOPE_IMPORT_PROVIDER=%r is not recognized; defaulting to 'anthropic'",
+        SCOPE_IMPORT_PROVIDER,
+    )
+    SCOPE_IMPORT_PROVIDER = "anthropic"
+
 _jwt_secret = os.getenv("JWT_SECRET", "")
 if not _jwt_secret and IS_PRODUCTION:
     raise RuntimeError("JWT_SECRET environment variable must be set in production")
