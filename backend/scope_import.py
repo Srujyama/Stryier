@@ -33,12 +33,21 @@ from typing import Optional
 
 from anthropic import Anthropic
 
-# Scope-import uses a dedicated Anthropic key — see config.py for the
-# resolution rules. We deliberately do NOT fall back to the global
-# ANTHROPIC_API_KEY when the dedicated key is missing; mixing budgets
-# across features is exactly what the dedicated key avoids. Missing key
-# returns 503 from the route layer.
-from config import SCOPE_IMPORT_API_KEY
+# Scope-import supports two providers (Anthropic Claude OR OpenAI). The
+# active provider is selected by ``SCOPE_IMPORT_PROVIDER`` ("anthropic"
+# default, or "openai"). Each provider has its own dedicated key so usage
+# and cost are attributable per-feature; there is NO fallback to the
+# global ANTHROPIC_API_KEY. Missing key for the active provider returns
+# 503 from the route layer.
+#
+# The provider switch exists because Anthropic billing holds new accounts
+# behind a manual review queue that no API or console action can lift —
+# OpenAI is the production-ready alternative when that hold blocks us.
+from config import (
+    SCOPE_IMPORT_API_KEY,
+    SCOPE_IMPORT_OPENAI_API_KEY,
+    SCOPE_IMPORT_PROVIDER,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,10 +67,22 @@ MAX_TEXT_BYTES = 250_000
 RULE_PERMISSIONS = ("auto_approve", "require_approval", "deny")
 
 
-# Default model. Sonnet is justified only if the customer flips to "deep
-# review" (not yet wired) — Haiku is plenty for this prompt because the
-# schema is tight and the reasoning is largely classification.
-DEFAULT_MODEL = "claude-haiku-4-5"
+# Default model per provider. Anthropic-side: Haiku-4-5 is plenty for this
+# prompt because the schema is tight and the reasoning is largely
+# classification. OpenAI-side: gpt-4o-mini hits roughly the same cost
+# point and produces equally well-formed JSON for this task.
+DEFAULT_MODEL_ANTHROPIC = "claude-haiku-4-5"
+DEFAULT_MODEL_OPENAI = "gpt-4o-mini"
+
+
+def _default_model() -> str:
+    """Return the default model name for the active provider."""
+    return DEFAULT_MODEL_OPENAI if SCOPE_IMPORT_PROVIDER == "openai" else DEFAULT_MODEL_ANTHROPIC
+
+
+# Public alias kept for any caller that imports DEFAULT_MODEL by name.
+# Resolves at import time against the configured provider.
+DEFAULT_MODEL = DEFAULT_MODEL_OPENAI if SCOPE_IMPORT_PROVIDER == "openai" else DEFAULT_MODEL_ANTHROPIC
 
 
 # ── Data shapes ────────────────────────────────────────────────────────
@@ -444,29 +465,12 @@ JSON object described.
 """
 
 
-# ── Anthropic client ───────────────────────────────────────────────────
-
-
-def _client() -> Anthropic:
-    if not SCOPE_IMPORT_API_KEY:
-        # Don't expose the env-var name in the error — it's a small
-        # information leak that's never useful to a customer. The
-        # operator (us) gets the same 503 + a descriptive log.
-        logger.error(
-            "scope_import: SCOPE_IMPORT_API_KEY is empty. Set "
-            "STRYDA_SCOPE_IMPORT_API_KEY in env or place the key file "
-            "at the path STRYDA_SCOPE_IMPORT_API_KEY_FILE points to."
-        )
-        raise ImportError_(
-            "Scope import isn't available on this Stryda instance.",
-            status=503,
-        )
-    return Anthropic(api_key=SCOPE_IMPORT_API_KEY)
+# ── LLM clients (Anthropic + OpenAI) ───────────────────────────────────
 
 
 def _strip_code_fences(raw: str) -> str:
-    """Haiku occasionally wraps JSON in ```json…``` despite instructions.
-    Strip the outermost fence pair if present."""
+    """Models occasionally wrap JSON in ```json…``` despite instructions.
+    Strip the outermost fence pair if present. Applies to both providers."""
     raw = raw.strip()
     if raw.startswith("```"):
         first_newline = raw.find("\n")
@@ -478,11 +482,36 @@ def _strip_code_fences(raw: str) -> str:
     return raw
 
 
-def _call_claude_json(*, system: str, user: str, model: str, max_tokens: int = 4096) -> dict:
-    """Call Claude with a strict-JSON expectation. Returns the parsed dict.
-    Surfaces parse failures as ImportError_ with a 502 so the route can
-    distinguish "model misbehaved" from "user input was bad" (4xx)."""
-    client = _client()
+def _parse_json_or_502(raw: str) -> dict:
+    """Common JSON parser shared by both providers."""
+    raw = _strip_code_fences(raw)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ImportError_(
+            f"Model returned non-JSON output we couldn't parse: {e}. "
+            f"Try again — these prompts are deterministic but models "
+            f"occasionally lapse.",
+            status=502,
+        )
+
+
+def _anthropic_client() -> Anthropic:
+    if not SCOPE_IMPORT_API_KEY:
+        logger.error(
+            "scope_import: SCOPE_IMPORT_API_KEY is empty. Provider is "
+            "'anthropic' but no key is configured."
+        )
+        raise ImportError_(
+            "Scope import isn't available on this Stryda instance.",
+            status=503,
+        )
+    return Anthropic(api_key=SCOPE_IMPORT_API_KEY)
+
+
+def _call_anthropic_json(*, system: str, user: str, model: str, max_tokens: int = 4096) -> dict:
+    """Call Claude with a strict-JSON expectation."""
+    client = _anthropic_client()
     resp = client.messages.create(
         model=model,
         max_tokens=max_tokens,
@@ -490,16 +519,53 @@ def _call_claude_json(*, system: str, user: str, model: str, max_tokens: int = 4
         messages=[{"role": "user", "content": user}],
     )
     raw = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
-    raw = _strip_code_fences(raw)
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise ImportError_(
-            f"Claude returned non-JSON output we couldn't parse: {e}. "
-            f"Try again — Haiku is deterministic on this prompt but "
-            f"occasionally lapses.",
-            status=502,
+    return _parse_json_or_502(raw)
+
+
+def _call_openai_json(*, system: str, user: str, model: str, max_tokens: int = 4096) -> dict:
+    """Call OpenAI Chat Completions with a strict-JSON expectation.
+    Uses ``response_format={'type':'json_object'}`` so the model is forced
+    to emit valid JSON — mirrors the strictness we get from Claude's
+    schema-pinned prompts. Imported lazily so the module loads on
+    instances where openai isn't installed (Anthropic-only deployments)."""
+    if not SCOPE_IMPORT_OPENAI_API_KEY:
+        logger.error(
+            "scope_import: SCOPE_IMPORT_OPENAI_API_KEY is empty. Provider "
+            "is 'openai' but no key is configured."
         )
+        raise ImportError_(
+            "Scope import isn't available on this Stryda instance.",
+            status=503,
+        )
+    try:
+        from openai import OpenAI
+    except ImportError as e:
+        logger.error("scope_import: openai SDK not installed: %s", e)
+        raise ImportError_(
+            "Scope import isn't available on this Stryda instance.",
+            status=503,
+        )
+    client = OpenAI(api_key=SCOPE_IMPORT_OPENAI_API_KEY)
+    resp = client.chat.completions.create(
+        model=model,
+        max_tokens=max_tokens,
+        response_format={"type": "json_object"},
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+    )
+    raw = (resp.choices[0].message.content or "").strip()
+    return _parse_json_or_502(raw)
+
+
+def _call_llm_json(*, system: str, user: str, model: str, max_tokens: int = 4096) -> dict:
+    """Provider-aware LLM dispatch. Selects Anthropic or OpenAI based on
+    SCOPE_IMPORT_PROVIDER. The two backends produce JSON of the same
+    shape because the system prompts pin the schema strictly."""
+    if SCOPE_IMPORT_PROVIDER == "openai":
+        return _call_openai_json(system=system, user=user, model=model, max_tokens=max_tokens)
+    return _call_anthropic_json(system=system, user=user, model=model, max_tokens=max_tokens)
 
 
 def _extract_tool_catalog(text: str, source_format: str, model: str) -> dict:
@@ -509,7 +575,7 @@ def _extract_tool_catalog(text: str, source_format: str, model: str) -> dict:
         text=text,
         schema_hint=_CATALOG_OUTPUT_SCHEMA,
     )
-    return _call_claude_json(
+    return _call_llm_json(
         system=_CATALOG_SYSTEM_PROMPT,
         user=user_prompt,
         model=model,
@@ -523,7 +589,7 @@ def _generate_scope_from_catalog(catalog: dict, model: str) -> dict:
         catalog_json=catalog_json,
         schema_hint=_SCOPE_OUTPUT_SCHEMA,
     )
-    return _call_claude_json(
+    return _call_llm_json(
         system=_SCOPE_SYSTEM_PROMPT,
         user=user_prompt,
         model=model,
