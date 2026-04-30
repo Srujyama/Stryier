@@ -1,43 +1,55 @@
 ---
 /**
- * /pitch — UNLISTED short pitch (share-by-link only).
+ * /pitch — UNLISTED long-form pitch book (share-by-link only).
  *
- * This is the SHORT pitch — a 2-minute scan of what Stryda is, where
- * it sits, and the wedge. The full long-form pitch book lives at
- * /pitch/book and is also unlisted.
+ * This is the comprehensive, all-encompassing pitch book — a ~50-page
+ * deep-dive intended for investor-grade reading. The shorter,
+ * worldview-framed share artifact (the manifesto) lives at /manifesto.
+ *
+ * Route history: this file used to live at /pitch/book and the short
+ * scan used to live at /pitch. On 2026-04-30 we swapped them — the
+ * deep-dive moved up to /pitch and the share-friendly artifact at
+ * /pitch was renamed and rewritten as /manifesto.
  *
  * ──────────────────────────────────────────────────────────────────────
- *  IMPORTANT — for future Claude iterations and any human editor.
+ *  IMPORTANT — same unlisted rules as /manifesto.
  *
- *  This page is share-by-link only. Anyone with the URL can load it,
- *  but it must not be discoverable. That means:
- *
- *   1. NEVER add a link to /pitch (or /pitch/book) from Nav.astro,
- *      Footer.astro, the homepage, or any other page on the site.
- *      No internal nav.
- *   2. NEVER add /pitch or /pitch/book to sitemap.xml — both are
- *      filtered out in astro.config.mjs by the ^/pitch(/|$) rule.
+ *   1. NEVER add a link to /pitch from Nav.astro, Footer.astro,
+ *      the homepage, or any other page on the site.
+ *   2. /pitch is filtered out of sitemap.xml by the
+ *      ^/(pitch|manifesto)(/|$) rule in astro.config.mjs.
  *   3. NEVER remove the <meta name="robots" content="noindex,nofollow">
- *      below, and never add a canonical link to it.
- *   4. NEVER remove "Disallow: /pitch" from public/robots.txt — the
- *      prefix match also covers /pitch/book.
+ *      below; never set a canonical link.
+ *   4. robots.txt's "Disallow: /pitch" + "Disallow: /manifesto" cover
+ *      both share-by-link artifacts.
  *   5. NEVER set Astro.site / og:image so that the page leaks via
  *      OpenGraph cards into search-indexable surfaces.
  *   6. The page intentionally does NOT use the shared Base.astro
- *      layout — it ships without the site Nav/Footer so it reads
- *      as a self-contained pitch artifact when shared.
+ *      layout — self-contained pitch artifact.
  *
- *  If you are about to "fix" the missing Nav/Footer, or "add this to
- *  the sitemap so it gets crawled", stop. That is the bug, not the
- *  feature. Read the comment above this one again.
+ *  Forbidden content:
+ *   - "Palantir for AI agents" framing — internal compass only,
+ *     never external (per MISSION.md).
+ *   - Fabricated customer stories, named logos, or invented metrics
+ *     (per repo-root CLAUDE.md seed-honesty rules).
+ *
+ *  Permitted on this unlisted page (founder-confirmed):
+ *   - Amazon v. Perplexity legal tailwind discussion. (MISSION.md
+ *     marks it internal-only; the founder explicitly opted into
+ *     including it on this share-by-link investor artifact.)
+ *   - Concrete pricing tiers from marketing/src/content/pricing.ts —
+ *     these must match the live pricing page exactly. If pricing.ts
+ *     changes, this page must be updated in the same commit.
+ *   - Monetary forecast figures from MISSION.md ($8–15M ARR target).
+ *     Team-size figures are deliberately excluded per founder.
  * ──────────────────────────────────────────────────────────────────────
  */
 import '../styles/tokens.css';
 import '../styles/motion.css';
 
-const title = 'Stryda — the pitch';
+const title = 'Stryda — the pitch book';
 const description =
-  'The accountability layer for AI agents. One pipeline. Five enforcement layers. The runtime control plane for agent tool calls.';
+  'The full investor-grade case for Stryda — the MCP-native runtime control plane for AI agent tool calls. Layer 3. One pipeline. Five enforcement layers. Hash-chained ledger. Ed25519 receipts. The deep-dive pitch book.';
 ---
 
 <!doctype html>
@@ -49,11 +61,9 @@ const description =
     <title>{title}</title>
     <meta name="description" content={description} />
 
-    <!-- Unlisted: no canonical, no sitemap entry, no crawl. -->
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
     <meta name="googlebot" content="noindex, nofollow, noarchive" />
     <meta name="bingbot" content="noindex, nofollow, noarchive" />
-    <!-- AI scraper opt-outs (informally honored — belt and suspenders). -->
     <meta name="robots" content="noai, noimageai" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -75,30 +85,33 @@ const description =
           <div class="vp-mark">
             <span class="vp-dot" aria-hidden="true"></span>
             <span class="vp-mark-text">stryda</span>
+            <span class="vp-mark-sub">/ pitch book</span>
           </div>
           <div class="vp-top-meta">
+            <a class="vp-top-back" href="/manifesto">← Manifesto</a>
             <span class="vp-pill">Unlisted · Share-by-link only</span>
           </div>
         </div>
       </header>
 
-      <!-- ───────────── Hero ───────────── -->
-      <section class="vp-hero">
+      <!-- ───────────── Cover ───────────── -->
+      <section id="cover" class="vp-hero">
         <div class="vp-hero-bg" aria-hidden="true">
           <div class="vp-hero-grid"></div>
           <div class="vp-hero-halo"></div>
         </div>
         <div class="vp-inner">
-          <span class="vp-eyebrow">The short pitch · 2-minute read</span>
+          <span class="vp-eyebrow">The pitch book · Long-form · 2026</span>
           <h1 class="vp-h1">
             The accountability layer<br />
             <span class="vp-h1-accent">for AI agents.</span>
           </h1>
           <p class="vp-lede">
-            Stryda is an MCP-native runtime control plane for AI agent tool calls.
-            One pipeline. Five enforcement layers — validate, policy, idempotency,
-            budget, audit + signed receipt. A bad tool call becomes a recorded 403,
-            not a postmortem.
+            Every other layer of the agent stack already has a category
+            leader. <strong>Layer 3 — the tool call itself — does not.</strong>
+            Stryda is the MCP-native runtime control plane that takes
+            that seat. One pipeline. Five enforcement layers. One ledger.
+            One receipt format. Cross-model and cross-host by design.
           </p>
           <div class="vp-hero-meta">
             <div class="vp-meta-item">
@@ -115,48 +128,339 @@ const description =
             </div>
             <div class="vp-meta-item">
               <span class="vp-meta-k">Moat</span>
-              <span class="vp-meta-v">Hash-chained ledger · Ed25519 receipts</span>
+              <span class="vp-meta-v">Hash-chained ledger · Ed25519 receipts · BYO-key</span>
+            </div>
+            <div class="vp-meta-item">
+              <span class="vp-meta-k">Pricing live</span>
+              <span class="vp-meta-v">$79 / $399 / $899 per month, billed annually</span>
+            </div>
+            <div class="vp-meta-item">
+              <span class="vp-meta-k">2029 target</span>
+              <span class="vp-meta-v">$8–15M ARR · default L3 substrate for MCP-native agents</span>
             </div>
           </div>
+        </div>
+      </section>
 
-          <p class="vp-hero-cta">
-            Want the full case — every competitor, every layer, the
-            pipeline in detail, the receipts format, AGT compatibility,
-            risks, and 3-year bet?
-            <a class="vp-link" href="/pitch/book">Read the full pitch book →</a>
+      <!-- ───────────── Table of contents ───────────── -->
+      <section class="vp-sec vp-toc">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">Contents</span>
+          <h2 class="vp-h2">What's in this book.</h2>
+          <p class="vp-p">
+            Eighteen sections, an appendix, a glossary, and a
+            reproducible verifier snippet. Read it linearly or jump.
+            The shape of the book is: <em>thesis → why now → what we
+            ship → how it's built → who buys → economics → the bet →
+            risk</em>.
+          </p>
+          <ol class="vp-toc-list">
+            <li><a href="#abstract">01 · Abstract</a></li>
+            <li><a href="#thesis">02 · The thesis</a></li>
+            <li><a href="#why-now">03 · Why now — three converging vectors</a></li>
+            <li><a href="#legal">04 · The legal tailwind — <em>Amazon v. Perplexity</em></a></li>
+            <li><a href="#eli5">05 · ELI5 — five floors, one unoccupied seat</a></li>
+            <li><a href="#stack">06 · Where we sit in the stack</a></li>
+            <li><a href="#landscape">07 · The competitive landscape, named</a></li>
+            <li><a href="#pipeline">08 · The pipeline — five enforcement layers</a></li>
+            <li><a href="#receipts">09 · Receipts — hash chain, Ed25519, JWKS</a></li>
+            <li><a href="#walkthrough">10 · End-to-end worked example</a></li>
+            <li><a href="#agt">11 · AGT compatibility — translator, not fork</a></li>
+            <li><a href="#wedge">12 · The wedge — the four-way intersection</a></li>
+            <li><a href="#product">13 · Product surface — what actually ships</a></li>
+            <li><a href="#icp">14 · ICP &amp; GTM — who buys, how we reach them</a></li>
+            <li><a href="#pricing">15 · Pricing — live tiers, mechanics, rationale</a></li>
+            <li><a href="#economics">16 · Business model &amp; unit economics</a></li>
+            <li><a href="#objection">17 · The objection — "couldn't a team build this?"</a></li>
+            <li><a href="#risks">18 · Risks &amp; hedges</a></li>
+            <li><a href="#bet">19 · 3-year bet &amp; longer-term vision</a></li>
+            <li><a href="#ask">20 · The ask</a></li>
+            <li><a href="#shipped">A1 · What's shipped today</a></li>
+            <li><a href="#glossary">A2 · Glossary</a></li>
+            <li><a href="#verify">A3 · Reproducible verifier snippet</a></li>
+            <li><a href="#close">Close</a></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ───────────── 01 · Abstract ───────────── -->
+      <section id="abstract" class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">01 · Abstract</span>
+          <h2 class="vp-h2">A bad tool call is a recorded 403, not a postmortem.</h2>
+          <p class="vp-p">
+            Stryda is an MCP-native runtime control plane for AI agent
+            tool calls. We sit at Layer 3 of the agent stack — between
+            the agent's reasoning (L2) and the adapter that executes
+            the action (L4). Every action an agent attempts — refunds,
+            emails, database writes, API calls — passes through one
+            pipeline with five enforcement layers before it executes:
+            authentication, schema validation with redaction, policy
+            with idempotency, budget with rate limits, and audit with
+            a cryptographically signed attestation written to a
+            tamper-evident ledger.
+          </p>
+          <p class="vp-p">
+            The host (Claude Desktop, Cursor, a custom agent) executes
+            the action itself. We never hold provider credentials. We
+            authorize the call before it runs and we record the result
+            after, on a per-tenant SHA-256 hash chain with Ed25519
+            attestations published on a public JWKS. An auditor — or a
+            regulator, or the customer themselves — can verify any
+            historical decision offline with no callback to Stryda.
+          </p>
+          <p class="vp-p">
+            The competitive picture is unusual. Layer 1 (prompt
+            firewalls), Layer 2 (observability, evals), and Layer 5
+            (offline compliance dashboards) are crowded categories
+            with category-leading companies and well-known acronyms.
+            Layer 3 — the action itself — has one open-source library
+            (Microsoft AGT, MIT-licensed, run inside the customer's
+            agent) and one infrastructure gateway (Cloudflare's MCP
+            transport). There is no hosted SaaS at L3 that combines
+            verifiable ledger, signed receipts, idempotency, and
+            budget reservations in one product. That seat is what
+            we're taking.
+          </p>
+          <p class="vp-p">
+            Pricing is live and metered on tool calls per month, the
+            unit MCP-native buyers actually buy in: <strong>$79 / $399 /
+            $899 per month, billed annually</strong>, for 50K / 500K /
+            5M tool calls and 1 / 5 / unlimited MCP server connections.
+            The 2029 target is $8–15M ARR with the L3 substrate as the
+            compounding asset — same shape as Stripe's payment record,
+            Vanta's audit trail, Auth0's identity log. The dashboard
+            is the surface; the ledger is the moat.
           </p>
         </div>
       </section>
 
-      <!-- ───────────── Explain it like I'm not a developer ───────────── -->
-      <section class="vp-sec vp-eli5">
+      <!-- ───────────── 02 · The thesis ───────────── -->
+      <section id="thesis" class="vp-sec">
         <div class="vp-inner">
-          <span class="vp-eyebrow">Explain it like I'm not a developer</span>
-          <h2 class="vp-h2">An AI agent has five floors. We're floor 3.</h2>
+          <span class="vp-eyebrow">02 · The thesis</span>
+          <h2 class="vp-h2">Agents have stopped being demos. The infrastructure didn't catch up.</h2>
           <p class="vp-p">
-            An AI agent — a chatbot that can actually <em>do</em> things,
-            not just talk — has layers, like floors of a building.
+            The argument has three parts. First, AI agents are now
+            taking consequential actions in production — booking
+            travel, refunding customers, sending email, writing to
+            CRMs, firing database deletes. These are not toy
+            demonstrations. Each one moves money, mutates user data,
+            or has to survive a future audit.
+          </p>
+          <p class="vp-p">
+            Second, the tooling that exists today answers the question
+            "<em>did the agent do the right thing?</em>" with a logging
+            product, an evals dashboard, and an incident review the
+            following morning. That is the wrong answer for anything
+            with a dollar sign or a user record on the other end. The
+            refund already posted. The email already sent. The PII
+            already left the building. A logging tool, no matter how
+            sophisticated, is structurally a postmortem instrument.
+          </p>
+          <p class="vp-p">
+            Third, the right answer is a chokepoint at the action
+            layer — something that makes the allow/deny/escalate
+            decision <em>before</em> the call executes, and writes a
+            signed receipt the auditor can verify months later. That
+            is what an L3 control plane is. Stryda is the L3 control
+            plane built specifically for the MCP-native era — one
+            pipeline, five enforcement layers, one ledger, one
+            receipt format. Cross-model and cross-host by design.
+          </p>
+          <p class="vp-p">
+            The buyer's mental shift is from "we'll add governance
+            after the agent is in production" to "the agent does not
+            ship until the action layer is governed." That shift is
+            already visible in regulated buyers — fintech, healthtech,
+            legal AI — and it is moving up the stack toward the
+            AI-native startups that are running production agent
+            traffic without it. The thesis: when the shift completes,
+            the company that owns the receipt format owns the
+            substrate, and the substrate is the asset.
+          </p>
+          <h3 class="vp-h3">The dashcam-vs-brakes argument, told at investor scale</h3>
+          <p class="vp-p">
+            Three companies a buyer most often names when they hear
+            "AI agents + safety" — Sentry, Judgment Labs, Lemma —
+            answer the same question, post-hoc: <em>why did this go
+            wrong?</em> They are the dashcam. They are useful, often
+            beloved, and they sit on Floor 5 (post-hoc compliance) or
+            Floor 2 (the AI's reasoning). None of them block actions.
+            Stryda is the brakes — Floor 3, the action itself — and
+            the bank running an AI that touches money wants both. The
+            order in which a regulated buyer purchases them is brakes
+            first, dashcam second. That ordering is what creates the
+            window.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 03 · Why now ───────────── -->
+      <section id="why-now" class="vp-sec vp-why surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">03 · Why now</span>
+          <h2 class="vp-h2 vp-h2-ink">Three converging vectors. Each one alone moves the market. Together they make the seat.</h2>
+
+          <div class="vp-why-grid">
+            <div class="vp-why-card">
+              <span class="vp-why-n">V1</span>
+              <h3 class="vp-why-t">MCP went from spec to standard.</h3>
+              <p class="vp-why-d">
+                Anthropic's Model Context Protocol moved from
+                experimental to the de-facto enterprise transport for
+                agent tool calls in roughly twelve months. Claude
+                Desktop, Cursor, Anthropic's own first-party clients,
+                and a long tail of custom Python and TypeScript
+                runtimes all speak MCP. Cloudflare shipped MCP as a
+                gateway. AWS shipped MCP support. The transport debate
+                is effectively over for the AI-native ICP. That
+                creates exactly one window: a single horizontal control
+                plane that drops in front of any MCP-compatible host,
+                without rewrites, without per-platform adapters, and
+                without holding the platform's keys. Before MCP, you
+                had to build a separate integration for every host.
+                After MCP, you build one server, namespaced tools, and
+                ship.
+              </p>
+            </div>
+            <div class="vp-why-card">
+              <span class="vp-why-n">V2</span>
+              <h3 class="vp-why-t">The agent-fleet sprawl is real now.</h3>
+              <p class="vp-why-d">
+                The teams running production agents in 2026 are not
+                running one. They are running three to seven —
+                customer support, outbound SDR, ops copilot, internal
+                Q&amp;A, sometimes a code-review bot or a finance
+                assistant. Each one has its own scope, its own
+                provider integrations, its own approval pattern. The
+                in-house v1 governance system that was good enough for
+                one agent breaks the day a second arrives. The buyer
+                who calls us is not "we don't have any governance" —
+                it is "we built our own and it doesn't survive five
+                agents." Sprawl is the buying trigger.
+              </p>
+            </div>
+            <div class="vp-why-card">
+              <span class="vp-why-n">V3</span>
+              <h3 class="vp-why-t">Compliance pressure caught the action layer.</h3>
+              <p class="vp-why-d">
+                Through 2024 and 2025, the AI compliance conversation
+                was about model cards, training data, and bias. By
+                2026 the conversation has moved to <em>what the agent
+                did</em> — which scopes were active, which calls were
+                blocked, which calls were approved by a human, what
+                the budget was, who signed off. Auditors and
+                regulators are asking for action-layer evidence, not
+                model-layer evidence. That request requires a
+                cryptographically verifiable record of every decision,
+                tied to a human-readable policy, replayable offline.
+                That is exactly what we ship. The L5 dashboards
+                (Credo, Holistic, IBM watsonx.gov) need a feeder of
+                this evidence; we are the feeder.
+              </p>
+            </div>
+          </div>
+
+          <p class="vp-p vp-p-ink">
+            None of these vectors is an external surprise. The bet is
+            that all three are pulling at once and the company that
+            puts a hosted, MCP-native, verifiable substrate at the
+            intersection in the next eighteen months is the one that
+            owns the L3 category for the cycle.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 04 · Legal tailwind ───────────── -->
+      <section id="legal" class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">04 · The legal tailwind</span>
+          <h2 class="vp-h2"><em>Amazon v. Perplexity</em> moves the legal ground in our direction.</h2>
+          <p class="vp-p">
+            The 2026-03-10 ruling in <em>Amazon v. Perplexity</em>
+            (N.D. Cal., Judge Chesney) granted Amazon a preliminary
+            injunction against Comet's agentic shopping access. The
+            theory the court accepted is structurally important:
+            <strong>user authorization does not override platform
+            authorization under the Computer Fraud and Abuse Act.</strong>
+            An agent that logs in <em>as the user</em>, without
+            identifying itself as an agent and without leaving a
+            verifiable record the platform can audit, is committing
+            unauthorized access — even if the human user clicked
+            "yes."
+          </p>
+          <p class="vp-p">
+            The complaint at the heart of the case is not "AI agents
+            are bad." It is more specific: this AI agent logged in as
+            the user, without identifying itself as AI, with no record
+            platforms could verify. The structural fix the court is
+            sketching out — agents must be identifiable, authorized,
+            and recorded at the action layer — is exactly the L3
+            substrate we ship. Signed Ed25519 attestations per call
+            (identifiable). BYO-key, host-executes (we never log in
+            <em>as</em> the user). Verifiable hash-chained ledger
+            with matched-rule evidence (recorded in a way platforms
+            can verify). An offline replay tool a regulator can run
+            themselves (auditable without our participation).
+          </p>
+          <p class="vp-p">
+            <strong>What the ruling means for our buyers.</strong> The
+            ruling is a tailwind for two segments of our ICP. First,
+            the AI-native startups whose agents touch third-party
+            platforms (e-commerce, financial, healthcare) now have a
+            concrete legal reason — not a hypothetical compliance
+            concern — to demand verifiable agent identity at the
+            action layer. Second, the regulated Series A–B segment
+            (fintech, healthtech, legal AI) gets to point at a
+            published opinion when their compliance team asks
+            "what's the legal basis for shipping this?" The substrate
+            we ship is the answer.
+          </p>
+          <p class="vp-p">
+            <strong>What the ruling does not mean.</strong> We are not
+            an "AI safety" company. We are not a "responsible AI"
+            company. We are not pivoting to a compliance brand. The
+            ruling is positioning ground for sales conversations with
+            regulated buyers and a tailwind for the runtime-reliability
+            framing — not a campaign and not a category change. We
+            stay L3.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 05 · ELI5 (floors) ───────────── -->
+      <section id="eli5" class="vp-sec vp-eli5">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">05 · Explain it like I'm not a developer</span>
+          <h2 class="vp-h2">Think of an AI agent as a building with five floors.</h2>
+          <p class="vp-p">
+            An AI agent — a chatbot that can actually <em>do</em>
+            things, not just talk — has layers, like floors of a
+            building. The floor metaphor is the cleanest way we have
+            found to explain to a non-engineer why we are an L3
+            company and not an L2 or L5 company.
           </p>
 
           <ol class="vp-floors">
             <li class="vp-floor">
               <span class="vp-floor-n">F1</span>
               <div class="vp-floor-body">
-                <span class="vp-floor-t">The user types something.</span>
+                <span class="vp-floor-t">The user types something. ("Refund this customer for $500.")</span>
               </div>
             </li>
             <li class="vp-floor">
               <span class="vp-floor-n">F2</span>
               <div class="vp-floor-body">
-                <span class="vp-floor-t">The AI "thinks" about what to do.</span>
+                <span class="vp-floor-t">The AI "thinks" about what to do. (It plans a sequence of API calls.)</span>
               </div>
             </li>
             <li class="vp-floor vp-floor-us">
               <span class="vp-floor-n">F3</span>
               <div class="vp-floor-body">
                 <span class="vp-floor-t">
-                  The AI decides to take an action — refund $500, send an
-                  email, delete a file. <span class="vp-floor-here">★ Stryda lives here ★</span>
+                  The AI decides to take an action — refund $500, send
+                  an email, delete a file. <span class="vp-floor-here">★ Stryda lives here ★</span>
                 </span>
               </div>
             </li>
@@ -164,38 +468,806 @@ const description =
               <span class="vp-floor-n">F4</span>
               <div class="vp-floor-body">
                 <span class="vp-floor-t">
-                  The action actually happens — Stripe processes the refund,
-                  Gmail sends, etc.
+                  The action actually happens — Stripe processes the
+                  refund, Gmail sends, the database row is gone.
                 </span>
               </div>
             </li>
             <li class="vp-floor">
               <span class="vp-floor-n">F5</span>
               <div class="vp-floor-body">
-                <span class="vp-floor-t">Later, someone reviews what happened.</span>
+                <span class="vp-floor-t">Later, someone reviews what happened. (The dashboard. The audit. The postmortem.)</span>
               </div>
             </li>
           </ol>
 
           <p class="vp-p">
-            We sit between "the AI decided to do something" and "the
-            thing actually happens." We check the AI's decision against
-            your rules — and if it's bad, we say NO before it happens.
-            Then we write a tamper-proof receipt an auditor can verify
-            months later. Sentry, LangSmith, Lemma all sit on floor 2 or
-            floor 5 — they explain why it broke. We're the brakes.
+            Stryda is the bouncer between "the AI decided to do
+            something" and "the thing actually happens." We check the
+            AI's decision against your rules — and if it's bad, we say
+            NO before it happens. Then we write a tamper-proof receipt
+            an auditor can verify months later.
+          </p>
+          <p class="vp-p">
+            <strong>The dashcam vs. brakes framing.</strong> Sentry
+            (Floor 5) tells you why the refund broke after it broke.
+            Judgment Labs (Floor 2) watches the AI think and tells you
+            the reasoning seems off. Lemma (Floor 2 + 5) clusters
+            failures and suggests "change your prompt." All three are
+            useful. None are brakes. A bank running an AI that touches
+            money wants both — and they buy the brakes first.
+          </p>
+          <p class="vp-p">
+            <strong>Why this metaphor, specifically.</strong> The
+            "floor" image is doing two things at once. First, it
+            forces a conversation about <em>where</em> the failure
+            gets caught — at the door (L1), in the head (L2), at the
+            hands (L3), or in last week's report (L5). Second, it
+            makes it obvious that no single floor can do another
+            floor's job. A prompt firewall cannot stop a refund any
+            more than a security camera can stop a thief. Each floor
+            has its own product category and its own incumbents. Ours
+            is empty.
           </p>
         </div>
       </section>
 
-      <!-- ───────────── The wedge ───────────── -->
-      <section class="vp-sec vp-wedge surface-paper">
+      <!-- ───────────── 06 · Where we sit in the stack ───────────── -->
+      <section id="stack" class="vp-sec vp-stack">
         <div class="vp-inner">
-          <span class="vp-eyebrow vp-eyebrow-ink">The wedge</span>
+          <span class="vp-eyebrow">06 · Where we sit in the stack</span>
+          <h2 class="vp-h2">Five layers. One unoccupied seat.</h2>
+          <p class="vp-p">
+            Every other layer of the agent stack already has a category
+            leader. Layer 3 — the tool call itself — does not. That is
+            the seat we are taking. The table below is the version of
+            this graphic we use in any sales conversation that survives
+            past the first thirty seconds.
+          </p>
+
+          <ol class="vp-stack-list">
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L0</span>
+              <span class="vp-stack-name">Human / UI</span>
+              <span class="vp-stack-who">—</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L1</span>
+              <span class="vp-stack-name">Model API call</span>
+              <span class="vp-stack-who">WitnessAI · Lakera · Prompt Security</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L2</span>
+              <span class="vp-stack-name">Agent reasoning</span>
+              <span class="vp-stack-who">LangSmith · Arize · Skills · AgentKit</span>
+            </li>
+            <li class="vp-stack-row vp-stack-row-us">
+              <span class="vp-stack-n">L3</span>
+              <span class="vp-stack-name">Tool call <span class="vp-here">★ Stryda ★</span></span>
+              <span class="vp-stack-who">AGT (OSS) · Cloudflare MCP (infra)</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L4</span>
+              <span class="vp-stack-name">Adapter / provider</span>
+              <span class="vp-stack-who">Stripe · Gmail · Salesforce · internal APIs</span>
+            </li>
+            <li class="vp-stack-row">
+              <span class="vp-stack-n">L5</span>
+              <span class="vp-stack-name">Offline compliance</span>
+              <span class="vp-stack-who">Credo AI · Holistic AI · IBM watsonx.gov · Zenity</span>
+            </li>
+          </ol>
+
+          <p class="vp-foot">
+            We are the only hosted SaaS at L3 with verifiable ledger,
+            signed receipts, idempotency, and budget reservations as
+            one product. Every other product on the diagram is doing
+            valuable work on a different floor.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 07 · The competitive landscape ───────────── -->
+      <section id="landscape" class="vp-sec vp-land">
+        <div class="vp-inner vp-inner-wide">
+          <span class="vp-eyebrow">07 · The competitive landscape, named</span>
+          <h2 class="vp-h2">Sixteen companies. Six layers. One unoccupied seat.</h2>
+          <p class="vp-p">
+            Every company people mention when they hear "AI agents +
+            safety" sits on a layer. Most cluster on L1 (prompt
+            firewalls), L2 (observability + evals), and L5 (offline
+            compliance dashboards).
+            <strong>Stryda is the only hosted SaaS at L3 — the tool
+            call itself.</strong> That is not a marketing claim. It is
+            the seat. The full landscape view follows; profiles for
+            each named company are in the bands below.
+          </p>
+
+          <div class="vp-land-grid" role="list" aria-label="Competitive landscape by layer">
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L0</span>
+                <span class="vp-band-name">Human / UI</span>
+                <span class="vp-band-d">The user types something.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card vp-card-empty">
+                  <span class="vp-card-empty-t">No category — this is just the user.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L1</span>
+                <span class="vp-band-name">Model API call</span>
+                <span class="vp-band-d">Prompt firewalls. Block bad prompts on the way in.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">WitnessAI</span>
+                    <span class="vp-card-tag">L1</span>
+                  </div>
+                  <p class="vp-card-d">Prompt firewall. ~$100M valuation.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> prompt-layer, not action-layer. The refund still happens — they just sanitize what the model sees.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Lakera</span>
+                    <span class="vp-card-tag">L1</span>
+                  </div>
+                  <p class="vp-card-d">Prompt firewall + injection detection. Series A.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> prompt-layer. They protect what the model sees; we govern what the agent does.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Prompt Security</span>
+                    <span class="vp-card-tag">L1</span>
+                  </div>
+                  <p class="vp-card-d">Prompt firewall + DLP for LLM traffic.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> prompt-layer, not action-layer. Adjacent buyer, non-overlapping product.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L2</span>
+                <span class="vp-band-name">Agent reasoning</span>
+                <span class="vp-band-d">Observability, evals, prompt versioning. Watch the AI think.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Judgment Labs</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">Agent behavior monitoring · traces · evals · A/B tests · prompt versioning.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they observe reasoning post-hoc; we deny bad tool calls at runtime + emit signed receipts. Buyers ask for both, in that order.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Lemma</span>
+                    <span class="vp-card-tag">L2 + L5</span>
+                  </div>
+                  <p class="vp-card-d">Eval platform · incident clustering · auto-RCA · auto-PR with prompt fixes.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they cluster failures and suggest prompt edits; we are a deterministic policy gate with a hash-chained ledger. Different problem, different SKU.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">LangSmith</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">Tracing + evals for LangChain. Established.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> observability, not enforcement. Sits next to us, not against us.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Arize · Phoenix</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">ML / LLM observability.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> observability, not enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Galileo</span>
+                    <span class="vp-card-tag">L2</span>
+                  </div>
+                  <p class="vp-card-d">LLM evals + observability.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> observability, not enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Anthropic Skills · OpenAI AgentKit</span>
+                    <span class="vp-card-tag">L2 · vendor-native</span>
+                  </div>
+                  <p class="vp-card-d">First-party agent reasoning + admin from the model vendor.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> structurally single-vendor. Customers running multi-model fleets cannot govern with vendor-native tools — they get one view per vendor, none of them complete.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Lasso Security</span>
+                    <span class="vp-card-tag">L1 / L2 + L3 toehold</span>
+                  </div>
+                  <p class="vp-card-d">"Intent security" — LLM-as-judge runtime classifier · red-teaming · AI-BOM · CISO-sold.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they use ML to <em>guess</em> intent; we run deterministic policy rules + BYO-key + MCP-native + verifiable attestations. Their CISO motion targets a different buyer than our eng-led PLG motion.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="vp-band vp-band-us" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n vp-band-n-us">L3</span>
+                <span class="vp-band-name vp-band-name-us">Tool call</span>
+                <span class="vp-band-d vp-band-d-us">The action itself. Refunds, emails, DB writes.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card vp-card-us">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name vp-card-name-us">★ Stryda</span>
+                    <span class="vp-card-tag vp-card-tag-us">L3 · runtime</span>
+                  </div>
+                  <p class="vp-card-d vp-card-d-us">
+                    The runtime control plane for AI agent tool calls.
+                    Validate → policy → idempotency → budget → audit +
+                    signed receipt. A bad tool call is a recorded 403,
+                    not a postmortem.
+                  </p>
+                  <p class="vp-card-w vp-card-w-us">
+                    <span class="vp-card-w-k vp-card-w-k-us">The seat:</span>
+                    only hosted SaaS at L3 with verifiable ledger +
+                    Ed25519 receipts + idempotency + budget reservations
+                    as one product. MCP-native, cross-model, BYO-key.
+                  </p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Microsoft AGT</span>
+                    <span class="vp-card-tag">L3-adjacent · OSS</span>
+                  </div>
+                  <p class="vp-card-d">Open-source library devs run inside their agent (MIT).</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> OSS lib, not hosted SaaS. We are AGT-compatible (translator, not fork) — customers exporting evidence to AGT consumers get it for free, which removes "we already picked AGT" as an objection.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Cloudflare MCP</span>
+                    <span class="vp-card-tag">L3-adjacent · infra</span>
+                  </div>
+                  <p class="vp-card-d">MCP transport / hosting at the edge.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win today:</span> infra layer, not policy / audit. <span class="vp-card-w-k">Long-term threat:</span> if they extend up-stack — we hedge by being already deployed with the verifiable-ledger and JWKS that they would have to replicate to displace us. App logic is not their wedge.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L4</span>
+                <span class="vp-band-name">Adapter / provider</span>
+                <span class="vp-band-d">Stripe · Gmail · Salesforce · the actual SaaS the agent talks to.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card vp-card-empty">
+                  <span class="vp-card-empty-t">
+                    Provider APIs themselves — not a competitive layer for us.
+                    Stryda sits in front of them, never holds their keys.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="vp-band" role="listitem">
+              <div class="vp-band-rail">
+                <span class="vp-band-n">L5</span>
+                <span class="vp-band-name">Offline compliance</span>
+                <span class="vp-band-d">Dashboards, audit reports, post-hoc governance reviews.</span>
+              </div>
+              <div class="vp-band-cards">
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Sentry</span>
+                    <span class="vp-card-tag">L0 / L4 / L5</span>
+                  </div>
+                  <p class="vp-card-d">17-yr-old APM with an AI debugger bolt-on (Seer) — error monitoring, tracing, session replay, RCA.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they explain why it broke; we prevent it from breaking and produce cryptographic proof. The buyer ends up with both.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Credo AI</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Offline AI governance / compliance dashboard. ~$105M valuation.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc reporting, not runtime enforcement. <span class="vp-card-w-k">Partner-shaped:</span> we feed evidence into their dashboards.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Holistic AI</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Offline AI governance.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc reporting, not runtime enforcement.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">IBM watsonx.governance</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Enterprise AI governance suite.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> post-hoc, enterprise-RFP motion. Different segment, different sales cycle.</p>
+                </div>
+                <div class="vp-card">
+                  <div class="vp-card-head">
+                    <span class="vp-card-name">Zenity</span>
+                    <span class="vp-card-tag">L5</span>
+                  </div>
+                  <p class="vp-card-d">Agentic security / posture — finds shadow agents.</p>
+                  <p class="vp-card-w"><span class="vp-card-w-k">Why we win:</span> they discover agents; we govern actions. Tangential, not overlapping.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="vp-foot">
+            Three of these companies are the ones a buyer most often
+            cites when they ask "isn't Stryda just X?" — Sentry,
+            Judgment Labs, Lemma. The short version: they are the
+            dashcam (L2 / L5). We are the brakes (L3). The bank running
+            an AI that touches money wants both — and they will buy
+            the brakes first.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 08 · Pipeline ───────────── -->
+      <section id="pipeline" class="vp-sec vp-pipe surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">08 · The pipeline</span>
+          <h2 class="vp-h2 vp-h2-ink">One pipeline. Five enforcement layers. Never bypassed.</h2>
+          <p class="vp-p vp-p-ink">
+            Whether the agent speaks MCP natively or calls our SDK,
+            every tool call funnels through the same pipeline. There is
+            no second code path. Each layer either passes the call to
+            the next one or stops it cold and writes the reason to the
+            ledger. The order matters: cheap rejections happen first,
+            expensive rejections happen last, and the signed receipt is
+            unconditional — every decision, allow or deny or escalate,
+            produces one.
+          </p>
+
+          <ol class="vp-pipe-list">
+            <li class="vp-pipe-step">
+              <span class="vp-pipe-n">L1</span>
+              <div class="vp-pipe-body">
+                <h3 class="vp-pipe-t">Auth — Argon2id MCP bearer</h3>
+                <p class="vp-pipe-d">
+                  Bearer tokens are Argon2id-hashed at rest with
+                  parameters tuned for ~250 ms verification on a
+                  modern server core, prefix-indexed for O(log n)
+                  lookup, and rotation is overlap-tolerant — old and
+                  new tokens are both valid through a configurable
+                  window so customers can rotate without downtime.
+                  There is no "service account" shortcut, no shared
+                  master token, and no legacy plaintext mode. Every
+                  authenticated request resolves to a tenant ID and a
+                  scope set before any other layer runs.
+                </p>
+                <p class="vp-pipe-d">
+                  <strong>Why this matters as enforcement, not just
+                  identity.</strong> Auth in the pipeline is also the
+                  point where we attribute the call to a specific
+                  agent + scope. Every later decision (policy match,
+                  budget bucket, ledger row) inherits that attribution.
+                  A misattributed call would compromise the entire
+                  chain downstream, so we treat auth as the first
+                  enforcement layer and not "infrastructure I
+                  configured once."
+                </p>
+              </div>
+            </li>
+            <li class="vp-pipe-step">
+              <span class="vp-pipe-n">L2</span>
+              <div class="vp-pipe-body">
+                <h3 class="vp-pipe-t">Validation + redaction — JSON Schema 2020-12</h3>
+                <p class="vp-pipe-d">
+                  Every tool input is validated against a Draft 2020-12
+                  JSON Schema with <code>additionalProperties: false</code>,
+                  a 256 KB body cap, and a 16-deep nesting cap. The
+                  caps are not vanity; they are how we keep policy
+                  evaluation deterministic and bound the cost of a
+                  pathological payload. Anything outside the schema is
+                  rejected before policy ever runs.
+                </p>
+                <p class="vp-pipe-d">
+                  Fields marked <code>x-sensitive</code> in the schema
+                  are redacted at the audit boundary — they never
+                  appear in logs, exports, or attestations, even when
+                  the call is allowed. The redaction is by-construction:
+                  the audit serializer reads the same schema the
+                  validator did, walks the redaction list, and emits
+                  placeholders. There is no mode in which raw sensitive
+                  values are written to the ledger; that is the
+                  guarantee the compliance team buys.
+                </p>
+              </div>
+            </li>
+            <li class="vp-pipe-step">
+              <span class="vp-pipe-n">L3</span>
+              <div class="vp-pipe-body">
+                <h3 class="vp-pipe-t">Policy + idempotency</h3>
+                <p class="vp-pipe-d">
+                  Per-user tool grants drive allow / deny / escalate
+                  decisions. Each grant is a scope rule + a set of
+                  policy predicates evaluated deterministically — no
+                  LLM in the binding decision path, ever. (An advisory
+                  LLM signal can be attached to escalation rows after
+                  the deterministic decision is made, but it cannot
+                  mutate the decision. That separation is what makes
+                  attestations reproducible.)
+                </p>
+                <p class="vp-pipe-d">
+                  Writes require an idempotency key. The state machine
+                  replays the same key to the same resolved decision —
+                  so duplicate calls never double-execute. This is
+                  where "two agents fired the same refund at the same
+                  millisecond" stops being a bug. The reservation +
+                  commit protocol is implemented under
+                  <code>BEGIN IMMEDIATE</code> with a journaling
+                  guarantee, and replays are observable at the audit
+                  layer (the second call is recorded with a
+                  <code>replay-of</code> reference, not as a fresh row).
+                </p>
+                <p class="vp-pipe-d">
+                  <strong>Escalation</strong> — when policy returns
+                  "needs human" instead of "allow" or "deny" — is a
+                  first-class output, not an error. An escalation
+                  emits a Slack/email approval request, blocks the
+                  call until a human acks, and writes the human's
+                  response into the ledger row alongside the
+                  policy match. That is what makes the receipt
+                  legally meaningful: the auditor can see the human
+                  authorization, not just the agent's request.
+                </p>
+              </div>
+            </li>
+            <li class="vp-pipe-step">
+              <span class="vp-pipe-n">L4</span>
+              <div class="vp-pipe-body">
+                <h3 class="vp-pipe-t">Budget + rate</h3>
+                <p class="vp-pipe-d">
+                  Reservations and settlements run inside SQLite
+                  <code>BEGIN IMMEDIATE</code> transactions, with
+                  per-tenant rate buckets and concurrency caps. A budget
+                  is reserved before the action runs and settled or
+                  released after — so a $50K refund cap stays a $50K
+                  refund cap even under contention.
+                </p>
+                <p class="vp-pipe-d">
+                  Per-tenant rate buckets are computed against a
+                  rolling window with explicit overflow semantics: a
+                  bucket overflow returns 429 with the matching
+                  ledger row ID so downstream tooling can correlate
+                  the rejection. Concurrency caps protect customer
+                  infrastructure from "agent goes wild" failure modes
+                  — a runaway agent that fires ten thousand calls per
+                  second hits a deterministic ceiling, not a
+                  page-everyone-on-call event.
+                </p>
+              </div>
+            </li>
+            <li class="vp-pipe-step">
+              <span class="vp-pipe-n">L5</span>
+              <div class="vp-pipe-body">
+                <h3 class="vp-pipe-t">Audit + attestation</h3>
+                <p class="vp-pipe-d">
+                  Every decision — allow, deny, or escalate — is
+                  appended to a per-user SHA-256 hash chain and signed
+                  as an Ed25519 JWT. The chain is per-tenant so a
+                  noisy customer cannot create read amplification on
+                  another customer's verification. The public verifier
+                  walks the chain and returns
+                  <code>first_bad_row_id</code> if anyone (us included)
+                  tampered. Keys are published on JWKS at
+                  <code>/api/.well-known/jwks.json</code> for offline
+                  verification with any off-the-shelf JWT library.
+                </p>
+                <p class="vp-pipe-d">
+                  The audit row binds the entire decision context: the
+                  inputs (post-redaction), the policy that matched, the
+                  scope rule, the budget snapshot, the human approval
+                  if any, and the resolved outcome. That bundle — not
+                  just the decision verb — is what makes the receipt
+                  meaningful. An auditor running the verifier in 2027
+                  on a 2026 receipt sees exactly the evidence the
+                  decision was built from.
+                </p>
+              </div>
+            </li>
+          </ol>
+
+          <p class="vp-foot vp-foot-ink">
+            The pipeline is the product. Adding a sixth enforcement
+            layer is a product decision; bypassing any of these five
+            is a guardrail violation. Both the MCP-native server and
+            the SDK fallback synthesize the same call shape and run
+            it through the same pipeline — there is no "fast path"
+            for trusted callers, and there is no second code path.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 09 · Receipts deep dive ───────────── -->
+      <section id="receipts" class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">09 · Receipts</span>
+          <h2 class="vp-h2">Hash chain. Ed25519. JWKS. Verifiable offline.</h2>
+          <p class="vp-p">
+            The receipt is what makes Stryda a system of record and
+            not a logging tool. The structure is intentionally simple
+            so a customer's compliance team can explain it to a
+            regulator in one paragraph. The mechanics are equally
+            intentional so a determined adversary — including us —
+            cannot rewrite history without the verifier noticing.
+          </p>
+
+          <h3 class="vp-h3">Per-tenant hash chain</h3>
+          <p class="vp-p">
+            Every accountability ledger row stores the SHA-256 of the
+            previous row's body. Tampering with row N requires
+            rewriting every row N+1..end while still producing valid
+            Ed25519 signatures, which requires the active signing
+            key, which is held outside the application database. The
+            chain is per-tenant: row N for tenant A references row
+            N-1 for tenant A only, so we cannot accidentally couple
+            two customers' histories together. The verifier is a
+            public endpoint at <code>GET /api/ledger/verify</code>
+            that walks the chain and returns
+            <code>first_bad_row_id</code> on any mismatch with no
+            recovery path.
+          </p>
+
+          <h3 class="vp-h3">Ed25519 attestation JWT</h3>
+          <p class="vp-p">
+            Every decision is signed with the active Ed25519 key. The
+            JWT payload binds the tenant ID, the agent ID, the scope
+            rule, the matched policy, the resolved outcome, the
+            budget snapshot, and the ledger row hash. One signing
+            call site;
+            <code>mcp.attestations.issue_attestation</code>. There is
+            no second attestation format and no "lite" variant. Every
+            receipt — Starter or Compliance, allow or deny, MCP or
+            SDK — uses the same shape.
+          </p>
+
+          <h3 class="vp-h3">Public JWKS + offline verify</h3>
+          <p class="vp-p">
+            Public keys are published at
+            <code>/api/.well-known/jwks.json</code>. An auditor — or
+            a regulator, or a customer's compliance team — can verify
+            any historical attestation with just the JWKS and an
+            off-the-shelf JWT library. No callback to Stryda required.
+            That is the part that survives Stryda being acquired,
+            paused, or unreachable. It is also the part that lets a
+            regulated buyer's lawyers say yes — they are not betting
+            on our continued operation; they are betting on the math.
+          </p>
+
+          <h3 class="vp-h3">Key rotation that doesn't break old receipts</h3>
+          <p class="vp-p">
+            JWKS publishes the active key plus a configurable window
+            of retired keys. Old attestations remain verifiable
+            forever; new ones use the active key. Rotation is
+            operational, not destructive. The retirement window is
+            long enough to accommodate any reasonable audit window
+            (we currently retain three years of retired-key publication
+            in JWKS) and the rotation event itself is logged as a
+            ledger row, so a verifier can confirm "this key was
+            active on this date" without reaching out to us.
+          </p>
+
+          <h3 class="vp-h3">What makes the chain economically meaningful</h3>
+          <p class="vp-p">
+            The chain has three properties that combine into a
+            commercial moat. First, <em>tamper-evidence at zero
+            customer effort</em> — a customer who runs the verifier
+            once a quarter satisfies a compliance auditor's "show me
+            you can prove this" request without a six-figure SOC
+            engagement. Second, <em>offline verification</em> — the
+            chain survives our failure modes, which is exactly the
+            property a regulated buyer's legal team needs to put us
+            in front of their executives. Third, <em>cross-tenant
+            isolation</em> — a customer who churns can keep their
+            ledger and prove their own historical compliance even
+            after they leave us. The third property sounds like a
+            disadvantage and is in fact the foundation of the trust
+            relationship: we are betting that the customer who can
+            walk away keeps choosing not to.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 10 · End-to-end walkthrough ───────────── -->
+      <section id="walkthrough" class="vp-sec vp-walk surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">10 · End-to-end worked example</span>
+          <h2 class="vp-h2 vp-h2-ink">A refund, a denial, and an auditor in 2028.</h2>
+          <p class="vp-p vp-p-ink">
+            The clearest way to understand what we ship is to walk
+            one tool call from agent to attestation, then walk the
+            same record back two years later from the auditor's seat.
+            All the verbs below correspond to code in production. No
+            customer, no logo, no number is fabricated.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Step 1 — Agent decides to refund $1,500</h3>
+          <p class="vp-p vp-p-ink">
+            A customer-support agent running on Claude Desktop has
+            decided, at Floor 2, that a complaint warrants a $1,500
+            refund. The agent calls our MCP tool
+            <code>stryda_check_action</code> with
+            <code>action="refund.create"</code>, an idempotency key
+            derived from the support ticket ID, and a JSON body that
+            includes the order ID, the amount in cents, and a free-text
+            reason. The agent has not yet called Stripe.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Step 2 — Pipeline runs, deterministically</h3>
+          <p class="vp-p vp-p-ink">
+            Auth resolves the bearer to <code>tenant_42</code>,
+            <code>agent_support_v3</code>, scope rule
+            <code>refunds_under_5k</code>. Validation accepts the
+            body (under 256 KB, schema-clean, no fields beyond what
+            the schema allows). Policy matches:
+            <em>refunds_under_5k</em> allows refunds up to $5,000 with
+            no human approval; the $1,500 amount fits. Idempotency
+            check: this idempotency key has not been seen, so the
+            state machine reserves the slot. Budget: the per-tenant
+            daily refund bucket has $42K remaining, the reservation
+            takes $1,500. The full reservation succeeds inside
+            <code>BEGIN IMMEDIATE</code>.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Step 3 — Audit row written, attestation signed</h3>
+          <p class="vp-p vp-p-ink">
+            The pipeline writes one ledger row to
+            <code>tenant_42</code>'s chain. The row body contains:
+            tenant ID, agent ID, scope rule name, matched policy ID,
+            resolved outcome (<code>allow</code>), redacted input,
+            budget snapshot ($42,000 → $40,500 reserved), idempotency
+            key fingerprint, and the SHA-256 of the previous row. The
+            row hash is computed; an Ed25519 attestation JWT is
+            signed binding the row hash plus the resolved outcome.
+            The agent receives the attestation in the
+            <code>stryda_check_action</code> response.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Step 4 — The agent calls Stripe</h3>
+          <p class="vp-p vp-p-ink">
+            Stryda does not call Stripe. The host (Claude Desktop +
+            the customer's own Stripe credentials, which we do not
+            hold) issues the refund directly. When Stripe responds
+            with a <code>refund_id</code>, the agent calls
+            <code>stryda_record_outcome</code> with the attestation
+            JWT and the provider reference. Stryda settles the
+            reservation: the daily bucket commits at $40,500 (not
+            released back), the ledger row gets a follow-up row
+            binding the provider ref to the original attestation,
+            and the chain advances by one.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Step 5 — A second agent fires the same refund five seconds later</h3>
+          <p class="vp-p vp-p-ink">
+            A different agent (or the same agent on retry) calls
+            <code>stryda_check_action</code> with the same idempotency
+            key. The state machine recognizes the key, replays the
+            same attestation, and writes a
+            <code>replay-of</code> ledger row instead of a fresh
+            decision. The duplicate refund never reaches Stripe.
+            This is the property that the in-house v1 governance
+            system breaks the day a second agent arrives.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Step 6 — Two years later, an auditor</h3>
+          <p class="vp-p vp-p-ink">
+            In 2028 the customer's compliance team is asked to prove
+            that the $1,500 refund on this date was authorized. They
+            export the relevant ledger range, fetch the JWKS (or use
+            their own cached copy), and run our verifier — which is
+            pure Python plus an off-the-shelf JWT library, runs
+            offline, and is published in our docs. The verifier
+            confirms: chain is intact, attestation signature is
+            valid against the active-at-the-time key (which is still
+            in JWKS), the policy that matched is human-readable, the
+            scope rule is the same one their compliance team
+            approved at deployment. Total elapsed time, from question
+            to provable answer: under five minutes.
+          </p>
+
+          <p class="vp-foot vp-foot-ink">
+            Every step in the walkthrough above maps to existing code
+            in <code>backend/mcp/pipeline.py</code>,
+            <code>backend/mcp/attestations.py</code>,
+            <code>backend/ledger_verify.py</code>, and the public
+            JWKS route. No part of this is roadmap.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 11 · AGT compatibility ───────────── -->
+      <section id="agt" class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">11 · AGT compatibility</span>
+          <h2 class="vp-h2">Translator, not fork.</h2>
+          <p class="vp-p">
+            Microsoft's Agent Governance Toolkit (AGT) is an
+            MIT-licensed open-source library enterprises run inside
+            their agents. It ships policy + evidence-bundle schemas
+            and a verifier. We treat AGT as a standard, not a
+            competitor.
+          </p>
+          <p class="vp-p">
+            <strong>Stryda is the managed governance data plane that
+            consumes AGT-shape inputs and emits AGT-shape outputs</strong>
+            — but we never take AGT as a runtime dependency. All
+            translation lives in a single file
+            (<code>backend/agt_compatibility.py</code>) with a test
+            suite that round-trips policy translation, evidence-bundle
+            translation, strict-mode verification, and all ten OWASP
+            Agentic Top 10 vectors (ASI-01..ASI-10). The CI verifier
+            <code>tools/agt-verify.sh</code> is pure shell + Python so
+            customers can run it themselves with no npm/node/jvm
+            prerequisites.
+          </p>
+
+          <h3 class="vp-h3">Why this is structural, not aesthetic</h3>
+          <p class="vp-p">
+            A customer who has standardized on AGT for self-hosted
+            agents can ship their evidence to Stryda or to any other
+            AGT consumer with the same export. That removes the "we
+            already picked AGT" objection from the sales call and
+            turns Stryda into the obvious managed path the moment
+            compliance pressure shows up. The two outcomes we want —
+            customers who never adopt AGT pick us as their managed
+            substrate, customers who do adopt AGT pick us as the
+            hosted option — are both served by being a translator
+            and not a fork.
+          </p>
+
+          <h3 class="vp-h3">Coverage of OWASP Agentic Top 10 (ASI-01..ASI-10)</h3>
+          <p class="vp-p">
+            The OWASP Agentic Top 10 enumerates the ten attack
+            vectors a production agent has to survive: prompt
+            injection, scope leakage, tool over-privileging,
+            unbounded autonomy, idempotency failure, privilege
+            escalation, observability gaps, supply-chain
+            compromise, output exfiltration, and untraceable action.
+            Our test suite (<code>backend/tests/test_agt_compatibility.py</code>)
+            covers every one. Three of them — idempotency failure,
+            observability gaps, and untraceable action — are
+            structurally addressed by the pipeline itself, not by
+            policy authoring; the remaining seven are addressed by
+            scope-rule authoring and the policy evaluator.
+          </p>
+          <p class="vp-p">
+            The practical consequence for a buyer is a one-line
+            answer to "are we covered against the OWASP Agentic Top
+            10?" — yes, with a CI verifier they can run on their
+            own pipeline that proves it. That answer survives a
+            compliance review without a six-month engagement.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 12 · Wedge ───────────── -->
+      <section id="wedge" class="vp-sec vp-wedge surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">12 · The wedge</span>
           <h2 class="vp-h2 vp-h2-ink">A four-way intersection nobody else occupies.</h2>
           <p class="vp-p vp-p-ink">
-            Each axis is real on its own. The intersection of all four
-            is what makes Stryda a category and not a feature.
+            Each axis is real on its own. The intersection of all
+            four is what makes Stryda a category and not a feature.
+            Any single leg exists elsewhere. All four together —
+            empty.
           </p>
 
           <div class="vp-wedge-grid">
@@ -203,118 +1275,1121 @@ const description =
               <span class="vp-wedge-n">01</span>
               <h3 class="vp-wedge-t">MCP-native transport</h3>
               <p class="vp-wedge-d">
-                One server. Two governance tools. Drops in front of any
-                MCP-compatible host without a rewrite — Claude Desktop,
-                Cursor, custom clients.
+                One server. Two governance tools
+                (<code>stryda_check_action</code> and
+                <code>stryda_record_outcome</code>). Drops in front of
+                any MCP-compatible host without a rewrite — Claude
+                Desktop, Cursor, custom clients. MCP is Anthropic's
+                emerging enterprise standard; we are first-class on
+                the transport, not bolted on. Vendor-neutral by
+                construction.
               </p>
             </div>
             <div class="vp-wedge-card">
               <span class="vp-wedge-n">02</span>
               <h3 class="vp-wedge-t">Runtime action-layer pipeline</h3>
               <p class="vp-wedge-d">
-                Not prompt-layer. Not offline. Decisions happen
-                <em>before</em> the refund posts, the email sends, the row drops.
+                Not prompt-layer (L1). Not offline (L5). Decisions
+                happen <em>before</em> the refund posts, the email
+                sends, the row drops. The pipeline is enforced —
+                there is no "log mode" that lets a bad call slip
+                through and there is no fast path for trusted
+                callers. Determinism in the binding decision path is
+                a product invariant, not a performance choice.
               </p>
             </div>
             <div class="vp-wedge-card">
               <span class="vp-wedge-n">03</span>
               <h3 class="vp-wedge-t">Hash-chained signed receipts</h3>
               <p class="vp-wedge-d">
-                Every decision is an Ed25519-signed receipt on a per-tenant
-                chain. Tamper-evident by construction — neither the customer
-                nor we can quietly edit history.
+                Every decision is an Ed25519-signed attestation on a
+                per-tenant SHA-256 chain. Tamper-evident by
+                construction — neither the customer nor we can
+                quietly edit history. Public JWKS makes verification
+                an off-the-shelf JWT operation; no Stryda callback
+                required. The chain survives our acquisition or
+                outage; the receipt does not depend on us being up.
               </p>
             </div>
             <div class="vp-wedge-card">
               <span class="vp-wedge-n">04</span>
               <h3 class="vp-wedge-t">Cross-model, cross-host</h3>
               <p class="vp-wedge-d">
-                Anthropic, OpenAI, self-hosted. The day a customer swaps
-                models or adds a second agent host, Stryda still works.
+                Anthropic, OpenAI, self-hosted. The day a customer
+                swaps models or adds a second agent host, Stryda
+                still works. Vendor-native governance (Skills,
+                AgentKit) is structurally single-vendor — multi-model
+                fleets need a neutral substrate, and we are it.
+                BYO-key is part of the same posture: we govern
+                what the agent does, not who it logs in as.
               </p>
+            </div>
+          </div>
+
+          <p class="vp-p vp-p-ink">
+            <strong>The intersection test.</strong> Pick any one
+            company at the layer table and check how many axes it
+            covers. WitnessAI: prompt-layer only — fails MCP-native,
+            runtime-action, and receipts. AGT: receipts and
+            cross-model — fails MCP-native (it is a library) and
+            hosted runtime. Cloudflare MCP: MCP-native and hosted —
+            fails action-layer pipeline and signed receipts. The
+            empty cell is the same in every direction: no other
+            hosted product covers all four. That is the wedge.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 13 · Product surface ───────────── -->
+      <section id="product" class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">13 · Product surface</span>
+          <h2 class="vp-h2">What actually ships, named.</h2>
+          <p class="vp-p">
+            The product is intentionally narrow. The tool surface is
+            two governance tools, not twenty. The deployment surface
+            is two transports (MCP-native + SDK), not one per
+            platform. The customer-facing surface is a dashboard, a
+            scope authoring flow, and a verifier — not a marketplace,
+            not a no-code automation builder, not a credential broker.
+          </p>
+
+          <h3 class="vp-h3">The two MCP tools</h3>
+          <p class="vp-p">
+            Registered in <code>backend/mcp/tools/governance.py</code>:
+          </p>
+          <ul class="vp-list">
+            <li>
+              <strong><code>stryda_check_action</code></strong> — the
+              agent asks for authorization. Returns
+              <code>allow</code>, <code>deny</code>, or
+              <code>escalate</code>, plus a signed Ed25519
+              attestation. This is the call site the agent waits on
+              before doing anything consequential.
+            </li>
+            <li>
+              <strong><code>stryda_record_outcome</code></strong> —
+              the agent reports the result. Binds the provider
+              reference (Stripe refund ID, message ID, etc.) and the
+              actual cost to the original attestation. This is what
+              closes the loop and turns "we approved a refund" into
+              "we approved this specific refund and here is the
+              receipt the bank gave us."
+            </li>
+          </ul>
+          <p class="vp-p">
+            (Names use underscores to satisfy Anthropic's MCP
+            tool-name regex. Dotted aliases
+            <code>stryda.check_action</code> and
+            <code>stryda.record_outcome</code> are preserved at the
+            registry layer for back-compat.)
+          </p>
+
+          <h3 class="vp-h3">Two transports, one pipeline</h3>
+          <p class="vp-p">
+            The MCP-native transport (<code>backend/mcp_server.py</code>)
+            speaks JSON-RPC 2.0 over HTTP + SSE. It is the hero
+            motion: any MCP-compatible host can register Stryda as a
+            tool source and start authorizing actions in minutes.
+            The SDK transport (<code>backend/routes_sdk.py</code>,
+            with JS and Python clients in
+            <code>packages/stryda-sdk-*</code>) is the fallback for
+            server-side code that is not MCP-aware. Both write to
+            the same ledger and produce the same receipt format. The
+            SDK is deliberately split into <code>check-action</code>
+            and <code>record-outcome</code> with no combined
+            "execute this for me" call — that split keeps adapter
+            execution out of L3 and inside the host.
+          </p>
+
+          <h3 class="vp-h3">Scope authoring</h3>
+          <p class="vp-p">
+            Shipped 2026-04-29. Two paths: manual (<code>/scopes/new</code>),
+            and LLM-assisted (<code>/scopes/import</code>). The
+            assisted flow accepts a PDF, .txt, .md, or .json
+            describing the agent's capabilities; Claude proposes
+            scope rules with rationale; the customer reviews per-rule
+            and applies. Stryda pays for the LLM call (Haiku
+            currently, ~$0.05/upload); the flow is rate-limited at
+            5/hour and 20/day per user. The LLM never appears in the
+            binding decision path — it only proposes rules a human
+            then approves.
+          </p>
+
+          <h3 class="vp-h3">Onboarding</h3>
+          <p class="vp-p">
+            The first-run experience lands at
+            <code>/onboarding</code> until the user has at least one
+            scope assigned. Every <code>check_action</code> call
+            without a scope is a secure-by-default deny — which would
+            look broken to a first-run user without the explicit
+            onboarding screen. The onboarding flow walks through:
+            register an agent, import or author a scope, fire a test
+            <code>check_action</code>, see the receipt verify. By the
+            time a user hits the dashboard, they have a real
+            attestation in their ledger.
+          </p>
+
+          <h3 class="vp-h3">The dashboard</h3>
+          <p class="vp-p">
+            The customer-facing dashboard surfaces the decisions, the
+            policies, the budgets, and the chain. It is intentionally
+            quiet — empty states render honestly (a fresh account
+            shows zeros, not synthetic activity), and every metric is
+            backed by a real ledger query. The compliance-tier
+            features (multi-approver sign-off, audit-ready export
+            bundle, per-agent governance record, industry policy
+            templates) are available on the higher tier and absent
+            on the lower one, with no "feature flag" surprises.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 14 · ICP & GTM ───────────── -->
+      <section id="icp" class="vp-sec vp-icp surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">14 · ICP &amp; GTM</span>
+          <h2 class="vp-h2 vp-h2-ink">Who buys. Who doesn't. How we reach them.</h2>
+
+          <div class="vp-icp-grid">
+            <div class="vp-icp-col">
+              <h3 class="vp-icp-t">Primary — where we win now</h3>
+              <ul class="vp-icp-list">
+                <li>
+                  <strong>AI-native startups running MCP-compatible
+                  agents in production.</strong> Claude Desktop /
+                  Cursor shops, Anthropic API + MCP, custom Python/TS
+                  agents. They feel the pain first because their
+                  product <em>is</em> the agent. Buyer: founder or
+                  eng lead. Buying trigger: a second agent showing
+                  up, or a regulated customer asking "what does the
+                  AI have access to?"
+                </li>
+                <li>
+                  <strong>Seed → Series A B2B SaaS with agents in
+                  the product.</strong> Support bots, outbound SDR,
+                  ops copilots. They have customers who ask
+                  "what does the AI have access to?" and they need a
+                  real answer. Buyer: head of platform / head of eng.
+                  Buying trigger: a security questionnaire from an
+                  enterprise prospect that mentions agentic actions.
+                </li>
+              </ul>
+
+              <h3 class="vp-icp-t">Secondary — longer cycle, higher ACV</h3>
+              <ul class="vp-icp-list">
+                <li>
+                  <strong>Regulated Series A–B in fintech, healthtech,
+                  legal AI.</strong> They need a verifiable record
+                  before they can ship the agent at all. We are the
+                  unblocker. Buyer: CTO + GC + compliance lead.
+                  Buying trigger: an internal compliance review
+                  blocking a planned agent deployment.
+                </li>
+              </ul>
+            </div>
+
+            <div class="vp-icp-col">
+              <h3 class="vp-icp-t">GTM motion</h3>
+              <p class="vp-p vp-p-ink">
+                Three-stage motion, ordered by capital efficiency.
+              </p>
+              <ul class="vp-icp-list">
+                <li>
+                  <strong>PLG into the AI-native segment.</strong>
+                  Self-serve sign-up at the Starter tier ($79/mo
+                  annual, 50K tool calls). The product is shippable
+                  in an afternoon by an eng lead. The conversion
+                  trigger is hitting the included quota or onboarding
+                  a second agent.
+                </li>
+                <li>
+                  <strong>Design partners into regulated segment.</strong>
+                  Five to ten named design partners on the Compliance
+                  tier ($899/mo annual + the audit-ready features).
+                  Each one becomes a public reference once the
+                  contract permits, and the verifier-published ledger
+                  becomes the artifact regulators ask about.
+                </li>
+                <li>
+                  <strong>Mid-market expansion via the Compliance
+                  tier.</strong> Once the design-partner motion has
+                  produced reference architecture documents and at
+                  least one published audit story, the same Compliance
+                  tier becomes a credible answer for mid-market eng
+                  leaders facing the same compliance review.
+                </li>
+              </ul>
+
+              <h3 class="vp-icp-t vp-icp-t-warn">Explicitly not our ICP</h3>
+              <ul class="vp-icp-list">
+                <li>
+                  <strong>No-code automation agencies.</strong> We
+                  govern MCP-native and SDK-wrapped agent runtimes —
+                  not webhook automations. The webhook layer that
+                  previously fronted Zapier / n8n / Make was retired
+                  2026-04-29; the integration framework went with it.
+                  The decision was deliberate: no-code marketplaces
+                  are a different product, a different ICP, and a
+                  different moat.
+                </li>
+                <li>
+                  <strong>F500 with bespoke procurement cycles.</strong>
+                  Different sales motion, different procurement
+                  surface, different SKUs. We expect Zenity or a
+                  model vendor to win that segment.
+                </li>
+              </ul>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ───────────── What's shipped ───────────── -->
-      <section class="vp-sec vp-bona">
+      <!-- ───────────── 15 · Pricing ───────────── -->
+      <section id="pricing" class="vp-sec">
         <div class="vp-inner">
-          <span class="vp-eyebrow">What's shipped</span>
+          <span class="vp-eyebrow">15 · Pricing</span>
+          <h2 class="vp-h2">Live tiers, live mechanics. Annual prices shown.</h2>
+          <p class="vp-p">
+            The pricing on this page is the same pricing live on
+            <a class="vp-link" href="/pricing">the pricing page</a>.
+            We meter on tool calls per month and MCP server
+            connections — the units MCP-native buyers actually buy
+            in. We deliberately do not meter on "connected agents"
+            because agents are not a clean unit for an MCP-native
+            buyer; one client can connect to multiple servers, and
+            one server can host multiple tool surfaces.
+          </p>
+
+          <div class="vp-price-grid">
+            <div class="vp-price-card">
+              <h3 class="vp-price-t">Starter</h3>
+              <p class="vp-price-amt">$79<span class="vp-price-per">/mo · annual</span></p>
+              <p class="vp-price-mo">($99 monthly)</p>
+              <p class="vp-price-d">For the first agents you put in front of real users.</p>
+              <ul class="vp-price-list">
+                <li>1 MCP server connection</li>
+                <li>50,000 tool calls / month</li>
+                <li>1 seat</li>
+                <li>Policies and approval rules</li>
+                <li>Per-run and daily cost caps</li>
+                <li>30-day history</li>
+                <li>Overage: $2 per 10K tool calls</li>
+              </ul>
+            </div>
+            <div class="vp-price-card vp-price-card-hl">
+              <h3 class="vp-price-t">Governance</h3>
+              <p class="vp-price-amt">$399<span class="vp-price-per">/mo · annual</span></p>
+              <p class="vp-price-mo">($499 monthly)</p>
+              <p class="vp-price-d">For teams running agents in production every day.</p>
+              <ul class="vp-price-list">
+                <li>Up to 5 MCP server connections</li>
+                <li>500,000 tool calls / month</li>
+                <li>Up to 10 seats with roles</li>
+                <li>Slack and email approvals, routed</li>
+                <li>1-year history</li>
+                <li>Signed compliance report</li>
+                <li>Overage: $1.50 per 10K tool calls</li>
+              </ul>
+            </div>
+            <div class="vp-price-card">
+              <h3 class="vp-price-t">Compliance</h3>
+              <p class="vp-price-amt">$899<span class="vp-price-per">/mo · annual</span></p>
+              <p class="vp-price-mo">($1,129 monthly)</p>
+              <p class="vp-price-d">For teams with auditors, regulators, or legal deadlines on the calendar.</p>
+              <ul class="vp-price-list">
+                <li>Unlimited MCP server connections</li>
+                <li>5,000,000 tool calls / month</li>
+                <li>Unlimited seats</li>
+                <li>Multi-approver sign-off</li>
+                <li>3-year history</li>
+                <li>Audit-ready export bundle</li>
+                <li>Per-agent governance record</li>
+                <li>Industry policy templates</li>
+                <li>Priority support, 4-hour SLA</li>
+                <li>Overage: $1.00 per 10K tool calls</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="vp-h3">Pricing rationale, in plain prose</h3>
+          <p class="vp-p">
+            <strong>Why three tiers and not five.</strong> Three is
+            the smallest number that lets us cover three distinct
+            buyer profiles without forcing a sales call. Starter is
+            self-serve PLG into AI-native startups; Governance is
+            the second-deploy buyer; Compliance is the regulated
+            segment. Adding a fourth tier always pulls toward either
+            "free" (which would distort the unit economics of the
+            check itself — every check we run has a marginal cost)
+            or "enterprise" (which would invite a quote-based motion
+            we deliberately don't run yet).
+          </p>
+          <p class="vp-p">
+            <strong>Why metering on tool calls.</strong> Tool calls
+            are the unit a buyer actually budgets in. Every check
+            counts toward the meter — denied calls, escalations, and
+            read-only checks all count, because every one of them is
+            a check we ran and a receipt we signed. That is the
+            metering note printed on the pricing page and is the
+            same answer we give in a sales call. It is also the
+            metering unit the customer's auditor cares about: how
+            many actions did the agent attempt this quarter and how
+            many were denied?
+          </p>
+          <p class="vp-p">
+            <strong>Why overage rates that decline as you scale.</strong>
+            $2 per 10K at Starter, $1.50 at Governance, $1.00 at
+            Compliance. The marginal cost of running a check drops
+            with volume because the chain, signing, and verification
+            infrastructure is the same. We pass that drop on, which
+            also disincentivizes a customer from gaming a smaller
+            tier with heavy overage.
+          </p>
+          <p class="vp-p">
+            <strong>What annual buys us.</strong> The 20% annual
+            discount is the price of a customer who has decided we
+            are a substrate and not an experiment. Annual contracts
+            are the leading indicator we track for ICP alignment;
+            the conversion rate from monthly → annual within 90 days
+            is the cleanest single metric we have for product-market
+            fit at the buyer level.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 16 · Business model & unit economics ───────────── -->
+      <section id="economics" class="vp-sec vp-econ surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">16 · Business model &amp; unit economics</span>
+          <h2 class="vp-h2 vp-h2-ink">Software margins on a regulated substrate.</h2>
+          <p class="vp-p vp-p-ink">
+            The unit economics of a runtime control plane are the
+            unit economics of a verifier plus a database, which is to
+            say: software margins. The marginal cost of the next tool
+            call is dominated by the SHA-256 hash, the Ed25519
+            signing, and one row insert. Above the noise floor of
+            fixed infrastructure, gross margin trends to category
+            norms for an infrastructure SaaS product (target: 80%+
+            on the steady state).
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Cost shape, in the order it grows</h3>
+          <ul class="vp-econ-list">
+            <li>
+              <strong>Hosting + database.</strong> The dominant cost
+              at scale, but per-call dollars round to fractions of a
+              cent. Per-tenant chains keep storage growth linear in
+              tool calls and bounded by retention tier (30 days /
+              1 year / 3 years).
+            </li>
+            <li>
+              <strong>Stryda-paid LLM calls.</strong> Currently two:
+              the scope import flow (Anthropic Haiku, ~$0.05/upload,
+              rate-limited 5/hour and 20/day per user) and the
+              advisory governance signal (OpenAI gpt-4o-mini, also
+              rate-limited). Both are bounded per user and never
+              appear in the binding decision path. Total LLM spend
+              is a small line item dominated by abuse limits, not by
+              normal usage.
+            </li>
+            <li>
+              <strong>Support.</strong> Starter is community-supported.
+              Governance is business-hours-supported. Compliance is
+              4-hour SLA. Support cost scales with tier as designed.
+            </li>
+            <li>
+              <strong>Compliance and security.</strong> SOC 2 Type II
+              is a fixed annual cost. Vertical-specific certifications
+              (HIPAA, PCI) are gated to the Compliance tier and are a
+              one-time cost amortized over that tier's customer base.
+            </li>
+          </ul>
+
+          <h3 class="vp-h3 vp-h3-ink">Revenue model, told linearly</h3>
+          <p class="vp-p vp-p-ink">
+            ARR = (Starter ACV × Starter customers) + (Governance ACV
+            × Governance customers) + (Compliance ACV × Compliance
+            customers) + overage. At list, the annual ACVs are $948,
+            $4,788, and $10,788 respectively. Mix is the lever; the
+            healthy mix for the 2029 target is 60% Governance + 25%
+            Compliance + 15% Starter, with overage adding ~10% to top
+            line. That mix produces blended ACV around $5K, which
+            implies a customer count in the mid-thousands at the top
+            of the target range.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Switching cost (the moat in numbers)</h3>
+          <p class="vp-p vp-p-ink">
+            Three switching costs compound. <strong>Policy authoring
+            time</strong> — by the time a customer has authored 20+
+            scope rules, replicating that on a competitor's syntax is
+            a multi-week project. <strong>Historical chain</strong> —
+            the verifier-published per-tenant chain is exportable but
+            not re-signable; switching means retaining us as the
+            historical-record provider for the retention window.
+            <strong>Auditor familiarity</strong> — once a customer's
+            external auditor has reviewed our verifier output and
+            accepted it, replacing the substrate triggers a re-review.
+            Each one is small alone. Together they are why
+            infrastructure SaaS retention curves bend up after year
+            two.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">LTV : CAC, qualitatively</h3>
+          <p class="vp-p vp-p-ink">
+            We do not publish a live LTV:CAC ratio in this artifact
+            because we don't yet have enough cohort depth to claim
+            one credibly. The shape we are underwriting is
+            infrastructure-SaaS standard: PLG-acquired Starter
+            customers with low CAC and a defined upgrade path, plus
+            design-partner-acquired Compliance customers with higher
+            CAC and significantly higher LTV. The ratio target by
+            2029 is 4:1 blended, with the Compliance tier alone at
+            5:1+, achieved primarily through net retention rather
+            than logo growth.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 17 · Objection ───────────── -->
+      <section id="objection" class="vp-sec vp-obj">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">17 · The objection we get most</span>
+          <h2 class="vp-h2">"Couldn't a team build this themselves?"</h2>
+
+          <p class="vp-p">
+            Yes — the same way a team could build their own auth,
+            payments, session store, error tracker, or feature-flag
+            system. They don't, because the v1 is easy and the v18
+            is the product.
+          </p>
+
+          <div class="vp-obj-grid">
+            <div class="vp-obj-col">
+              <h3 class="vp-obj-t">What's genuinely easy</h3>
+              <ul class="vp-obj-list">
+                <li>A FastAPI <code>/check_action</code> endpoint.</li>
+                <li>A Postgres table that stores decisions.</li>
+                <li>A regex / JSON-schema policy evaluator.</li>
+                <li>Basic per-route rate limiting.</li>
+                <li>An audit log dashboard you can show internally.</li>
+              </ul>
+              <p class="vp-obj-foot">
+                A weekend of work. We agree. This is what most teams
+                ship as v1, and it carries them through the first
+                agent in production. The break point is the second
+                agent.
+              </p>
+            </div>
+
+            <div class="vp-obj-col">
+              <h3 class="vp-obj-t">What's actually hard</h3>
+              <ul class="vp-obj-list">
+                <li>
+                  <strong>Tamper-evident history under adversarial
+                  conditions.</strong> Hash chain that the customer
+                  can't silently rewrite, that we can't either, with
+                  key rotation that doesn't break old receipts.
+                  Designing the chain is straightforward; designing
+                  it so a verifier produced today still works in 2029
+                  is the hard part.
+                </li>
+                <li>
+                  <strong>Idempotency + budget under concurrency.</strong>
+                  Two agents fire the same refund at the same
+                  millisecond. The naive version double-pays. The
+                  correct version is a distributed reservation/commit
+                  protocol with replay observability and a state
+                  machine that tolerates retries without losing
+                  money. This is where in-house v1 systems break.
+                </li>
+                <li>
+                  <strong>The integration surface, not the core.</strong>
+                  MCP transport · two language SDKs · AGT-shape
+                  evidence bundles · cross-host, cross-model. The
+                  pipeline is 20% of the work.
+                </li>
+                <li>
+                  <strong>Tracking five evolving specs.</strong>
+                  MCP, AGT, OWASP Agentic Top 10, Anthropic + OpenAI
+                  tool-use shapes. Build it once, maintain it
+                  forever. Each spec changes annually. Each change
+                  requires a translator update, a test run, and a
+                  customer-facing migration note.
+                </li>
+                <li>
+                  <strong>The auditor-facing surface.</strong> Public
+                  JWKS, offline verify, a hash-chain explainer a
+                  compliance team can hand a regulator. This is what
+                  buyers pay for, and it doesn't fit on a roadmap
+                  card. The customer who builds their own discovers
+                  this when their first external audit asks
+                  questions the in-house v1 cannot answer.
+                </li>
+                <li>
+                  <strong>The maintenance, not just the build.</strong>
+                  An in-house v1 governance system has to be
+                  maintained for as long as the agent that uses it
+                  is in production, by an engineer who would rather
+                  be shipping product. The implicit cost is hidden
+                  on the roadmap until something breaks.
+                </li>
+              </ul>
+              <p class="vp-obj-foot">
+                Infra companies don't win on barrier-to-entry. They
+                win on distribution, trust, and switching cost — same
+                as Auth0, Stripe, and Vanta.
+              </p>
+            </div>
+          </div>
+
+          <h3 class="vp-h3">The "why a hosted SaaS, not a library" rebuttal</h3>
+          <p class="vp-p">
+            Microsoft AGT is the strongest version of "build it
+            yourself" — because someone else built it for you, for
+            free, MIT-licensed. Our answer is that AGT solves the
+            in-process governance problem and not the cross-tenant
+            verifiable substrate problem. A library running inside
+            the customer's process can produce a signed receipt; it
+            cannot produce a verifier other parties trust. The
+            shape of the asset we are building — a public JWKS, a
+            published verifier, cross-tenant attestation
+            interoperability — is a hosted-product shape by
+            definition. A library cannot publish a JWKS that a
+            regulator trusts; only an operator can.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 18 · Risks & hedges ───────────── -->
+      <section id="risks" class="vp-sec vp-risk surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">18 · The honest risk slide</span>
+          <h2 class="vp-h2 vp-h2-ink">Five threats. Five hedges.</h2>
+          <p class="vp-p vp-p-ink">
+            The threat to Stryda is not a weekend builder. The
+            threats worth hedging against are these — and our
+            positioning is built to survive each of them.
+          </p>
+
+          <ul class="vp-risk-list">
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat 1</span>
+              <h3 class="vp-risk-t">Microsoft AGT goes hosted (Azure AI Governance).</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> our verifiable ledger +
+                BYO-key story is one Microsoft can't ship cleanly. A
+                hosted Azure governance product would carry default
+                Azure identity + Azure key custody — exactly the
+                posture our ICP refuses. Customers who want a
+                neutral, BYO-key substrate will not pick the cloud
+                vendor that also runs their compute. The customers
+                who do pick Azure for governance are not our ICP and
+                were never going to be — they are F500 with
+                pre-existing Azure agreements.
+              </p>
+            </li>
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat 2</span>
+              <h3 class="vp-risk-t">Cloudflare moves up-stack from MCP gateway to policy gateway.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> Cloudflare's wedge is
+                transport + edge. Idempotency, budget reservations,
+                approval queues, and AGT-shape evidence bundles are
+                app logic, not infra. We win when a buyer has to
+                hand evidence to <em>somebody outside the building</em> —
+                auditor, regulator, design partner — and the receipt
+                has to verify offline. Cloudflare also has a
+                structural disincentive to add app logic at the edge:
+                their margin model prefers thin, high-volume
+                surfaces. Up-stack expansion is possible but not
+                cheap for them.
+              </p>
+            </li>
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat 3</span>
+              <h3 class="vp-risk-t">Anthropic / OpenAI ship native multi-tenant governance.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> structurally single-vendor.
+                Enterprises run multi-model fleets — Anthropic for
+                reasoning, OpenAI for code, self-hosted for sensitive
+                paths. The day either vendor ships native governance,
+                customers still need a neutral substrate that spans
+                them. We are MCP-native and cross-model on day one,
+                which makes us that substrate. The model vendors
+                themselves are unlikely to underwrite cross-vendor
+                governance — there is no model-vendor incentive to
+                make it easy for customers to use the competitor.
+              </p>
+            </li>
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat 4</span>
+              <h3 class="vp-risk-t">A well-funded pure-play L3 startup arrives.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> not yet visible as of this
+                writing. The category is small enough that a serious
+                competitor would be visible to us through hiring,
+                conference talks, or design partner overlap. We watch
+                H2 2026 specifically. Our hedge if a well-funded
+                competitor appears is the receipt format and the
+                published JWKS — a customer who has shipped six
+                months of attestations against our chain has a
+                non-trivial switching cost, and a competitor would
+                have to ship not just the pipeline but the
+                receipt-format compatibility shim to displace us.
+                That is a year of work for a competitor and a quarter
+                of work for us in compatibility extensions.
+              </p>
+            </li>
+            <li class="vp-risk-item">
+              <span class="vp-risk-tag">Threat 5</span>
+              <h3 class="vp-risk-t">Macro: agent adoption stalls or compliance pressure cools.</h3>
+              <p class="vp-risk-d">
+                <strong>Hedge:</strong> the AI-native ICP is not
+                betting on regulation. They are betting on the
+                second-agent problem — sprawl is the buying trigger,
+                not a regulator. Even a macro environment that cools
+                AI compliance pressure does not reduce sprawl.
+                Conversely, if compliance pressure intensifies (the
+                <em>Amazon v. Perplexity</em> ruling is one indicator),
+                our regulated segment moves earlier and the
+                Compliance tier becomes the leading SKU. The two
+                ICPs are macro-uncorrelated.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ───────────── 19 · 3-year bet ───────────── -->
+      <section id="bet" class="vp-sec">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">19 · 3-year bet &amp; longer-term vision</span>
+          <h2 class="vp-h2">2029 — the default L3 substrate for MCP-native agents.</h2>
+
+          <h3 class="vp-h3">Three-year financial outline</h3>
+          <p class="vp-p">
+            <strong>Target ARR by 2029: $8–15M.</strong> The range
+            reflects mix sensitivity — the low end is a
+            Starter-heavy book, the high end is a Compliance-heavy
+            book. The 2029 target assumes mid-thousand customer
+            count at blended $5K ACV, with overage adding ~10% to
+            top line. The target is intentionally below "category
+            winner" numbers; we are not betting on being the F500
+            governance vendor (Zenity or a model vendor takes that
+            with a different motion). We are betting on being the
+            profitable, acquired-or-IPO-path winner of the AI-native
+            and regulated-mid-market segments.
+          </p>
+
+          <h3 class="vp-h3">Year-by-year shape</h3>
+          <ul class="vp-list">
+            <li>
+              <strong>2026 — wedge year.</strong> Ship the L3
+              substrate, sign 5–10 named design partners on the
+              Compliance tier, publish the verifier as a credible
+              compliance artifact. Revenue is a leading indicator,
+              not the metric — we measure annual contract conversion
+              rate from the Starter tier and design-partner case
+              study production.
+            </li>
+            <li>
+              <strong>2027 — distribution year.</strong> PLG motion
+              compounds in the AI-native segment. The Compliance
+              tier picks up its first non-design-partner buyers off
+              published case studies. Revenue target: $1–3M ARR.
+              Net retention: target 110%+, mostly from overage and
+              tier upgrades.
+            </li>
+            <li>
+              <strong>2028 — substrate year.</strong> The chain has
+              two years of customer history; the verifier has
+              processed external auditor reviews; the receipt format
+              is referenced by at least one regulator (target). The
+              compounding asset is the moat. Revenue target: $4–8M
+              ARR. Series A is closed by mid-year.
+            </li>
+            <li>
+              <strong>2029 — category year.</strong> Default L3
+              substrate for MCP-native agents in the AI-native and
+              regulated mid-market segments. Vertical SKUs (fintech,
+              healthtech) on the Compliance tier are the highest-ACV
+              cohort. Revenue: $8–15M ARR. Path: profitable,
+              acquired-or-IPO-path.
+            </li>
+          </ul>
+
+          <h3 class="vp-h3">Longer-term — what we own if the bet is right</h3>
+          <p class="vp-p">
+            <strong>The receipt format.</strong> The compounding
+            asset is the per-tenant chain plus the published verifier.
+            Every customer who runs production tool calls through
+            Stryda makes the receipt format more valuable to the next
+            customer — same shape as Stripe's payment record, Vanta's
+            audit trail, Auth0's identity log. The dashboard is the
+            surface; the ledger is the moat.
+          </p>
+          <p class="vp-p">
+            <strong>The cross-vendor substrate.</strong> If MCP wins
+            the agent transport debate (which we think is now
+            overwhelmingly likely), Stryda is positioned as the
+            governance substrate beneath any host that speaks it. That
+            is structurally a horizontal control plane — the same
+            shape as Auth0 below identity providers, Stripe below
+            payment processors, or Vanta below compliance frameworks.
+          </p>
+          <p class="vp-p">
+            <strong>The regulator-facing artifact.</strong> The
+            longest-tail asset is the verifier itself. A single
+            published opinion or guidance document referencing the
+            verifier as an acceptable form of agent-action evidence
+            would change the procurement calculus across the entire
+            regulated segment. We are not betting on this happening
+            on a specific date, but we are positioned to benefit
+            disproportionately if it does.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── 20 · The ask ───────────── -->
+      <section id="ask" class="vp-sec vp-ask surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">20 · The ask</span>
+          <h2 class="vp-h2 vp-h2-ink">What we're raising and what we'll do with it.</h2>
+          <p class="vp-p vp-p-ink">
+            We are raising to compress the wedge year. The capital
+            shape is conventional for a pre-PMF infra SaaS at this
+            stage; the deployment of capital is unconventional only
+            in that we are deliberately not spending on a sales team
+            until the design-partner motion has produced reference
+            architecture documents.
+          </p>
+
+          <h3 class="vp-h3 vp-h3-ink">Capital deployment, in priority order</h3>
+          <ul class="vp-ask-list">
+            <li>
+              <strong>Engineering depth on the substrate.</strong>
+              The pipeline is shipped; the longer-tail work is in
+              the verifier (additional language clients), the
+              receipt-format extensions (richer policy match
+              evidence), and AGT compatibility (tracking spec
+              changes). This is the largest line item.
+            </li>
+            <li>
+              <strong>Design partner program.</strong> A small,
+              hands-on program with 5–10 regulated buyers. The cost
+              is solutions-engineering time, not a sales team. The
+              outcome is reference architecture documents and at
+              least one published audit story.
+            </li>
+            <li>
+              <strong>Compliance certifications.</strong> SOC 2 Type
+              II by mid-2026, with a HIPAA-eligible Compliance-tier
+              path by year-end. These are gating items for the
+              regulated segment and have to ship before the
+              second-stage GTM motion compounds.
+            </li>
+            <li>
+              <strong>Distribution to the AI-native segment.</strong>
+              Developer relations, MCP ecosystem participation,
+              technical writing. Low cost, high leverage when MCP
+              ecosystem buyers are searching for a governance
+              substrate.
+            </li>
+          </ul>
+
+          <p class="vp-p vp-p-ink">
+            We are talking to investors who recognize the L3 seat as
+            a category and not a feature, who believe in
+            infrastructure margins over horizontal-feature-bundle
+            margins, and who have patience for a substrate company in
+            a year where the substrate has not yet produced its
+            biggest customers. If that is the bet, we'd like to hear
+            from you.
+          </p>
+        </div>
+      </section>
+
+      <!-- ───────────── A1 · Appendix: what's shipped ───────────── -->
+      <section id="shipped" class="vp-sec vp-bona">
+        <div class="vp-inner">
+          <span class="vp-eyebrow">Appendix · A1 · What's shipped</span>
           <h2 class="vp-h2">Not roadmap. Code in the repo today.</h2>
 
           <dl class="vp-bona-list">
             <div class="vp-bona-row">
               <dt class="vp-bona-dt">MCP server</dt>
               <dd class="vp-bona-dd">
-                One namespaced server, two governance tools. Every call routes
-                through a single pipeline — never bypassed.
+                One namespaced server, two governance tools
+                (<code>stryda_check_action</code>,
+                <code>stryda_record_outcome</code>). Every call
+                routes through a single pipeline at
+                <code>backend/mcp/pipeline.py::run</code> — never
+                bypassed. JSON-RPC 2.0 over HTTP + SSE.
               </dd>
             </div>
             <div class="vp-bona-row">
               <dt class="vp-bona-dt">SDK fallback (L3)</dt>
               <dd class="vp-bona-dd">
-                <code>x-api-key</code>-auth REST surface for non-MCP agents,
-                shipped as JS and Python clients. Both write to the same ledger
-                and produce the same receipt format.
+                <code>x-api-key</code>-auth REST surface for non-MCP
+                agents (<code>POST /api/v1/check-action</code>,
+                <code>POST /api/v1/record-outcome</code>), shipped as
+                JS and Python clients. Both write to the same ledger
+                and produce the same receipt format. Adapter
+                execution stays in MCP layer; SDK is decision +
+                record only.
               </dd>
             </div>
             <div class="vp-bona-row">
               <dt class="vp-bona-dt">Verifiable ledger</dt>
               <dd class="vp-bona-dd">
-                Per-tenant hash chain. Public verifier endpoint. Signed
-                Ed25519 receipts. Keys rotated and published on JWKS.
+                Per-tenant SHA-256 hash chain. Public verifier
+                endpoint <code>GET /api/ledger/verify</code> returns
+                <code>first_bad_row_id</code>. Ed25519-signed
+                receipts. Keys rotated and published on JWKS at
+                <code>/api/.well-known/jwks.json</code>. Three-year
+                retired-key window in JWKS.
               </dd>
             </div>
             <div class="vp-bona-row">
               <dt class="vp-bona-dt">AGT compatibility</dt>
               <dd class="vp-bona-dd">
-                Round-trip translation for Microsoft AGT policies and evidence
-                bundles. CI verifier covers ASI-01..ASI-10 from OWASP Agentic
-                Top 10.
+                Round-trip translation for Microsoft AGT policies
+                and evidence bundles in
+                <code>backend/agt_compatibility.py</code>. CI
+                verifier <code>tools/agt-verify.sh</code> covers
+                ASI-01..ASI-10 from OWASP Agentic Top 10. Pure shell
+                + Python — no npm/node/jvm prereqs.
+              </dd>
+            </div>
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">Scope authoring</dt>
+              <dd class="vp-bona-dd">
+                Manual via <code>/scopes/new</code>. LLM-assisted via
+                <code>/scopes/import</code> — customer uploads a PDF /
+                .txt / .md / .json, Claude proposes scope rules with
+                rationale, customer reviews per-rule and applies.
+                Stryda-pays for the LLM call, rate-limited 5/hour
+                and 20/day per user.
               </dd>
             </div>
             <div class="vp-bona-row">
               <dt class="vp-bona-dt">BYO-key, always</dt>
               <dd class="vp-bona-dd">
-                Stryda never holds Stripe / OpenAI / vendor credentials. The
-                host executes the action; we authorize and record it.
+                Stryda never holds Stripe / OpenAI / vendor
+                credentials for tool execution. The host executes
+                the action; we authorize and record it. This is a
+                product-level guarantee, not a deployment-time
+                toggle.
+              </dd>
+            </div>
+            <div class="vp-bona-row">
+              <dt class="vp-bona-dt">Pricing surface</dt>
+              <dd class="vp-bona-dd">
+                Three tiers live at $79 / $399 / $899 per month
+                billed annually (or $99 / $499 / $1,129 monthly).
+                Metering on tool calls per month and MCP server
+                connections. Overage at $2 / $1.50 / $1.00 per 10K
+                tool calls.
               </dd>
             </div>
           </dl>
         </div>
       </section>
 
-      <!-- ───────────── Read more ───────────── -->
-      <section class="vp-sec vp-more">
+      <!-- ───────────── A2 · Glossary ───────────── -->
+      <section id="glossary" class="vp-sec vp-gloss">
         <div class="vp-inner">
-          <span class="vp-eyebrow">Want the long version?</span>
-          <h2 class="vp-h2">The full pitch book.</h2>
-          <p class="vp-p">
-            The two-minute read above is the wedge. The pitch book is
-            everything underneath it — the full L0–L5 competitive
-            landscape with sixteen named companies, every enforcement
-            layer in the pipeline broken open, the receipts format and
-            JWKS verifier, the AGT compatibility surface, the objection
-            we get most, the three threats worth hedging against, the
-            three-year bet.
+          <span class="vp-eyebrow">Appendix · A2 · Glossary</span>
+          <h2 class="vp-h2">The fifteen terms this book uses.</h2>
+          <dl class="vp-gloss-list">
+            <div class="vp-gloss-row">
+              <dt><code>MCP</code></dt>
+              <dd>Model Context Protocol — Anthropic's open transport
+                  standard for agent ↔ tool communication. JSON-RPC
+                  2.0 over HTTP + SSE. The hero transport for our
+                  product.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>L3 / Layer 3</code></dt>
+              <dd>The tool-call layer of the agent stack — the point
+                  at which a model decision becomes an attempted
+                  action against the outside world. Distinct from
+                  L1 (model API), L2 (agent reasoning), and L5
+                  (offline compliance).</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Pipeline</code></dt>
+              <dd>The single funnel every tool call passes through.
+                  Five enforcement layers, in order: auth, validation
+                  + redaction, policy + idempotency, budget + rate,
+                  audit + attestation.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Scope</code></dt>
+              <dd>A set of rules describing what one agent is allowed
+                  to do. Authored manually or assisted via document
+                  upload. Used by the policy layer to resolve
+                  allow / deny / escalate.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Policy</code></dt>
+              <dd>A predicate evaluated deterministically against a
+                  tool call to produce a decision. Composed with
+                  scopes; never delegates to an LLM in the binding
+                  decision path.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Idempotency key</code></dt>
+              <dd>A caller-supplied identifier that lets us replay
+                  the same decision for repeated calls without
+                  double-executing the underlying action.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Budget reservation</code></dt>
+              <dd>A pre-action lock on a budget bucket, settled or
+                  released after the action completes. Implemented
+                  inside <code>BEGIN IMMEDIATE</code> for
+                  consistency under concurrency.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Ledger row</code></dt>
+              <dd>One immutable record of one decision. Per-tenant
+                  hash-chained. Contains the redacted input, the
+                  matched policy, the resolved outcome, and the
+                  budget snapshot.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Attestation</code></dt>
+              <dd>An Ed25519-signed JWT binding a ledger row hash to
+                  a resolved outcome. Issued by
+                  <code>mcp.attestations.issue_attestation</code>;
+                  verifiable offline against the public JWKS.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>JWKS</code></dt>
+              <dd>JSON Web Key Set — the public key publication
+                  format. Available at
+                  <code>/api/.well-known/jwks.json</code>. Includes
+                  the active signing key plus retired keys for
+                  long-tail verification.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>BYO-key</code></dt>
+              <dd>Bring-your-own-key — our posture toward tool
+                  execution credentials. The customer's host runs
+                  the action with the customer's credentials. We
+                  never hold them.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>AGT</code></dt>
+              <dd>Microsoft Agent Governance Toolkit — an
+                  MIT-licensed open-source library and schema
+                  family. We are translator-compatible
+                  (<code>backend/agt_compatibility.py</code>);
+                  we are not a fork.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>OWASP Agentic Top 10</code></dt>
+              <dd>OWASP's enumeration of the ten attack vectors
+                  agentic systems must survive (ASI-01..ASI-10).
+                  Our test suite covers all ten.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>Tool call</code></dt>
+              <dd>One agent attempt to invoke a tool. The metering
+                  unit on every Stryda plan. Allow / deny /
+                  escalate / replay all count.</dd>
+            </div>
+            <div class="vp-gloss-row">
+              <dt><code>MCP server connection</code></dt>
+              <dd>One persistent connection between an MCP-capable
+                  host and the Stryda server. Co-metered with tool
+                  calls — each tier includes a defined number of
+                  connections.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ───────────── A3 · Verifier snippet ───────────── -->
+      <section id="verify" class="vp-sec vp-verify surface-paper">
+        <div class="vp-inner">
+          <span class="vp-eyebrow vp-eyebrow-ink">Appendix · A3 · Reproducible verifier snippet</span>
+          <h2 class="vp-h2 vp-h2-ink">An auditor verifies an attestation. No callback.</h2>
+          <p class="vp-p vp-p-ink">
+            The shape below is what an auditor or a customer's
+            compliance engineer runs offline to verify a Stryda
+            attestation. It uses only the public JWKS and an
+            off-the-shelf JWT library. No Stryda callback. No
+            customer data exfiltration. The same shape is published
+            in our docs and is what the design partner program ships
+            on day one.
           </p>
-          <p class="vp-p">
-            <a class="vp-link vp-link-lg" href="/pitch/book">Open the full pitch book →</a>
+          <pre class="vp-code"><code>{`# pip install pyjwt cryptography requests
+import json, jwt, requests
+
+# 1. Fetch the JWKS (public keys) — one HTTP GET, then cache.
+jwks = requests.get(
+    "https://stryda.ai/api/.well-known/jwks.json",
+    timeout=10,
+).json()
+keys = {k["kid"]: jwt.PyJWK(k) for k in jwks["keys"]}
+
+# 2. Take an attestation issued by Stryda and decode it.
+attestation = "eyJhbGciOiJFZERTQSIsInR5..."  # JWT from check_action
+header = jwt.get_unverified_header(attestation)
+key = keys[header["kid"]]                     # picks active or retired
+
+# 3. Verify the signature and the claims.
+claims = jwt.decode(
+    attestation,
+    key=key.key,
+    algorithms=["EdDSA"],
+    options={"require": ["exp", "iat", "tenant_id", "row_hash"]},
+)
+
+# 4. (Optional) walk the per-tenant chain to confirm the row is intact.
+verify = requests.get(
+    f"https://stryda.ai/api/ledger/verify?tenant_id={claims['tenant_id']}",
+    timeout=30,
+).json()
+assert verify["first_bad_row_id"] is None, "chain integrity failed"
+
+print(json.dumps(claims, indent=2))
+`}</code></pre>
+          <p class="vp-foot vp-foot-ink">
+            That snippet is the entire compliance story in eight
+            calls. Step 1 is cached for the life of the audit.
+            Step 4 is optional — for an isolated single-receipt
+            verification, only the JWT decode is required.
           </p>
         </div>
       </section>
 
       <!-- ───────────── Close ───────────── -->
-      <section class="vp-sec vp-close">
+      <section id="close" class="vp-sec vp-close">
         <div class="vp-inner vp-close-inner">
-          <span class="vp-eyebrow">Talk to us</span>
+          <span class="vp-eyebrow">Close</span>
           <h2 class="vp-h2">If this is the seat you'd back, we'd like to hear from you.</h2>
           <p class="vp-p">
-            This page is unlisted on purpose. Reply to whoever sent it.
+            Stryda is the runtime control plane for AI agent tool
+            calls. Layer 3. One pipeline. Five enforcement layers.
+            Hash-chained ledger. Ed25519 receipts. MCP-native,
+            cross-model, BYO-key. Code in the repo today, not a
+            roadmap. Pricing live at $79 / $399 / $899. 2029 target
+            $8–15M ARR with the substrate as the compounding asset.
+          </p>
+          <p class="vp-p">
+            This page is unlisted on purpose. Reply to whoever sent
+            it.
           </p>
           <p class="vp-close-stamp">
             <span class="vp-pill">Confidential · Do not redistribute without permission</span>
+          </p>
+          <p class="vp-back">
+            <a class="vp-link" href="/manifesto">← Back to the manifesto</a>
           </p>
         </div>
       </section>
@@ -340,16 +2415,21 @@ const description =
     margin: 0 auto;
     padding: 0 clamp(20px, 4vw, 32px);
   }
+  .vp-inner-wide { max-width: 1180px; }
 
   /* ───────────── Top bar ───────────── */
   .vp-top {
     border-bottom: 1px solid var(--c-line);
     background: var(--c-bg);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    backdrop-filter: blur(10px);
   }
   .vp-top-inner {
-    max-width: 920px;
+    max-width: 1180px;
     margin: 0 auto;
-    padding: 16px clamp(20px, 4vw, 32px);
+    padding: 14px clamp(20px, 4vw, 32px);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -358,7 +2438,7 @@ const description =
   }
   .vp-mark {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: 10px;
   }
   .vp-dot {
@@ -366,6 +2446,7 @@ const description =
     border-radius: 50%;
     background: var(--c-accent);
     box-shadow: 0 0 12px var(--c-accent-glow);
+    align-self: center;
   }
   .vp-mark-text {
     font-family: var(--t-mono);
@@ -374,15 +2455,29 @@ const description =
     color: var(--c-fg);
     letter-spacing: -0.005em;
   }
+  .vp-mark-sub {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+  }
   .vp-top-meta {
     display: inline-flex;
     align-items: center;
-    gap: var(--s-3);
+    gap: var(--s-4);
     font-family: var(--t-mono);
     font-size: 11.5px;
     color: var(--c-fg-2);
     flex-wrap: wrap;
   }
+  .vp-top-back {
+    color: var(--c-fg-1);
+    text-decoration: none;
+    font-family: var(--t-mono);
+    font-size: 12px;
+    border-bottom: 1px solid transparent;
+    transition: border-color var(--m-fast) var(--m-ease), color var(--m-fast) var(--m-ease);
+  }
+  .vp-top-back:hover { color: var(--c-accent); border-bottom-color: var(--c-accent-line); }
   .vp-pill {
     display: inline-flex;
     align-items: center;
@@ -465,9 +2560,10 @@ const description =
     font-size: clamp(16px, 1.4vw, 19px);
     line-height: 1.6;
     color: var(--c-fg-1);
-    max-width: 60ch;
+    max-width: 64ch;
     margin: 0 0 var(--s-8);
   }
+  .vp-lede strong { color: var(--c-fg); font-weight: 600; }
 
   .vp-hero-meta {
     display: grid;
@@ -497,20 +2593,12 @@ const description =
     font-size: 14px;
     color: var(--c-fg);
   }
-  .vp-hero-cta {
-    margin-top: var(--s-8);
-    padding-top: var(--s-6);
-    border-top: 1px solid var(--c-line);
-    font-size: 14.5px;
-    line-height: 1.6;
-    color: var(--c-fg-1);
-    max-width: 60ch;
-  }
 
   /* ───────────── Section frames ───────────── */
   .vp-sec {
     padding: clamp(64px, 9vw, 120px) 0;
     border-bottom: 1px solid var(--c-line);
+    scroll-margin-top: 72px;
   }
   .vp-sec.surface-paper {
     background: var(--c-paper);
@@ -526,18 +2614,54 @@ const description =
     letter-spacing: -0.01em;
     color: var(--c-fg);
     margin: 0 0 var(--s-5);
-    max-width: 22ch;
+    max-width: 26ch;
   }
   .vp-h2-ink { color: var(--c-ink); }
 
+  .vp-h3 {
+    font-family: var(--t-serif);
+    font-size: clamp(20px, 2.2vw, 26px);
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: -0.005em;
+    color: var(--c-fg);
+    margin: var(--s-8) 0 var(--s-4);
+    max-width: 30ch;
+  }
+  .vp-h3-ink { color: var(--c-ink); }
+
   .vp-p {
     font-size: 16px;
+    line-height: 1.7;
+    color: var(--c-fg-1);
+    margin: 0 0 var(--s-5);
+    max-width: 66ch;
+  }
+  .vp-p:last-child { margin-bottom: 0; }
+  .vp-p-ink { color: var(--c-ink-1); }
+  .vp-p strong { color: var(--c-fg); font-weight: 600; }
+  .vp-p-ink strong { color: var(--c-ink); font-weight: 600; }
+  .vp-p em { color: var(--c-fg); font-style: italic; }
+  .vp-p-ink em { color: var(--c-ink); font-style: italic; }
+
+  .vp-list {
+    margin: 0 0 var(--s-5);
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-3);
+    max-width: 68ch;
+  }
+  .vp-list li {
+    font-size: 15.5px;
     line-height: 1.65;
     color: var(--c-fg-1);
-    margin: 0 0 var(--s-7);
-    max-width: 64ch;
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--c-line);
   }
-  .vp-p-ink { color: var(--c-ink-1); }
+  .vp-list strong { color: var(--c-fg); }
+  .vp-list em { color: var(--c-fg); font-style: italic; }
+  .vp-list code { font-size: 12px; }
 
   .vp-link {
     color: var(--c-accent);
@@ -546,9 +2670,19 @@ const description =
     transition: border-color var(--m-fast) var(--m-ease);
   }
   .vp-link:hover { border-bottom-color: var(--c-accent); }
-  .vp-link-lg {
-    font-size: 18px;
-    font-family: var(--t-serif);
+
+  .vp-foot {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    margin: var(--s-7) 0 0;
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--c-line);
+    max-width: 70ch;
+  }
+  .vp-foot-ink {
+    color: var(--c-ink-2);
+    border-top-color: var(--c-line-ink);
   }
 
   code {
@@ -566,12 +2700,136 @@ const description =
     border-color: var(--c-line-ink);
   }
 
+  /* ───────────── TOC ───────────── */
+  .vp-toc-list {
+    list-style: none;
+    margin: var(--s-6) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+    border-top: 1px solid var(--c-line);
+  }
+  @media (min-width: 720px) {
+    .vp-toc-list { grid-template-columns: 1fr 1fr; }
+  }
+  .vp-toc-list li {
+    border-bottom: 1px solid var(--c-line);
+  }
+  @media (min-width: 720px) {
+    .vp-toc-list li:nth-child(odd) { border-right: 1px solid var(--c-line); }
+  }
+  .vp-toc-list a {
+    display: block;
+    padding: var(--s-4) var(--s-3);
+    color: var(--c-fg-1);
+    text-decoration: none;
+    font-size: 14.5px;
+    transition: background var(--m-fast) var(--m-ease), color var(--m-fast) var(--m-ease);
+  }
+  .vp-toc-list a:hover {
+    background: var(--c-accent-soft);
+    color: var(--c-fg);
+  }
+  .vp-toc-list em { color: var(--c-fg-1); font-style: italic; }
+
+  /* ───────────── Why now grid ───────────── */
+  .vp-why-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-5);
+    margin: var(--s-7) 0 var(--s-6);
+  }
+  @media (min-width: 880px) {
+    .vp-why-grid { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  .vp-why-card {
+    background: rgba(255,255,255,0.65);
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+    padding: var(--s-7) var(--s-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .vp-why-n {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-accent);
+  }
+  .vp-why-t {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .vp-why-d {
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--c-ink-1);
+    margin: 0;
+  }
+  .vp-why-d em { color: var(--c-ink); font-style: italic; }
+
+  /* ───────────── Stack table ───────────── */
+  .vp-stack-list {
+    list-style: none;
+    margin: var(--s-5) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-stack-row {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: var(--s-3);
+    align-items: baseline;
+    padding: var(--s-4) 0;
+    border-bottom: 1px solid var(--c-line);
+    font-family: var(--t-sans);
+    font-size: 14px;
+  }
+  @media (min-width: 720px) {
+    .vp-stack-row {
+      grid-template-columns: 56px minmax(160px, 1fr) 2fr;
+    }
+  }
+  .vp-stack-n {
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-fg-2);
+    letter-spacing: 0.04em;
+  }
+  .vp-stack-name { color: var(--c-fg); }
+  .vp-stack-who {
+    color: var(--c-fg-2);
+    font-size: 13px;
+    grid-column: 2 / -1;
+  }
+  @media (min-width: 720px) {
+    .vp-stack-who { grid-column: auto; }
+  }
+  .vp-stack-row-us {
+    background: linear-gradient(90deg, rgba(107,123,255,0.10), transparent 70%);
+    border-left: 2px solid var(--c-accent);
+    padding-left: var(--s-3);
+  }
+  .vp-here {
+    color: var(--c-accent);
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    margin-left: var(--s-2);
+    letter-spacing: 0.04em;
+  }
+
   /* ───────────── Wedge grid ───────────── */
   .vp-wedge-grid {
     display: grid;
     grid-template-columns: 1fr;
     gap: var(--s-5);
-    margin-top: var(--s-7);
+    margin: var(--s-7) 0 var(--s-6);
   }
   @media (min-width: 720px) {
     .vp-wedge-grid { grid-template-columns: 1fr 1fr; }
@@ -601,11 +2859,294 @@ const description =
   }
   .vp-wedge-d {
     font-size: 14.5px;
-    line-height: 1.6;
+    line-height: 1.65;
     color: var(--c-ink-1);
     margin: 0;
   }
   .vp-wedge-d em { color: var(--c-ink); font-style: italic; }
+  .vp-wedge-d code {
+    font-size: 12px;
+  }
+
+  /* ───────────── Pipeline ───────────── */
+  .vp-pipe-list {
+    list-style: none;
+    margin: var(--s-7) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-3);
+    counter-reset: pipe;
+  }
+  .vp-pipe-step {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: var(--s-5);
+    padding: var(--s-7) var(--s-6);
+    background: rgba(255, 255, 255, 0.5);
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+  }
+  .vp-pipe-n {
+    font-family: var(--t-mono);
+    font-size: 14px;
+    color: var(--c-accent);
+    letter-spacing: 0.04em;
+    align-self: start;
+    padding-top: 4px;
+  }
+  .vp-pipe-body { display: flex; flex-direction: column; gap: var(--s-3); }
+  .vp-pipe-t {
+    font-family: var(--t-serif);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .vp-pipe-d {
+    font-size: 14.5px;
+    line-height: 1.7;
+    color: var(--c-ink-1);
+    margin: 0;
+    max-width: 66ch;
+  }
+  .vp-pipe-d strong { color: var(--c-ink); }
+  .vp-pipe-d em { color: var(--c-ink); font-style: italic; }
+
+  /* ───────────── Pricing grid ───────────── */
+  .vp-price-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-5);
+    margin: var(--s-7) 0 var(--s-7);
+  }
+  @media (min-width: 880px) {
+    .vp-price-grid { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  .vp-price-card {
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    padding: var(--s-7) var(--s-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .vp-price-card-hl {
+    border-color: var(--c-accent-line);
+    box-shadow: 0 0 0 1px var(--c-accent-line) inset;
+  }
+  .vp-price-t {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--c-fg);
+    margin: 0;
+  }
+  .vp-price-amt {
+    font-family: var(--t-serif);
+    font-size: 36px;
+    font-weight: 400;
+    color: var(--c-fg);
+    margin: 0;
+    line-height: 1;
+  }
+  .vp-price-per {
+    font-family: var(--t-mono);
+    font-size: 12px;
+    color: var(--c-fg-2);
+    letter-spacing: var(--t-track-wide);
+    margin-left: 6px;
+  }
+  .vp-price-mo {
+    font-family: var(--t-mono);
+    font-size: 11.5px;
+    color: var(--c-fg-2);
+    margin: 0;
+  }
+  .vp-price-d {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--c-fg-1);
+    margin: var(--s-2) 0 0;
+  }
+  .vp-price-list {
+    list-style: none;
+    margin: var(--s-3) 0 0;
+    padding: var(--s-4) 0 0;
+    border-top: 1px solid var(--c-line);
+    display: grid;
+    gap: var(--s-2);
+  }
+  .vp-price-list li {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--c-fg-1);
+  }
+
+  /* ───────────── Objection ───────────── */
+  .vp-obj-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-9);
+    margin: var(--s-8) 0 var(--s-8);
+  }
+  @media (min-width: 760px) {
+    .vp-obj-grid { grid-template-columns: 1fr 1fr; gap: var(--s-10); }
+  }
+  .vp-obj-t {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    font-weight: 500;
+    margin: 0 0 var(--s-4);
+  }
+  .vp-obj-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-4);
+  }
+  .vp-obj-list li {
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--c-fg-1);
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--c-line);
+  }
+  .vp-obj-list strong { color: var(--c-fg); }
+  .vp-obj-foot {
+    font-family: var(--t-sans);
+    font-style: italic;
+    font-size: 14px;
+    color: var(--c-fg-2);
+    margin: var(--s-5) 0 0;
+    max-width: 56ch;
+  }
+
+  /* ───────────── ICP grid ───────────── */
+  .vp-icp-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-8);
+    margin-top: var(--s-7);
+  }
+  @media (min-width: 760px) {
+    .vp-icp-grid { grid-template-columns: 1fr 1fr; }
+  }
+  .vp-icp-col { display: flex; flex-direction: column; gap: var(--s-4); }
+  .vp-icp-t {
+    font-family: var(--t-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-ink-2);
+    font-weight: 500;
+    margin: var(--s-2) 0 0;
+  }
+  .vp-icp-t-warn { color: var(--c-err); margin-top: var(--s-5); }
+  .vp-icp-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-4);
+  }
+  .vp-icp-list li {
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--c-ink-1);
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--c-line-ink);
+  }
+  .vp-icp-list strong { color: var(--c-ink); }
+  .vp-icp-list em { color: var(--c-ink); font-style: italic; }
+
+  /* ───────────── Economics list ───────────── */
+  .vp-econ-list {
+    margin: var(--s-5) 0 var(--s-6);
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-4);
+    max-width: 70ch;
+  }
+  .vp-econ-list li {
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--c-ink-1);
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--c-line-ink);
+  }
+  .vp-econ-list strong { color: var(--c-ink); }
+
+  /* ───────────── Risk slide ───────────── */
+  .vp-risk-list {
+    list-style: none;
+    margin: var(--s-7) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-7);
+  }
+  .vp-risk-item {
+    border: 1px solid var(--c-line-ink);
+    border-radius: var(--r-3);
+    padding: var(--s-7);
+    background: rgba(255, 255, 255, 0.7);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .vp-risk-tag {
+    align-self: flex-start;
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-accent);
+    background: var(--c-accent-soft);
+    border: 1px solid var(--c-accent-line);
+    border-radius: var(--r-pill);
+    padding: 3px 8px;
+  }
+  .vp-risk-t {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--c-ink);
+    margin: 0;
+  }
+  .vp-risk-d {
+    font-size: 14.5px;
+    line-height: 1.7;
+    color: var(--c-ink-1);
+    margin: 0;
+    max-width: 66ch;
+  }
+  .vp-risk-d strong { color: var(--c-ink); }
+  .vp-risk-d em { color: var(--c-ink-1); font-style: italic; }
+
+  /* ───────────── Ask list ───────────── */
+  .vp-ask-list {
+    margin: var(--s-5) 0 var(--s-6);
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s-4);
+    max-width: 70ch;
+  }
+  .vp-ask-list li {
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--c-ink-1);
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--c-line-ink);
+  }
+  .vp-ask-list strong { color: var(--c-ink); }
 
   /* ───────────── Bona fides ───────────── */
   .vp-bona-list {
@@ -637,24 +3178,40 @@ const description =
   }
   .vp-bona-dd {
     font-size: 15px;
+    line-height: 1.7;
+    color: var(--c-fg-1);
+    margin: 0;
+    max-width: 66ch;
+  }
+
+  /* ───────────── Glossary ───────────── */
+  .vp-gloss-list {
+    margin: var(--s-7) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-gloss-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: var(--s-5) 0;
+    border-bottom: 1px solid var(--c-line);
+  }
+  @media (min-width: 720px) {
+    .vp-gloss-row {
+      grid-template-columns: 200px 1fr;
+      gap: var(--s-7);
+    }
+  }
+  .vp-gloss-row dt code {
+    font-size: 12.5px;
+  }
+  .vp-gloss-row dd {
+    font-size: 14.5px;
     line-height: 1.65;
     color: var(--c-fg-1);
     margin: 0;
-    max-width: 64ch;
-  }
-
-  /* ───────────── Close ───────────── */
-  .vp-close {
-    background: var(--c-bg);
-    border-bottom: 0;
-    padding: clamp(72px, 10vw, 128px) 0;
-  }
-  .vp-close-inner {
-    max-width: 720px;
-    text-align: left;
-  }
-  .vp-close-stamp {
-    margin: var(--s-7) 0 0;
+    max-width: 66ch;
   }
 
   /* ───────────── Floors metaphor (ELI5) ───────────── */
@@ -702,6 +3259,239 @@ const description =
     white-space: nowrap;
   }
 
+  /* ───────────── Competitive landscape (L0–L5 graphic) ───────────── */
+  .vp-land-grid {
+    display: grid;
+    gap: 0;
+    margin-top: var(--s-7);
+    border-top: 1px solid var(--c-line);
+    border-bottom: 1px solid var(--c-line);
+    border-radius: var(--r-3);
+    overflow: hidden;
+  }
+  .vp-band {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-5);
+    padding: var(--s-7) var(--s-5);
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-bg-1);
+  }
+  .vp-band:last-child { border-bottom: 0; }
+  @media (min-width: 880px) {
+    .vp-band {
+      grid-template-columns: 220px 1fr;
+      gap: var(--s-7);
+      padding: var(--s-8) var(--s-7);
+    }
+  }
+
+  .vp-band-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    align-self: start;
+    position: relative;
+  }
+  .vp-band-rail::before {
+    content: "";
+    position: absolute;
+    left: -8px; top: 6px; bottom: 6px;
+    width: 2px;
+    background: var(--c-line-strong);
+    border-radius: 2px;
+  }
+  .vp-band-n {
+    font-family: var(--t-mono);
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--c-fg-2);
+    letter-spacing: 0.04em;
+  }
+  .vp-band-name {
+    font-family: var(--t-serif);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.15;
+    color: var(--c-fg);
+  }
+  .vp-band-d {
+    font-family: var(--t-sans);
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--c-fg-2);
+    max-width: 32ch;
+  }
+
+  .vp-band-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--s-4);
+  }
+  @media (min-width: 720px) {
+    .vp-band-cards { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 1100px) {
+    .vp-band-cards { grid-template-columns: 1fr 1fr 1fr; }
+  }
+
+  .vp-card {
+    background: var(--c-bg-2);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-2);
+    padding: var(--s-5) var(--s-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    transition:
+      border-color var(--m-fast) var(--m-ease),
+      transform var(--m-fast) var(--m-ease);
+  }
+  .vp-card:hover {
+    border-color: var(--c-fg-2);
+    transform: translateY(-1px);
+  }
+  .vp-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-3);
+    flex-wrap: wrap;
+  }
+  .vp-card-name {
+    font-family: var(--t-serif);
+    font-size: 18px;
+    font-weight: 400;
+    color: var(--c-fg);
+    line-height: 1.2;
+  }
+  .vp-card-tag {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg-2);
+    padding: 3px 8px;
+    background: var(--c-bg-3);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-pill);
+    white-space: nowrap;
+  }
+  .vp-card-d {
+    font-family: var(--t-sans);
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--c-fg-1);
+    margin: 0;
+  }
+  .vp-card-w {
+    font-family: var(--t-sans);
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--c-fg-2);
+    margin: 0;
+    padding-top: var(--s-3);
+    border-top: 1px solid var(--c-line);
+  }
+  .vp-card-w em { color: var(--c-fg-1); font-style: italic; }
+  .vp-card-w-k {
+    font-family: var(--t-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: var(--t-track-wide);
+    color: var(--c-fg);
+    margin-right: 4px;
+  }
+
+  .vp-card-empty {
+    background: transparent;
+    border: 1px dashed var(--c-line);
+    color: var(--c-fg-2);
+    font-style: italic;
+  }
+  .vp-card-empty:hover { transform: none; border-color: var(--c-line); }
+  .vp-card-empty-t {
+    font-family: var(--t-sans);
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--c-fg-2);
+  }
+
+  .vp-band-us {
+    background: linear-gradient(90deg, rgba(107,123,255,0.08), rgba(107,123,255,0.02) 70%);
+    border-top: 1px solid var(--c-accent-line);
+    border-bottom: 1px solid var(--c-accent-line);
+  }
+  .vp-band-us .vp-band-rail::before { background: var(--c-accent); }
+  .vp-band-n-us { color: var(--c-accent); }
+  .vp-band-name-us { color: var(--c-fg); }
+  .vp-band-d-us { color: var(--c-fg-1); }
+
+  .vp-card-us {
+    background: var(--c-accent-soft);
+    border-color: var(--c-accent-line);
+    box-shadow: 0 0 0 1px rgba(107,123,255,0.10) inset;
+  }
+  .vp-card-us:hover {
+    border-color: var(--c-accent);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px -8px var(--c-accent-glow);
+  }
+  .vp-card-name-us { color: var(--c-accent); }
+  .vp-card-tag-us {
+    background: var(--c-accent);
+    color: var(--c-accent-fg);
+    border-color: var(--c-accent);
+  }
+  .vp-card-d-us {
+    color: var(--c-fg);
+    font-size: 14px;
+  }
+  .vp-card-w-us {
+    color: var(--c-fg-1);
+    border-top-color: var(--c-accent-line);
+  }
+  .vp-card-w-k-us { color: var(--c-accent); }
+
+  /* ───────────── Verifier code block ───────────── */
+  .vp-code {
+    margin: var(--s-6) 0 0;
+    padding: var(--s-6);
+    background: rgba(6, 7, 10, 0.92);
+    color: var(--c-fg);
+    border: 1px solid var(--c-line-ink-strong);
+    border-radius: var(--r-3);
+    overflow-x: auto;
+    font-family: var(--t-mono);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .vp-code code {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  /* ───────────── Close ───────────── */
+  .vp-close {
+    background: var(--c-bg);
+    border-bottom: 0;
+    padding: clamp(72px, 10vw, 128px) 0;
+  }
+  .vp-close-inner {
+    max-width: 720px;
+    text-align: left;
+  }
+  .vp-close-stamp {
+    margin: var(--s-7) 0 0;
+  }
+  .vp-back {
+    margin: var(--s-6) 0 0;
+    font-size: 14px;
+  }
+
   /* ───────────── Reduced motion ───────────── */
   @media (prefers-reduced-motion: reduce) {
     .vp-h1-accent {
@@ -709,6 +3499,14 @@ const description =
       background: none;
       -webkit-text-fill-color: var(--c-fg);
       color: var(--c-fg);
+    }
+    .vp-card,
+    .vp-card-us {
+      transition: none !important;
+    }
+    .vp-card:hover,
+    .vp-card-us:hover {
+      transform: none !important;
     }
   }
 </style>

@@ -38,21 +38,32 @@ HTML.
 
 Currently unlisted:
 
-- `/pitch` — `src/pages/pitch.astro`. The short pitch — a 2-minute
-  scan of what Stryda is, where it sits, and the wedge. Links once
-  to the full pitch book at `/pitch/book`.
-- `/pitch/book` — `src/pages/pitch/book.astro`. The long-form pitch
-  book — full L0–L5 landscape (16 named companies), the pipeline
-  broken open, receipts/JWKS detail, AGT compatibility, ICP,
-  objection handling, risk slide, what's shipped, the 3-year bet.
-  Covered by the same `^/pitch(/|$)` sitemap filter and the
-  `Disallow: /pitch` prefix in `robots.txt`.
+- `/manifesto` — `src/pages/manifesto.astro`. The share artifact —
+  product manifesto voice. Self-contained: a reader who never
+  opens `/pitch` should still understand the worldview, the
+  competitive picture, and the technical posture. Links once to
+  the full pitch book at `/pitch`.
+- `/pitch` — `src/pages/pitch.astro`. The long-form pitch book —
+  full L0–L5 landscape (16 named companies) in depth, the
+  pipeline broken open layer by layer, receipts/JWKS deep dive,
+  end-to-end worked example, AGT compatibility, ICP & GTM,
+  live pricing tiers, unit economics, objection handling, risk
+  slide, year-by-year 3-year bet, glossary, reproducible
+  verifier snippet.
 
-**Forbidden content on either pitch page** (per `MISSION.md`,
+Both are covered by the `^/(pitch|manifesto)(/|$)` sitemap filter
+in `astro.config.mjs` and the `Disallow: /pitch` +
+`Disallow: /manifesto` rules in `robots.txt`. Both ship without
+the shared `Base.astro` layout so they read as self-contained
+artifacts when shared.
+
+**Forbidden content on either page** (per `MISSION.md`,
 internal-only framings):
 - "Palantir for AI agents" — internal compass only.
 - "Why now (legal ground)" / *Amazon v. Perplexity* ruling —
-  internal positioning ground only.
+  internal positioning ground only on `/manifesto`. The founder
+  has explicitly opted into including it on `/pitch` as an
+  investor-facing artifact.
 
 Rules for any unlisted page:
 
