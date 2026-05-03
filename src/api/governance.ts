@@ -32,6 +32,16 @@ export interface Escalation {
   action_detail?: Record<string, unknown>;
   required_approvals?: number;
   current_approvals?: number;
+  // 2026-04-30 — Optional advisory note from the LLM advisor (Option A).
+  // ``null`` when the advisor was disabled / rate-limited / failed.
+  // Render as a clearly-labelled card distinct from the deterministic
+  // reason field; the LLM's note is a hint, not the binding decision.
+  llm_advisor?: {
+    text: string;
+    risk: 'low' | 'medium' | 'high';
+    model: string;
+    kind: 'reviewer_note';
+  } | null;
 }
 
 export interface EscalationDecideResponse {

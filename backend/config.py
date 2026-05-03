@@ -94,6 +94,126 @@ if SCOPE_IMPORT_PROVIDER not in ("anthropic", "openai"):
     )
     SCOPE_IMPORT_PROVIDER = "anthropic"
 
+
+# ── LLM Advisor (advisory-only governance signal) ──
+#
+# Stryda runs an OpenAI call alongside the deterministic decision when an
+# escalation fires (Option A) or when a scope opts into LLM risk scoring
+# (Option C). The output is *advisory* — it is recorded onto the ledger /
+# escalation row but never changes the binding decision. The deterministic
+# rule + signed attestation chain remains the source of truth.
+#
+# Why this is in here and not held as the customer's BYOK: the advisory
+# call is Stryda's own reasoning about its own decision, parallel to how
+# scope_import.py uses an LLM to author rules. The customer's tool-execution
+# credentials (Stripe/Gmail/etc.) remain BYO-key per CLAUDE.md.
+#
+# Resolution order matches the scope-import precedent:
+#   1. STRYDA_LLM_ADVISOR_OPENAI_API_KEY env var.
+#   2. AWS Secrets Manager — secret name from
+#      STRYDA_LLM_ADVISOR_SECRET_ID (default "stryda/llm_advisor/openai").
+#      Only used in production (IS_PRODUCTION = True) to avoid an STS
+#      round-trip on every dev boot.
+#   3. STRYDA_LLM_ADVISOR_OPENAI_API_KEY_FILE pointing at a file.
+#   4. Empty — the advisor module returns None and skips the call. The
+#      binding decision is unaffected; only the optional reviewer-note /
+#      risk-score columns stay blank.
+#
+# The key value is never logged, echoed, returned in any HTTP response,
+# or written to disk. Never log the variable below.
+def _read_llm_advisor_key_from_secrets_manager() -> str:
+    """Pull the OpenAI advisor key from AWS Secrets Manager.
+
+    Lazy-imports boto3 so dev environments that never set this don't pay
+    the import cost. Returns "" on any failure so the caller falls
+    through to the next source — failing closed (no advisory call) is
+    the right behaviour; an outage in Secrets Manager must never break
+    the binding-decision path.
+    """
+    if not IS_PRODUCTION:
+        return ""
+    secret_id = os.getenv("STRYDA_LLM_ADVISOR_SECRET_ID", "stryda/llm_advisor/openai")
+    region = (
+        os.getenv("STRYDA_LLM_ADVISOR_AWS_REGION")
+        or os.getenv("AWS_REGION")
+        or os.getenv("AWS_DEFAULT_REGION")
+        or "us-west-1"
+    )
+    try:
+        import boto3  # type: ignore[import-not-found]
+        from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-not-found]
+    except ImportError:
+        logger.warning(
+            "boto3 not installed; cannot load STRYDA_LLM_ADVISOR key from Secrets Manager"
+        )
+        return ""
+    try:
+        client = boto3.client("secretsmanager", region_name=region)
+        resp = client.get_secret_value(SecretId=secret_id)
+    except (BotoCoreError, ClientError) as e:
+        # Don't log the secret_id at error level — it's not sensitive but
+        # don't pollute stderr either. Caller falls through to file/empty.
+        logger.warning(
+            "Secrets Manager read failed for LLM advisor key (%s); "
+            "advisor will be disabled until the key is reachable",
+            type(e).__name__,
+        )
+        return ""
+    raw = resp.get("SecretString") or ""
+    # Secrets Manager rows are conventionally JSON ({"OPENAI_API_KEY": "sk-..."})
+    # but also accept a raw string for ops simplicity. Try JSON first.
+    try:
+        import json
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            for k in ("OPENAI_API_KEY", "openai_api_key", "api_key", "value"):
+                v = parsed.get(k)
+                if isinstance(v, str) and v.strip():
+                    return v.strip()
+            return ""  # JSON object with no recognized key — treat as missing
+    except (ValueError, TypeError):
+        pass
+    return raw.strip()
+
+
+def _read_llm_advisor_key() -> str:
+    direct = os.getenv("STRYDA_LLM_ADVISOR_OPENAI_API_KEY", "").strip()
+    if direct:
+        return direct
+    from_aws = _read_llm_advisor_key_from_secrets_manager()
+    if from_aws:
+        return from_aws
+    key_file = os.getenv(
+        "STRYDA_LLM_ADVISOR_OPENAI_API_KEY_FILE",
+        os.path.expanduser("~/Downloads/openai-key.txt"),
+    )
+    try:
+        with open(key_file, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, IOError):
+        return ""
+
+
+LLM_ADVISOR_OPENAI_API_KEY = _read_llm_advisor_key()
+
+# Model name + cost knobs for the advisor. gpt-4o-mini is the
+# cost-effective default — ~$0.15 / 1M input, ~$0.60 / 1M output. A
+# typical advisor call (~500 input + 100 output tokens) costs ~$0.0001.
+LLM_ADVISOR_MODEL = os.getenv("STRYDA_LLM_ADVISOR_MODEL", "gpt-4o-mini").strip()
+
+# Per-user rate limits — Stryda eats this cost, so abuse must be capped.
+# Mirror the scope_import.py gate (5/hour, 20/day). Higher because the
+# advisor fires once per *escalation*, not once per user click.
+LLM_ADVISOR_HOURLY_LIMIT = int(os.getenv("STRYDA_LLM_ADVISOR_HOURLY_LIMIT", "50"))
+LLM_ADVISOR_DAILY_LIMIT = int(os.getenv("STRYDA_LLM_ADVISOR_DAILY_LIMIT", "200"))
+
+# Hard timeout on the OpenAI call. The advisor is a background task so a
+# slow call doesn't block the agent's tool call, but we still want a cap
+# so a hung request doesn't pile up forever in the asyncio event loop.
+LLM_ADVISOR_TIMEOUT_SECONDS = float(
+    os.getenv("STRYDA_LLM_ADVISOR_TIMEOUT_SECONDS", "8.0")
+)
+
 _jwt_secret = os.getenv("JWT_SECRET", "")
 if not _jwt_secret and IS_PRODUCTION:
     raise RuntimeError("JWT_SECRET environment variable must be set in production")
