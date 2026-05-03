@@ -771,8 +771,12 @@ def t_auth_bad_api_key_rejected(s: Stryda) -> Optional[str]:
 
 def t_edge_unicode_args(s: Stryda) -> Optional[str]:
     # Unicode + emoji + RTL marker in args. Should not crash.
+    # The RTL marker is written as the \u202e escape rather than the
+    # literal char so source-scanners (bandit B613) don't flag the file
+    # as containing a bidi-attack character. The byte sent over the wire
+    # is identical.
     out = _post_sdk_check(s, tool="x.read", action_type="data_read",
-                          args={"q": "café 🚀 ‮RTL", "深い": "値"},
+                          args={"q": "café 🚀 \u202eRTL", "深い": "値"},
                           cost=0.0)
     return _expect("unicode args", "go", out.get("decision", ""))
 
