@@ -774,12 +774,34 @@ async def evaluate_action(
     # this lookup, an account running multiple agents has no way to
     # express "billing-bot auto-approves refunds, support-bot does not"
     # — every agent ends up under the same default scope.
+    #
+    # Match on multiple forms of the agent_id so users can pin against
+    # whichever shape they think in. The engine receives a synthetic
+    # form like ``mcp:sdk:billing-bot`` (MCP wraps the SDK's
+    # ``sdk:<agent_id>`` client_id) but the user typed ``billing-bot``
+    # in the scope's agent_id field. Trying every prefix-stripped
+    # variant means the scope binds correctly regardless of which form
+    # the user pinned. Order doesn't matter — only one will match per
+    # agent because (user_id, agent_id) is effectively unique per-bind.
+    candidates: list[str] = []
     if agent_id:
+        candidates.append(agent_id)
+        # Strip synthetic prefixes one layer at a time. Walk through
+        # known prefixes (``mcp:``, ``sdk:``) so e.g.
+        # "mcp:sdk:billing-bot" yields candidates
+        # ["mcp:sdk:billing-bot", "sdk:billing-bot", "billing-bot"].
+        peeled = agent_id
+        for prefix in ("mcp:", "sdk:"):
+            while peeled.startswith(prefix):
+                peeled = peeled[len(prefix):]
+                if peeled and peeled not in candidates:
+                    candidates.append(peeled)
+    if candidates:
         res = await db.execute(
             select(AuthorizationScope).where(
                 and_(
                     AuthorizationScope.user_id == user_id,
-                    AuthorizationScope.agent_id == agent_id,
+                    AuthorizationScope.agent_id.in_(candidates),
                 )
             ).order_by(AuthorizationScope.created_at.desc()).limit(1)
         )

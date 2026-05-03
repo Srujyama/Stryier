@@ -297,3 +297,121 @@ async def test_check_action_pipeline_attaches_attestation_and_writes_hash(
     # Defensively: the full JWT should not be persisted — keeps rows
     # small and keeps rotated-key recovery pivoting on the kid.
     assert "jwt" not in details
+
+
+@pytest.mark.asyncio
+async def test_check_action_without_idempotency_key_replays_after_approval(
+    db_session, governance_user, monkeypatch
+):
+    """Regression for the 2026-04-29 "approval doesn't stick" bug.
+
+    Reported flow:
+      1. User runs an MCP/SDK agent. Agent calls check_action with no
+         idempotency_key (Claude Desktop default; OpenAI Agents SDK
+         pre-fix; raw curl users).
+      2. Stryda escalates. User approves on the dashboard.
+      3. User re-runs the agent — same args, still no idempotency_key
+         from the client.
+      4. EXPECTED: second check_action returns ``allow`` (the approval
+         is honored).
+         BEFORE FIX: second check_action escalated again because the
+         backend had no key to recognize the two calls as the same
+         agent action — every retry created a fresh Escalation row.
+
+    The fix derives a deterministic idempotency_key from
+    (real_client_id, agent_id, tool, action_type, args_hash) when the
+    caller doesn't supply one.
+    """
+    from models import AuditLog, Escalation, new_id
+    from mcp import policy as policy_mod
+    from mcp.tools import governance as gov
+
+    object.__setattr__(governance_user, "_mcp_client_id", "client-claude-desktop")
+
+    # First call: stub policy.evaluate to escalate AND create a real
+    # Escalation row (so the replay path can promote it after approval).
+    created_escalation_ids: list[str] = []
+
+    async def _evaluate_escalates(**kwargs):
+        esc_id = new_id()
+        esc = Escalation(
+            id=esc_id,
+            user_id=governance_user.id,
+            ledger_entry_id=new_id(),
+            agent_id=f"mcp:{kwargs.get('client_id') or 'unknown'}",
+            agent_name="test-agent",
+            action_type=kwargs["action_type"],
+            action_detail={"tool": kwargs["tool_name"], "args": kwargs["args"]},
+            reason="awaiting human approval",
+            status="pending",
+            execution_state={},
+            required_approvals=1,
+            current_approvals=0,
+            approval_chain=[],
+        )
+        db_session.add(esc)
+        await db_session.flush()
+        created_escalation_ids.append(esc_id)
+        return policy_mod.PolicyDecision(
+            allow=False,
+            result="escalated",
+            reason="awaiting human approval",
+            escalation_id=esc_id,
+        )
+
+    monkeypatch.setattr("mcp.tools.governance.policy_mod.evaluate", _evaluate_escalates)
+
+    args = {
+        "tool": "gmail.draft_email",
+        "action_type": "email_send",
+        "args": {"to": "alice@example.com", "subject": "Re: Q3"},
+    }
+
+    # ── Call #1: agent escalates ────────────────────────────────────
+    resp1 = await gov._check_action_handler(governance_user, args, db_session, gov._noop_adapter)
+    assert resp1["decision"] == "escalate"
+    assert resp1["escalation_id"] == created_escalation_ids[0]
+
+    # The handler wrote an action_decided row under an auto-derived key.
+    rows1 = (await db_session.execute(
+        select(AuditLog).where(
+            AuditLog.user_id == governance_user.id,
+            AuditLog.action == "action_decided",
+        )
+    )).scalars().all()
+    assert len(rows1) == 1
+    auto_key = rows1[0].details.get("idempotency_key")
+    assert auto_key, "expected auto-derived idempotency_key on the audit row"
+    assert auto_key.startswith("auto-"), f"auto key should be tagged 'auto-', got {auto_key!r}"
+
+    # ── Human approves the escalation on the dashboard ──────────────
+    esc = (await db_session.execute(
+        select(Escalation).where(Escalation.id == created_escalation_ids[0])
+    )).scalar_one()
+    esc.status = "approved"
+    await db_session.flush()
+
+    # ── Call #2: agent re-runs, identical args, NO idempotency_key ──
+    # If policy.evaluate gets called again, the test fails (we'd
+    # create a 2nd escalation). The replay path should skip evaluate
+    # entirely and promote escalate→allow from the prior row.
+    async def _evaluate_should_not_be_called(**kwargs):
+        raise AssertionError(
+            "policy.evaluate was called on the second check_action — "
+            "the auto-derived idempotency_key did not match the first "
+            "call, so the backend treated this as a fresh action."
+        )
+
+    monkeypatch.setattr("mcp.tools.governance.policy_mod.evaluate", _evaluate_should_not_be_called)
+
+    resp2 = await gov._check_action_handler(governance_user, args, db_session, gov._noop_adapter)
+
+    assert resp2["decision"] == "allow", (
+        f"After approval, the second check_action should return allow; got "
+        f"{resp2['decision']!r} (reason: {resp2.get('reason')!r}). This is the "
+        f"exact bug the auto-derived idempotency_key is meant to fix."
+    )
+    # And the same escalation_id is threaded through — proves the replay
+    # bound to the prior, now-approved decision rather than creating a new one.
+    assert resp2["escalation_id"] == created_escalation_ids[0]
+    assert len(created_escalation_ids) == 1, "must not have created a second escalation"

@@ -120,6 +120,9 @@ async def test_escalate_returns_approval_message(make_stryda):
         _make_refund_tool(),
         action_type="payments.refund",
         stryda_client=client,
+        # Polling disabled — we want to assert the immediate-return
+        # behavior. The polling path has its own dedicated tests below.
+        approval_poll_seconds=0,
     )
 
     result = await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_med", "amount_cents": 200000}')
@@ -253,3 +256,128 @@ async def test_malformed_args_still_check(make_stryda):
     # check_action got called even though args were malformed.
     assert len(mock.check_bodies) == 1
     assert mock.check_bodies[0]["args"] == {"input": "not-json-at-all"}
+
+
+# ── Idempotency key + polling ──────────────────────────────────────────
+
+
+async def test_check_action_carries_deterministic_idempotency_key(make_stryda):
+    """Without an idempotency_key the backend can't promote an approved
+    escalation on the next run. The wrapper derives one from
+    (agent_id, tool, action_type, args) so identical calls collide."""
+    client, mock = make_stryda(decision="authorized", check_id="chk-idem")
+    governed = govern(
+        _make_refund_tool(),
+        action_type="payments.refund",
+        stryda_client=client,
+    )
+
+    await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_1", "amount_cents": 100}')
+    await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_1", "amount_cents": 100}')
+    # Same args → same key. (The backend uses the key for replay; the
+    # mock here just verifies the wrapper sends it consistently.)
+    key1 = mock.check_bodies[0].get("idempotency_key")
+    key2 = mock.check_bodies[1].get("idempotency_key")
+    assert key1 and key1 == key2
+    assert key1.startswith("oa-")  # provenance prefix; cheap log grep
+
+
+async def test_idempotency_key_differs_for_different_args(make_stryda):
+    """Different args → different key, so an unrelated call doesn't
+    inherit the prior approval."""
+    client, mock = make_stryda(decision="authorized")
+    governed = govern(
+        _make_refund_tool(),
+        action_type="payments.refund",
+        stryda_client=client,
+    )
+
+    await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_1", "amount_cents": 100}')
+    await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_1", "amount_cents": 999}')
+    assert mock.check_bodies[0]["idempotency_key"] != mock.check_bodies[1]["idempotency_key"]
+
+
+async def test_escalate_polls_until_approved_then_runs_tool(make_stryda_sequence):
+    """The user-visible bug fix: a check that escalates, then flips to
+    authorized once the human approves, executes the tool inside a
+    single agent run."""
+    client, mock = make_stryda_sequence([
+        {"decision": "escalated", "check_id": "chk-1", "escalation_id": "esc-1",
+         "reason": "approval required"},
+        {"decision": "escalated", "check_id": "chk-1", "escalation_id": "esc-1",
+         "reason": "approval required"},
+        # Human approved on the dashboard: backend's replay returns allow.
+        {"decision": "authorized", "check_id": "chk-1", "reason": "replay: approved"},
+    ])
+    governed = govern(
+        _make_refund_tool(),
+        action_type="payments.refund",
+        stryda_client=client,
+        # Tight timings keep the test fast; production defaults are 5min/2s.
+        approval_poll_seconds=2.0,
+        approval_poll_interval_seconds=0.05,
+    )
+
+    result = await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_ok", "amount_cents": 100}')
+
+    # The wrapped tool actually executed.
+    assert _RECORDED_CALLS == [{"charge_id": "ch_ok", "amount_cents": 100}]
+    assert "re_" in str(result)
+    # 3 polls: initial + 2 retries until allow. Same idempotency_key
+    # on all three so the backend can replay.
+    assert len(mock.check_bodies) == 3
+    keys = {body.get("idempotency_key") for body in mock.check_bodies}
+    assert len(keys) == 1
+    # And we recorded a success outcome bound to the original check_id.
+    assert mock.record_bodies[-1]["outcome"] == "success"
+    assert mock.record_bodies[-1]["check_id"] == "chk-1"
+
+
+async def test_escalate_polls_until_denied_then_returns_deny(make_stryda_sequence):
+    """If the human rejects the escalation, the backend's next replay
+    returns deny — wrapper surfaces the deny message and skips the tool."""
+    client, mock = make_stryda_sequence([
+        {"decision": "escalated", "check_id": "chk-2", "escalation_id": "esc-2",
+         "reason": "approval required"},
+        {"decision": "denied", "check_id": "chk-2",
+         "reason": "rejected by approver"},
+    ])
+    governed = govern(
+        _make_refund_tool(),
+        action_type="payments.refund",
+        stryda_client=client,
+        approval_poll_seconds=2.0,
+        approval_poll_interval_seconds=0.05,
+    )
+
+    result = await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_no", "amount_cents": 100}')
+
+    assert _RECORDED_CALLS == []
+    assert "[stryda:denied]" in result
+    assert "rejected by approver" in result
+
+
+async def test_escalate_poll_timeout_falls_back_to_pending(make_stryda_sequence):
+    """When polling exhausts the time budget, the wrapper returns the
+    same pending_approval message it would have returned with polling
+    off — agent runs don't hang forever."""
+    client, mock = make_stryda_sequence([
+        {"decision": "escalated", "check_id": "chk-3", "escalation_id": "esc-3",
+         "reason": "approval required"},
+    ])
+    governed = govern(
+        _make_refund_tool(),
+        action_type="payments.refund",
+        stryda_client=client,
+        # Will time out almost immediately; we just want >=1 retry.
+        approval_poll_seconds=0.15,
+        approval_poll_interval_seconds=0.05,
+    )
+
+    result = await governed.on_invoke_tool(_FakeCtx(), '{"charge_id": "ch_wait", "amount_cents": 100}')
+
+    assert _RECORDED_CALLS == []
+    assert "[stryda:pending_approval]" in result
+    assert "esc-3" in result
+    # We polled at least twice (initial + ≥1 retry) before giving up.
+    assert len(mock.check_bodies) >= 2

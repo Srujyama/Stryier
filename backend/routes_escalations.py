@@ -119,6 +119,26 @@ def _escalation_to_dict(e: Escalation) -> dict:
         # We deliberately drop ``meta`` and any field whose key includes
         # secret-ish substrings; full-fidelity redaction is S4's job.
         "execution_spec": _safe_execution_spec(e.execution_state or {}),
+        # 2026-04-30 — LLM-advisor reviewer note (Option A). Lives on
+        # execution_state by design so we don't need an Alembic migration
+        # for the preview. Surfaced as a top-level field for the dashboard
+        # card. ``None`` when the advisor was disabled / rate-limited /
+        # the OpenAI call failed — UI must handle that as "no LLM signal."
+        "llm_advisor": _extract_llm_advisor(e.execution_state or {}),
+    }
+
+
+def _extract_llm_advisor(state: dict) -> Optional[dict]:
+    raw = state.get("llm_advisor") if isinstance(state, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    # Defensive: only return the keys the UI knows about; future fields
+    # land via a versioned schema, not silent dict expansion.
+    return {
+        "text": str(raw.get("text") or ""),
+        "risk": str(raw.get("risk") or "medium"),
+        "model": str(raw.get("model") or ""),
+        "kind": str(raw.get("kind") or "reviewer_note"),
     }
 
 

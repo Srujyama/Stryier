@@ -48,6 +48,13 @@ class CostCapsSchema(BaseModel):
     per_run: Optional[float] = None
     daily: Optional[float] = None
     monthly: Optional[float] = None
+    # 2026-04-30 — Opt-in flag for the LLM advisor's risk-score signal
+    # (Option C). Lives on cost_caps to avoid an Alembic migration; when
+    # the feature graduates from preview, move to a dedicated column.
+    # Off by default — Stryda pays for the LLM call so the customer must
+    # explicitly turn it on per scope. See backend/llm_advisor.py for
+    # the per-user rate limits and the design constraints.
+    llm_risk_scoring: Optional[bool] = None
 
 
 class ScopeCreate(BaseModel):
