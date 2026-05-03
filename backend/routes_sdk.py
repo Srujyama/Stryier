@@ -271,6 +271,12 @@ async def check_action(
         "action_type": req.action_type,
         "args": _redact(req.args),
         "cost_estimate_usd": float(req.cost_estimate or 0.0),
+        # Pass the SDK-supplied agent_id through to the meta-tool handler
+        # so it can synthesize the engine-visible agent_id from it (rather
+        # than fall back to the placeholder "check_action"). This is what
+        # makes per-agent scope pinning work via the SDK route — see the
+        # ``sdk_agent_id`` branch in mcp/tools/governance._check_action_handler.
+        "agent_id": _synthetic_agent_id(req.agent_id),
     }
     if req.idempotency_key:
         pipeline_args["idempotency_key"] = req.idempotency_key

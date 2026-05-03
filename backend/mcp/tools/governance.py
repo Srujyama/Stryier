@@ -13,6 +13,7 @@ public half is served at ``/api/.well-known/jwks.json``.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -542,16 +543,61 @@ async def _check_action_handler(
     )
     idempotency_key = (args.get("idempotency_key") or "").strip()
 
-    # Use the real MCP client_id (stashed on the user by _resolve_bearer)
-    # instead of the legacy "check_action" placeholder — that way the
-    # synthesized ``agent_id`` on the ledger/escalation row is
-    # ``mcp:<real_client_id>``, which governance_engine can then resolve
-    # to the human-friendly PlatformConnection.config['mcp_client_name'].
-    # Falls back to "check_action" only when we can't read the real id.
-    real_client_id = str(getattr(user, "_mcp_client_id", "") or "check_action")
+    # Synthesize the engine-visible client_id, preferring the most
+    # specific identifier the caller supplied:
+    #   1. user._mcp_client_id  → MCP transport (set by _resolve_bearer)
+    #   2. args["agent_id"]     → SDK route (passed through pipeline_args)
+    #   3. "check_action"       → fallback when neither is present
+    # This is the load-bearing fix for per-agent scopes (PLAN #0012):
+    # before this, every SDK call landed on the engine with
+    # agent_id="mcp:check_action" regardless of which agent was calling,
+    # so AuthorizationScope.agent_id binding never took effect on the
+    # SDK surface. With the SDK's agent_id flowing through, the engine
+    # can match a scope pinned to "billing-bot" / "sdk:billing-bot" /
+    # "mcp:sdk:billing-bot" (the prefix-stripped lookup in
+    # governance_engine handles all three).
+    sdk_agent_id = str(args.get("agent_id") or "").strip()
+    real_client_id = (
+        str(getattr(user, "_mcp_client_id", "") or "")
+        or sdk_agent_id
+        or "check_action"
+    )
 
     args_hash = _args_hash(inner_args)
     sensitive_fp = _sensitive_fingerprint(action_type, inner_args)
+
+    # 2026-04-29 — Auto-derived idempotency_key.
+    #
+    # When a caller (Claude Desktop, Cursor, our own SDK adapters before
+    # the inline-key fix shipped, raw HTTP users) doesn't supply an
+    # idempotency_key, the replay path below has nothing to key on and
+    # every retry of "the same agent action" creates a fresh escalation.
+    # The user-visible bug: approve a draft-email escalation on the
+    # Stryda dashboard, re-run the agent, and the agent escalates AGAIN
+    # because the backend can't tell the two calls apart.
+    #
+    # Fix: when no key is supplied, derive a deterministic one from the
+    # caller + the inner action. Identical (client, agent, tool,
+    # action_type, args) ⇒ identical key ⇒ replay logic below promotes
+    # an approved escalation to ``allow`` on the next call. The ``auto-``
+    # prefix is provenance for log greps and lets us distinguish derived
+    # keys from caller-supplied ones in a future migration.
+    #
+    # Why include real_client_id (and agent_id when present): two
+    # different agents (or two different MCP clients owned by the same
+    # user) deciding to draft "the same email" should not laundromat
+    # one approval into another. The sensitive-fields fingerprint check
+    # in _replay_prior_decision is the per-action safety net; this is
+    # the per-caller boundary.
+    #
+    # Why we don't break compatibility: caller-supplied keys still win
+    # (the `or` falls through only when the caller passed nothing).
+    # Existing tests and docs continue to work unchanged.
+    if not idempotency_key:
+        agent_id_val = str(args.get("agent_id") or "")
+        idempotency_key = "auto-" + hashlib.sha256(
+            f"{real_client_id}|{agent_id_val}|{tool_name}|{action_type}|{args_hash}".encode("utf-8")
+        ).hexdigest()[:32]
 
     # F21: Postgres advisory lock keyed on hash(user_id, idempotency_key)
     # serialises the replay+evaluate path under concurrent retries.
@@ -570,7 +616,6 @@ async def _check_action_handler(
             # signed int64. Truncating to int32 each side is safe under
             # advisory-lock semantics (collision = serialisation, not
             # correctness violation).
-            import hashlib
             digest = hashlib.sha256(
                 f"{user.id}:{idempotency_key}".encode("utf-8")
             ).digest()
@@ -798,6 +843,26 @@ async def _check_action_handler(
         # 404 when they polled.
         approval_poll_url = f"/api/governance/escalations/{decision.escalation_id}"
 
+    # ── LLM advisor (advisory-only, never on the binding path) ────────
+    #
+    # 2026-04-30 — gives Stryda an "AI-augmented governance" signal
+    # comparable to prompt-firewall vendors without putting an LLM in
+    # the decision path. The deterministic decision above is final;
+    # this only writes a reviewer note / risk score onto the escalation
+    # / ledger row in the background. See backend/llm_advisor.py for
+    # the design constraints (Stryda-pays, rate-limited, fail-silent).
+    _dispatch_advisor_tasks(
+        user_id=user.id,
+        tool=tool_name,
+        action_type=action_type,
+        args=inner_args,
+        decision=contract_decision,
+        reason=decision.reason or "",
+        escalation_id=decision.escalation_id,
+        ledger_entry_id=decision.ledger_entry_id,
+        scope_id=scope_id,
+    )
+
     # Pipeline strips leading-underscore keys from the outer payload,
     # so ``_provider_ref`` / ``_cost_usd`` stay as internal audit metadata.
     return {
@@ -826,6 +891,124 @@ async def _check_action_handler(
         "_provider_ref": attestation.jti,
         "_cost_usd": 0.0,
     }
+
+
+def _dispatch_advisor_tasks(
+    *,
+    user_id: str,
+    tool: str,
+    action_type: str,
+    args: dict,
+    decision: str,
+    reason: str,
+    escalation_id: Optional[str],
+    ledger_entry_id: Optional[str],
+    scope_id: Optional[str],
+) -> None:
+    """Fire-and-forget the LLM advisor calls.
+
+    Two independent tasks:
+      * Reviewer note — only when the deterministic decision was
+        ``escalate`` AND we have an escalation_id to attach the note
+        to. Always on (no per-scope flag); the cost is bounded by the
+        rate-limiter in llm_advisor.py.
+      * Risk score — only when the scope's cost_caps JSON includes
+        ``"llm_risk_scoring": true``. We piggy-back on the existing
+        cost_caps column (already a JSON blob on AuthorizationScope)
+        to avoid an Alembic migration; a future column can be added
+        when the feature graduates from preview. The scope row is
+        fetched inside the background task to keep this dispatcher
+        synchronous and side-effect-free on the binding path.
+
+    Tasks are detached via ``asyncio.create_task``. If we're called
+    outside a running event loop (synchronous test paths), we silently
+    skip — the deterministic ledger row is already correct without
+    the advisory signal.
+    """
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+
+    try:
+        from llm_advisor import (
+            fire_reviewer_note,
+            fire_risk_score,
+            is_enabled as advisor_is_enabled,
+        )
+    except ImportError:
+        return
+
+    if not advisor_is_enabled():
+        return
+
+    if decision == "escalate" and escalation_id:
+        loop.create_task(
+            fire_reviewer_note(
+                user_id=user_id,
+                escalation_id=escalation_id,
+                tool=tool,
+                action_type=action_type,
+                args=args,
+                decision=decision,
+                reason=reason,
+            )
+        )
+
+    if scope_id and ledger_entry_id:
+        # Resolve the per-scope opt-in inside a small background task so
+        # the binding-path code stays free of DB reads beyond what it
+        # already does.
+        loop.create_task(
+            _maybe_fire_risk_score(
+                user_id=user_id,
+                scope_id=scope_id,
+                ledger_entry_id=ledger_entry_id,
+                tool=tool,
+                action_type=action_type,
+                args=args,
+                decision=decision,
+                reason=reason,
+            )
+        )
+
+
+async def _maybe_fire_risk_score(
+    *,
+    user_id: str,
+    scope_id: str,
+    ledger_entry_id: str,
+    tool: str,
+    action_type: str,
+    args: dict,
+    decision: str,
+    reason: str,
+) -> None:
+    """Read the scope's opt-in flag and fire the risk-score task if enabled."""
+    try:
+        from database import async_session
+        from models import AuthorizationScope
+        from llm_advisor import fire_risk_score
+        async with async_session() as db:
+            scope = (await db.execute(
+                select(AuthorizationScope).where(AuthorizationScope.id == scope_id)
+            )).scalar_one_or_none()
+            if scope is None:
+                return
+            caps = scope.cost_caps if isinstance(scope.cost_caps, dict) else {}
+            if not caps.get("llm_risk_scoring"):
+                return
+        await fire_risk_score(
+            user_id=user_id,
+            ledger_entry_id=ledger_entry_id,
+            tool=tool,
+            action_type=action_type,
+            args=args,
+            decision=decision,
+            reason=reason,
+        )
+    except Exception:  # noqa: BLE001 — detached task; never propagate
+        logger.exception("_maybe_fire_risk_score crashed for scope=%s", scope_id)
 
 
 register(ToolDef(
