@@ -62,7 +62,7 @@ Both synthesize the same `check_action` call into the same pipeline. One product
 
 ### 1. A verifiable ledger of what your agents actually did
 
-Every authorized action and every recorded outcome lands in a per-user hash chain. Each row's `previous_hash` is the prior row's `integrity_hash`. Tamper with one row and every subsequent row's hash diverges from what was signed at the time. Anyone — auditor, regulator, your own security team — can hit `GET /api/ledger/verify` and walk the chain to confirm integrity.
+Every authorized action and every recorded outcome lands in a per-user hash chain. Each row's `previous_hash` is the prior row's `integrity_hash`. Tamper with one row and every subsequent row's hash diverges from what was signed at the time. The customer (or an auditor working with the customer's API key) can hit `GET /api/ledger/verify` and walk the chain to confirm integrity. Receipts themselves are independently verifiable offline against the JWKS — no API key needed for that path.
 
 This is the "what happened" half of governance.
 
@@ -128,10 +128,10 @@ These exist because they're the only way the product makes sense:
 - MCP transport — production at `https://mcp.stryda.ai/api/mcp`
 - SDK — `stryda-sdk` on PyPI 0.1.0, `@stryda/sdk` on npm
 - Scope import — upload a PDF/text/JSON agent spec, Claude proposes scope rules with rationale, customer reviews per-rule and applies
-- Public ledger verify — `GET /api/ledger/verify`
+- Ledger verify — `GET /api/ledger/verify` (auth-gated; customer or their auditor with the customer's API key)
 - Public JWKS — `GET /api/.well-known/jwks.json`
 - Both governance tools registered (`stryda_check_action`, `stryda_record_outcome`), named to Anthropic's MCP pattern
-- 557 backend tests + 14 SDK tests passing on every commit
+- 598 backend tests + 14 Python SDK tests passing on every commit
 
 ---
 
