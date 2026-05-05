@@ -80,3 +80,55 @@ packages/*/build/
 
 # improve_loop proposals accumulate locally — keep the dir, ignore contents
 tools/improve_loop/proposals/*.md
+
+# ──────────────────────────────────────────────────────────────────────
+# Public-repo hygiene — keep these out of any GitHub-public mirror.
+# ──────────────────────────────────────────────────────────────────────
+
+# Defense-in-depth: secrets / keys / certs anywhere in the tree.
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.cer
+**/*.crt
+*.asc
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+*.gpg
+firebase-adminsdk*.json
+service-account*.json
+*-service-account.json
+gha-creds-*.json
+
+# macOS Finder metadata anywhere in the tree (was only ignored at root).
+**/.DS_Store
+
+# Internal status / scratch docs — useful locally, noisy in public.
+TODO.md
+PLAN.md
+PROGRESS.md
+SESSION_REPORT.md
+PARKED.md
+FOLLOWUPS.md
+existing_demos.md
+
+# AWS deploy infra — references real account/role/cluster names.
+buildspec.yml
+infra/
+docs/aws-deployment.md
+docs/aws-production-readiness-*.md
+
+# Dated internal session notes / loop iterations / discovery prep — useful
+# locally for context, but not the public face of the project. Keep the
+# undated architecture docs (mcp-architecture, system-architecture, etc).
+docs/secret-rotation-plan-*.md
+docs/loop-iteration-*.md
+docs/loop-question-*.md
+docs/loop-end-of-session-*.md
+docs/agent-stress-*.md
+docs/fintech-discovery-*.md
+docs/runtime-verification-*.md
+docs/decisions-page-verify.md
